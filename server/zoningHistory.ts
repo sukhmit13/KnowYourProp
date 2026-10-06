@@ -597,7 +597,7 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
   if (groups.size === 0) {
     return {
       items: [],
-      coverage: { complete: true, note: 'No searchable street address was supplied for the City Council archive.' },
+      coverage: { complete: false, note: 'No searchable street address was supplied for the City Council archive.' },
     };
   }
 
@@ -627,8 +627,8 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
     const councilmatic = await fetchCouncilmaticSearch(streetTerm, deadline);
     let rows = councilmatic.rows;
     let retrievalSource: 'councilmatic' | 'legistar' = 'councilmatic';
+    let groupComplete = councilmatic.complete;
     if (!councilmatic.complete) {
-      complete = false;
       if (councilmatic.partialReason) coverageNotes.push(councilmatic.partialReason);
     }
 
@@ -644,19 +644,18 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
         for (let skip = 0; ; skip += 200) {
           const remaining = deadline - Date.now();
           if (remaining < 2000) {
-            complete = false;
             coverageNotes.push('The City Clerk fallback reached its time limit before every matching page could be read.');
             break;
           }
           const url = `${LEGISTAR_BASE}/Matters?$filter=${encodeURIComponent(filterClause)}&$orderby=MatterIntroDate%20desc&$top=200&$skip=${skip}`;
           const resp = await fetch(url, { signal: AbortSignal.timeout(Math.min(8000, remaining)) });
           if (!resp.ok) {
-            complete = false;
             coverageNotes.push(`The City Clerk fallback stopped responding while reading results for ${streetTerm}.`);
             break;
           }
           const page = await resp.json();
-          if (!Array.isArray(page) || page.length === 0) {
+          if (!Array.isArray(page)) throw new Error('Unexpected City Clerk search response');
+          if (page.length === 0) {
             fallbackComplete = true;
             break;
           }
@@ -666,14 +665,13 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
             break;
           }
         }
-        if (!fallbackComplete && rows.length === 0) {
-          complete = false;
-        }
+        groupComplete = fallbackComplete;
       } catch {
-        complete = false;
+        groupComplete = false;
         coverageNotes.push(`The City Clerk fallback could not finish the search for ${streetTerm}.`);
       }
     }
+    if (!groupComplete) complete = false;
 
     if (retrievalSource === 'councilmatic') {
       console.log(`[zoningHistory] Using Councilmatic as primary source for "${streetTerm}"`);
@@ -938,8 +936,11 @@ async function fetchAddressZba(addresses: string[]): Promise<ZbaLookup> {
   let currentRows: Awaited<ReturnType<typeof import('./zbaApprovals')['getAllZbaApprovals']>> = [];
   let currentError: string | undefined;
   try {
-    const { getAllZbaApprovals } = await import('./zbaApprovals');
+    const { getAllZbaApprovals, getAllZbaActivitySnapshot } = await import('./zbaApprovals');
     currentRows = await getAllZbaApprovals();
+    if (getAllZbaActivitySnapshot().coverage.status === 'unavailable') {
+      currentError = 'The current ZBA decisions source is unavailable; an empty response is not a no-match finding.';
+    }
   } catch (error) {
     currentError = error instanceof Error ? error.message : 'The current ZBA decisions could not be read.';
   }
@@ -1009,7 +1010,7 @@ async function fetchAddressZba(addresses: string[]): Promise<ZbaLookup> {
     items,
     coverage: {
       complete: false,
-      checked: true,
+      checked: issues.length === 0,
       earliestIndexedDate,
       latestIndexedDate,
       note: issues.length

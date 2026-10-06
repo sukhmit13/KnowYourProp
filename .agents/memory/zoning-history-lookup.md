@@ -14,3 +14,11 @@ description: Range-address matching rules and Legistar API quirks for the zoning
 - **Application forms can name multiple current districts without hyphens.** Treat values such as `RS3 ... and RT4` as a multi-district map amendment (`RS-3 + RT-4 → RT-4`), not a single-zone change. **Why:** the form can describe one zoning lot spanning two districts. **How to apply:** preserve the listed districts and label the development/coach-house narrative as application context, never as proof of a separate variance or entitlement.
 - **Legistar web API can go down platform-side.** `webapi.legistar.com/v1/chicago` has returned `"LegistarConnectionString setting is not set up in InSite for client: chicago"` for every query (seen Aug 2026). When zoning history is empty, check the raw API before blaming matching logic.
 - Street suffixes are stripped during matching, so "N Claremont Ave" vs "N Claremont Pl" are indistinguishable — known accepted exposure.
+
+## Empty-result interpretation
+
+Distinguish “didn't find anything” from “unable to find anything because the search didn't work.” A publisher's incomplete historical archive is a separate limitation, not proof that an address search failed.
+
+**Why:** The user requested that the zoning-history summary badge reflect the actual search outcome rather than labeling a successful empty search as incomplete.
+
+**How to apply:** Verify source completion before making a no-match claim. Retain archive-date limitations in the detail text without implying that no historical application ever existed.

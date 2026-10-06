@@ -24,6 +24,7 @@ import { resolveDistress } from "@shared/lienDistress";
 import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 import { Sidebar } from "@/components/Sidebar";
 import { FunnelModal, ROLES, TRANSACTION_TYPES, REFERRAL_OPTIONS, type FunnelAnswers } from "@/components/FunnelModal";
@@ -281,12 +282,7 @@ function buildZoningHistoryView(
   const subjectYear = Number(String(boardConfiguration?.date || rezoning?.passedDate || rezoning?.date || '').slice(0, 4));
   const yearsAgo = subjectYear ? Math.max(0, new Date().getFullYear() - subjectYear) : null;
   const approvedCase = caseRows.find((item) => item.decision === 'Approved' || item.decision === 'Denied');
-  const coverageIsBounded = coverage?.cityCouncil?.complete !== true || coverage?.zba?.checked !== true;
-  let takeaway = coverageIsBounded
-    ? 'No confirmed zoning action found in the checked record — archive coverage is partial.'
-    : currentZone
-      ? `No rezoning or ZBA case on record — ${currentZone} since the 2004 code rewrite.`
-      : 'No rezoning or ZBA case on record.';
+  let takeaway = zoningHistoryStatus(coverage, rows.length).summary;
   if (boardConfiguration) {
     takeaway = boardUnitEvidence.count != null
       ? `Subdivided in ${String(boardConfiguration.date).slice(0, 4)} — the Board's order kept ${boardUnitEvidence.count} dwelling units across the front and rear buildings.`
@@ -3010,7 +3006,7 @@ export default function RunDetail() {
     () => assemblage ? assemblage.members.filter((m) => m.role === 'companion').map((m) => m.address).filter(Boolean) : undefined,
     [assemblage],
   );
-  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory } = useZoningHistory(run?.address, wardNumber, zoningHistoryAlts);
+  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, wardNumber, zoningHistoryAlts);
   const zoningHistoryView = useMemo(
     () => buildZoningHistoryView(zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage),
     [zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage],
@@ -4195,11 +4191,12 @@ export default function RunDetail() {
         : listingChecks.length > 0 && listingChecks.every((check) => check.result === "match")
           ? "all claims check out"
           : undefined;
+  const zoningHistorySearchStatus = zoningHistoryStatus(zoningHistoryData?.coverage, zoningHistoryView.actionCount, isZoningHistoryError);
   const zoningHistoryTakeaway = isLoadingZoningHistory ? (
     <Skeleton className="h-4 w-72" data-testid="zoning-history-takeaway-skeleton" />
-  ) : zoningHistoryView.takeaway;
-  const zoningHistoryBadge = !isLoadingZoningHistory && zoningHistoryView.actionCount > 0 && facts?.zoning
-    ? `${zoningHistoryView.actionCount} action${zoningHistoryView.actionCount === 1 ? '' : 's'} · ${facts.zoning}`
+  ) : isZoningHistoryError ? zoningHistorySearchStatus.summary : zoningHistoryView.takeaway;
+  const zoningHistoryBadge = !isLoadingZoningHistory
+    ? zoningHistorySearchStatus.badge
     : undefined;
   const historicStatusTakeaway = isLoadingLandmark
     ? <Skeleton className="h-4 w-72" data-testid="historic-status-takeaway-skeleton" />
@@ -6070,7 +6067,7 @@ export default function RunDetail() {
                   <div className="seccard" data-testid="zoning-history-content">
                     {view.actionCount === 0 ? (
                       <div className="kyp-empty" data-testid="zoning-history-empty">
-                        No City Council zoning action or Zoning Board case was found for this address in the checked public record. This does not establish that no application was ever filed.
+                        {zoningHistorySearchStatus.empty}
                       </div>
                     ) : (
                       <>
@@ -10475,11 +10472,12 @@ export default function RunDetail() {
               .map((listing: any) => Number(listing.pricePerSqFtYear))
               .filter((rate: number) => Number.isFinite(rate) && rate > 0)
               .sort((a: number, b: number) => a - b);
-            const commercialMedian = commercialRates.length === 0
+            const commercialMedianRaw = commercialRates.length === 0
               ? null
               : commercialRates.length % 2 === 1
                 ? commercialRates[Math.floor(commercialRates.length / 2)]
                 : (commercialRates[commercialRates.length / 2 - 1] + commercialRates[commercialRates.length / 2]) / 2;
+            const commercialMedian = commercialMedianRaw == null ? null : Math.ceil(commercialMedianRaw);
             const twoBedRent = rentRows.find((row: any) => row.bedrooms === 2);
             const twoBedRadius = rentcastRadiusData?.byBedroom?.find((row: any) => row.bedrooms === 2);
             const twoBedMarketRent = twoBedRadius?.medianRent ?? twoBedRent?.medianRent ?? null;
