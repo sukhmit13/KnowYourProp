@@ -1,0 +1,411 @@
+# Step 37 — §12.6 / §12.7 competitor license history: one line per row
+
+Audited against **`ccbc449`** ("Published your App"), the current `origin/main`.
+
+Steps 33 (Professional Record), 34 (corridor comparison) and 36 (valuation) are all **already in
+this commit**. This step touches none of their files.
+
+---
+
+## The problem
+
+The license-history feature answers a real question — *is this competitor new here, or did it take
+over someone else's space?* — and then buries the answer under 34 words of boilerplate per row.
+
+Three separate defects, all in the same small surface:
+
+**1. A missing `font-size` makes the least important sentence the largest text on the row.**
+
+`kyp-base.css:449` sets `display:flex` on `.kyp-license-history-detail` and no `font-size`. In the
+*unknown* branch its parent is `.kyp-license-history-unknown-wrap` (`:442`), which sets none either,
+so the sentence falls through to body type at ~17px — larger than the business name above it. In the
+*known* branch the parent `.kyp-license-history` (`:443`) does set `font-size:10px`, which is why
+"Additional location" rows look right and unknown rows do not. It reads as a layout decision. It is
+a one-rule oversight.
+
+**2. 986 words of pure repetition.**
+
+`HISTORY_CAVEAT` (20 words) renders on *every* row, in both branches
+(`CompetitorLicenseHistory.tsx:48` and `:71`). The unknown `detail` is the same 14-word sentence on
+most rows. 34 identical words × 29 rows across §12.6 and §12.7.
+
+> A sentence identical on every row is a footer, not a row.
+
+**3. A verdict color on a non-verdict.**
+
+`kyp-base.css:447` tints the Replacement tag amber (`#fff6e9` / `#7a4619` / `#ead2ad`). A
+replacement is not a problem — a daycare that took over a closed daycare's space may be the
+strongest operator on the list. No outside authority classified it, and nothing set its polarity.
+
+**And a fourth, structural:** the row *already has* a meta strip —
+`.kyp-project-use-nearby-meta` (`kyp-base.css:436`) — with middot separators, 11.5px muted type and
+its own wrap behavior. The history does not use it. `.kyp-license-history-wrap` (`:439`) takes
+`flex-basis:100%`, which forces the history onto its own line *above* that strip, then builds a
+second, parallel meta system in 14 bespoke rules.
+
+The fix is to put the history in the strip that exists and delete the 14 rules.
+
+**Measured on the mockup: §12.6 drops from 1,255px to 713px.** Same eight rows, same facts, same
+source links.
+
+---
+
+## The copy
+
+Every string a reader sees changes. The long sentences are kept — as `title` tooltips and in the
+footer — so nothing is lost; they stop being the loudest thing on the page.
+
+| Today, on every row | Step 37 |
+|---|---|
+| `Additional location` + `Within available City license history` | `New here` |
+| `Replacement` | `Replaced` |
+| `History unavailable or insufficient evidence` | `Unclear` |
+| `Earliest license: Dec 13, 2002` | `since 2002` |
+| `Prior operators: Clark Street Learning Center, Northside Tots` | `after Clark Street Learning Center, Northside Tots` |
+| `License records do not establish a unique start history for this business and location.` | `no matching record` |
+| `Earlier same-use licenses exist in this building, but the occupied unit cannot be established.` | `unit not identified` |
+| `Other same-use operators have undated licenses here, so their sequence cannot be established.` | `undated records` |
+| `Earlier same-use operators are recorded here, but overlapping or incomplete license dates do not establish a replacement.` | `overlapping dates` |
+| `New same-use location in available City license history: no earlier same-use operator was found at this location. This is not a verified opening date.` | *(nothing — `New here` already says it)* |
+| `City license history can help identify an earlier operator, but it cannot prove an actual opening date or net capacity.` | *(moves to the section footer, once)* |
+
+`since 2002` is deliberate and not a truncation of the date. A day-precision license date implies a
+precision the record does not carry — it is when a license was *issued*, not when the doors opened.
+The year is the honest resolution. The full formatted date stays in the `title` tooltip.
+
+---
+
+## Part A — the short reason has to come from the server
+
+The row label (`no matching record`, `unit not identified`, …) cannot be derived from the long
+`detail` string without string-matching prose, which breaks the moment anyone edits a sentence. Add
+a field.
+
+### A1. `shared/competitorHistory.ts`
+
+```ts
+export type CompetitorHistoryReason =
+  | "none"
+  | "incomplete"
+  | "useUnsupported"
+  | "noUniqueMatch"
+  | "noStartDate"
+  | "ambiguousUnit"
+  | "undatedRecords"
+  | "overlappingDates";
+
+export interface CompetitorHistoryResult {
+  classification: "additional" | "replacement" | "unknown";
+  reason: CompetitorHistoryReason;
+  firstLicenseDate: string | null;
+  previousBusinesses: string[];
+  detail: string;
+  sourceUrl: string;
+  checkedAt: string;
+}
+```
+
+`reason` is `"none"` whenever `classification` is `additional` or `replacement`.
+
+### A2. `server/competitorHistoryClassification.ts`
+
+`unknownHistory(detail)` at `:20` gains a second parameter. Keep the default so no existing call
+site breaks on compile:
+
+```ts
+export function unknownHistory(detail: string, reason: CompetitorHistoryReason = "noUniqueMatch"): CompetitorHistoryResult {
+  // …existing body, plus:  reason,
+}
+```
+
+Then tag the six returns. **Do not change a single `detail` string** — they stay, as the tooltip and
+as the record of why:
+
+| Line | Add |
+|---|---|
+| `:100` `!complete` | `, "incomplete"` |
+| `:103` `!matchesUse \|\| !address.number` | `, "useUnsupported"` |
+| `:118` `current.length !== 1` | `, "noUniqueMatch"` |
+| `:122` `!first` | `, "noStartDate"` |
+| `:135` `ambiguousUnit` | `reason: "ambiguousUnit"` in the spread |
+| `:140` `undated` | `reason: "undatedRecords"` in the spread |
+| `:149` overlapping | `reason: "overlappingDates"` in the spread |
+| `:151` replacement | `reason: "none"` in the spread |
+| `:153` additional | `reason: "none"` in the spread |
+
+`:123` builds `result` from `unknownHistory("")` — give it `reason: "none"` there and let each
+branch below override, so a missed branch fails loudly rather than mislabeling.
+
+### A3. the response validator
+
+`CompetitorLicenseHistory.tsx:93–96` validates the shape. Add `reason`:
+
+```ts
+if (!["additional", "replacement", "unknown"].includes(result?.classification)
+  || typeof result.reason !== "string"
+  || !Array.isArray(result.previousBusinesses) || typeof result.detail !== "string") {
+  throw new Error("Invalid license history response");
+}
+```
+
+---
+
+## Part B — the CSS
+
+**Delete `client/src/kyp-base.css` lines 439–452 entirely.** All fourteen rules, including the
+`@media print` line. Nothing else in the codebase references `.kyp-license-history-*` once Part C
+lands — Part E verifies that.
+
+Then append `kyp-base-patch-37-license-history.css` to the **end** of `kyp-base.css`.
+
+Seven rules replace fourteen. `.kyp-pill.ind` and `.kyp-project-use-nearby-meta` already exist and do
+most of the work.
+
+---
+
+## Part C — the component
+
+Replace the whole of `CompetitorLicenseHistoryDisplay` (`CompetitorLicenseHistory.tsx:36–74`) with
+this. `formatLicenseDate` and `safeSourceUrl` above it do not change.
+
+```tsx
+const REASON_LABEL: Record<string, string> = {
+  incomplete: "records incomplete",
+  useUnsupported: "use not matched",
+  noUniqueMatch: "no matching record",
+  noStartDate: "no start date",
+  ambiguousUnit: "unit not identified",
+  undatedRecords: "undated records",
+  overlappingDates: "overlapping dates",
+};
+
+function licenseYear(value: string | null): string | null {
+  const match = /^(\d{4})/.exec(value ?? "");
+  return match ? match[1] : null;
+}
+
+export function CompetitorLicenseHistoryDisplay({ result, failed = false, loading = false }: CompetitorLicenseHistoryDisplayProps) {
+  if (loading) return <span className="kyp-lh-loading" role="status">Checking license history…</span>;
+
+  const sourceUrl = safeSourceUrl(result?.sourceUrl);
+  const source = sourceUrl
+    ? <a className="f src" href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open City license-history source">Source</a>
+    : null;
+
+  if (failed || !result || result.classification === "unknown") {
+    const label = REASON_LABEL[result?.reason ?? ""] ?? "not established";
+    return (
+      <span className="kyp-lh">
+        <span className="kyp-pill un" title={result?.detail || HISTORY_CAVEAT}>Unclear</span>
+        <span className="f">{label}</span>
+        {source}
+      </span>
+    );
+  }
+
+  const year = licenseYear(result.firstLicenseDate);
+  const full = formatLicenseDate(result.firstLicenseDate);
+  const prior = result.previousBusinesses.join(", ");
+  return (
+    <span className="kyp-lh" aria-label="Competitor license history">
+      <span className="kyp-pill ind" title={result.detail}>
+        {result.classification === "additional" ? "New here" : "Replaced"}
+      </span>
+      {year && <span className="f" title={full ? `Earliest license ${full}` : undefined}>since {year}</span>}
+      {result.classification === "replacement" && prior && <span className="f">after {prior}</span>}
+      {source}
+    </span>
+  );
+}
+```
+
+Three things to notice, because they are the point of the step:
+
+- Both branches return a **`<span>`**, not a `<div>`. It becomes one item in the meta strip.
+- `HISTORY_CAVEAT` is still imported and still used — as the tooltip fallback when there is no
+  `detail`. It is no longer **rendered as text** anywhere. Part F puts it in the footer.
+- The pill is `.kyp-pill ind` for both `New here` and `Replaced`. Indigo is the no-claim color.
+  Neither state is good or bad, and Replaced must not be amber.
+
+### C2. the wrapper
+
+`CompetitorLicenseHistory.tsx:131–141` — the `IntersectionObserver` wrapper div becomes a bare
+span, and loses `.kyp-license-history-wrap`, the class whose `flex-basis:100%` forced the line
+break:
+
+```tsx
+return (
+  <span ref={elementRef}>
+    {visible
+      ? <CompetitorLicenseHistoryQuery input={{ … }} />
+      : <CompetitorLicenseHistoryDisplay loading />}
+  </span>
+);
+```
+
+`elementRef` must be retyped `useRef<HTMLSpanElement>(null)`.
+
+**No class, and specifically not `display:contents`.** The wrapper is the element the
+`IntersectionObserver` watches, and a `display:contents` element generates no box — the observer
+would never fire and the history would never load. A bare inline span wrapping the inline-flex
+`.kyp-lh` has a real rect, and as a `<span>` it still takes the meta strip's `>span+span` separator
+rule. It needs no CSS at all.
+
+---
+
+## Part D — move the mount into the meta strip
+
+`client/src/components/report/ProjectUseAnalysisSpine.tsx:68`. Today the history is mounted as a
+sibling of the address, **above** the meta row. Move it to be the **first** item inside the meta
+row, so it reads before the generic facts and takes the strip's separators.
+
+Replace lines 68–73:
+
+```tsx
+          {projectUse && <CompetitorLicenseHistory name={name} address={address} projectUse={projectUse} licenseNumber={licenseNumber} />}
+          {!!meta?.length && (
+            <div className="kyp-project-use-nearby-meta">
+              {meta.map((item, index) => <span key={index}>{item}</span>)}
+            </div>
+          )}
+```
+
+with:
+
+```tsx
+          {(projectUse || !!meta?.length) && (
+            <div className="kyp-project-use-nearby-meta">
+              {projectUse && <CompetitorLicenseHistory name={name} address={address} projectUse={projectUse} licenseNumber={licenseNumber} />}
+              {meta?.map((item, index) => <span key={index}>{item}</span>)}
+            </div>
+          )}
+```
+
+The meta strip's separator rule is `>span+span:before` (`:437`). `.kyp-lh` is a span and is first,
+so it takes no leading middot and the first generic fact after it takes one. That is the behavior
+you want and it needs no new CSS.
+
+---
+
+## Part E — the tests
+
+`client/src/components/report/CompetitorLicenseHistory.test.tsx` asserts the old strings and **will
+fail**. That is correct — it is doing its job. Update it; do not delete it.
+
+```tsx
+function result(overrides: Partial<CompetitorHistoryResult> = {}): CompetitorHistoryResult {
+  return {
+    classification: "unknown",
+    reason: "noUniqueMatch",
+    firstLicenseDate: null,
+    // …rest unchanged
+  };
+}
+```
+
+| Test | Old assertion | New assertion |
+|---|---|---|
+| replacement | `/Replacement/` | `/Replaced/` |
+| replacement | `/Prior operator: Marlow Market/` | `/after Marlow Market/` |
+| replacement | `/Earliest license: Mar 14, 2018/` | `/since 2018/` |
+| replacement | `/cannot prove an actual opening date or net capacity/` | **delete** — add `assert.doesNotMatch(markup, /cannot prove an actual opening date/)` |
+| additional | `/Additional location/` | `/New here/` |
+| additional | `/Within available City license history/` | **delete** |
+| additional | `/Earliest license: 2022/` | `/since 2022/` |
+| unknown | `/History unavailable or insufficient evidence/` | `/Unclear/` |
+| unknown | `/Earliest license: Sep 2020/` | **delete** — an unknown row shows no date |
+| unknown | `/do not distinguish a replacement from co-tenancy/` | the detail is a `title`, so assert `/title="[^"]*co-tenancy/` |
+| unknown | `/cannot prove an actual opening date or net capacity/` | **delete** |
+| loading/failed | `/Checking City license history/` | `/Checking license history/` |
+| loading/failed | `/History unavailable or insufficient evidence/` | `/Unclear/` |
+
+Add one test that would have caught the original bug:
+
+```tsx
+test("every rendered history row is one element in the meta strip", () => {
+  const markup = renderToStaticMarkup(
+    <CompetitorLicenseHistoryDisplay result={result({ classification: "additional", firstLicenseDate: "2022" })} />,
+  );
+  assert.match(markup, /^<span class="kyp-lh"/);
+  assert.doesNotMatch(markup, /<div/);
+});
+```
+
+`server/competitorHistoryClassification.test.ts` — add a `reason` assertion to each existing case
+rather than new tests. If a case asserts the ambiguous-unit `detail`, assert
+`result.reason === "ambiguousUnit"` beside it.
+
+---
+
+## Part F — the footer carries the words the rows gave up
+
+`client/src/components/report/DaycareAnalysis.tsx:520`, the §12.6 `<Evidence>`. Put the vocabulary
+**first** — a reader meets `New here` before they reach the dataset name:
+
+```tsx
+<Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. A license date is when a license was first issued, not when the doors opened, and it cannot tell you how many children a site is licensed for.
+{" "}Source: City of Chicago Business Licenses r5kz-chrr, snapshot 2026-06-05, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>
+```
+
+§12.7 Google Maps Competitors shows the same pills from the same component. Its `footer` prop
+(`DaycareAnalysis.tsx:536`) gains the same first sentence, ahead of the existing Google text:
+
+```tsx
+footer={<><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. License history is from City records, not Google. Source: Google Maps Places. Results use the existing confirmed project-use search term; they do not identify licensed providers or this address. Ratings are Google user ratings, not a quality measure.</>}
+```
+
+Say it twice rather than cross-referencing: each subsection is independently collapsible, so a
+reader may never have opened the other one.
+
+---
+
+## Files
+
+| File | What it is |
+|---|---|
+| `kyp-base-patch-37-license-history.css` | **Give to the agent.** Append to the end of `kyp-base.css`, after deleting 439–452. |
+| `lh-sbs.html` | **Reference.** Current vs new, side by side, same eight rows. |
+| `lh-target.html` | **Reference.** The target alone, if the side-by-side is awkward to read. |
+| `REPLIT_STEP37_license_history.md` | **Give to the agent.** This file. |
+
+`lh-current.html` is a reproduction of today's output and does not need to go anywhere.
+
+---
+
+## Not part of this step — for the repo owner, not the agent
+
+**Three live API keys** in `.replit` lines 65–71, present in four commits, with a `.gitignore` whose
+missing newline (`*.tar.gzserver/cache/`) means neither pattern matches. Rotate all three, move them
+to Replit Secrets, `git rm --cached .replit`, fix the newline. Rotating matters more than removing
+the file — they are already in history. This has been open since Step 30.
+
+**Counts are the obvious follow-on and are deliberately not here.** "3 new here since 2020, 1
+replaced someone" as count blocks would answer the question at a glance, and they cannot be built
+this way: each row's classification arrives from its own lazy `POST /api/competitor-license-history`
+fired by an `IntersectionObserver`, so no count exists until the reader has scrolled every row into
+view. It needs a batch endpoint that classifies the whole returned list in one call. Worth doing;
+not worth faking.
+
+---
+
+## Verify
+
+- `grep -c "kyp-license-history" client/src/kyp-base.css` → **0**
+- `grep -rc "kyp-license-history" client/src` → **0** across every file
+- `grep -c "kyp-lh" client/src/kyp-base.css` → **6**
+- `grep -rn "#fff6e9\|#7a4619\|#ead2ad" client/src` → **0**
+- `grep -rn "cannot prove an actual opening date" client/src` → exactly **2**: the `HISTORY_CAVEAT`
+  constant and nothing that renders it as text
+- `grep -rn "Additional location\|Within available City license history\|History unavailable" client/src` → **0**
+- `grep -c "reason" shared/competitorHistory.ts` → **≥2**
+- `grep -c '"none"' server/competitorHistoryClassification.ts` → **3**
+- `npm test` → the license-history and classification suites pass
+- Visual: every row in §12.6 and §12.7 is **one line** at desktop width; the pill, the short reason
+  and `Source` sit on the business-name baseline, before `Day care center`
+- Visual: nothing on a row is larger than the business name
+- Visual: `Replaced` is indigo, identical in weight and color to `New here`
+- Visual: `Unclear` is a dashed outline in muted gray, not a filled pill
+- Visual: the caveat sentence appears **once** per subsection, in the footer, and zero times in the rows
+- Visual, phone: the meta strip wraps to its own line under the address and the row keeps its
+  distance column; no horizontal scroll
+- Hover a pill: the full original sentence appears as a tooltip

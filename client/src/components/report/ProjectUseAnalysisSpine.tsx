@@ -65,10 +65,10 @@ export function ProjectUseBusinessRow({
             <b className="kyp-project-use-nearby-name">{titleCaseNearbyText(name)}</b><span className="kyp-project-use-nearby-ext" aria-hidden="true">↗</span>
           </a>
           <span className="kyp-project-use-nearby-address">{titleCaseNearbyText(address, true)}</span>
-          {projectUse && <CompetitorLicenseHistory name={name} address={address} projectUse={projectUse} licenseNumber={licenseNumber} />}
-          {!!meta?.length && (
+          {(projectUse || !!meta?.length) && (
             <div className="kyp-project-use-nearby-meta">
-              {meta.map((item, index) => <span key={index}>{item}</span>)}
+              {projectUse && <CompetitorLicenseHistory name={name} address={address} projectUse={projectUse} licenseNumber={licenseNumber} />}
+              {meta?.map((item, index) => <span key={index}>{item}</span>)}
             </div>
           )}
         </div>

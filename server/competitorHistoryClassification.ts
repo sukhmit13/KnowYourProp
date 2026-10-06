@@ -1,4 +1,4 @@
-import type { CompetitorHistoryInput, CompetitorHistoryResult } from "../shared/competitorHistory";
+import type { CompetitorHistoryInput, CompetitorHistoryResult, CompetitorHistoryReason } from "../shared/competitorHistory";
 
 export const LICENSE_SOURCE = "https://data.cityofchicago.org/Community-Economic-Development/Business-Licenses/r5kz-chrr";
 
@@ -17,8 +17,8 @@ export interface HistoryLicense {
   license_status?: string;
 }
 
-export function unknownHistory(detail: string): CompetitorHistoryResult {
-  return { classification: "unknown", firstLicenseDate: null, previousBusinesses: [], detail,
+export function unknownHistory(detail: string, reason: CompetitorHistoryReason = "noUniqueMatch"): CompetitorHistoryResult {
+  return { classification: "unknown", reason, firstLicenseDate: null, previousBusinesses: [], detail,
     sourceUrl: LICENSE_SOURCE, checkedAt: new Date().toISOString() };
 }
 
@@ -97,10 +97,10 @@ function nameMatches(input: string, row: HistoryLicense) {
 }
 
 export function classifyCompetitorHistory(input: CompetitorHistoryInput, allRows: HistoryLicense[], complete = true): CompetitorHistoryResult {
-  if (!complete) return unknownHistory("The location's license history could not be retrieved completely.");
+  if (!complete) return unknownHistory("The location's license history could not be retrieved completely.", "incomplete");
   const address = normalizeHistoryAddress(input.address);
   const matchesUse = historyUseMatcher(input.projectUse);
-  if (!matchesUse || !address.number) return unknownHistory("Available license records cannot establish history for this selected use.");
+  if (!matchesUse || !address.number) return unknownHistory("Available license records cannot establish history for this selected use.", "useUnsupported");
   const atBuilding = allRows.filter(row => normalizeHistoryAddress(row.address ?? "").building === address.building && matchesUse(row));
   const rows = atBuilding.filter(row => !address.unit || normalizeHistoryAddress(row.address ?? "").unit === address.unit);
   const byOperator = new Map<string, HistoryLicense[]>();
@@ -115,12 +115,12 @@ export function classifyCompetitorHistory(input: CompetitorHistoryInput, allRows
   const current = groups.filter(group => input.licenseNumber
     ? group.some(row => row.license_number === input.licenseNumber)
     : group.some(row => nameMatches(input.name, row)));
-  if (current.length !== 1) return unknownHistory("License records do not establish a unique start history for this business and location.");
+  if (current.length !== 1) return unknownHistory("License records do not establish a unique start history for this business and location.", "noUniqueMatch");
   const operator = current[0];
   const starts = operator.map(row => sourceDate(row.license_start_date) ?? sourceDate(row.date_issued)).filter((date): date is string => !!date).sort();
   const first = starts[0];
-  if (!first) return unknownHistory("The business's earliest license date is unavailable.");
-  const result = { ...unknownHistory(""), firstLicenseDate: first };
+  if (!first) return unknownHistory("The business's earliest license date is unavailable.", "noStartDate");
+  const result = { ...unknownHistory("", "none"), firstLicenseDate: first };
   const unit = normalizeHistoryAddress(operator[0].address ?? "").unit;
   const earlier = groups.filter(group => group !== operator && group.some(row => {
     const date = sourceDate(row.license_start_date) ?? sourceDate(row.date_issued);
@@ -132,12 +132,12 @@ export function classifyCompetitorHistory(input: CompetitorHistoryInput, allRows
     const date = sourceDate(row.license_start_date) ?? sourceDate(row.date_issued);
     return otherUnit !== unit && (!otherUnit || !unit) && date && date <= first;
   });
-  if (ambiguousUnit) return { ...result, detail: "Earlier same-use licenses exist in this building, but the occupied unit cannot be established." };
+  if (ambiguousUnit) return { ...result, reason: "ambiguousUnit", detail: "Earlier same-use licenses exist in this building, but the occupied unit cannot be established." };
   const sameUnit = earlier.filter(group => normalizeHistoryAddress(group[0].address ?? "").unit === unit);
   const undated = groups.some(group => group !== operator && group.some(row =>
     normalizeHistoryAddress(row.address ?? "").unit === unit
     && !(sourceDate(row.license_start_date) ?? sourceDate(row.date_issued))));
-  if (undated) return { ...result, detail: "Other same-use operators have undated licenses here, so their sequence cannot be established." };
+  if (undated) return { ...result, reason: "undatedRecords", detail: "Other same-use operators have undated licenses here, so their sequence cannot be established." };
   const names = sameUnit.map(group => group[0].doing_business_as_name || group[0].legal_name || "Earlier operator");
   // The prior operator must precede the current license, not be a simultaneous tenant.
   const nonOverlapping = sameUnit.every(group => group.every(row => {
@@ -145,10 +145,10 @@ export function classifyCompetitorHistory(input: CompetitorHistoryInput, allRows
     const expiration = sourceDate(row.expiration_date);
     return date && date < first && expiration && expiration <= first;
   }));
-  if (sameUnit.length && !nonOverlapping) return { ...result, previousBusinesses: names,
+  if (sameUnit.length && !nonOverlapping) return { ...result, reason: "overlappingDates", previousBusinesses: names,
     detail: "Earlier same-use operators are recorded here, but overlapping or incomplete license dates do not establish a replacement." };
-  if (sameUnit.length) return { ...result, classification: "replacement", previousBusinesses: Array.from(new Set(names)),
+  if (sameUnit.length) return { ...result, classification: "replacement", reason: "none", previousBusinesses: Array.from(new Set(names)),
     detail: `Replacement in available license history. Previously licensed here: ${Array.from(new Set(names)).join("; ")}.` };
-  return { ...result, classification: "additional",
+  return { ...result, classification: "additional", reason: "none",
     detail: "New same-use location in available City license history: no earlier same-use operator was found at this location. This is not a verified opening date." };
 }

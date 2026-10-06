@@ -40,6 +40,20 @@ test("business rows use one name link, a place URL or Chicago Maps search, plain
   assert.doesNotMatch(search, /999/);
 });
 
+test("license history is the first inline item inside the existing meta strip", () => {
+  const markup = renderToStaticMarkup(
+    <ProjectUseBusinessRow
+      name="Northside Childcare"
+      address="14 N Main St"
+      distance={0.3}
+      projectUse="Day Care Center"
+      meta={["Day care center", "City license on file"]}
+    />,
+  );
+  assert.match(markup, /class="kyp-project-use-nearby-meta"><span><span class="kyp-lh-loading"/);
+  assert.match(markup, /kyp-lh-loading[^]*<\/span><\/span><span>Day care center<\/span>/);
+});
+
 test("shared nearby row typography is scoped and matches the approved compact scale", () => {
   const css = readFileSync("client/src/kyp-base.css", "utf8");
   assert.match(css, /\.kyp-project-use-nearby-name\{[^}]*font-size:13\.5px;font-weight:600/);

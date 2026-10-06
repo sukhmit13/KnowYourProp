@@ -1,0 +1,31 @@
+/* ============================================================
+   PATCH 37 - 12.6 / 12.7 competitor license history
+   Append to the END of client/src/kyp-base.css.
+
+   DELETE FIRST: kyp-base.css lines 439-452, the whole
+   .kyp-license-history-* family. Fourteen rules for one
+   feature, carrying three defects:
+
+     :449  .kyp-license-history-detail sets display:flex and NO
+           font-size. In the unknown branch its parent (:442)
+           sets none either, so the sentence inherits body type
+           at ~17px - larger than the business name above it.
+     :447  tints the Replacement tag amber. A replacement is not
+           a problem, and no outside authority set its polarity.
+     :439  .kyp-license-history-wrap takes flex-basis:100%, which
+           forces the history onto its own line ABOVE the meta
+           strip the row already has.
+
+   The replacement is seven rules. The history becomes the first
+   item in .kyp-project-use-nearby-meta (:436), which already
+   owns the middot separators, the muted type and the wrap.
+   ============================================================ */
+.kyp-lh{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;min-width:0}
+.kyp-lh .f{font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted);
+  overflow-wrap:anywhere}
+.kyp-lh .f+.f::before{content:"\00B7";margin-right:8px;color:var(--kyp-line)}
+.kyp-lh .f.src{color:var(--kyp-indigo);text-decoration:none;white-space:nowrap}
+.kyp-lh .f.src:hover{text-decoration:underline;text-underline-offset:2px}
+.kyp-pill.un{background:transparent;border:1px dashed var(--kyp-line);color:var(--kyp-muted);
+  padding:2px 8px}
+.kyp-lh-loading{font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted)}

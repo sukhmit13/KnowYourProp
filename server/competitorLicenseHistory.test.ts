@@ -34,7 +34,9 @@ test("provider failure is explicit unknown, cached briefly, and never a clean no
     const first = await getCompetitorLicenseHistory(input);
     const second = await getCompetitorLicenseHistory(input);
     assert.equal(first.classification, "unknown");
+    assert.equal(first.reason, "incomplete");
     assert.equal(second.classification, "unknown");
+    assert.equal(second.reason, "incomplete");
     assert.match(first.detail, /HTTP 503/);
     assert.equal(requests, 1);
   } finally { globalThis.fetch = oldFetch; }
@@ -43,5 +45,6 @@ test("provider failure is explicit unknown, cached briefly, and never a clean no
 test("addresses outside Chicago do not get classified using Chicago-only coverage", async () => {
   const result = await getCompetitorLicenseHistory({ name: "Daycare", address: "100 Test Ave, Evanston, IL", projectUse: "Day Care Center" });
   assert.equal(result.classification, "unknown");
+  assert.equal(result.reason, "useUnsupported");
   assert.match(result.detail, /does not cover/);
 });

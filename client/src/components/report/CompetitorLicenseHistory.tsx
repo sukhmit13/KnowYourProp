@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { CompetitorHistoryInput, CompetitorHistoryResult } from "../../../../shared/competitorHistory";
+import type { CompetitorHistoryInput, CompetitorHistoryReason, CompetitorHistoryResult } from "../../../../shared/competitorHistory";
 
 const HISTORY_ENDPOINT = "/api/competitor-license-history";
 const HISTORY_CAVEAT = "City license history can help identify an earlier operator, but it cannot prove an actual opening date or net capacity.";
+const HISTORY_REASONS: CompetitorHistoryReason[] = ["none", "incomplete", "useUnsupported", "noUniqueMatch", "noStartDate", "ambiguousUnit", "undatedRecords", "overlappingDates"];
 
 export interface CompetitorLicenseHistoryDisplayProps {
   result?: CompetitorHistoryResult;
@@ -33,43 +34,52 @@ function formatLicenseDate(value: string | null): string | null {
   return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(parsed);
 }
 
+const REASON_LABEL: Record<string, string> = {
+  incomplete: "records incomplete",
+  useUnsupported: "use not matched",
+  noUniqueMatch: "no matching record",
+  noStartDate: "no start date",
+  ambiguousUnit: "unit not identified",
+  undatedRecords: "undated records",
+  overlappingDates: "overlapping dates",
+};
+
+function licenseYear(value: string | null): string | null {
+  const match = /^(\d{4})/.exec(value ?? "");
+  return match ? match[1] : null;
+}
+
 export function CompetitorLicenseHistoryDisplay({ result, failed = false, loading = false }: CompetitorLicenseHistoryDisplayProps) {
-  if (loading) return <span className="kyp-license-history-loading" role="status">Checking City license history…</span>;
+  if (loading) return <span className="kyp-lh-loading" role="status">Checking license history…</span>;
+
+  const sourceUrl = safeSourceUrl(result?.sourceUrl);
+  const source = sourceUrl
+    ? <a className="f src" href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open City license-history source">Source</a>
+    : null;
+
   if (failed || !result || result.classification === "unknown") {
-    const sourceUrl = safeSourceUrl(result?.sourceUrl);
+    const label = REASON_LABEL[result?.reason ?? ""] ?? "not established";
     return (
-      <div className="kyp-license-history-unknown-wrap">
-        {result?.firstLicenseDate && <span className="kyp-license-history-date">Earliest license: {formatLicenseDate(result.firstLicenseDate)}</span>}
-        <span className="kyp-license-history-unknown" title={result?.detail || HISTORY_CAVEAT}>
-          History unavailable or insufficient evidence
-          {sourceUrl && <> · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source</a></>}
-        </span>
-        {result?.detail && <span className="kyp-license-history-detail">{result.detail}</span>}
-        <span className="kyp-license-history-caveat">{HISTORY_CAVEAT}</span>
-      </div>
+      <span className="kyp-lh">
+        <span className="kyp-pill un" title={result?.detail || HISTORY_CAVEAT}>Unclear</span>
+        <span className="f">{label}</span>
+        {source}
+      </span>
     );
   }
 
-  const sourceUrl = safeSourceUrl(result.sourceUrl);
-  const date = formatLicenseDate(result.firstLicenseDate);
+  const year = licenseYear(result.firstLicenseDate);
+  const full = formatLicenseDate(result.firstLicenseDate);
+  const prior = result.previousBusinesses.join(", ");
   return (
-    <div className={`kyp-license-history ${result.classification}`} aria-label="Competitor license history">
-      <div className="kyp-license-history-top">
-        <span className="kyp-license-history-tag">
-          {result.classification === "additional" ? "Additional location" : "Replacement"}
-        </span>
-        {result.classification === "additional" && <span className="kyp-license-history-qualification">Within available City license history</span>}
-        {date && <span className="kyp-license-history-date">Earliest license: {date}</span>}
-      </div>
-      {result.classification === "replacement" && result.previousBusinesses.length > 0 && (
-        <div className="kyp-license-history-previous">Prior operator{result.previousBusinesses.length > 1 ? "s" : ""}: {result.previousBusinesses.join(", ")}</div>
-      )}
-      <div className="kyp-license-history-detail">
-        <span title={result.detail}>{result.detail || HISTORY_CAVEAT}</span>
-        {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open City license-history source">Source</a>}
-      </div>
-      <div className="kyp-license-history-caveat">{HISTORY_CAVEAT}</div>
-    </div>
+    <span className="kyp-lh" aria-label="Competitor license history">
+      <span className="kyp-pill ind" title={result.detail}>
+        {result.classification === "additional" ? "New here" : "Replaced"}
+      </span>
+      {year && <span className="f" title={full ? `Earliest license ${full}` : undefined}>since {year}</span>}
+      {result.classification === "replacement" && prior && <span className="f">after {prior}</span>}
+      {source}
+    </span>
   );
 }
 
@@ -91,6 +101,7 @@ function CompetitorLicenseHistoryQuery({ input }: { input: CompetitorHistoryInpu
       if (!response.ok) throw new Error("License history request failed");
       const result = await response.json();
       if (!["additional", "replacement", "unknown"].includes(result?.classification)
+        || !HISTORY_REASONS.includes(result?.reason)
         || !Array.isArray(result.previousBusinesses) || typeof result.detail !== "string") {
         throw new Error("Invalid license history response");
       }
@@ -109,7 +120,7 @@ function CompetitorLicenseHistoryQuery({ input }: { input: CompetitorHistoryInpu
 
 export default function CompetitorLicenseHistory(props: CompetitorLicenseHistoryProps) {
   const [visible, setVisible] = useState(false);
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const element = elementRef.current;
@@ -129,7 +140,7 @@ export default function CompetitorLicenseHistory(props: CompetitorLicenseHistory
   }, [visible]);
 
   return (
-    <div ref={elementRef} className="kyp-license-history-wrap">
+    <span ref={elementRef}>
       {visible
         ? <CompetitorLicenseHistoryQuery input={{
             name: props.name,
@@ -138,6 +149,6 @@ export default function CompetitorLicenseHistory(props: CompetitorLicenseHistory
             ...(props.licenseNumber ? { licenseNumber: props.licenseNumber } : {}),
           }} />
         : <CompetitorLicenseHistoryDisplay loading />}
-    </div>
+    </span>
   );
 }

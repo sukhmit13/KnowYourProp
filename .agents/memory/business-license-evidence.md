@@ -19,9 +19,9 @@ Both Corridor Intelligence and New License Issuances Nearby must distinguish inc
 
 When starting with nearby competitors, check each location's prior same-use business history before calling it an addition.
 
-**Why:** The user confirmed that a new daycare license at an address previously occupied by a daycare must be considered as a possible replacement, just as in the existing additions-versus-replacements analysis.
+**Why:** The user confirmed that a new daycare license at an address previously occupied by a daycare must be checked for replacement, just as in the existing additions-versus-replacements analysis.
 
-**How to apply:** Match the selected project use in both current competitors and prior location records. Keep additional locations, possible replacements, established operators, and insufficient-history cases distinct. A replacement daycare is not automatically added childcare capacity; any capacity change needs separate evidence.
+**How to apply:** Match the selected project use in both current competitors and prior location records. Keep additions, replacements, and insufficient-history cases distinct. A replacement daycare is not automatically added childcare capacity; any capacity change needs separate evidence.
 
 Display competitor-history classifications as tags within Nearby Competitors, keeping their geographic scope separate from area-level demand and supply.
 
@@ -35,11 +35,17 @@ Use both existing Google Places and nearby-license/daycare lists as starting poi
 
 **How to apply:** Keep both lists intact and enrich their business rows with earliest observed licensing at that location and evidence-backed addition/replacement history for the selected use. Resolve identities internally without adding unmatched-source or inferred operating-status tags. Use Google's explicit closed status where applicable; do not infer closure from absence in either source. Insufficient history must not become a confirmed start date or addition.
 
-For a clear prior same-use operator sequence at the same location, use “Replacement,” not “Possible replacement.” A completed search with no earlier same-use operator supports an addition label scoped to the available City license history.
+For a clear prior same-use operator sequence at the same location, use definite replacement language, not “Possible replacement.” A completed search with no earlier same-use operator supports an addition label scoped to the available City license history.
 
 **Why:** The user explicitly requested definite replacement/addition tags based on checking the address's prior same-use license records.
 
 **How to apply:** Separate predecessors from simultaneous tenants and distinct suites before labeling a replacement. Do not turn incomplete retrieval or missing historical coverage into a claim that a business never existed there, and do not call a licensing date a company formation or verified opening date.
+
+Replacement is neutral business turnover, not a negative verdict. Repeated qualifications belong in each independently readable subsection's footer rather than on every business row.
+
+**Why:** The supplied design instructions explicitly reject warning colors for replacements: taking over a former operator's space can be consistent with a strong operator, and no outside authority assigned a negative polarity.
+
+**How to apply:** Keep additions and replacements equally neutral in future business-history summaries. Preserve detailed evidence without letting repeated boilerplate dominate the business names.
 
 Preserve both insight views: business arrivals/turnover and changing offerings, alongside commercial occupancy/expansion. Do not discard a new operator simply because it enters an existing commercial space.
 

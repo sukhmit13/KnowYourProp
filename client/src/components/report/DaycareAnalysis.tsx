@@ -517,7 +517,8 @@ export function DaycareAnalysis({
                 ]} />
                 {licensedRows.length ? <ProjectUseBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
                   : <div className="kyp-status-empty" role="status">No matching day-care business-license records were returned.</div>}
-                <Evidence>Cached records from the City of Chicago Business Licenses dataset r5kz-chrr, matched by location; snapshot generated 2026-06-05. These records do not establish current operation, current licensure, or expiration. The endpoint returns up to 20 records within the requested radius. Business names link to a Google Maps search for the name and address because the city-license records do not provide Maps listing URLs.</Evidence>
+                <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date and does not tell you how many children a site is licensed for.
+                  {" "}Source: City of Chicago Business Licenses r5kz-chrr, snapshot 2026-06-05, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>
               </>
             ) : <div className="kyp-status-empty" role="status">City business-license daycare records are not available.</div>}
         </div>
@@ -533,7 +534,7 @@ export function DaycareAnalysis({
           confirmed={googleConfirmed}
           searchTerm={googleSearchTerm}
           projectUse="Day Care Center"
-          footer={<>Source: Google Maps Places. Results use the existing confirmed project-use search term; they do not identify licensed providers or this address. Ratings are Google user ratings, not a quality measure.</>}
+          footer={<><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. License history is from City records, not Google; its year is the first observed record at the location, not a verified opening date. Source: Google Maps Places. Results use the existing confirmed project-use search term; they do not identify licensed providers or this address. Ratings are Google user ratings, not a quality measure.</>}
         />
       </section>
     </div>

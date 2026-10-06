@@ -67,11 +67,11 @@ export async function fetchCompetitorAddressHistory(address: string): Promise<Hi
 
 export async function getCompetitorLicenseHistory(input: CompetitorHistoryInput) {
   const city = input.address.split(",")[1]?.trim();
-  if (city && !/^chicago(?:\s+il)?$/i.test(city)) return unknownHistory("City of Chicago license history does not cover this address.");
+  if (city && !/^chicago(?:\s+il)?$/i.test(city)) return unknownHistory("City of Chicago license history does not cover this address.", "useUnsupported");
   try {
     const rows = await fetchCompetitorAddressHistory(input.address);
     return classifyCompetitorHistory(input, rows);
   } catch (error) {
-    return unknownHistory(error instanceof Error ? error.message : "City license history could not be retrieved.");
+    return unknownHistory(error instanceof Error ? error.message : "City license history could not be retrieved.", "incomplete");
   }
 }
