@@ -2323,26 +2323,11 @@ export function useVehicleOwnership(communityArea: string | null | undefined) {
   });
 }
 
-export interface SeniorsData {
-  communityArea: string;
-  communityNumber: number;
-  totalPopulation: number;
-  population65Plus: number;
-  pct65Plus: number;
-  age65to74: number;
-  age75to84: number;
-  age85Plus: number;
-  seniorsLivingAlone: number;
-  pctSeniorsLivingAlone: number;
-  seniorDemandLevel: 'high' | 'moderate' | 'low';
-  comparedToCityAvg: string;
-  citywideRank: number;
-  rankDescription: string;
-}
+export type SeniorsData = import("@shared/seniorData").VerifiedSeniorData;
 
 export function useSeniorsData(communityArea: string | null | undefined) {
   return useQuery<SeniorsData | null>({
-    queryKey: ['/api/seniors', communityArea],
+    queryKey: ['/api/seniors', communityArea, 'official-v1'],
     enabled: !!communityArea,
     queryFn: async () => {
       if (!communityArea) return null;
@@ -2356,25 +2341,11 @@ export function useSeniorsData(communityArea: string | null | undefined) {
   });
 }
 
-export interface SeniorsZipData {
-  zipCode: string;
-  totalPopulation: number;
-  population65Plus: number;
-  pct65Plus: number;
-  age65to74: number;
-  age75to84: number;
-  age85Plus: number;
-  seniorsLivingAlone: number;
-  pctSeniorsLivingAlone: number;
-  seniorDemandLevel: 'high' | 'moderate' | 'low';
-  comparedToCityAvg: string;
-  citywideRank: number;
-  rankDescription: string;
-}
+export type SeniorsZipData = import("@shared/seniorData").VerifiedSeniorData;
 
 export function useSeniorsZipData(zipCode: string | null | undefined) {
   return useQuery<SeniorsZipData | null>({
-    queryKey: ['/api/seniors-zip', zipCode],
+    queryKey: ['/api/seniors-zip', zipCode, 'official-v1'],
     enabled: !!zipCode,
     queryFn: async () => {
       if (!zipCode) return null;

@@ -6,6 +6,8 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { cachedSeniorCommunity } from './seniorCommunityRefresh';
+import type { VerifiedSeniorData } from '../shared/seniorData';
 
 const DATA_DIR = path.join(process.cwd(), 'server/data/demographics');
 
@@ -21,22 +23,9 @@ export interface VehicleOwnershipEntry {
   comparedToCityAvg: string;
 }
 
-export interface SeniorsEntry {
-  communityArea: string;
-  communityNumber: number;
-  totalPopulation: number;
-  population65Plus: number;
-  pct65Plus: number;
-  seniorsLivingAlone: number;
-  pctSeniorsLivingAlone: number;
-  seniorDemandLevel: string;
-  comparedToCityAvg: string;
-  citywideRank: number;
-  rankDescription: string;
-}
+export type SeniorsEntry = VerifiedSeniorData;
 
 let vehicleData: VehicleOwnershipEntry[] | null = null;
-let seniorsData: SeniorsEntry[] | null = null;
 
 function loadJson<T>(file: string): T[] {
   try {
@@ -55,8 +44,5 @@ export function getVehicleOwnership(communityArea: string | null | undefined): V
 }
 
 export function getSeniorsData(communityArea: string | null | undefined): SeniorsEntry | null {
-  if (!communityArea) return null;
-  if (!seniorsData) seniorsData = loadJson<SeniorsEntry>('seniors_living_alone.json');
-  const norm = communityArea.trim().toLowerCase();
-  return seniorsData.find(d => d.communityArea.toLowerCase() === norm) || null;
+  return cachedSeniorCommunity(communityArea);
 }

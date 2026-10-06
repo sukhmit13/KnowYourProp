@@ -1754,9 +1754,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 </h4>
                 {isLoadingSeniors ? <Skeleton className="h-10 w-full" /> : seniorsData ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    {seniorsData.population65Plus !== undefined && <div className="flex justify-between"><span className="text-muted-foreground">Seniors (65+):</span><span className="font-medium">{seniorsData.population65Plus.toLocaleString()}</span></div>}
-                    {seniorsData.pct65Plus !== undefined && <div className="flex justify-between"><span className="text-muted-foreground">Senior %:</span><span className="font-medium">{seniorsData.pct65Plus}%</span></div>}
-                    {seniorsData.seniorsLivingAlone !== undefined && <div className="flex justify-between"><span className="text-muted-foreground">Living Alone:</span><span className="font-medium">{seniorsData.seniorsLivingAlone.toLocaleString()} ({seniorsData.pctSeniorsLivingAlone}%)</span></div>}
+                    <div className="flex justify-between"><span className="text-muted-foreground">Seniors (65+):</span><span className="font-medium">{seniorsData.population65Plus?.toLocaleString("en-US", { maximumFractionDigits: 0 }) ?? "Unavailable"}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Senior %:</span><span className="font-medium">{seniorsData.pct65Plus == null ? "Unavailable" : `${seniorsData.pct65Plus}%`}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Living Alone:</span><span className="font-medium">{seniorsData.seniorsLivingAlone == null ? "Unavailable" : `${seniorsData.seniorsLivingAlone.toLocaleString()}${seniorsData.pctSeniorsLivingAlone == null ? "" : ` (${seniorsData.pctSeniorsLivingAlone}%)`}`}</span></div>
+                    <div className="text-muted-foreground">{seniorsData.source} · ACS {seniorsData.dataYear! - 4}–{seniorsData.dataYear}{seniorsData.refreshWarning ? ` · ${seniorsData.refreshWarning}` : ""}</div>
                     {seniorsData.seniorDemandLevel && <div className="flex justify-between"><span className="text-muted-foreground">Demand Level:</span><span className={`font-medium ${seniorsData.seniorDemandLevel === 'high' ? 'text-muted-foreground' : seniorsData.seniorDemandLevel === 'moderate' ? 'text-muted-foreground' : 'text-foreground'}`}>{seniorsData.seniorDemandLevel}</span></div>}
                   </div>
                 ) : (

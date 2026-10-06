@@ -1055,11 +1055,13 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     const sr = getSeniorsData(geo?.communityArea);
     if (sr) {
       extraLines.push(`\nSENIOR POPULATION (${sr.communityArea} community area):`);
-      extraLines.push(`  Residents 65+: ${sr.population65Plus.toLocaleString()} (${sr.pct65Plus}% of population)`);
-      extraLines.push(`  Seniors Living Alone: ${sr.seniorsLivingAlone.toLocaleString()} (${sr.pctSeniorsLivingAlone}% of seniors)`);
-      extraLines.push(`  Senior Demand Level: ${sr.seniorDemandLevel} — ${sr.comparedToCityAvg} (${sr.rankDescription})`);
+      extraLines.push(`  Source: ${sr.source}; ACS ${sr.dataYear! - 4}–${sr.dataYear}; retrieved ${sr.retrievedAt}.`);
+      extraLines.push(`  Residents 65+: ${sr.population65Plus?.toLocaleString() ?? 'unavailable'} (${sr.pct65Plus ?? 'unavailable'}% of population)`);
+      extraLines.push(`  Seniors Living Alone: ${sr.seniorsLivingAlone?.toLocaleString() ?? 'unavailable from this community-area source'}; share ${sr.pctSeniorsLivingAlone ?? 'unavailable'}.`);
+      if (sr.refreshWarning) extraLines.push(`  Refresh warning: ${sr.refreshWarning}`);
+      extraLines.push('  These population estimates do not establish assisted-living demand, care needs, occupancy, or provider supply. Do not substitute ZIP data for community-area data.');
     } else {
-      extraLines.push('\nSENIOR POPULATION: [EXTRACTION FAILED — no community area resolved for this address, so senior population data could not be read. Do not state or imply anything about the senior population.]');
+      extraLines.push('\nSENIOR POPULATION: [VERIFIED DATA UNAVAILABLE — no verified community-area senior snapshot could be read. Do not state or imply anything about the senior population.]');
     }
   }
 
@@ -4239,58 +4241,23 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === SENIORS LIVING ALONE DATA ===
   
-  let seniorsData: any[] | null = null;
-  
-  function loadSeniorsData(): any[] {
-    if (seniorsData) return seniorsData;
-    try {
-      const seniorsPath = path.join(__dirname, 'data', 'demographics', 'seniors_living_alone.json');
-      if (fs.existsSync(seniorsPath)) {
-        seniorsData = JSON.parse(fs.readFileSync(seniorsPath, 'utf-8'));
-        console.log(`Loaded seniors data for ${seniorsData?.length || 0} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading seniors data:', err);
-    }
-    return seniorsData || [];
-  }
-  
   app.get('/api/seniors/:communityArea', async (req, res) => {
-    const communityArea = decodeURIComponent(req.params.communityArea);
+    const communityArea = req.params.communityArea;
     if (!communityArea) {
       return res.status(400).json({ message: "Community area name required" });
     }
     
-    const data = loadSeniorsData();
-    const areaData = data.find((d: any) => 
-      d.communityArea.toLowerCase() === communityArea.toLowerCase() ||
-      d.communityArea.toUpperCase() === communityArea.toUpperCase()
-    );
-    
-    if (!areaData) {
-      return res.status(404).json({ message: "No seniors data available for this community area" });
+    try {
+      const { getSeniorCommunity } = await import('./seniorCommunityRefresh');
+      const areaData = await getSeniorCommunity(communityArea);
+      if (!areaData) return res.status(404).json({ message: "No verified seniors data available for this community area" });
+      res.json(areaData);
+    } catch {
+      res.status(503).json({ message: "Verified senior source unavailable; no generated values substituted" });
     }
-    
-    res.json(areaData);
   });
 
   // === SENIORS ZIP DATA ===
-  
-  let seniorsZipData: any[] | null = null;
-  
-  function loadSeniorsZipData(): any[] {
-    if (seniorsZipData) return seniorsZipData;
-    try {
-      const seniorsZipPath = path.join(__dirname, 'data', 'demographics', 'seniors_zip.json');
-      if (fs.existsSync(seniorsZipPath)) {
-        seniorsZipData = JSON.parse(fs.readFileSync(seniorsZipPath, 'utf-8'));
-        console.log(`Loaded seniors ZIP data for ${seniorsZipData?.length || 0} ZIP codes`);
-      }
-    } catch (err) {
-      console.error('Error loading seniors ZIP data:', err);
-    }
-    return seniorsZipData || [];
-  }
   
   app.get('/api/seniors-zip/:zipCode', async (req, res) => {
     const zipCode = req.params.zipCode;
@@ -4298,14 +4265,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
     }
     
-    const data = loadSeniorsZipData();
-    const zipData = data.find((d: any) => d.zipCode === zipCode);
-    
-    if (!zipData) {
-      return res.status(404).json({ message: "No seniors data available for this ZIP code" });
+    try {
+      const { getSeniorZIP } = await import('./officialSeniors');
+      res.json(await getSeniorZIP(zipCode));
+    } catch {
+      res.status(503).json({ message: "Verified senior Census source unavailable; no generated values substituted" });
     }
-    
-    res.json(zipData);
   });
 
   // === CHILDCARE CAPACITY DATA ===

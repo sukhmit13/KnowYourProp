@@ -20,3 +20,9 @@ The verified browser export offers community areas but not a comparable ZIP capa
 **Why:** Population/workforce and capacity have different release years, and some exported years contain unpopulated fields. CCAP counts also differ in provider universe and age cohort from licensed slots.
 
 **How to apply:** Date each measure separately, retain older ZIP capacity transparently until a comparable official export is verified, leave unavailable older-child community workforce values unknown, and never divide CCAP children by licensed capacity as an occupancy rate.
+
+CMAP's official community-area snapshot provides senior age cohorts, but its verified export does not supply age-65+ living-alone counts. ZIP Census data supplies both; those ZIP values must not be substituted for community areas.
+
+**Why:** The source audit found genuine community-area age counts alongside legacy, generated living-alone figures. Filling the missing community metric from a ZIP would introduce a geographic mismatch and falsely imply source coverage.
+
+**How to apply:** Verify each CMAP release's ACS period using its publisher field crosswalk, not its publication year. Leave community living-alone counts, shares and ranks unknown until a comparable official source is verified. Preserve fractional CMAP estimates internally and round counts only for display. Census B09020 living-alone share uses its population 65+ universe, including group quarters—not total households or total population.

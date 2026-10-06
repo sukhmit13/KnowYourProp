@@ -155,7 +155,7 @@ function verifiedSeniorRank(data: SeniorsRecord): string | null {
   const match = data.rankDescription?.match(/\(#\s*(\d+)\s+of\s+(\d+)(?:\s+([^)]*))?\)/i);
   const rank = Number(match?.[1]);
   const denominator = Number(match?.[2]);
-  if (!match || !Number.isInteger(data.citywideRank) || data.citywideRank < 1 || rank !== data.citywideRank || !Number.isInteger(denominator) || denominator < rank) return null;
+  if (!match || data.citywideRank == null || !Number.isInteger(data.citywideRank) || data.citywideRank < 1 || rank !== data.citywideRank || !Number.isInteger(denominator) || denominator < rank) return null;
   const denominatorType = /zip/i.test(match[3] ?? "") ? "ZIP codes" : /community area/i.test(match[3] ?? "") ? "community areas" : "records";
   return `${ordinal(rank)}-highest living-alone share · ${denominator} ${denominatorType}`;
 }
@@ -169,35 +169,50 @@ export function SeniorPopulationPanel({
   scope: "zip" | "community";
   areaLabel: string;
 }) {
-  if (loading) return <PanelState loading label="senior population" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}`} source="Stored ACS-based planning estimates; counts are derived from percentage inputs" />;
+  if (loading) return <PanelState loading label="senior population" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}`} source="Verified Census ACS / CMAP snapshots; unavailable measures remain unknown" />;
   if (!data) return <>
     {error ? <ErrorStatus message="Senior population data could not be loaded." onRetry={onRetry} /> : <div className="kyp-status-empty" role="status">Senior population data is not available for this area.</div>}
-    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}. Source: stored ACS-based planning estimates; no usable source record was returned.</div>
+    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}. Source: Census ACS / CMAP; no verified source record was returned. No generated estimates are substituted.</div>
   </>;
   const ages = [
     ["65–74", data.age65to74],
     ["75–84", data.age75to84],
     ["85+", data.age85Plus],
   ] as const;
-  const maxAge = Math.max(1, ...ages.map(([, value]) => value));
+  const maxAge = Math.max(1, ...ages.map(([, value]) => value ?? 0));
   const rank = verifiedSeniorRank(data);
+  const count = (value: number | null) => value?.toLocaleString("en-US", { maximumFractionDigits: 0 }) ?? "—";
+  const percent = (value: number | null) => value == null ? "Share unavailable" : `${value}%`;
+  const sourcePeriod = data.dataYear ? `${data.dataYear - 4}–${data.dataYear}` : "Period unavailable";
   return <>
     <div className="kyp-blocks four">
-      <div className="kyp-block slate count"><div><div className="bv">{data.population65Plus.toLocaleString()}</div><div className="bl">Population 65+</div><div className="bd">{data.pct65Plus}% of area population</div></div></div>
-      <div className="kyp-block slate count"><div><div className="bv">{data.seniorsLivingAlone.toLocaleString()}</div><div className="bl">Seniors living alone</div><div className="bd">{data.pctSeniorsLivingAlone}% of seniors</div>{rank && <div className="chip rank">{rank}</div>}</div></div>
-      <div className="kyp-block slate count"><div><div className="bv">{data.age85Plus.toLocaleString()}</div><div className="bl">Age 85+</div></div></div>
-      <div className="kyp-block slate count"><div><div className="bv">{data.totalPopulation.toLocaleString()}</div><div className="bl">Total population</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{count(data.population65Plus)}</div><div className="bl">Population 65+</div><div className="bd">{percent(data.pct65Plus)}{data.pct65Plus != null && " of area population"}</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{count(data.seniorsLivingAlone)}</div><div className="bl">Seniors living alone</div><div className="bd">{data.seniorsLivingAlone == null ? "Not available from this source" : `${percent(data.pctSeniorsLivingAlone)}${data.pctSeniorsLivingAlone != null ? " of seniors" : ""}`}</div>{rank && <div className="chip rank">{rank}</div>}</div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{count(data.age85Plus)}</div><div className="bl">Age 85+</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{count(data.totalPopulation)}</div><div className="bl">Total population</div></div></div>
     </div>
-    <BandScale active={data.seniorDemandLevel} labels={["Low share", "Moderate share", "High share"]} ranges={["<28%", "28–<38%", "≥38%"]} />
+    {data.pctSeniorsLivingAlone != null && <BandScale active={data.seniorDemandLevel} labels={["Low share", "Moderate share", "High share"]} ranges={["<28%", "28–<38%", "≥38%"]} />}
     <div className="kyp-charttitle">Age breakdown, 65 and over</div>
     <div>
       {ages.map(([label, value]) => <div className="kyp-hbar" key={label}>
         <div className="hl"><i className="tick ind" />{label}</div>
-        <div className="htrack"><i className="ind" style={{ width: `${Math.max(0, Math.min(100, value / maxAge * 100))}%` }}><b className="hbar-count">{value.toLocaleString()}</b></i></div>
-        <div className="hv">{value.toLocaleString()}</div>
+        <div className="htrack"><i className="ind" style={{ width: `${Math.max(0, Math.min(100, (value ?? 0) / maxAge * 100))}%` }}><b className="hbar-count">{count(value)}</b></i></div>
+        <div className="hv">{count(value)}</div>
       </div>)}
     </div>
-    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}. Source: stored ACS-based planning estimates. Age-cohort and living-alone counts are derived by applying stored percentages to population, not independently observed ACS counts. The rank compares the percentage of seniors living alone, highest first, and is shown only when its rank and comparison-set size agree with the source description. Age 85+ is included within population 65+; living-alone counts overlap age cohorts and must not be added to them. The bands measure living-alone share among seniors: low &lt;28%, moderate 28–&lt;38%, high ≥38%. These cut points are a product planning convention, not a published standard. Slate indicates context, not a verdict: these figures do not measure care-provider supply.</div>
+    <div className="kyp-src">
+      Scope: {scope === "zip" ? "ZIP (Census ZCTA)" : "Community area"} {areaLabel}. Source: {data.source ?? "Verified source unavailable"}; ACS {sourcePeriod}.
+      {data.retrievedAt && <> Verified snapshot retrieved {new Date(data.retrievedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}.</>}
+      {data.sourceUrl && <> <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer">Source data</a>.</>}
+      {" "}Age counts come from ACS B01001{scope === "community" ? " as published by CMAP for community areas" : ", summed across male and female age cells"}; they are survey estimates, not generated percentages applied to population.
+      {scope === "community" && <> CMAP may publish fractional population estimates; displayed counts are rounded to the nearest person while source values and percentage calculations retain their precision.</>}
+      {scope === "zip" && <> Living alone sums B09020_015E and B09020_018E; its share uses B09020's total population 65+, including group quarters{data.livingAloneDenominator != null ? ` (${count(data.livingAloneDenominator)})` : ""}. ZCTAs can cross Chicago's boundary; ranks compare only the complete verified Chicago-ZCTA comparison set for the same ACS period, highest living-alone share first.</>}
+      {data.unavailableReason && <> {data.unavailableReason}</>}
+      {" "}Age 85+ is included within population 65+; living-alone counts overlap age cohorts and must not be added to them.
+      {data.pctSeniorsLivingAlone != null && <> The bands measure living-alone share among seniors: low &lt;28%, moderate 28–&lt;38%, high ≥38%. These cut points are a product planning convention, not a published standard.</>}
+      {" "}Slate indicates context, not a verdict: these figures do not measure care-provider supply, care needs, or assisted-living demand.
+      {data.refreshWarning && <> {data.refreshWarning}</>}
+    </div>
   </>;
 }
 

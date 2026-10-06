@@ -87,6 +87,51 @@ test("senior population keeps four counts, three age bars, and one neutral livin
   assert.match($(".kyp-src").text(), /planning convention/);
 });
 
+test("verified community senior counts preserve the layout without inventing living-alone figures", () => {
+  const data = {
+    ...seniors, seniorsLivingAlone: null, pctSeniorsLivingAlone: null,
+    seniorDemandLevel: null, citywideRank: null, rankDescription: null,
+    source: "CMAP Community Data Snapshots — Census ACS 5-Year Estimates",
+    dataYear: 2024, retrievedAt: "2026-10-06T00:00:00Z", verified: true,
+    unavailableReason: "Living alone is not available from this community-area export.",
+    refreshWarning: "Refresh failed; showing the last verified snapshot.",
+  };
+  const markup = html(<SeniorPopulationPanel data={data} loading={false} scope="community" areaLabel="West Town" />);
+  const $ = load(markup);
+  assert.equal($(".kyp-blocks.four > .kyp-block").length, 4);
+  assert.equal($(".kyp-hbar").length, 3);
+  assert.match($(".kyp-block").eq(1).text(), /—[\s\S]*Not available/);
+  assert.equal($(".chip.rank").length, 0);
+  assert.equal($(".kyp-band").length, 0);
+  assert.match($(".kyp-src").text(), /CMAP.*2020–2024/);
+  assert.match($(".kyp-src").text(), /last verified snapshot/);
+  assert.doesNotMatch(markup, /null%|NaN|Infinity|undefined|stored ACS-based planning estimates/);
+});
+
+test("verified ZIP senior evidence names its Census cells, denominator and ZCTA limitations", () => {
+  const markup = html(<SeniorPopulationPanel data={{
+    ...seniors, zipCode: "60618", dataYear: 2024, source: "U.S. Census Bureau",
+    livingAloneDenominator: 4812, rankDescription: "Living-alone share (#12 of 55 ZIP codes)",
+  }} loading={false} scope="zip" areaLabel="60618" />);
+  assert.match(markup, /B01001/);
+  assert.match(markup, /B09020_015E/);
+  assert.match(markup, /B09020_018E/);
+  assert.match(markup, /group quarters/);
+  assert.match(markup, /cross Chicago/);
+  assert.match(markup, /12th-highest living-alone share/);
+  assert.match(markup, /55 ZIP codes/);
+  assert.doesNotMatch(markup, /stored ACS-based planning estimates/);
+});
+
+test("fractional CMAP count estimates round only in the display", () => {
+  const data = { ...seniors, population65Plus: 2016.206527554847, age85Plus: 210.53 };
+  const $ = load(html(<SeniorPopulationPanel data={data} loading={false} scope="community" areaLabel="O'Hare" />));
+  assert.equal($(".bv").eq(0).text(), "2,016");
+  assert.equal($(".bv").eq(2).text(), "211");
+  assert.match($(".kyp-src").text(), /source values.*retain their precision/);
+  assert.equal(data.population65Plus, 2016.206527554847);
+});
+
 test("vehicle bands are neutral and the one-vehicle residual shows its numeric working", () => {
   const $ = load(html(<VehicleOwnershipPanel data={vehicles} loading={false} areaLabel="West Town" />));
   assert.equal($(".kyp-blocks .kyp-block").length, 3);

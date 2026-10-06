@@ -5,6 +5,8 @@ import { execSync } from 'child_process';
 import { latestACSYear, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM } from "./iecamRefresh";
 import { refreshCCAP } from "./ccapRefresh";
+import { refreshSeniorCommunities } from "./seniorCommunityRefresh";
+import { refreshSeniorZIPs } from "./officialSeniors";
 import { refreshEVRegistrations } from './evRegistrations';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -745,6 +747,8 @@ async function refreshDemographicSources(): Promise<void> {
     latestACSYear().then(() => warmOfficialZIPs()).catch(() => console.warn("[demographics-refresh] Census update unavailable; verified snapshots retained")),
     refreshIECAM().catch(() => console.warn("[demographics-refresh] IECAM update unavailable; verified snapshots retained")),
     refreshCCAP().catch(() => console.warn("[demographics-refresh] CCAP update unavailable; verified snapshots retained")),
+    refreshSeniorCommunities().catch(() => console.warn("[demographics-refresh] CMAP senior update unavailable; verified snapshots retained")),
+    refreshSeniorZIPs().catch(() => console.warn("[demographics-refresh] Census senior update unavailable; verified snapshots retained")),
     refreshDayCenters().catch(() => console.warn("[demographics-refresh] Daycare license update failed; prior snapshot retained")),
   ]);
 }
