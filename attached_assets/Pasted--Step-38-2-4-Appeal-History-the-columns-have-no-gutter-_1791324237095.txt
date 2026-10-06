@@ -1,0 +1,282 @@
+# Step 38 — §2.4 Appeal History: the columns have no gutter
+
+Audited against **`ccbc449`** ("Published your App"), the current `origin/main`.
+
+One CSS block appended, four edits in one file. No component is rewritten, nothing is deleted, and
+no other table on the site changes.
+
+---
+
+## The problem
+
+`.kyp-dtab td` sets `padding:10px 0` (`kyp-base.css:1082`). **Zero horizontal padding.** Every
+`.kyp-dtab` table relies on its content not filling the cells, and in the other ten tables that
+holds. In the appeal table it does not: five columns, two of which carry a `Land 119,574 · Bldg
+4,555` sub-line about 23 characters wide, both right-aligned.
+
+Measured in a headless browser against the shipped stylesheet, on the TY2021 row:
+
+| Table width | Gap between the Assessor sub-line and the Board of Review sub-line |
+|---|---|
+| 1,292px | **0px** |
+| 1,242px | **0px** |
+| 1,192px | **0px** |
+
+It renders as one string:
+
+```
+Land 119,574 · Bldg 4,555Land 119,574 · Bldg 4,555
+```
+
+That is what is on screen. It is not a wrapping accident at one width — once the table is narrower
+than about 1,350px the gap is pinned at zero and stays there, because there is no padding to fall
+back on. The columns only *looked* separated on a wide monitor.
+
+Three more problems follow, plus one that is content rather than layout:
+
+**The header row belongs to a different table than the body.** `Filed by` inherits
+`text-align:right` from `:1082`; `:1108` re-left-aligns only the *first* child. Distance from each
+header's text to the edge of the data under it, measured at 1,500px:
+
+| Column | Today | After |
+|---|---|---|
+| TAX YEAR / REASON | 0px | 0px |
+| ASSESSOR | 0px | 0px |
+| BOARD OF REVIEW | 0px | 0px |
+| OUTCOME | **+51px** | 0px |
+| FILED BY | **+419px** | 0px |
+
+`Filed by` has a ragged **left** edge — the appellant is short, the attorney sub-line is long — that
+reaches back underneath the `OUTCOME` header. The badge ends up in the gap between two blocks of
+right-aligned text and reads as a suffix on `$140,373`.
+
+**`min-width:920px` (`:1107`) never engages.** The table is `width:100%`, so at any real viewport it
+is far wider than 920px and the `overflow-x-auto` wrapper never scrolls. The table squeezes instead,
+which is how the gap reaches zero.
+
+**The reason prose sets the row height.** `.why{max-width:46ch}` (`:1110`) wraps
+`Consideration given to cost, income, or market date, and/or your appraisal` onto two lines on top
+of the `Overvaluation` line, so every row is three lines tall to carry one line of data.
+
+**The Land / Bldg composition is printed twice.** In the seven filings on this parcel, **4 of 7 are
+byte-identical on both sides** — the same decomposition under the same number, twice. In the other
+three it is not the same, and the difference is the most useful fact in the row, but the reader has
+to subtract two six-digit numbers across two columns to find it. Part C deals with this.
+
+§2.4 is **818px** today and **707px** after this step — same seven rows, same figures, nothing
+dropped from the page.
+
+**Not a defect:** the green `Reduced` / orange `Increase` tints (`:1131–1133`). The Board of Review
+decided the filing and the direction of the decision is the relief the filer asked for. An outside
+authority classified it and set its polarity, so it earns a verdict color. Leave it alone.
+
+---
+
+## Scope
+
+`.kyp-appeal-table` appears **once** in the codebase:
+
+```
+grep -rho 'kyp-dtab[^"]*' client/src --include=*.tsx | sort | uniq -c
+      5 kyp-dtab
+      3 kyp-dtab kyp-tax-table
+      2 kyp-dtab kyp-zba-table
+      1 kyp-dtab kyp-tax-table kyp-appeal-table     ← RunDetail.tsx:10267
+```
+
+**Every rule in the patch is scoped to `.kyp-appeal-table`.** Do **not** change
+`.kyp-dtab td{padding:10px 0}` at `:1082` — ten other tables are laid out around it, and widening
+their gutters is a separate decision this step does not make.
+
+---
+
+## Part A — the CSS
+
+Append `kyp-base-patch-38-appeal-table.css` to the **end** of `client/src/kyp-base.css`. Delete
+nothing. Six blocks:
+
+1. `padding-left:20px` on every cell, `0` on the first — the gutter that was never there.
+2. `table-layout:fixed` with a `<colgroup>` at **31 / 16 / 16 / 10 / 27**, and `min-width` raised
+   from 920px to **1160px**. The raise is required, not cosmetic: at 10% the Outcome column clips
+   `Reduced $92,173` below about 1,160px. I measured three cells overflowing at 1,060px before
+   raising it.
+3. `Outcome` and `Filed by` left-aligned. A label column is read down its left edge; only the two
+   money columns stay right-aligned, so their digits line up.
+4. The Assessor sub-line becomes mono 9.5px, tabular, `nowrap` — `Land 293,355 · Bldg 4,557` fits
+   the 16% column at every width down to the new floor.
+5. The second reason line is clamped to two lines and muted, with the Board's full wording in a
+   `title`.
+6. `overflow-wrap:anywhere` on the filer column.
+
+---
+
+## Part B — markup: the colgroup and the clamped reason
+
+### B1. `client/src/pages/RunDetail.tsx:10268` — add the `<colgroup>`
+
+```tsx
+<colgroup><col className="c1" /><col className="c2" /><col className="c2" /><col className="c4" /><col className="c5" /></colgroup>
+<thead><tr><th>Tax year / reason</th><th>Assessor</th><th>Board of Review</th><th>Outcome</th><th>Filed by</th></tr></thead>
+```
+
+The `<colgroup>` goes **immediately before** `<thead>`, inside `<table>`. `table-layout:fixed`
+without it sizes the columns off the first row alone, which is the widest row in this dataset and
+the wrong one to measure.
+
+### B2. `RunDetail.tsx:10277` — mark the second reason line
+
+```tsx
+{appeal.changeReason && <span className="why sub" title={appeal.changeReason}>{appeal.changeReason}</span>}
+```
+
+`appealReason` at `:10276` does **not** change — `Overvaluation` is the filer's claim and stays at
+full weight. `changeReason` is the Board's stated basis, which is `Consideration given to cost,
+income, or market data, and/or your appraisal` on most filings and `Administrative Remedy` on the
+rest. Worth keeping, not worth two lines of row height.
+
+---
+
+## Part C — the composition is stated once, the change rides with the outcome
+
+Today both value columns print the same decomposition. In 4 of these 7 filings it is identical on
+both sides. In the other 3 it is not, and what it carries is the finding:
+
+| | Land | Bldg | Sum | Badge |
+|---|---|---|---|---|
+| TY2025 | −65,370 | **+2** | −65,368 | Reduced $65,368 |
+| TY2024 | −87,844 | −4,329 | −92,173 | Reduced $92,173 |
+| TY2018 | −2,657 | −3,573 | −6,230 | Reduced $6,230 |
+
+On TY2025 the entire $65,368 came out of **land** and the building went **up $2** — the Board
+re-valued the dirt and did not touch the improvement. On TY2018 it is the opposite. Same badge
+shape, different finding.
+
+The composition stays once, under `Assessor` — the figure the Board was asked to change, and the
+land-to-improvement ratio matters on its own. The Board of Review column stops repeating it. The
+split of the *change* is a fact about the outcome, not about the Board's value, so it rides in the
+outcome badge's `title` rather than sitting in a parallel position pretending to be comparable to
+an absolute.
+
+### C1. a signed formatter
+
+`RunDetail.tsx` already has `formatNumberWithCommas` at `:85` and `parseFormattedNumber` at `:98`.
+Add this third module-scope helper immediately after `parseFormattedNumber` (around `:100`):
+
+```ts
+function formatSignedValue(value: number): string {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${Math.abs(value).toLocaleString("en-US")}`;
+}
+```
+
+`−` is a true minus sign, not a hyphen, so it has the same width as the `+` and the figures
+stay aligned. Do not substitute `-`.
+
+### C2. `RunDetail.tsx:10271` — compute the split beside `reduced`
+
+```tsx
+const reduced = appeal.borTotalValue < appeal.assessorTotalValue;
+const landDelta = appeal.borLandValue - appeal.assessorLandValue;
+const buildingDelta = appeal.borImprovementValue - appeal.assessorImprovementValue;
+const valueBreakdown = landDelta || buildingDelta
+  ? `Land ${formatSignedValue(landDelta)} · Bldg ${formatSignedValue(buildingDelta)}`
+  : "The Board left both the land and the building value as assessed.";
+```
+
+### C3. `RunDetail.tsx:10283–10286` — the Board of Review cell loses its sub-line
+
+```tsx
+<td>
+  <b>{appeal.borTotalValue.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}</b>
+</td>
+```
+
+The `<span className="sm">Land … · Bldg …</span>` is **deleted from this cell only**. The identical
+span in the Assessor cell at `:10281` stays exactly as it is.
+
+### C4. `RunDetail.tsx:10287` — the badge carries the split
+
+```tsx
+<td><span className={`kyp-tax-outcome ${reduced ? "reduced" : appeal.result === "Increase" ? "increase" : ""}`} title={valueBreakdown}>{reduced ? `Reduced ${(appeal.assessorTotalValue - appeal.borTotalValue).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}` : appeal.result}</span></td>
+```
+
+Only `title={valueBreakdown}` is added. The class logic and the label are unchanged.
+
+That is the whole change. `appeal.result`, the money formatting, the outcome colors and the
+representatives list below the table are untouched.
+
+---
+
+## What this step knowingly gives up
+
+The **post-appeal** land/building split is no longer printed. If a reader wants the
+land-to-improvement ratio *after* the Board ruled, it is now arithmetic (or the following year's
+assessor record, which §2.x already shows) instead of being on the row. That was the deliberate
+trade for killing the duplication, and it is reversible in one span if it turns out to be wrong.
+
+The land-vs-building story behind a reduction is now **hover-only**. A tooltip nobody hovers is a
+finding nobody gets. If that fact deserves the surface, the place for it is a second line under the
+badge, which needs about 2% more width in the Outcome column — say so and it is a small follow-on,
+not a rewrite.
+
+---
+
+## Files
+
+| File | What it is |
+|---|---|
+| `kyp-base-patch-38-appeal-table.css` | **Give to the agent.** Append to the end of `kyp-base.css`. |
+| `REPLIT_STEP38_appeal_table.md` | **Give to the agent.** This file. |
+| `ap-sbs.html` | **Reference.** Current vs new, the same seven filings. |
+| `ap-final.html` | **Reference.** The target alone — this is what the result must look like. |
+
+`ap-current.html` reproduces today's output and does not need to go anywhere.
+
+---
+
+## Not part of this step
+
+**The three live API keys** in `.replit` lines 65–71, still present in four commits, with a
+`.gitignore` whose missing newline (`*.tar.gzserver/cache/`) means neither pattern matches. Rotate
+all three, move them to Replit Secrets, `git rm --cached .replit`, fix the newline. Open since
+Step 30.
+
+**`Appeal representatives on this parcel`** (`RunDetail.tsx:10298–10323`) now overlaps §25
+Professional Record, which rolls up the same tax-appeal attorneys from the same filings. Two places
+on one report counting the same person's wins is a divergence waiting to happen. Worth deciding
+which one owns it — not here.
+
+**`CIMA DEVELOPERS INC Pride of Chivago`** is the appellant string as the Board of Review published
+it, typo included. Do not "fix" it in the client; a corrected name would no longer match the public
+record.
+
+---
+
+## Verify
+
+- `grep -c "kyp-appeal-table" client/src/kyp-base.css` → **24** (8 before the patch, 16 added)
+- `grep -n "padding:10px 0" client/src/kyp-base.css` → still exactly the one line at `:1082`,
+  unchanged
+- `grep -c "colgroup" client/src/pages/RunDetail.tsx` → **2**
+- `grep -c "why sub" client/src/pages/RunDetail.tsx` → **1**
+- `grep -c "formatSignedValue" client/src/pages/RunDetail.tsx` → **4** (one definition, three calls)
+- `grep -c "valueBreakdown" client/src/pages/RunDetail.tsx` → **2**
+- `grep -c "borLandValue" client/src/pages/RunDetail.tsx` → **1** (the delta; the old sub-line is gone)
+- `grep -c "assessorLandValue" client/src/pages/RunDetail.tsx` → **2** (the sub-line and the delta)
+- `grep -rn "kyp-zba-table\|kyp-tax-table" client/src/kyp-base.css` → unchanged line count
+- `npx tsc --noEmit` → clean
+- Visual, at ~1,340px: a visible gap between every pair of columns, and the TY2021 row reads
+  `Land 119,574 · Bldg 4,555` **once**, under Assessor only
+- Visual: every header's text starts (or ends, for the two money columns) at the same x as the data
+  beneath it — nothing is 51px or 419px adrift
+- Visual: every outcome badge starts at the same x, directly under the `OUTCOME` header
+- Visual: `Filed by` left-aligned — appellant on line one, attorney and firm on line two, both
+  starting at the same x as the `FILED BY` header
+- Visual: the two money columns right-aligned, digits lining up down the column
+- Visual: no row more than three lines tall; the section is **707px**, down from 818px
+- Hover `Reduced $65,368` on TY2025 → `Land −65,370 · Bldg +2`
+- Hover a `No Change` badge → `The Board left both the land and the building value as assessed.`
+- Hover the second reason line → the Board's full sentence
+- Visual, phone: the table scrolls horizontally inside its wrapper and the page itself does not
+- Visual, §16 and the other `.kyp-dtab` tables (zoning, the bill, assessment history):
+  **unchanged** — same column positions as before the step

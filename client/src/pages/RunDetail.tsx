@@ -100,6 +100,11 @@ function parseFormattedNumber(value: string): number {
   return parseFloat(value.replace(/,/g, '')) || 0;
 }
 
+function formatSignedValue(value: number): string {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${Math.abs(value).toLocaleString("en-US")}`;
+}
+
 function getValuationUnitEstimate(listingSnapshot: any, listingData: any, parcelUnits: unknown, propertyClass: unknown, commercialData: any) {
   const classUnits: Record<string, number> = { '211': 2, '212': 3, '213': 7, '214': 13, '205': 6, '206': 13, '207': 4, '202': 1, '203': 1, '209': 1, '210': 1, '208': 1 };
   const validPositive = (value: unknown) => {
@@ -10262,16 +10267,22 @@ export default function RunDetail() {
                     <>
                       <div className="overflow-x-auto">
                         <table className="kyp-dtab kyp-tax-table kyp-appeal-table" data-testid="appeal-history-table">
+                          <colgroup><col className="c1" /><col className="c2" /><col className="c2" /><col className="c4" /><col className="c5" /></colgroup>
                           <thead><tr><th>Tax year / reason</th><th>Assessor</th><th>Board of Review</th><th>Outcome</th><th>Filed by</th></tr></thead>
                           <tbody>
                             {propertyAppeals.map((appeal, index) => {
                               const reduced = appeal.borTotalValue < appeal.assessorTotalValue;
+                              const landDelta = appeal.borLandValue - appeal.assessorLandValue;
+                              const buildingDelta = appeal.borImprovementValue - appeal.assessorImprovementValue;
+                              const valueBreakdown = landDelta || buildingDelta
+                                ? `Land ${formatSignedValue(landDelta)} · Bldg ${formatSignedValue(buildingDelta)}`
+                                : "The Board left both the land and the building value as assessed.";
                               return (
                                 <tr key={`${appeal.taxYear}-${index}`}>
                                   <td className="base">
                                     <b>TY{appeal.taxYear}</b>
                                     {appeal.appealReason && <span className="why">{appeal.appealReason}</span>}
-                                    {appeal.changeReason && <span className="why">{appeal.changeReason}</span>}
+                                    {appeal.changeReason && <span className="why sub" title={appeal.changeReason}>{appeal.changeReason}</span>}
                                   </td>
                                   <td>
                                     <b>{appeal.assessorTotalValue.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}</b>
@@ -10279,9 +10290,8 @@ export default function RunDetail() {
                                   </td>
                                   <td>
                                     <b>{appeal.borTotalValue.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}</b>
-                                    <span className="sm">Land {appeal.borLandValue.toLocaleString("en-US")} · Bldg {appeal.borImprovementValue.toLocaleString("en-US")}</span>
                                   </td>
-                                  <td><span className={`kyp-tax-outcome ${reduced ? "reduced" : appeal.result === "Increase" ? "increase" : ""}`}>{reduced ? `Reduced ${ (appeal.assessorTotalValue - appeal.borTotalValue).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}` : appeal.result}</span></td>
+                                  <td><span className={`kyp-tax-outcome ${reduced ? "reduced" : appeal.result === "Increase" ? "increase" : ""}`} title={valueBreakdown}>{reduced ? `Reduced ${ (appeal.assessorTotalValue - appeal.borTotalValue).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}` : appeal.result}</span></td>
                                   <td className="base">
                                     {appeal.appellant || "Not recorded"}
                                     {(appeal.attorneyFirstName || appeal.attorneyLastName) && <span className="sm">{[appeal.attorneyFirstName, appeal.attorneyLastName].filter(Boolean).join(" ")}{appeal.attorneyFirmName ? ` · ${appeal.attorneyFirmName}` : ""}</span>}
