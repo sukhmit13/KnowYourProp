@@ -1,0 +1,219 @@
+import fs from "node:fs";
+import path from "node:path";
+
+export const DEMOGRAPHICS_DIRECTORY = path.join(process.cwd(),
+  process.env.NODE_ENV === "production" ? "dist/data/demographics" : "server/data/demographics");
+const DIRECTORY = path.join(DEMOGRAPHICS_DIRECTORY, "official");
+const DAY = 86_400_000;
+const SOURCE = "U.S. Census Bureau, ACS 5-Year Estimates";
+export const ACS_VARIABLES = [
+  "NAME", "B01003_001E", "B01002_001E", "B19013_001E", "B19301_001E",
+  "B17001_002E", "B17001_001E", "B23025_005E", "B23025_003E", "B15003_001E",
+  ...Array.from({ length: 9 }, (_, i) => `B15003_${String(i + 17).padStart(3, "0")}E`),
+  "B02001_001E", "B02001_002E", "B02001_003E", "B02001_005E", "B03003_003E",
+  "B25003_001E", "B25003_002E", "B25003_003E", "B25002_001E", "B25002_003E",
+  "B25077_001E", "B25064_001E", "B08301_001E", "B08301_010E",
+  "B09001_003E", "B09001_004E", "B23008_002E", "B23008_004E",
+  "B23008_010E", "B23008_013E", "B23008_015E", "B23008_017E",
+  "B23008_023E", "B23008_026E",
+];
+export type RawACS = Record<string, string | number | null>;
+export interface OfficialACS {
+  schema: 1;
+  geoid: string;
+  kind: "zip" | "tract";
+  name: string;
+  dataYear: number;
+  priorYear: number;
+  current: RawACS;
+  prior: RawACS | null;
+  source: string;
+  retrievedAt: string;
+  refreshWarning?: string;
+}
+let release: { year: number; checkedAt: number } | null = null;
+let releasePending: Promise<number> | null = null;
+const pending = new Map<string, Promise<OfficialACS>>();
+const failedUntil = new Map<string, number>();
+let releaseAttempt = 0;
+let releaseWarning: string | undefined;
+
+export function sourceNumber(value: unknown): number | null {
+  if (value == null || String(value).trim() === "" || typeof value === "boolean") return null;
+  const n = Number(value);
+  // Census annotation/suppression sentinels are negative; these inputs cannot be.
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+export function sumObserved(...values: unknown[]): number | null {
+  const numbers = values.map(sourceNumber);
+  return numbers.every(n => n != null) ? (numbers as number[]).reduce((a, b) => a + b, 0) : null;
+}
+function readJSON<T>(name: string): T | null {
+  try { return JSON.parse(fs.readFileSync(path.join(DIRECTORY, name), "utf8")); }
+  catch { return null; }
+}
+function saveJSON(name: string, data: unknown) {
+  fs.mkdirSync(DIRECTORY, { recursive: true });
+  const file = path.join(DIRECTORY, name);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(data));
+  fs.renameSync(`${file}.tmp`, file);
+}
+async function publicJSON(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(25_000) });
+  if (!response.ok) throw new Error("Official demographic source request failed");
+  // Never put a requested URL (which may contain a key) into logs or errors.
+  const text = await response.text();
+  if (!/^\s*[\[{]/.test(text)) throw new Error("Census returned non-JSON; check API key configuration");
+  return JSON.parse(text);
+}
+export async function latestACSYear(): Promise<number> {
+  if (!release) release = readJSON("release.json");
+  if (release && Date.now() - release.checkedAt < 7 * DAY) return release.year;
+  if (releasePending) return releasePending;
+  if (release && Date.now() - releaseAttempt < 3_600_000) return release.year;
+  releaseAttempt = Date.now();
+  releasePending = (async () => {
+    try {
+      const catalog = await publicJSON("https://api.census.gov/data.json");
+      const years = catalog.dataset
+        .filter((d: any) => d.c_dataset?.join("/") === "acs/acs5")
+        .map((d: any) => Number(d.c_vintage))
+        .filter((year: number) => Number.isInteger(year) && year >= 2023 && year <= new Date().getFullYear());
+      if (!years.length) throw new Error("No published ACS five-year release found");
+      const year = Math.max(...years);
+      release = { year, checkedAt: Date.now() };
+      releaseWarning = undefined;
+      saveJSON("release.json", release);
+      return year;
+    } catch {
+      if (release) {
+        releaseWarning = "Latest release check failed; using the last verified Census release.";
+        return release.year;
+      }
+      throw new Error("Unable to verify the latest published ACS release");
+    } finally { releasePending = null; }
+  })();
+  return releasePending;
+}
+async function fetchRow(kind: "zip" | "tract", geoid: string, year: number): Promise<RawACS> {
+  if (!process.env.CENSUS_API_KEY) throw new Error("CENSUS_API_KEY is not configured");
+  const query = new URLSearchParams({
+    get: ACS_VARIABLES.join(","), key: process.env.CENSUS_API_KEY,
+    for: kind === "zip" ? `zip code tabulation area:${geoid}` : `tract:${geoid.slice(5)}`,
+  });
+  if (kind === "tract") query.set("in", `state:${geoid.slice(0, 2)} county:${geoid.slice(2, 5)}`);
+  // The pre-2020 ZCTA geography hierarchy requires state qualification.
+  if (kind === "zip" && year < 2020 && /^60/.test(geoid)) query.set("in", "state:17");
+  const rows = await publicJSON(`https://api.census.gov/data/${year}/acs/acs5?${query}`);
+  if (!Array.isArray(rows) || rows.length !== 2 || !Array.isArray(rows[0]) ||
+      !ACS_VARIABLES.every(v => rows[0].includes(v))) throw new Error("Unexpected Census geography or schema");
+  const raw: RawACS = {};
+  rows[0].forEach((key: string, i: number) => { raw[key] = rows[1][i]; });
+  const actualId = kind === "zip" ? raw["zip code tabulation area"] : `${raw.state}${raw.county}${raw.tract}`;
+  if (actualId !== geoid || sourceNumber(raw.B01003_001E) == null) throw new Error("Census geography validation failed");
+  return raw;
+}
+export async function getOfficialACS(kind: "zip" | "tract", geoid: string): Promise<OfficialACS> {
+  if (!(kind === "zip" ? /^\d{5}$/ : /^\d{11}$/).test(geoid)) throw new Error("Invalid Census geography");
+  const key = `${kind}-${geoid}`;
+  if (pending.has(key)) return pending.get(key)!;
+  const work = (async () => {
+    const saved = readJSON<OfficialACS>(`${key}.json`);
+    const validSaved = saved?.schema === 1 && saved.geoid === geoid && saved.kind === kind &&
+      saved.source === SOURCE && sourceNumber(saved.current?.B01003_001E) != null;
+    if ((failedUntil.get(key) ?? 0) > Date.now()) {
+      if (validSaved) return { ...saved, refreshWarning: "Refresh failed; showing the last verified snapshot and its original data period." };
+      throw new Error("Official Census refresh recently failed; retry scheduled");
+    }
+    try {
+      const year = await latestACSYear();
+      if (validSaved && saved.dataYear === year &&
+          Date.now() - Date.parse(saved.retrievedAt) < DAY) {
+        return releaseWarning ? { ...saved, refreshWarning: releaseWarning } : saved;
+      }
+      const [current, prior] = await Promise.all([
+        fetchRow(kind, geoid, year),
+        fetchRow(kind, geoid, year - 5).catch(() => null),
+      ]);
+      // Do not erase a verified historical comparison after a temporary prior-year failure.
+      const snapshot: OfficialACS = {
+        schema: 1, kind, geoid, name: String(current.NAME), current,
+        prior: prior ?? (validSaved && saved.dataYear === year ? saved.prior : null),
+        dataYear: year, priorYear: year - 5, source: SOURCE, retrievedAt: new Date().toISOString(),
+      };
+      if (!snapshot.prior) snapshot.refreshWarning = "Earlier comparison period unavailable; no trend inferred.";
+      snapshot.refreshWarning ||= releaseWarning;
+      saveJSON(`${key}.json`, snapshot);
+      failedUntil.delete(key);
+      return snapshot;
+    } catch (error) {
+      failedUntil.set(key, Date.now() + 3_600_000);
+      if (validSaved) return { ...saved, refreshWarning: "Refresh failed; showing the last verified snapshot and its original data period." };
+      throw error;
+    }
+  })().finally(() => pending.delete(key));
+  pending.set(key, work);
+  return work;
+}
+export function childcareFromACS(snapshot: OfficialACS) {
+  const raw = snapshot.current;
+  const younger = sumObserved(raw.B23008_004E, raw.B23008_010E, raw.B23008_013E);
+  const older = sumObserved(raw.B23008_017E, raw.B23008_023E, raw.B23008_026E);
+  const denominator = sourceNumber(raw.B23008_002E);
+  const olderDenominator = sourceNumber(raw.B23008_015E);
+  const rate = (n: number | null, d: number | null) =>
+    n != null && d != null && d > 0 && n <= d ? Math.round(n / d * 1000) / 10 : null;
+  const youngPct = rate(younger, denominator), oldPct = rate(older, olderDenominator);
+  const children0to2 = sourceNumber(raw.B09001_003E), children3to4 = sourceNumber(raw.B09001_004E);
+  const childrenUnder5 = sumObserved(children0to2, children3to4);
+  return {
+    zipCode: snapshot.kind === "zip" ? snapshot.geoid : undefined,
+    childrenUnder5, children0to2, children3to4,
+    pct0to2: rate(children0to2, childrenUnder5), pct3to4: rate(children3to4, childrenUnder5),
+    parentsInLaborForce0to5: younger, parentsInLaborForce6to17: older,
+    parentsInLaborForcePct0to5: youngPct, parentsInLaborForcePct6to17: oldPct,
+    laborForceDelta: youngPct != null && oldPct != null ? Math.round((oldPct - youngPct) * 10) / 10 : null,
+    workforceVerified: true, demographicVerified: true, dataYear: snapshot.dataYear,
+    retrievedAt: snapshot.retrievedAt, source: snapshot.source, refreshWarning: snapshot.refreshWarning,
+    comparisonTotal: null, ranks: {},
+    marketInsight: null, daycareOpportunityScore: null, deltaInterpretation: null,
+  };
+}
+
+export function acsPeriods(year: number, priorYear: number) {
+  return `${priorYear - 4}–${priorYear} vs ${year - 4}–${year}`;
+}
+
+function cohortZIPs(): string[] {
+  // Only identifiers are used from the retired file, never its generated statistics.
+  try {
+    const rows = JSON.parse(fs.readFileSync(path.join(DEMOGRAPHICS_DIRECTORY, "childcare_enhanced_zip.json"), "utf8"));
+    return Array.from(new Set<string>(rows.map((r: any) => String(r.zipCode)).filter((s: string) => /^\d{5}$/.test(s))));
+  } catch { return []; }
+}
+export function verifiedZIPCohort(year: number) {
+  const ids = cohortZIPs();
+  const rows = ids.map(id => readJSON<OfficialACS>(`zip-${id}.json`));
+  if (!ids.length || rows.some(r => !r || r.schema !== 1 || r.dataYear !== year || r.source !== SOURCE)) return [];
+  return rows.map(r => childcareFromACS(r!));
+}
+let cohortPending: Promise<void> | null = null;
+let cohortAttempt = 0;
+export async function warmOfficialZIPs() {
+  if (cohortPending) return cohortPending;
+  if (Date.now() - cohortAttempt < DAY) return;
+  cohortAttempt = Date.now();
+  cohortPending = (async () => {
+    const ids = cohortZIPs();
+    let next = 0;
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      while (next < ids.length) {
+        const id = ids[next++];
+        await getOfficialACS("zip", id).catch(() => {
+          console.warn("[demographics] ZIP cohort refresh incomplete; missing ranks will be withheld");
+        });
+      }
+    }));
+  })().finally(() => { cohortPending = null; });
+  return cohortPending;
+}

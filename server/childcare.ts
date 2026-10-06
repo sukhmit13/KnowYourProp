@@ -2,6 +2,8 @@ import ExcelJS from 'exceljs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getOfficialACS, childcareFromACS, sourceNumber, sumObserved } from "./officialDemographics";
+import { getIECAMCommunity, getIECAMCapacity, normalizeCommunity } from "./iecamRefresh";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +17,7 @@ interface ChildcareData {
   childrenPerSlot: number | null;
   status: 'desert' | 'underserved' | 'adequate' | 'unknown';
   statusLabel: string;
+  refreshWarning?: string;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -32,6 +35,7 @@ interface CommunityAreaChildcareData {
   childrenPerSlot: number | null;
   status: 'desert' | 'underserved' | 'adequate' | 'unknown';
   statusLabel: string;
+  refreshWarning?: string;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -81,10 +85,8 @@ async function _doLoad(): Promise<void> {
       const row = rows1[i];
       if (row && row[0]) {
         const zip = normalizeZip(row[0]);
-        const age0to2 = parseFloat(row[2]) || 0;
-        const age3to4 = parseFloat(row[3]) || 0;
-        const childrenUnder5 = Math.round(age0to2 + age3to4);
-        childrenData.set(zip, childrenUnder5);
+        const childrenUnder5 = sumObserved(row[2], row[3]);
+        if (childrenUnder5 != null) childrenData.set(zip, childrenUnder5);
       }
     }
     console.log(`Loaded children data for ${childrenData.size} ZIP codes`);
@@ -98,9 +100,9 @@ async function _doLoad(): Promise<void> {
       const row = rows2[i];
       if (row && row[0]) {
         const zip = normalizeZip(row[0]);
-        const centerSlots = parseInt(row[2]) || 0;
-        const homeSlots = parseInt(row[11]) || 0;
-        childcareData.set(zip, { center: centerSlots, home: homeSlots });
+        const centerSlots = sourceNumber(row[2]);
+        const homeSlots = sourceNumber(row[11]);
+        if (centerSlots != null && homeSlots != null) childcareData.set(zip, { center: centerSlots, home: homeSlots });
       }
     }
     console.log(`Loaded childcare data for ${childcareData.size} ZIP codes`);
@@ -110,7 +112,7 @@ async function _doLoad(): Promise<void> {
       const caData = JSON.parse(fs.readFileSync(communityAreaPath, 'utf-8'));
       for (const [name, data] of Object.entries(caData)) {
         const d = data as any;
-        communityAreaData.set(name.toUpperCase(), {
+        communityAreaData.set(normalizeCommunity(name), {
           childrenUnder5: d.childrenUnder5,
           licensedSlots: d.licensedSlots,
           centerSlots: d.centerSlots,
@@ -136,11 +138,28 @@ export async function getChildcareAccess(zipCode: string): Promise<ChildcareData
   const children = childrenData.get(zip);
   const slotsData = childcareData.get(zip);
 
-  if (children === undefined && slotsData === undefined) {
+  if (slotsData === undefined) {
     return null;
   }
 
-  const childrenUnder5 = children ?? 0;
+  let childrenUnder5 = children ?? 0;
+  let childrenKnown = children !== undefined;
+  let childrenYear = "2023";
+  let childrenSource = "U.S. Census Bureau, American Community Survey";
+  let refreshWarning: string | undefined;
+  try {
+    const official = await getOfficialACS("zip", zip);
+    const enhanced = childcareFromACS(official);
+    if (enhanced.childrenUnder5 != null) {
+      childrenUnder5 = enhanced.childrenUnder5;
+      childrenKnown = true;
+      childrenYear = String(official.dataYear);
+      refreshWarning = official.refreshWarning;
+    }
+  } catch {
+    refreshWarning = "Census refresh unavailable; original ACS 2023 workbook snapshot retained.";
+  }
+  if (!childrenKnown) return null;
   const centerSlots = slotsData?.center ?? 0;
   const familyHomeSlots = slotsData?.home ?? 0;
   const licensedSlots = centerSlots + familyHomeSlots;
@@ -183,11 +202,12 @@ export async function getChildcareAccess(zipCode: string): Promise<ChildcareData
     status,
     statusLabel,
     sources: {
-      childrenSource: 'U.S. Census Bureau, American Community Survey',
-      childrenYear: '2023',
+      childrenSource,
+      childrenYear,
       childcareSource: 'Illinois Network of Child Care Resource and Referral Agencies',
-      childcareYear: '2024',
+      childcareYear: '2024 (June ZIP snapshot; newer comparable ZIP capacity not verified)',
     },
+    refreshWarning,
   };
 }
 
@@ -197,10 +217,7 @@ export async function getCommunityAreaChildcareAccess(communityArea: string): Pr
     else await loadChildcareData();
   }
 
-  const normalizedName = communityArea
-    .toUpperCase()
-    .trim()
-    .replace(/\s+/g, ' ');
+  const normalizedName = normalizeCommunity(communityArea);
 
   const data = communityAreaData.get(normalizedName);
 
@@ -208,7 +225,33 @@ export async function getCommunityAreaChildcareAccess(communityArea: string): Pr
     return null;
   }
 
-  const { childrenUnder5, licensedSlots, centerSlots, familyHomeSlots } = data;
+  let { childrenUnder5, licensedSlots, centerSlots, familyHomeSlots } = data;
+  let childrenYear = "2023";
+  let childcareYear = "2024";
+  let childrenSource = "Legacy community-area ACS snapshot";
+  let childcareSource = "Illinois Network of Child Care Resource and Referral Agencies";
+  let refreshWarning: string | undefined;
+  try {
+    const [demographic, capacity] = await Promise.all([
+      getIECAMCommunity(normalizedName), getIECAMCapacity(normalizedName),
+    ]);
+    if (demographic?.childrenUnder5 != null) {
+      childrenUnder5 = demographic.childrenUnder5;
+      childrenYear = String(demographic.dataYear);
+      childrenSource = demographic.source;
+      refreshWarning = demographic.refreshWarning;
+    }
+    if (capacity) {
+      centerSlots = capacity.centerSlots;
+      familyHomeSlots = capacity.familyHomeSlots;
+      licensedSlots = centerSlots + familyHomeSlots;
+      childcareYear = String(capacity.dataYear);
+      childcareSource = capacity.source;
+      refreshWarning ||= capacity.refreshWarning;
+    }
+  } catch {
+    refreshWarning = "Official refresh unavailable; legacy supply snapshot retained, not a current inventory.";
+  }
 
   let childrenPerSlot: number | null = null;
   let status: 'desert' | 'underserved' | 'adequate' | 'unknown' = 'unknown';
@@ -248,10 +291,11 @@ export async function getCommunityAreaChildcareAccess(communityArea: string): Pr
     status,
     statusLabel,
     sources: {
-      childrenSource: 'U.S. Census Bureau, American Community Survey',
-      childrenYear: '2023',
-      childcareSource: 'Illinois Network of Child Care Resource and Referral Agencies',
-      childcareYear: '2024',
+      childrenSource,
+      childrenYear,
+      childcareSource,
+      childcareYear,
     },
+    refreshWarning,
   };
 }

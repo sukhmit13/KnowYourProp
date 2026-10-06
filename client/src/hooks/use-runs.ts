@@ -2263,6 +2263,10 @@ export interface ACSGeoData {
   metrics: { label: string; value: string; rawValue: number | null }[];
   priorMetrics: { label: string; value: string; rawValue: number | null }[] | null;
   dataYear: number;
+  priorYear: number;
+  periods: string;
+  retrievedAt: string;
+  refreshWarning?: string;
   source: string;
 }
 
@@ -2273,7 +2277,7 @@ export interface CensusACSData {
 
 export function useCensusACS(tractGeoid: string | null | undefined, zipCode: string | null | undefined) {
   return useQuery<CensusACSData | null>({
-    queryKey: ['/api/census-acs', tractGeoid, zipCode],
+    queryKey: ['/api/census-acs', tractGeoid, zipCode, 'official-v1'],
     enabled: !!(tractGeoid || zipCode),
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -2470,7 +2474,13 @@ export interface ChildcareEnhancedRanks {
   parentsInLaborForcePct0to5: ChildcareEnhancedRank | null;
 }
 
-export interface ChildcareEnhancedData {
+interface OfficialChildcareSource {
+  dataYear: number;
+  source: string;
+  retrievedAt: string;
+  refreshWarning?: string;
+}
+export interface ChildcareEnhancedData extends OfficialChildcareSource {
   communityArea: string;
   communityNumber: number;
   childrenUnder5: number;
@@ -2479,10 +2489,10 @@ export interface ChildcareEnhancedData {
   pct0to2: number;
   pct3to4: number;
   parentsInLaborForce0to5: number;
-  parentsInLaborForcePct0to5: number;
-  parentsInLaborForce6to17: number;
-  parentsInLaborForcePct6to17: number;
-  laborForceDelta: number;
+  parentsInLaborForcePct0to5: number | null;
+  parentsInLaborForce6to17: number | null;
+  parentsInLaborForcePct6to17: number | null;
+  laborForceDelta: number | null;
   deltaInterpretation: string;
   daycareOpportunityScore: 'excellent' | 'good' | 'moderate' | 'low';
   marketInsight: string;
@@ -2492,7 +2502,7 @@ export interface ChildcareEnhancedData {
 
 export function useChildcareEnhancedData(communityArea: string | null | undefined) {
   return useQuery<ChildcareEnhancedData | null>({
-    queryKey: ['/api/childcare-enhanced', communityArea],
+    queryKey: ['/api/childcare-enhanced', communityArea, 'official-v1'],
     enabled: !!communityArea,
     queryFn: async () => {
       if (!communityArea) return null;
@@ -2506,7 +2516,7 @@ export function useChildcareEnhancedData(communityArea: string | null | undefine
   });
 }
 
-export interface ChildcareEnhancedZipData {
+export interface ChildcareEnhancedZipData extends OfficialChildcareSource {
   zipCode: string;
   childrenUnder5: number;
   children0to2: number;
@@ -2514,9 +2524,9 @@ export interface ChildcareEnhancedZipData {
   pct0to2: number;
   pct3to4: number;
   parentsInLaborForce0to5: number;
-  parentsInLaborForcePct0to5: number;
-  parentsInLaborForcePct6to17: number;
-  laborForceDelta: number;
+  parentsInLaborForcePct0to5: number | null;
+  parentsInLaborForcePct6to17: number | null;
+  laborForceDelta: number | null;
   deltaInterpretation: string;
   daycareOpportunityScore: 'excellent' | 'good' | 'moderate' | 'low';
   marketInsight: string;
@@ -2526,7 +2536,7 @@ export interface ChildcareEnhancedZipData {
 
 export function useChildcareEnhancedZipData(zipCode: string | null | undefined) {
   return useQuery<ChildcareEnhancedZipData | null>({
-    queryKey: ['/api/childcare-enhanced-zip', zipCode],
+    queryKey: ['/api/childcare-enhanced-zip', zipCode, 'official-v1'],
     enabled: !!zipCode,
     queryFn: async () => {
       if (!zipCode) return null;
@@ -2802,7 +2812,17 @@ export function useElectionData(communityArea: string | null | undefined) {
 
 // === CHILDCARE CAPACITY DATA ===
 
-export interface ChildcareCapacityData {
+interface ChildcareCapacitySource {
+  ccapYear?: number;
+  ccapSuppressed?: boolean;
+  ccapRefreshWarning?: string;
+  citywide_ccap_children: number | null;
+  capacityYear: number;
+  capacitySource: string;
+  capacityRefreshWarning?: string;
+  qualityYear: number;
+}
+export interface ChildcareCapacityData extends ChildcareCapacitySource {
   community_area: string;
   pop_age_1_under: number;
   pop_age_2: number;
@@ -2847,7 +2867,7 @@ export interface ChildcareCapacityData {
 
 export function useChildcareCapacity(communityArea: string | null | undefined) {
   return useQuery<ChildcareCapacityData | null>({
-    queryKey: ['/api/childcare-capacity', communityArea],
+    queryKey: ['/api/childcare-capacity', communityArea, 'official-v1'],
     enabled: !!communityArea,
     queryFn: async () => {
       if (!communityArea) return null;
@@ -2861,7 +2881,7 @@ export function useChildcareCapacity(communityArea: string | null | undefined) {
   });
 }
 
-export interface ChildcareCapacityZipData {
+export interface ChildcareCapacityZipData extends ChildcareCapacitySource {
   zip_code: string;
   pop_age_1_under: number;
   pop_age_2: number;
@@ -2906,7 +2926,7 @@ export interface ChildcareCapacityZipData {
 
 export function useChildcareCapacityZip(zipCode: string | null | undefined) {
   return useQuery<ChildcareCapacityZipData | null>({
-    queryKey: ['/api/childcare-capacity-zip', zipCode],
+    queryKey: ['/api/childcare-capacity-zip', zipCode, 'official-v1'],
     enabled: !!zipCode && /^\d{5}$/.test(zipCode),
     queryFn: async () => {
       if (!zipCode) return null;

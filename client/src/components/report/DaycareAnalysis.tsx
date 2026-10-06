@@ -285,7 +285,7 @@ export function DaycareAnalysis({
                 </div>
               </div>
               <div id="print-section-parents-labor">
-                <div className="kyp-charttitle">Both parents or single parent working</div>
+                <div className="kyp-charttitle">Both parents or single parent in the labor force</div>
                 <HorizontalBar label="Children 0–5" value={enhancedData.parentsInLaborForcePct0to5} />
                 <HorizontalBar label="Children 6–17" value={enhancedData.parentsInLaborForcePct6to17} />
                 {(() => {
@@ -294,7 +294,9 @@ export function DaycareAnalysis({
                     : null;
                   const band = delta == null
                     ? null
-                    : delta <= 5
+                      : delta < 0
+                        ? { tone: "ind", band: "", label: "Younger cohort higher", range: "Negative delta" }
+                        : delta <= 5
                       ? { tone: "grn", band: "ok", label: "Minimal gap", range: "≤5 pts" }
                       : delta <= 12
                         ? { tone: "orange", band: "watch", label: "Moderate gap", range: "6–12 pts" }
@@ -309,8 +311,8 @@ export function DaycareAnalysis({
                         </div>
                         <div className="kyp-block slate">
                           <div className="bv">{pctText(enhancedData.parentsInLaborForcePct0to5) ?? "—"}</div>
-                          <div className="bl">Children 0–5 with a working parent</div>
-                          <div className="bd">Source-derived count proxy: {number(enhancedData.parentsInLaborForce0to5)}</div>
+                          <div className="bl">Children 0–5 with all parents in the labor force</div>
+                          <div className="bd">Source-reported children: {number(enhancedData.parentsInLaborForce0to5)}</div>
                           {rankLabel(enhancedData.ranks?.parentsInLaborForcePct0to5, enhancedData.parentsInLaborForcePct0to5, "highest rate") &&
                             <div className="chip rank">{rankLabel(enhancedData.ranks?.parentsInLaborForcePct0to5, enhancedData.parentsInLaborForcePct0to5, "highest rate")}</div>}
                         </div>
@@ -341,11 +343,11 @@ export function DaycareAnalysis({
                 })()}
               </div>
               <Evidence>
-                Source: American Community Survey 5-Year Estimates, tables B09001 and B23008. Area: {currentArea}.
+                Source: {enhancedData.source}, ACS {enhancedData.dataYear - 4}–{enhancedData.dataYear}. Area: {currentArea}. Last retrieved: {new Date(enhancedData.retrievedAt).toLocaleDateString()}. {enhancedData.refreshWarning}
                 {enhancedData.comparisonTotal != null && <> Rank comparison includes {number(enhancedData.comparisonTotal)} areas.</>}
                 {demographicSupplyCountDiffers && <> The enhanced ACS demographic extract reports {number(enhancedData.childrenUnder5)} children under 5; the childcare supply snapshot reports {number(areaData.childrenUnder5)} for this area. Age and parent measures use the enhanced ACS extract.</>}
-                {" "}The count proxy is calculated in the source extract as children under 5 × the working-parent rate for ages 0–5 (under 6), rounded. These age cohorts differ; it is not an observed ACS count of children 0–5 with a working parent, and an exact matching cohort total is not supplied.
-                {" "}The labor-force delta is the difference between the reported 0–5 and 6–17 percentages. Its 5-point and 12-point bands are this product’s planning convention, not a published standard.
+                {" "}Parent counts and rates use children under 6 living with parents, with both resident parents or the resident single parent in the labor force; this includes unemployed parents looking for work. Age counts are under 5 and are not multiplied by this rate. {scope === "community" && "The official community-area export does not supply the equivalent 6–17 workforce measure, so that bar and the delta are unavailable."}
+                {" "}The labor-force delta is the older-cohort rate minus the younger-cohort rate. Its 5-point and 12-point bands are this product’s planning convention, not a published standard. Lower participation alone does not establish unmet childcare demand.
               </Evidence>
             </>
           ) : <div className="kyp-status-empty" role="status">Demographic records are not available for {currentArea}.</div>}
@@ -380,43 +382,36 @@ export function DaycareAnalysis({
       </section>
 
       <section id="print-section-childcare-capacity">
-        <KypSubhead subsection={subsections.ccap}><span className="lbl">CCAP Participation</span><span className="ct">FY 2024</span></KypSubhead>
+        <KypSubhead subsection={subsections.ccap}><span className="lbl">CCAP Participation</span><span className="ct">{capacityData?.ccapYear ? `FY ${capacityData.ccapYear}` : "Source unavailable"}</span></KypSubhead>
         <div>
         {isCapacityLoading ? <div className="space-y-3" aria-label="Loading CCAP records"><div className="h-8 w-full animate-pulse rounded-md bg-muted" /><div className="h-8 w-3/5 animate-pulse rounded-md bg-muted" /></div>
           : isCapacityError && !capacityData ? <div className="kyp-status-empty" role="alert">CCAP participation records could not be loaded.<div className="kyp-btnrow"><RetryButton onRetry={onCapacityRetry} /></div></div>
           : capacityData ? (
             <>
               {(() => {
-                const localPct = typeof capacityValues.pct_slots_ccap === "number" && Number.isFinite(capacityValues.pct_slots_ccap)
-                  ? capacityValues.pct_slots_ccap
+                const localCount = typeof capacityValues.ccap_children_total === "number" && Number.isFinite(capacityValues.ccap_children_total)
+                  ? capacityValues.ccap_children_total
                   : null;
-                const cityPct = typeof capacityValues.citywide_pct_ccap === "number" && Number.isFinite(capacityValues.citywide_pct_ccap)
-                  ? capacityValues.citywide_pct_ccap
+                const cityCount = typeof capacityValues.citywide_ccap_children === "number" && Number.isFinite(capacityValues.citywide_ccap_children)
+                  ? capacityValues.citywide_ccap_children
                   : null;
-                const diff = localPct == null || cityPct == null ? null : localPct - cityPct;
-                const comparison = diff == null
-                  ? null
-                  : diff === 0
-                    ? "At the city average"
-                    : `${Math.abs(diff)} percentage points ${diff > 0 ? "above" : "below"}`;
                 return (
-                  <div className={cityPct == null ? "kyp-blocks hero one" : "kyp-blocks two"}>
+                  <div className={cityCount == null ? "kyp-blocks hero one" : "kyp-blocks two"}>
                     <div className="kyp-block ind">
-                      <div className="bv">{pctText(localPct) ?? "—"}</div>
-                      <div className="bl">Slots serving CCAP children</div>
+                      <div className="bv">{localCount == null && capacityValues.ccapSuppressed ? "Suppressed" : number(localCount)}</div>
+                      <div className="bl">Children ages 0–5 receiving CCAP</div>
                       <div className="bd">{currentArea}</div>
                     </div>
-                    {cityPct != null && (
+                    {cityCount != null && (
                       <div className="kyp-block slate">
-                        <div className="bv">{pctText(cityPct)}</div>
-                        <div className="bl">Chicago average</div>
-                        {comparison && <div className="bd">{comparison}</div>}
+                        <div className="bv">{number(cityCount)}</div>
+                        <div className="bl">Chicago total</div>
                       </div>
                     )}
                   </div>
                 );
               })()}
-              <Evidence>CCAP = Child Care Assistance Program. Source: Illinois DCFS ECE Service Data FY2024. Area: {currentArea}.</Evidence>
+              <Evidence>CCAP = Child Care Assistance Program. Source: IECAM official workbook, {capacityData.ccapYear ? `FY ${capacityData.ccapYear}` : "unavailable"}. Area: {currentArea}, by provider location, not family residence. Counts describe children served during the source’s October reference month, not annual unique children or occupied slots. Small counts may be suppressed; a complete Chicago total is withheld if any community count is undisclosed. {capacityData.ccapRefreshWarning}</Evidence>
             </>
           ) : <div className="kyp-status-empty" role="status">CCAP participation records are not available for {currentArea}.</div>}
         </div>
@@ -518,7 +513,7 @@ export function DaycareAnalysis({
                 {licensedRows.length ? <ProjectUseBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
                   : <div className="kyp-status-empty" role="status">No matching day-care business-license records were returned.</div>}
                 <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date and does not tell you how many children a site is licensed for.
-                  {" "}Source: City of Chicago Business Licenses r5kz-chrr, snapshot 2026-06-05, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>
+                  {" "}Source: City of Chicago Business Licenses r5kz-chrr, saved snapshot checked monthly, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>
               </>
             ) : <div className="kyp-status-empty" role="status">City business-license daycare records are not available.</div>}
         </div>

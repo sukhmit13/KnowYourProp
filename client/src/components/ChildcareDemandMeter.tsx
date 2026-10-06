@@ -9,6 +9,7 @@ interface ChildcareData {
   childrenPerSlot: number | null;
   centerSlots: number;
   familyHomeSlots: number;
+  refreshWarning?: string;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -126,6 +127,7 @@ export function ChildcareDemandMeter({
         {showInterpretation && noSlotsDesert && <> Children are counted but licensed slots are zero; the area is classified as a desert without assigning a zero ratio.</>}
         {showInterpretation && supplyRank && <> Rank compares the children-under-5 counts in the selected geography's childcare-access snapshot, not the separate enhanced demographic extract.</>}
         {" "}Sources: {data.sources.childrenSource} {data.sources.childrenYear} · {data.sources.childcareSource} {data.sources.childcareYear}.
+        {" "}Reported licensed capacity is not vacant seats. INCCRRA session coverage can be incomplete; age-group capacities must not be summed to infer licensed total capacity. {data.refreshWarning}
       </div>
     </div>
   );

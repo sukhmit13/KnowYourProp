@@ -2,6 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
+import { latestACSYear, warmOfficialZIPs } from "./officialDemographics";
+import { refreshIECAM } from "./iecamRefresh";
+import { refreshCCAP } from "./ccapRefresh";
 import { refreshEVRegistrations } from './evRegistrations';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,8 +68,8 @@ async function socrataFetch(
 
 // ── Cache-clear callbacks (registered by routes.ts / grocery-stores.ts) ───
 type CbList = Array<() => void>;
-const callbacks: Record<string, CbList> = { grocery: [], capacity: [], sba: [], zba: [] };
-export function onRefresh(key: 'grocery' | 'capacity' | 'sba' | 'zba', cb: () => void) {
+const callbacks: Record<string, CbList> = { grocery: [], capacity: [], sba: [], zba: [], daycare: [] };
+export function onRefresh(key: 'grocery' | 'capacity' | 'sba' | 'zba' | 'daycare', cb: () => void) {
   callbacks[key]?.push(cb);
 }
 function fire(key: string) { (callbacks[key] ?? []).forEach(cb => { try { cb(); } catch {} }); }
@@ -141,15 +144,26 @@ async function refreshGrocery(): Promise<void> {
 }
 
 // ── 2. Day care centers (Business Licenses r5kz-chrr) ────────────────────
+let dayCentersPending: Promise<void> | null = null;
 async function refreshDayCenters(): Promise<void> {
+  if (dayCentersPending) return dayCentersPending;
+  dayCentersPending = refreshDayCenterSnapshot().finally(() => { dayCentersPending = null; });
+  return dayCentersPending;
+}
+async function refreshDayCenterSnapshot(): Promise<void> {
   const file = path.join(DATA, 'day_care_centers.json');
-  if (!needsRefresh(file, MONTHLY_DAYS)) return;
+  // Check the publisher retrieval date, not checkout/copy modification time.
+  // Restoring or publishing a file must not make an old license snapshot look fresh.
+  try {
+    const last = Date.parse(JSON.parse(fs.readFileSync(file, 'utf8')).generatedAt);
+    if (Number.isFinite(last) && last <= Date.now() && Date.now() - last < 30 * 86_400_000) return;
+  } catch {}
 
   console.log('[data-refresh] Fetching day care centers...');
 
   // Use OR instead of IN() to avoid quoting issues with apostrophes
   const licWhere = [
-    "Children''s Services Facility License",
+    "Children's Services Facility License",
     'Day Care Center 2 - 6 Years',
     'Day Care Center Under 2 Years',
     'Day Care Center Under 2 and 2 - 6 Years',
@@ -179,7 +193,10 @@ async function refreshDayCenters(): Promise<void> {
       neighborhood: r.neighborhood || '',
     }));
 
-  fs.writeFileSync(file, JSON.stringify({ generatedAt: now, totalLocations: locations.length, locations }));
+  if (locations.length < 100) throw new Error("Daycare license export incomplete; prior snapshot retained");
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ generatedAt: now, totalLocations: locations.length, locations }));
+  fs.renameSync(`${file}.tmp`, file);
+  fire('daycare');
   console.log(`[data-refresh] Day care done — ${locations.length} locations`);
 }
 
@@ -723,10 +740,20 @@ async function refreshZbaIndex(): Promise<void> {
   fire('zba');
 }
 
+async function refreshDemographicSources(): Promise<void> {
+  await Promise.all([
+    latestACSYear().then(() => warmOfficialZIPs()).catch(() => console.warn("[demographics-refresh] Census update unavailable; verified snapshots retained")),
+    refreshIECAM().catch(() => console.warn("[demographics-refresh] IECAM update unavailable; verified snapshots retained")),
+    refreshCCAP().catch(() => console.warn("[demographics-refresh] CCAP update unavailable; verified snapshots retained")),
+    refreshDayCenters().catch(() => console.warn("[demographics-refresh] Daycare license update failed; prior snapshot retained")),
+  ]);
+}
+
 async function runAllRefreshes(): Promise<void> {
   if (g.__dataRefreshing) return;
   g.__dataRefreshing = true;
   try {
+    await refreshDemographicSources();
     // Its own calendar schedule is independent of other datasets' age thresholds.
     await refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
     // Monthly
@@ -785,6 +812,8 @@ function maybeRefreshForZba(): void {
 }
 
 export function scheduleDataRefresh(): void {
+  // Independent of whether unrelated POI datasets are stale.
+  void refreshDemographicSources();
   // Also catch a due monthly check on startup/hot reload when other files are fresh.
   void refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
   if (g.__dataRefreshScheduled) {

@@ -11,6 +11,12 @@ Census metadata is publicly readable, but ACS data queries redirected to the Cen
 
 IECAM Data Hub's underlying service requires an internal header even for geographic lists. Its public browser application can access the data, but direct service calls without that header return HTTP 401.
 
-**Why:** The public website and its underlying service have different access behavior. Browser export exploration did not establish a reliable unattended export flow.
+**Why:** The public website and its underlying service have different access behavior. A reliable public browser export was subsequently verified; no internal credential needs to be copied.
 
-**How to apply:** Do not claim a supported public API or hardcode the website's internal credential. Validate a maintainable official export path before replacing capacity snapshots; keep the latest verified snapshot when retrieval fails.
+**How to apply:** Use the public download UI, not direct internal-service calls. Select data switches and years before areas; choose Chicago Community Area and Select All. The area popover does not close normally and aria-hides the form: dispatch the existing Display Data button's click handler with a CSS locator, then capture the /download/data response. Standard year/type menus do close with Escape. Validate a complete 77-area table separately for each dataset and pick its latest populated year, not merely the largest ReportYear. Keep last verified snapshots on failure.
+
+The verified browser export offers community areas but not a comparable ZIP capacity table. A newer CCAP fiscal-year workbook does not update capacity or establish the exact calendar year of its October reference month.
+
+**Why:** Population/workforce and capacity have different release years, and some exported years contain unpopulated fields. CCAP counts also differ in provider universe and age cohort from licensed slots.
+
+**How to apply:** Date each measure separately, retain older ZIP capacity transparently until a comparable official export is verified, leave unavailable older-child community workforce values unknown, and never divide CCAP children by licensed capacity as an occupancy rate.

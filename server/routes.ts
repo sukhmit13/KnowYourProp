@@ -1,5 +1,7 @@
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
-import { childcareCitywideCcapStats } from "./childcareCcapStats";
+import { getOfficialACS, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
+import { refreshIECAM, childcareFromIECAM, getIECAMCapacity, normalizeCommunity } from "./iecamRefresh";
+import { getOfficialCCAP } from "./ccapRefresh";
 
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Run } from "@shared/schema";
@@ -34,11 +36,11 @@ import { resolvePinFromAddress, getAssociatedAddresses, fetchProximityData } fro
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
 import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
-import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares } from "./ev-stations";
+import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares, resetDaycareCache } from "./ev-stations";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
 import { fetchPermitHistory, fetchViolationHistory, fetchCrimeStats, fetchCrimeTractRanking, categorizePermitType } from "./permits";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
-import { alignChildcareChildrenUnder5, getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
+import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
 import { getSBALoans, getCookCountyCommercialLenders } from "./sbaLoans";
 import { readCachedCrexi } from "./crexi";
@@ -2522,55 +2524,8 @@ export async function registerRoutes(
       return res.status(400).json({ message: 'No geography found for this address' });
     }
 
-    // --- ACS (same fetch + cache as /api/census-acs) ---
-    let acsResult: { tract: any; zip: any } | null = null;
-    const acsCacheKey = `${tractGeoid || ''}_${zipCode || ''}`;
-    const acsCached = censusAcsCache.get(acsCacheKey);
-    if (acsCached && Date.now() - acsCached.ts < CENSUS_ACS_TTL) {
-      acsResult = acsCached.data;
-    } else if (tractGeoid || zipCode) {
-      const keyParam = process.env.CENSUS_API_KEY ? `&key=${process.env.CENSUS_API_KEY}` : '';
-      const varStr = ACS_VARS.join(',');
-      const fetchAcs = async (url: string): Promise<string[][] | null> => {
-        try {
-          const resp = await fetch(url + keyParam, { signal: AbortSignal.timeout(10000) });
-          if (!resp.ok) return null;
-          const text = await resp.text();
-          return text.trim().startsWith('[') ? JSON.parse(text) : null;
-        } catch { return null; }
-      };
-      const result: { tract: any; zip: any } = { tract: null, zip: null };
-      if (zipCode) {
-        const [cur, pri] = await Promise.all([
-          fetchAcs(`https://api.census.gov/data/2023/acs/acs5?get=${varStr}&for=zip%20code%20tabulation%20area:${zipCode}`),
-          fetchAcs(`https://api.census.gov/data/2018/acs/acs5?get=${varStr}&for=zip%20code%20tabulation%20area:${zipCode}&in=state:17`),
-        ]);
-        if (cur && cur.length >= 2) {
-          result.zip = {
-            geoid: zipCode,
-            metrics: buildAcsMetrics(parseAcsRow(cur[0], cur[1])),
-            priorMetrics: pri && pri.length >= 2 ? buildAcsMetrics(parseAcsRow(pri[0], pri[1])) : null,
-            dataYear: 2023,
-          };
-        }
-      }
-      if (!result.zip && tractGeoid && tractGeoid.length === 11) {
-        const st = tractGeoid.substring(0, 2), co = tractGeoid.substring(2, 5), tr = tractGeoid.substring(5);
-        const [cur, pri] = await Promise.all([
-          fetchAcs(`https://api.census.gov/data/2023/acs/acs5?get=${varStr}&for=tract:${tr}&in=state:${st}%20county:${co}`),
-          fetchAcs(`https://api.census.gov/data/2018/acs/acs5?get=${varStr}&for=tract:${tr}&in=state:${st}%20county:${co}`),
-        ]);
-        if (cur && cur.length >= 2) {
-          result.tract = {
-            geoid: tractGeoid,
-            metrics: buildAcsMetrics(parseAcsRow(cur[0], cur[1])),
-            priorMetrics: pri && pri.length >= 2 ? buildAcsMetrics(parseAcsRow(pri[0], pri[1])) : null,
-            dataYear: 2023,
-          };
-        }
-      }
-      acsResult = result;
-    }
+    // Same validated, release-aware snapshot as the visible Demographics section.
+    const acsResult = await loadOfficialCensusACS(tractGeoid, zipCode);
     const acsGeo = acsResult?.zip || acsResult?.tract || null;
     const r1 = (x: number) => Math.round(x * 10) / 10;
     const mv = (arr: any[] | null | undefined, label: string): number | null => {
@@ -2581,18 +2536,21 @@ export async function registerRoutes(
     const pair = (label: string, pct = false) => {
       const cur = mv(cm, label), pri = mv(pm, label);
       const o: any = {};
-      if (cur != null) o.current_2023 = r1(cur);
-      if (pri != null) o.prior_2018 = r1(pri);
+      if (cur != null) o.current = r1(cur);
+      if (pri != null) o.prior = r1(pri);
       if (cur != null && pri != null) {
         o.change = pct ? `${r1(cur - pri)} pts` : undefined;
         if (!pct && pri !== 0) o.change_pct = r1(((cur - pri) / pri) * 100);
         if (pct) o.change_pts = r1(cur - pri);
       }
-      return (o.current_2023 != null || o.prior_2018 != null) ? o : null;
+      return (o.current != null || o.prior != null) ? o : null;
     };
     const acs = cm ? {
       geography: acsResult?.zip ? `ZIP ${acsGeo.geoid}` : `census tract`,
-      source: 'ACS 5-yr estimates, 2023 vs 2018',
+      source: `ACS 5-year estimates, ${acsGeo.dataYear} vs ${acsGeo.priorYear}; not year-over-year`,
+      data_year: acsGeo.dataYear,
+      prior_year: acsGeo.priorYear,
+      refresh_warning: acsGeo.refreshWarning ?? null,
       population: pair('Population'),
       median_age: pair('Median Age'),
       median_household_income: pair('Median Household Income'),
@@ -4101,38 +4059,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   const censusAcsCache = new Map<string, { data: any; ts: number }>();
   const CENSUS_ACS_TTL = 1000 * 60 * 60 * 24;
 
-  const ACS_VARS = [
-    'NAME',
-    'B01003_001E', 'B01002_001E',
-    'B19013_001E', 'B19301_001E',
-    'B17001_002E', 'B17001_001E',
-    'B23025_005E', 'B23025_003E',
-    'B15003_001E',
-    'B15003_017E', 'B15003_018E', 'B15003_019E', 'B15003_020E', 'B15003_021E',
-    'B15003_022E', 'B15003_023E', 'B15003_024E', 'B15003_025E',
-    'B02001_001E', 'B02001_002E', 'B02001_003E', 'B02001_005E',
-    'B03003_003E',
-    'B25003_001E', 'B25003_002E', 'B25003_003E',
-    'B25002_001E', 'B25002_003E',
-    'B25077_001E', 'B25064_001E',
-    'B08301_001E', 'B08301_010E',
-  ];
-
-  function parseAcsRow(headers: string[], row: string[]): Record<string, any> {
-    const obj: Record<string, any> = {};
-    headers.forEach((h, i) => {
-      const n = parseFloat(row[i]);
-      obj[h] = (!isNaN(n) && n !== -666666666 && n !== -999999999) ? n : (row[i] === '-' ? null : row[i]);
-    });
-    return obj;
-  }
-
   function buildAcsMetrics(raw: Record<string, any>): { label: string; value: string; rawValue: number | null }[] {
     const metrics: { label: string; value: string; rawValue: number | null }[] = [];
-    const pn = (v: any): number | null => {
-      const n = Number(v);
-      return v != null && v !== '' && !isNaN(n) && n !== -666666666 && n !== -999999999 ? n : null;
-    };
+    const pn = sourceNumber;
     const fmt$ = (v: number | null) => v != null ? '$' + Math.round(v).toLocaleString('en-US') : null;
     const fmtPct = (v: number | null) => v != null ? v.toFixed(1) + '%' : null;
     const fmtNum = (v: number | null) => v != null ? Math.round(v).toLocaleString('en-US') : null;
@@ -4180,6 +4109,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (value) metrics.push({ label, value, rawValue });
     };
     push('Population', fmtNum(pop), pop);
+    const childrenUnder5 = sumObserved(raw.B09001_003E, raw.B09001_004E);
+    push('Children under 5 (households)', fmtNum(childrenUnder5), childrenUnder5);
     push('Median Age', age != null ? String(age) : null, age);
     push('Median Household Income', fmt$(medIncome), medIncome);
     push('Per Capita Income', fmt$(pcIncome), pcIncome);
@@ -4200,93 +4131,36 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     return metrics;
   }
 
-  app.get('/api/census-acs', async (req, res) => {
-    const { tractGeoid, zipCode } = req.query as { tractGeoid?: string; zipCode?: string };
-    if (!tractGeoid && !zipCode) return res.status(400).json({ message: 'tractGeoid or zipCode required' });
-
-    const cacheKey = `${tractGeoid || ''}_${zipCode || ''}`;
-    const cached = censusAcsCache.get(cacheKey);
-    if (cached && Date.now() - cached.ts < CENSUS_ACS_TTL) return res.json(cached.data);
-
-    const censusApiKey = process.env.CENSUS_API_KEY;
-    const keyParam = censusApiKey ? `&key=${censusApiKey}` : '';
-    const varStr = ACS_VARS.join(',');
-    const result: { tract: any; zip: any } = { tract: null, zip: null };
-
-    const fetchAcs = async (url: string): Promise<string[][] | null> => {
+  async function loadOfficialCensusACS(tractGeoid?: string, zipCode?: string) {
+    const load = async (kind: "zip" | "tract", id: string | undefined) => {
+      if (!id) return null;
       try {
-        const resp = await fetch(url + keyParam, { signal: AbortSignal.timeout(10000) });
-        if (!resp.ok) return null;
-        const contentType = resp.headers.get('content-type') || '';
-        if (!contentType.includes('application/json') && !contentType.includes('text/json')) {
-          const text = await resp.text();
-          if (text.trim().startsWith('[')) {
-            return JSON.parse(text);
-          }
-          console.warn('Census ACS non-JSON response (API key may be required):', text.substring(0, 100));
-          return null;
-        }
-        return await resp.json();
+        const data = await getOfficialACS(kind, id);
+        return {
+          geoid: id, name: data.name, metrics: buildAcsMetrics(data.current),
+          priorMetrics: data.prior ? buildAcsMetrics(data.prior) : null,
+          dataYear: data.dataYear, priorYear: data.priorYear, source: data.source,
+          periods: acsPeriods(data.dataYear, data.priorYear), retrievedAt: data.retrievedAt,
+          refreshWarning: data.refreshWarning,
+        };
       } catch {
+        console.warn(`[demographics] ${kind} source unavailable; no generated substitute used`);
         return null;
       }
     };
+    const [tract, zip] = await Promise.all([load("tract", tractGeoid), load("zip", zipCode)]);
+    return { tract, zip };
+  }
 
-    try {
-      if (tractGeoid && tractGeoid.length === 11) {
-        const state = tractGeoid.substring(0, 2);
-        const county = tractGeoid.substring(2, 5);
-        const tract = tractGeoid.substring(5);
-        const [jsonCurrent, jsonPrior] = await Promise.all([
-          fetchAcs(`https://api.census.gov/data/2023/acs/acs5?get=${varStr}&for=tract:${tract}&in=state:${state}%20county:${county}`),
-          fetchAcs(`https://api.census.gov/data/2018/acs/acs5?get=${varStr}&for=tract:${tract}&in=state:${state}%20county:${county}`),
-        ]);
-        if (jsonCurrent && jsonCurrent.length >= 2) {
-          const raw = parseAcsRow(jsonCurrent[0], jsonCurrent[1]);
-          const priorMetrics = jsonPrior && jsonPrior.length >= 2
-            ? buildAcsMetrics(parseAcsRow(jsonPrior[0], jsonPrior[1]))
-            : null;
-          result.tract = {
-            geoid: tractGeoid,
-            name: typeof raw['NAME'] === 'string' ? raw['NAME'] : `Tract ${tract}`,
-            metrics: buildAcsMetrics(raw),
-            priorMetrics,
-            dataYear: 2023,
-            source: 'U.S. Census Bureau, ACS 5-Year Estimates',
-          };
-        }
-      }
-
-      if (zipCode) {
-        const zcta = zipCode.substring(0, 5);
-        const [jsonCurrent, jsonPrior] = await Promise.all([
-          fetchAcs(`https://api.census.gov/data/2023/acs/acs5?get=${varStr}&for=zip%20code%20tabulation%20area:${zcta}`),
-          // 2018 ACS requires state qualification for ZCTAs ("ambiguous geography" without it).
-          // All Chicago ZIPs are in Illinois (state FIPS = 17).
-          fetchAcs(`https://api.census.gov/data/2018/acs/acs5?get=${varStr}&for=zip%20code%20tabulation%20area:${zcta}&in=state:17`),
-        ]);
-        if (jsonCurrent && jsonCurrent.length >= 2) {
-          const raw = parseAcsRow(jsonCurrent[0], jsonCurrent[1]);
-          const priorMetrics = jsonPrior && jsonPrior.length >= 2
-            ? buildAcsMetrics(parseAcsRow(jsonPrior[0], jsonPrior[1]))
-            : null;
-          result.zip = {
-            geoid: zcta,
-            name: typeof raw['NAME'] === 'string' ? raw['NAME'] : `ZIP ${zcta}`,
-            metrics: buildAcsMetrics(raw),
-            priorMetrics,
-            dataYear: 2023,
-            source: 'U.S. Census Bureau, ACS 5-Year Estimates',
-          };
-        }
-      }
-
-      censusAcsCache.set(cacheKey, { data: result, ts: Date.now() });
-      res.json(result);
-    } catch (err) {
-      console.error('Census ACS fetch error:', err);
-      res.json({ tract: null, zip: null });
+  app.get('/api/census-acs', async (req, res) => {
+    const { tractGeoid, zipCode } = req.query as { tractGeoid?: string; zipCode?: string };
+    if ((!tractGeoid && !zipCode) || (tractGeoid && !/^\d{11}$/.test(tractGeoid)) ||
+        (zipCode && !/^\d{5}$/.test(zipCode))) {
+      return res.status(400).json({ message: 'Valid tractGeoid or ZIP code required' });
     }
+    const result = await loadOfficialCensusACS(tractGeoid, zipCode);
+    if (!result.tract && !result.zip) return res.status(503).json({ message: "Verified Census data is temporarily unavailable" });
+    res.json(result);
   });
 
   // === LODES (LEHD Origin-Destination Employment Statistics) ===
@@ -4468,10 +4342,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   }
   
   // Calculate citywide CCAP stats from CCA data
-  function getCitywideCcapStats() {
-    return childcareCitywideCcapStats(loadCapacityCcaData());
-  }
-
   app.get('/api/childcare-capacity/:communityArea', async (req, res) => {
     const communityArea = decodeURIComponent(req.params.communityArea);
     if (!communityArea) {
@@ -4489,8 +4359,20 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
     
     // Add citywide comparison
-    const citywide = getCitywideCcapStats();
-    res.json({ ...areaData, ...citywide });
+    const [capacity, ccap] = await Promise.all([
+      getIECAMCapacity(communityArea).catch(() => null),
+      getOfficialCCAP("cca", communityArea).catch(() => null),
+    ]);
+    // Quality remains a separately dated FY2024 measure; do not relabel it with the capacity year.
+    res.json({
+      ...areaData, ...(capacity ?? {}), ...(ccap ?? {
+        ccap_children_total: null, pct_slots_ccap: null, citywide_pct_ccap: null, citywide_ccap_children: null,
+        ccapRefreshWarning: "Verified CCAP source unavailable; no zero substituted.",
+      }),
+      capacityYear: capacity?.dataYear ?? 2024,
+      capacitySource: capacity?.source ?? "INCCRRA via FY2024 workbook",
+      qualityYear: 2024,
+    });
   });
   
   app.get('/api/childcare-capacity-zip/:zipCode', async (req, res) => {
@@ -4507,8 +4389,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
     
     // Add citywide comparison
-    const citywide = getCitywideCcapStats();
-    res.json({ ...zipData, ...citywide });
+    const ccap = await getOfficialCCAP("zip", zipCode).catch(() => null);
+    res.json({
+      ...zipData, ...(ccap ?? {
+        ccap_children_total: null, pct_slots_ccap: null, citywide_pct_ccap: null, citywide_ccap_children: null,
+        ccapRefreshWarning: "Verified CCAP source unavailable; no zero substituted.",
+      }),
+      capacityYear: 2024, capacitySource: "INCCRRA via FY2024 ZIP workbook",
+      capacityRefreshWarning: "No newer comparable ZIP capacity export verified; FY2024 snapshot retained.",
+      qualityYear: 2024,
+    });
   });
 
   // === LANGUAGE DATA ===
@@ -4584,21 +4474,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === ENHANCED CHILDCARE DATA ===
   
-  let childcareEnhancedData: any[] | null = null;
-  
-  function loadChildcareEnhancedData(): any[] {
-    if (childcareEnhancedData) return childcareEnhancedData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'demographics', 'childcare_enhanced.json');
-      if (fs.existsSync(dataPath)) {
-        childcareEnhancedData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded enhanced childcare data for ${childcareEnhancedData?.length || 0} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading enhanced childcare data:', err);
-    }
-    return childcareEnhancedData || [];
-  }
   
   app.get('/api/childcare-enhanced/:communityArea', async (req, res) => {
     const communityArea = decodeURIComponent(req.params.communityArea);
@@ -4606,41 +4481,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return res.status(400).json({ message: "Community area name required" });
     }
     
-    const data = loadChildcareEnhancedData();
-    const areaData = data.find((d: any) => 
-      d.communityArea.toLowerCase() === communityArea.toLowerCase() ||
-      d.communityArea.toUpperCase() === communityArea.toUpperCase()
-    );
-    
-    if (!areaData) {
-      return res.status(404).json({ message: "No enhanced childcare data available for this community area" });
+    try {
+      const snapshot = await refreshIECAM();
+      const records = snapshot.demographics.map(r => childcareFromIECAM(r, snapshot));
+      const areaData = records.find(r => normalizeCommunity(r.communityArea) === normalizeCommunity(communityArea));
+      if (!areaData) return res.status(404).json({ message: "Community-area demographic record unavailable" });
+      res.json({ ...areaData, ...getChildcareEnhancedRanks(records, areaData, "communityArea") });
+    } catch {
+      res.status(503).json({ message: "Verified community-area demographics unavailable; no manual workforce values substituted" });
     }
-    
-    const accessRecords = await Promise.all(data.map(async (record: any) => {
-      const access = await getCommunityAreaChildcareAccess(record.communityArea);
-      return { communityArea: record.communityArea, childrenUnder5: access?.childrenUnder5 ?? null };
-    }));
-    const rankingData = alignChildcareChildrenUnder5(data, accessRecords, "communityArea");
-    const comparison = getChildcareEnhancedRanks(rankingData, areaData, "communityArea");
-    res.json({ ...areaData, ...comparison });
   });
 
   // ZIP-level enhanced childcare data
-  let childcareEnhancedZipData: any[] | null = null;
-  
-  function loadChildcareEnhancedZipData(): any[] {
-    if (childcareEnhancedZipData) return childcareEnhancedZipData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'demographics', 'childcare_enhanced_zip.json');
-      if (fs.existsSync(dataPath)) {
-        childcareEnhancedZipData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded enhanced childcare data for ${childcareEnhancedZipData?.length || 0} ZIP codes`);
-      }
-    } catch (err) {
-      console.error('Error loading ZIP enhanced childcare data:', err);
-    }
-    return childcareEnhancedZipData || [];
-  }
   
   app.get('/api/childcare-enhanced-zip/:zipCode', async (req, res) => {
     const zipCode = req.params.zipCode?.padStart(5, '0');
@@ -4648,15 +4500,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return res.status(400).json({ message: "ZIP code required" });
     }
     
-    const data = loadChildcareEnhancedZipData();
-    const zipData = data.find((d: any) => d.zipCode === zipCode);
-    
-    if (!zipData) {
-      return res.status(404).json({ message: "No enhanced childcare data available for this ZIP code" });
+    try {
+      const zipData = childcareFromACS(await getOfficialACS("zip", zipCode));
+      const records = verifiedZIPCohort(zipData.dataYear);
+      void warmOfficialZIPs();
+      const comparison = records.length
+        ? getChildcareEnhancedRanks(records, zipData, "zipCode") : { ranks: {}, comparisonTotal: null };
+      res.json({ ...zipData, ...comparison });
+    } catch {
+      res.status(503).json({ message: "Verified ZIP demographics unavailable; no generated workforce values substituted" });
     }
-    
-    const comparison = getChildcareEnhancedRanks(data, zipData, "zipCode");
-    res.json({ ...zipData, ...comparison });
   });
 
   // === ELECTION DATA ===
@@ -5012,6 +4865,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     capacityZipData = null;
     console.log('[data-refresh] Childcare capacity cache cleared — will reload from updated files');
   });
+  onRefresh('daycare', resetDaycareCache);
   const { clearSBACache } = await import('./sbaLoans.js');
   onRefresh('sba', () => {
     clearSBACache();

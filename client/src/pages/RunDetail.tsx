@@ -6324,12 +6324,12 @@ export default function RunDetail() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="bg-secondary rounded-lg border border-border p-4">
                         <p className="text-xs font-jbmono text-muted-foreground uppercase font-semibold">Ages 0-2 (Infants/Toddlers)</p>
-                        <p className="text-2xl font-bold text-primary">{enhancedData.children0to2.toLocaleString()}</p>
+                        <p className="text-2xl font-bold text-primary">{enhancedData.children0to2?.toLocaleString() ?? "—"}</p>
                         <p className="text-sm text-muted-foreground">{enhancedData.pct0to2}% of under-5</p>
                       </div>
                       <div className="bg-secondary rounded-lg border border-border p-4">
                         <p className="text-xs font-jbmono text-muted-foreground uppercase font-semibold">Ages 3-4 (Preschool)</p>
-                        <p className="text-2xl font-bold text-primary">{enhancedData.children3to4.toLocaleString()}</p>
+                        <p className="text-2xl font-bold text-primary">{enhancedData.children3to4?.toLocaleString() ?? "—"}</p>
                         <p className="text-sm text-muted-foreground">{enhancedData.pct3to4}% of under-5</p>
                       </div>
                     </div>
@@ -6355,23 +6355,23 @@ export default function RunDetail() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="bg-secondary rounded-xl border border-border p-4">
                         <p className="text-xs font-jbmono text-muted-foreground uppercase font-semibold">Children 0-5 Years</p>
-                        <p className="text-2xl font-bold text-foreground">{enhancedData.parentsInLaborForcePct0to5}%</p>
-                        <p className="text-sm text-muted-foreground">Source-derived count proxy: {enhancedData.parentsInLaborForce0to5.toLocaleString()}</p>
+                        <p className="text-2xl font-bold text-foreground">{enhancedData.parentsInLaborForcePct0to5 == null ? "—" : `${enhancedData.parentsInLaborForcePct0to5}%`}</p>
+                        <p className="text-sm text-muted-foreground">Source-reported children: {enhancedData.parentsInLaborForce0to5?.toLocaleString() ?? "—"}</p>
                       </div>
                       <div className="bg-secondary rounded-xl border border-border p-4">
                         <p className="text-xs font-jbmono text-muted-foreground uppercase font-semibold">Children 6-17 Years</p>
-                        <p className="text-2xl font-bold text-foreground">{enhancedData.parentsInLaborForcePct6to17}%</p>
+                        <p className="text-2xl font-bold text-foreground">{enhancedData.parentsInLaborForcePct6to17 == null ? "—" : `${enhancedData.parentsInLaborForcePct6to17}%`}</p>
                         <p className="text-sm text-muted-foreground">Parents in labor force</p>
                       </div>
                     </div>
 
-                    <ProjectUseCountBlocks counts={[{ value: `${enhancedData.laborForceDelta} pts`, label: "Difference between age cohorts" }]} />
+                    <ProjectUseCountBlocks counts={[{ value: enhancedData.laborForceDelta == null ? "—" : `${enhancedData.laborForceDelta} pts`, label: "Difference between age cohorts" }]} />
 
                   </>
                   );
                 })()}
               </div>
-              <div className="kyp-src">Scope: ZIP {facts?.zipCode ?? "unavailable"} or {facts?.communityArea ?? "community area"}, per the selected area control. Source: American Community Survey 5-Year Estimates, table B23008. The count proxy is calculated in the source extract as children under 5 × the working-parent rate for ages 0–5 (under 6), rounded. These cohorts differ; this is not an observed ACS count, and an exact matching cohort total is not supplied. Difference is the app-calculated percentage-point gap between the displayed age cohorts; it is not a demand classification.</div>
+              <div className="kyp-src">Scope: ZIP {facts?.zipCode ?? "unavailable"} or {facts?.communityArea ?? "community area"}, per the selected area control. Source: Census ACS, {(areaViewMode === "zip" ? childcareEnhancedZipData : childcareEnhancedData)?.dataYear}, direct for ZIPs and via IECAM for community areas. The count is source-reported children under 6 with all resident parents in the labor force, not a count proxy. Community-area 6–17 and delta values are unavailable in the official export. Difference is the older-minus-younger percentage-point gap, not a demand classification.</div>
           </div>
           )}
 
@@ -6703,8 +6703,8 @@ export default function RunDetail() {
                     </>
                   );
 
-                  const pctSlotsCcap = capData.pct_slots_ccap;
-                  const citywidePct = capData.citywide_pct_ccap;
+                  const localCount = capData.ccap_children_total;
+                  const cityCount = capData.citywide_ccap_children;
 
                   return (
                     <div className="space-y-4">
@@ -6712,19 +6712,19 @@ export default function RunDetail() {
                       <div className="rounded-lg p-6 border bg-secondary border-border">
                         <div className="flex items-center justify-between">
                           <div>
-                            <p className="text-sm text-muted-foreground mb-1">Slots Serving CCAP Children</p>
-                            <p className="text-4xl font-bold">{pctSlotsCcap == null ? "—" : `${pctSlotsCcap}%`}</p>
+                            <p className="text-sm text-muted-foreground mb-1">Children ages 0–5 receiving CCAP</p>
+                            <p className="text-4xl font-bold">{localCount == null ? "Undisclosed / unavailable" : localCount.toLocaleString()}</p>
                           </div>
-                          {citywidePct != null && (
+                          {cityCount != null && (
                             <div className="text-right">
-                              <p className="text-sm text-muted-foreground mb-1">Chicago Average</p>
-                              <p className="text-2xl font-semibold text-muted-foreground">{citywidePct}%</p>
+                              <p className="text-sm text-muted-foreground mb-1">Chicago total</p>
+                              <p className="text-2xl font-semibold text-muted-foreground">{cityCount.toLocaleString()}</p>
                             </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="kyp-src">CCAP = Child Care Assistance Program. Scope: ZIP {facts?.zipCode ?? "unavailable"} or {facts?.communityArea ?? "community area"}, per the selected area control. Source: Illinois DCFS ECE Service Data, FY2024. The citywide comparison is shown only when the source returns it.</div>
+                      <div className="kyp-src">CCAP = Child Care Assistance Program. Scope: ZIP {facts?.zipCode ?? "unavailable"} or {facts?.communityArea ?? "community area"}, per the selected area control. Source: IECAM official CCAP workbook, FY {capData.ccapYear ?? "unavailable"}, October reference month, by provider location. Counts are not occupied licensed slots or annual unique children. Suppressed counts remain undisclosed; incomplete city totals are withheld. {capData.ccapRefreshWarning}</div>
                     </div>
                   );
                 })()}
@@ -14647,7 +14647,7 @@ export default function RunDetail() {
                 <span className="lbl">Demographic Trends</span>
                 <span className="ct">{demoViewMode === 'zip'
                   ? `ZIP ${facts?.zipCode || 'unavailable'}`
-                  : `Census Tract ${facts?.tractGeoid || 'unavailable'}`} · 2014–2018 vs 2019–2023</span>
+                  : `Census Tract ${facts?.tractGeoid || 'unavailable'}`} · {(demoViewMode === 'zip' ? censusACSData?.zip : censusACSData?.tract)?.periods || 'ACS 5-year estimates'}</span>
               </KypSubhead>
               <div>
               <div className="space-y-4">
@@ -14678,8 +14678,8 @@ export default function RunDetail() {
                                   <thead>
                                     <tr className="border-b bg-muted">
                                       <th className="text-left py-2 px-3 font-semibold">Metric</th>
-                                      {sel.priorMetrics && <th className="text-right py-2 px-3 font-semibold">2014–2018</th>}
-                                      <th className="text-right py-2 px-3 font-semibold">2019–2023</th>
+                                      {sel.priorMetrics && <th className="text-right py-2 px-3 font-semibold">{sel.priorYear - 4}–{sel.priorYear}</th>}
+                                      <th className="text-right py-2 px-3 font-semibold">{sel.dataYear - 4}–{sel.dataYear}</th>
                                       {sel.priorMetrics && <th className="text-right py-2 px-3 font-semibold">Change</th>}
                                     </tr>
                                   </thead>
@@ -14717,7 +14717,7 @@ export default function RunDetail() {
                                 </table>
                               </div>
                                <div className="kyp-src">
-                                 Describes {demoViewMode === 'zip' ? `ZIP ${facts?.zipCode || 'unavailable'}` : `Census Tract ${facts?.tractGeoid || 'unavailable'}`}, not this address. Source: {sel.source}, 2014–2018 vs 2019–2023. Favourable and unfavourable mark metrics with a conventional direction; race, tenure and commute rows are reported and not rated.
+                                 Describes {demoViewMode === 'zip' ? `ZIP ${facts?.zipCode || 'unavailable'}` : `Census Tract ${facts?.tractGeoid || 'unavailable'}`}, not this address. Source: {sel.source}, {sel.periods}. These are five-year estimates, not year-over-year changes. Income is median household income; dollar comparisons are not inflation-adjusted. ZIP/tract boundaries may differ between releases. Children under 5 describes children in households. Last retrieved: {new Date(sel.retrievedAt).toLocaleDateString()}. {sel.refreshWarning} Favourable and unfavourable mark conventional directions, not statistically verified trends; race, tenure and commute rows are reported and not rated.
                               </div>
                             </div>
                           ) : (

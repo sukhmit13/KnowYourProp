@@ -359,3 +359,5 @@ export function reloadStationData(): void {
   dayCareData = null;
   loadEvStationData();
 }
+
+export function resetDaycareCache(): void { dayCareData = null; }
