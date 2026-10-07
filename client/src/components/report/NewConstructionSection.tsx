@@ -11,6 +11,7 @@ interface Props {
 const label: Record<string, string> = { singleFamily: "Single family", multifamily: "Multifamily", commercial: "Commercial" };
 const money = (value: number | null | undefined) => value == null ? "—" : `$${Math.round(value).toLocaleString()}`;
 const sourceNote = "Source: Chicago Building Permits — “Permit - New Construction” records only; garages, temporary and accessory structures are excluded. Unit counts are estimated from permit descriptions.";
+const gmaps = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Chicago, IL`)}`;
 
 export function NewConstructionSection({ data, isLoading, isError, subjectUnits: subjectUnitsInput }: Props) {
   const [filter, setFilter] = useState<string | null>(null);
@@ -74,7 +75,7 @@ export function NewConstructionSection({ data, isLoading, isError, subjectUnits:
       </>}
       <KypSubhead className="fam-green"><span className="lbl">{permits.length} nearby permit{permits.length === 1 ? "" : "s"}</span><span className="ct">nearest first</span><span className="rule" /></KypSubhead>
       <div className="kyp-biz-list">{(showAllPermits ? permits : permits.slice(0, 12)).map((permit: any, index: number) => <article key={permit.permitNumber} className="kyp-biz-card" data-testid={`row-new-construction-${index}`}>
-        <div><b>{permit.address}</b><span>{label[permit.category]} · issued {permit.issueDate || "date unavailable"}</span></div>
+        <div>{permit.address ? <a className="nm" href={gmaps(permit.address)} target="_blank" rel="noopener noreferrer"><b>{permit.address}</b><span className="ext" aria-hidden="true">↗</span></a> : <b>Address unavailable</b>}<span>{label[permit.category]} · issued {permit.issueDate || "date unavailable"}</span></div>
         <span className="kyp-biz-distance">{permit.distanceMiles.toFixed(2)} mi</span>
         <div className="kyp-biz-cardmeta">{permit.corridor?.name && <span className="kyp-corridor">{permit.corridor.name}</span>}{permit.units ? <span>{permit.units} units</span> : null}{permit.stories ? <span>{permit.stories} stories</span> : null}{permit.reportedCost > 0 ? <span>{money(permit.reportedCost)}</span> : null}</div>
         {(permit.contractorName || permit.architectName) && <div className="kyp-biz-cardmeta">{permit.contractorName && <span className="kyp-pro"><i>GC</i><a href={`/discovery?view=gc-rankings&search=${encodeURIComponent(permit.contractorName)}`}>{permit.contractorName}</a></span>}{permit.architectName && <span className="kyp-pro"><i>Architect</i><a href={`/discovery?view=architect-rankings&search=${encodeURIComponent(permit.architectName)}`}>{permit.architectName}</a></span>}</div>}

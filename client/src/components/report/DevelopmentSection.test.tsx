@@ -183,3 +183,62 @@ test("news failures use the backend's developmentNews coverage instead of assert
   assert.match(html, /Development news could not be loaded/);
   assert.doesNotMatch(html, /No nearby development coverage found/);
 });
+
+test("ZBA cases use the shared report row, status-first metadata, linked addresses, and styled disclosure", () => {
+  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
+    dpdData: {
+      dpdApplications: [
+        { id: "dpd-address", address: "1056 N. Ashland Avenue", applicationType: "Plan Commission application" },
+        { id: "dpd-no-address", applicationType: "Plan Commission application" },
+      ],
+      developments: [],
+    },
+    zbaData: {
+      approvals: [
+        {
+          caseNumber: "168-26-Z",
+          address: "2346 N. Western Avenue",
+          decision: "APPROVED",
+          meetingMonth: "May 2026",
+          zoningDistrict: "RS-3",
+          corridor: { name: "ASHLAND AVENUE" },
+          subject: "Application for a variation to reduce the rear setback.",
+        },
+        { caseNumber: "169-26-Z", decision: "DENIED", subject: "Application for a variation." },
+      ],
+      upcoming: [
+        { caseNumber: "170-26-Z", address: "1500 W. Fullerton Avenue", hearingDate: "2099-06-01", subject: "Application for a special use." },
+      ],
+    },
+  })));
+
+  assert.equal((html.match(/class="kyp-biz-card zba"/g) || []).length, 3);
+  assert.match(html, /class="kyp-biz-cardmeta"><span class="kyp-pill ind">APPROVED<\/span><span>Variation<\/span>/);
+  assert.match(html, /class="kyp-disclose"/);
+  assert.match(html, /<summary><span class="lbl">Full application text<\/span><span class="chv"/);
+  assert.match(html, /class="kyp-corridor">ASHLAND AVENUE/);
+  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=2346%20N\.%20Western%20Avenue%2C%20Chicago%2C%20IL"/);
+  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=1056%20N\.%20Ashland%20Avenue%2C%20Chicago%2C%20IL"/);
+  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=1500%20W\.%20Fullerton%20Avenue%2C%20Chicago%2C%20IL"/);
+  assert.match(html, /<b>Address unavailable<\/b>/);
+});
+
+test("ZBA proposed-description parsing preserves decimals and truncates only at a word boundary", () => {
+  const longProse = `to reduce the rear setback from the required 30 ft to 27.5 ft for ${Array(45).fill("a proposed rear porch configuration").join(" ")}.`;
+  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
+    zbaData: {
+      approvals: [{
+        caseNumber: "decimal-case",
+        address: "1056 N. Ashland Avenue",
+        decision: "APPROVED",
+        subject: `Application for a variation ${longProse}`,
+      }],
+      upcoming: [],
+    },
+  })));
+  const zbaRow = html.match(/class="kyp-biz-card zba"[\s\S]*?<\/article>/)?.[0] || "";
+  const subline = zbaRow.match(/class="kyp-biz-cardmeta sub">([\s\S]*?)<\/div>/)?.[1] || "";
+  assert.match(subline, /required 30 ft to 27\.5 ft/);
+  assert.match(subline, /configuration…<\/span>/);
+  assert.doesNotMatch(subline, /configuratio…/);
+});

@@ -289,8 +289,19 @@ async function geocodeItems<T extends { address: string; lat?: number; lon?: num
 }
 
 function extractStreetAddress(text: string): string {
-  const m = text.match(/\d{3,5}\s+[NSEW]\.?\s+[\w.]+(?:\s+[\w.]+)*\s+(?:Avenue|Ave\.?|Street|St\.?|Boulevard|Blvd\.?|Drive|Dr\.?|Lane|Ln|Road|Rd|Way|Place|Pl|Court|Ct|Parkway|Pkwy)\b/i);
+  const m = text.match(/\d{3,5}\s+[NSEW]\.?\s+[\w.]+(?:\s+[\w.]+)*?\s+(?:Avenue|Ave\.?|Street|St\.?|Boulevard|Blvd\.?|Drive|Dr\.?|Lane|Ln|Road|Rd|Way|Place|Pl|Court|Ct|Parkway|Pkwy)\b/i);
   return m ? m[0].replace(/\s+/g, ' ').trim() : '';
+}
+
+const isApplicantLabel = (value: string) => /^(APPLICANT|OWNER|PREMISES|SUBJECT)\s*:?$/i.test(value);
+
+// Correct only the known display defects in saved snapshots; do not infer
+// applicants or trigger a source rebuild merely to display existing evidence.
+export function cleanCachedZbaCase<T extends { address: string; applicant: string }>(item: T): T {
+  const address = /\bApplication for\b/i.test(item.address) && !/^\d+-\d+/.test(item.address)
+    ? extractStreetAddress(item.address) || item.address
+    : item.address;
+  return { ...item, address, applicant: isApplicantLabel(item.applicant.trim()) ? "" : item.applicant };
 }
 
 function parseCaseBlocks(text: string): Array<{ caseNumber: string; block: string }> {
@@ -306,7 +317,7 @@ function parseCaseBlocks(text: string): Array<{ caseNumber: string; block: strin
   }));
 }
 
-function extractCaseFields(block: string): {
+export function extractCaseFields(block: string): {
   ward: number; zoningDistrict: string; address: string; applicant: string; subject: string;
 } | null {
   const wardM = block.match(/WARD:\s*(\d+)/);
@@ -321,7 +332,7 @@ function extractCaseFields(block: string): {
   const premisesLineM = block.match(/PREMISES AFFECTED:\s*([^\n]+)/);
   if (premisesLineM) {
     const raw = premisesLineM[1].trim();
-    if (/^\d+/.test(raw)) address = raw;
+    if (/^\d+/.test(raw)) address = /^\d+-\d+/.test(raw) ? raw : extractStreetAddress(raw) || raw;
   }
   if (!address) address = extractStreetAddress(block);
   if (!address) return null;
@@ -329,7 +340,8 @@ function extractCaseFields(block: string): {
   address = address.replace(/\s+/g, ' ').replace(/\$\s*/g, '').replace(/\\mathrm\s*\{[^}]*\}/g, '').trim();
 
   const applicantM = block.match(/APPLICANT:\s*([\s\S]+?)(?=\n(?:OWNER:|PREMISES|SUBJECT:|$))/);
-  const applicant = applicantM ? applicantM[1].replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+  let applicant = applicantM ? applicantM[1].replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+  if (isApplicantLabel(applicant)) applicant = '';
 
   const subjectM = block.match(/SUBJECT:\s*([\s\S]+?)(?=(?:Motion to|•\s*(?:Approved|Denied|Continued|Withdrawn)|Continued to\s|\bWithdrawn\b)|$)/i);
   let subject = subjectM ? subjectM[1].replace(/\s+/g, ' ').trim() : '';
@@ -431,8 +443,8 @@ async function loadFromDb(): Promise<boolean> {
     const approvals = JSON.parse(row.approvalsJson);
     const upcoming = JSON.parse(row.upcomingJson);
     if (!Array.isArray(approvals) || !Array.isArray(upcoming)) throw new Error("Invalid ZBA cache JSON");
-    cachedApprovals = approvals;
-    cachedUpcoming = upcoming;
+    cachedApprovals = approvals.map(cleanCachedZbaCase);
+    cachedUpcoming = upcoming.map(cleanCachedZbaCase);
     lastFetchedAt = row.cachedAt.getTime();
     cacheLoaded = true;
     const total = cachedApprovals.length + cachedUpcoming.length;

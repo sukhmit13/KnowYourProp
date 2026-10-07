@@ -2273,3 +2273,20 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 /* 6. the filer column: name over firm, left edge shared */
 .kyp-appeal-table td:nth-child(5){overflow-wrap:anywhere}
 .kyp-appeal-table td:nth-child(5) .sm{font-size:10.5px;line-height:1.45}
+
+.kyp-biz-card.zba{padding:14px 0;align-items:baseline}
+.kyp-biz-card.zba .kyp-biz-cardmeta{margin-top:2px}
+.kyp-biz-card.zba .kyp-biz-cardmeta.sub{font-family:var(--kyp-sans);font-size:11.5px;
+  line-height:1.5;color:var(--kyp-ink2);margin-top:4px}
+
+.kyp-corridor{background:transparent;border:1px solid #dfe3f7}
+
+.kyp-disclose{margin-top:6px}
+.kyp-disclose summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  list-style:none;font-family:var(--kyp-mono);font-size:9.5px;font-weight:700;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--kyp-indigo)}
+.kyp-disclose summary::-webkit-details-marker{display:none}
+.kyp-disclose .chv{font-size:11px;line-height:1;transition:transform .15s}
+.kyp-disclose[open] .chv{transform:rotate(180deg)}
+.kyp-disclose p{margin:7px 0 0;font-size:11.5px;line-height:1.55;color:var(--kyp-ink2);
+  max-width:62ch}

@@ -1,0 +1,317 @@
+# Step 39 — §22.3 Zoning Board Activity: three class names that were never styled
+
+Audited against **`ccbc449`** ("Published your App"), the current `origin/main`.
+
+One CSS block appended, a row rewritten to a primitive that already exists, two provable parser
+bugs fixed, and addresses linked in all three §22 lists.
+
+---
+
+## The finding
+
+`.zrow`, `.zhead` and `.zsub` have **no CSS**. Not in `kyp-base.css`, not anywhere:
+
+```
+grep -rn "zrow\|zhead\|zsub" client/
+  client/src/components/report/DevelopmentSection.tsx:146    className="zrow"
+  client/src/components/report/DevelopmentSection.tsx:147    className="zhead"
+  client/src/components/report/DevelopmentSection.tsx:149    className="zsub"
+```
+
+Three hits. All three in the component. Zero in any stylesheet. Every case in §22.3 has been
+rendering as unstyled markup since the day it shipped.
+
+Measured in a headless browser against the shipped stylesheet:
+
+| | Today | After |
+|---|---|---|
+| Row padding | `0px / 0px` | `14px / 14px` |
+| Row border | `0px` | `1px var(--kyp-line)` |
+| Space between one case and the next address | **0px** | **31px** |
+| Space between the address and its distance | **0px** | **14px** |
+
+That last row is why the page reads `1056 N. Ashland Avenue0.25 mi`. `.kyp-biz-distance` separates
+itself with `margin-left:auto`, which does nothing unless its parent is a flex or grid container.
+`.zhead` is a plain `<div>`, so the distance renders flush against the final letter of the street
+name. The 0px between cases is the "crowded" you're seeing — there is literally nothing between
+them.
+
+And `.zsub` is a bare `<p>`, so the application description renders at **body type, ~17px** —
+larger than the address above it, which is 13.5px. The `<details>/<summary>` is browser default:
+16px with the native disclosure triangle.
+
+**The sibling subsection already does this correctly.** §22.2 Proposed Projects
+(`DevelopmentSection.tsx:113`) renders the same shape — address, distance, meta chips, a proposal
+line — with `.kyp-biz-card`. Same file, forty lines apart. §22.3 is the only list in §22 that
+invented its own classes.
+
+> One row shape per section, not one per data source.
+
+---
+
+## Part A — the CSS
+
+Append `kyp-base-patch-39-zba.css` to the **end** of `client/src/kyp-base.css`. Nothing is deleted
+from the stylesheet, because the three classes were never in it.
+
+Four blocks:
+
+1. `.kyp-biz-card.zba` — a case row wants slightly more air than a business row (14px vs 12px) and
+   its meta runs to two lines.
+2. `.kyp-biz-cardmeta.sub` — the description line, 11.5px sans at `--kyp-ink2`, matching the
+   `.addr` treatment the primitive already uses.
+3. `.kyp-corridor` becomes an outline chip. See Part D.
+4. `.kyp-disclose` — a disclosure styled like `.kyp-recorder-details` (`:1179–1185`) instead of the
+   browser default.
+
+---
+
+## Part B — the row becomes `.kyp-biz-card`
+
+`DevelopmentSection.tsx:144–152`. Replace the body of `caseColumn`'s `return` with:
+
+```tsx
+    return <article className="kyp-biz-card zba" key={item.caseNumber || `${item.address}-${index}`}>
+      <div>
+        <a className="nm" href={gmaps(item.address || "")} target="_blank" rel="noopener noreferrer">
+          <b>{item.address}</b><span className="ext" aria-hidden="true">↗</span>
+        </a>
+      </div>
+      {typeof item._distance === "number" && <span className="kyp-biz-distance">{item._distance.toFixed(2)} mi</span>}
+      <div className="kyp-biz-cardmeta">
+        <span className="kyp-pill ind">{decision ? item.decision : "Upcoming"}</span>
+        {parsed.appType && <span>{parsed.appType}</span>}
+        {item.zoningDistrict && <span>{item.zoningDistrict}</span>}
+        {item.caseNumber && <span>#{item.caseNumber}</span>}
+        {item.applicant && <span>{item.applicant}</span>}
+        <span>{decision ? item.meetingMonth || dateLabel(item.meetingDate) : item.hearingMonth || dateLabel(item.hearingDate)}</span>
+        {item.corridor?.name && <span className="kyp-corridor">{item.corridor.name}</span>}
+      </div>
+      {(parsed.proposed || parsed.building) && (
+        <div className="kyp-biz-cardmeta sub">
+          {parsed.proposed && <span>{parsed.proposed}</span>}
+          {parsed.building && <span>{parsed.building}</span>}
+        </div>
+      )}
+      {item.subject && (
+        <details className="kyp-disclose">
+          <summary><span className="lbl">Full application text</span><span className="chv" aria-hidden="true">▾</span></summary>
+          <p>{item.subject}</p>
+        </details>
+      )}
+    </article>;
+```
+
+Three things changed beyond the class names:
+
+- The status pill **leads** the meta row. A list of cases is scanned by outcome first; today
+  `APPROVED` sits sixth, after the case number and the applicant.
+- `.nm` + `.ext` is the link treatment §12.6 and §25 already use. See Part C for why this matters
+  more than it looks.
+- `parsed.building` moves into the same meta row as `parsed.proposed` instead of being a second
+  `<p>`. Two stacked body-type paragraphs were a large part of the row height.
+
+---
+
+## Part C — the addresses
+
+The ZBA address **is already a Google Maps link** (`:147`) and has been all along. It does not look
+like one because Tailwind's preflight (`client/src/index.css:20`) resets `a { color: inherit;
+text-decoration: inherit }`, and nothing re-styles it. Using `.nm` fixes that — the address goes
+indigo on hover and carries the `↗` the rest of the report uses.
+
+The other two §22 lists are **not linked at all**, and should be:
+
+### C1. §22.2 Proposed Projects — `DevelopmentSection.tsx:114`
+
+```tsx
+      <div><a className="nm" href={gmaps(app.address || "")} target="_blank" rel="noopener noreferrer"><b>{app.address || "Address unavailable"}</b><span className="ext" aria-hidden="true">↗</span></a><span>{app.applicationType || "Plan Commission application"}</span></div>
+```
+
+`gmaps` is already defined at `:33` in this file. If `app.address` is missing, render the plain
+`<b>` with no link rather than linking the string "Address unavailable".
+
+### C2. §22.1 Permits — `NewConstructionSection.tsx:77`
+
+```tsx
+        <div><a className="nm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${permit.address}, Chicago, IL`)}`} target="_blank" rel="noopener noreferrer"><b>{permit.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{label[permit.category]} · issued {permit.issueDate || "date unavailable"}</span></div>
+```
+
+This file has no `gmaps` helper. Add one at module scope rather than inlining the template twice —
+match the signature in `DevelopmentSection.tsx:33` exactly so the two stay in step.
+
+---
+
+## Part D — the corridor tag stops looking like a status
+
+`.kyp-corridor` (`:1757`) and `.kyp-pill.ind` (`:1776`) are both `background: var(--kyp-indigoSoft);
+color: var(--kyp-indigo)`, differing only by 1.5px of type size and 2px of padding. On a §22.3 row
+they sit adjacent, so `APPROVED` and `ASHLAND AVENUE` read as the same kind of chip — one is the
+Board's decision, the other is a geographic classification.
+
+The patch makes `.kyp-corridor` an outline chip: transparent fill, 1px `#dfe3f7` border, same indigo
+text. Still indigo, because a corridor is a classification and takes no verdict color — this changes
+the *weight*, not the palette.
+
+**Blast radius, stated plainly:** `.kyp-corridor` has **8 call sites** across four files —
+`DevelopmentSection.tsx` (3), `RunDetail.tsx` (3), `NewConstructionSection.tsx` (1),
+`NewBusinessLicensesSection.tsx` (1). All eight are corridor tags, so the change is consistent
+everywhere it lands, but it is not confined to §22.3. If you would rather keep it contained, scope
+the rule to `.kyp-biz-card.zba .kyp-corridor` and the other seven are untouched.
+
+---
+
+## Part E — two parser bugs, both reproducible
+
+### E1. A decimal point truncates the description
+
+`DevelopmentSection.tsx:141`:
+
+```ts
+const proposedMatch = subject.match(/to\s+(?:establish|reduce|increase|allow|permit|change|modify|convert|expand|demolish)\s+([\s\S]+?)(?:\.|$)/i);
+```
+
+The lazy group stops at the **first period in the string**, including the decimal point inside a
+measurement. Run against real subject text:
+
+| Source | Rendered today |
+|---|---|
+| `…from the required 30 ft to 27.5 ft for a proposed rear porch.` | `the rear setback from the required 30 ft to 27` |
+| `…from the required 35.5 feet to 20 feet.` | `the rear setback from the required 35` |
+| `…from the required 17.04 feet to 10 feet.` | `the front setback from the required 17` |
+
+Those three are on your screen right now. Every setback variation in the ward loses its "to" value,
+which is the only number in the sentence a reader cares about.
+
+The fix is a negative lookahead — a sentence-ending period is not followed by a digit:
+
+```ts
+const proposedMatch = subject.match(/to\s+(?:establish|reduce|increase|allow|permit|change|modify|convert|expand|demolish)\s+([\s\S]+?)(?:\.(?!\d)|$)/i);
+```
+
+Verified against all three strings above and against the hotel special-use text, which is unchanged.
+
+**Separately**, `:142` does `.slice(0, 200)`, which is what produces
+`…per the as-built conditi` — a word cut mid-letter. Cut on a word boundary:
+
+```ts
+proposed: proposedMatch?.[1] ? truncateWords(proposedMatch[1].trim(), 200) : undefined,
+```
+
+```ts
+const truncateWords = (value: string, max: number) =>
+  value.length <= max ? value : `${value.slice(0, max).replace(/\s+\S*$/, "")}…`;
+```
+
+### E2. `PREMISES AFFECTED` swallows the subject
+
+`server/zbaApprovals.ts:320–327`:
+
+```ts
+const premisesLineM = block.match(/PREMISES AFFECTED:\s*([^\n]+)/);
+if (premisesLineM) {
+  const raw = premisesLineM[1].trim();
+  if (/^\d+/.test(raw)) address = raw;      // ← takes the whole line
+}
+if (!address) address = extractStreetAddress(block);
+```
+
+`[^\n]+` takes the rest of the line. When the PDF text extraction puts the address and the
+application text on one line, `raw` becomes the entire thing and — because it starts with a digit —
+is accepted whole as the address. That is the row on your screen reading **"2346 N. Western Avenue
+Application for a variation to the driveway and vehicle access standards for one driveway along W.
+Fullerton and two driveways along N. Western Avenue"**, three bold lines where an address should be,
+with no distance because that string will never geocode.
+
+`extractStreetAddress` (`:291`) already knows how to clip at a street suffix. Run it on the captured
+line first:
+
+```ts
+if (/^\d+/.test(raw)) address = extractStreetAddress(raw) || raw;
+```
+
+This is safe on hyphenated ranges: `1054-56 N. Ashland Avenue` does not match the regex
+(`\d{3,5}` then `\s`, but the next character is `-`), so it falls through to `raw` and is preserved
+exactly as today.
+
+### E3. `OWNER:` rendered as the applicant — a guard, not a root-cause fix
+
+The same row shows `OWNER:` where the applicant belongs. `:331` requires a newline before the
+closing label:
+
+```ts
+const applicantM = block.match(/APPLICANT:\s*([\s\S]+?)(?=\n(?:OWNER:|PREMISES|SUBJECT:|$))/);
+```
+
+**I could not determine the root cause without the raw block text**, so do not let an agent invent
+a rewrite of this regex. Add the defensive guard only — an applicant that is nothing but a field
+label is never a real applicant:
+
+```ts
+let applicant = applicantM ? applicantM[1].replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+if (/^(APPLICANT|OWNER|PREMISES|SUBJECT)\s*:?$/i.test(applicant)) applicant = '';
+```
+
+The row then renders without an applicant rather than with a label, which is correct: we do not
+know who filed it. If you want the real fix, capture the raw block for case `#168-26-Z` and it can
+be diagnosed properly.
+
+---
+
+## Files
+
+| File | What it is |
+|---|---|
+| `kyp-base-patch-39-zba.css` | **Give to the agent.** Append to the end of `kyp-base.css`. |
+| `REPLIT_STEP39_zba.md` | **Give to the agent.** This file. |
+| `zba-sbs.html` | **Reference.** Current vs new, the same ten cases. |
+| `zba-target.html` | **Reference.** The target alone — this is what the result must look like. |
+
+`zba-current.html` reproduces today's output and does not need to go anywhere.
+
+---
+
+## Not part of this step
+
+**The three live API keys** in `.replit` lines 65–71, still in four commits, with a `.gitignore`
+whose missing newline (`*.tar.gzserver/cache/`) means neither pattern matches. Rotate all three,
+move them to Replit Secrets, `git rm --cached .replit`, fix the newline. Open since Step 30.
+
+**The right column is mostly empty.** `.kyp-twocol` is a fixed `1fr 1fr`, and Ward 1 has seven
+decisions against three upcoming hearings, so roughly half the section is white space. That is a
+layout question (one list sorted by date, with a status chip, would use the width) and not a
+spacing bug — worth deciding separately.
+
+**Step 38** (§2.4 Appeal History) is still unrun and touches different files. These two can go in
+either order.
+
+---
+
+## Verify
+
+- `grep -rn "zrow\|zhead\|zsub" client/` → **0**
+- `grep -c "kyp-biz-card zba" client/src/components/report/DevelopmentSection.tsx` → **1**
+- `grep -c "kyp-disclose" client/src/kyp-base.css` → **6**
+- `grep -rc 'className="nm"' client/src/components/report/DevelopmentSection.tsx` → **2**
+  (§22.2 and §22.3)
+- `grep -c "gmaps" client/src/components/report/NewConstructionSection.tsx` → **2**
+  (one definition, one call)
+- `grep -c '\\.(?!\\d)' client/src/components/report/DevelopmentSection.tsx` → **1**
+- `grep -c "extractStreetAddress(raw)" server/zbaApprovals.ts` → **1**
+- `npm test` → `server/zbaApprovals.test.ts` and `client/src/components/report/DevelopmentSection.test.tsx` pass
+- `npx tsc --noEmit` → clean
+- Visual: a hairline rule between every case, with real space above and below each address
+- Visual: the distance is separated from the address, not glued to its last letter
+- Visual: the description line is **smaller** than the address above it, not larger
+- Visual: the status pill is the first chip in the meta row
+- Visual: `Full application text` is a mono indigo label with a chevron, not a browser triangle;
+  the chevron rotates when open
+- Visual: `ASHLAND AVENUE` is an outline chip and `APPROVED` is filled — they no longer look alike
+- Visual: `2346 N. Western Avenue` is one line, not three
+- Visual: setback descriptions now read `…from the required 17.04 feet to 10 feet`, with the
+  destination figure present
+- Visual: no description ends mid-word
+- Hover any address in §22.1, §22.2 or §22.3 → it goes indigo and underlines; clicking opens Google
+  Maps in a new tab
+- Visual, §16 New Business Licenses and the corridor tags in `RunDetail`: the corridor chip is
+  outlined there too (expected — Part D is global unless you scoped it)

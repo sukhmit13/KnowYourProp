@@ -148,3 +148,18 @@ test("construction loading and error states keep scope and source notes without 
   assert.match(errorHtml, /new-construction-notes/);
   assert.equal((errorHtml.match(/<p>/g) || []).length, 2);
 });
+
+test("permit addresses link to Maps while missing addresses remain plain text", () => {
+  const html = render({
+    data: {
+      permits: [
+        { permitNumber: "linked", address: "5412 N. Broadway", category: "multifamily", issueDate: "2026-07-09", distanceMiles: 0.21 },
+        { permitNumber: "missing", address: "", category: "singleFamily", issueDate: "2026-07-10", distanceMiles: 0.4 },
+      ],
+      subject: { totalPermits: 2, byCategory: { multifamily: 1, singleFamily: 1 }, annual: {}, permittedUnits: 0, medianReportedCost: null },
+    },
+  });
+  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=5412%20N\.%20Broadway%2C%20Chicago%2C%20IL" target="_blank" rel="noopener noreferrer"><b>5412 N\. Broadway<\/b>/);
+  assert.match(html, /<b>Address unavailable<\/b>/);
+  assert.equal((html.match(/class="nm"/g) || []).length, 1);
+});

@@ -1,0 +1,41 @@
+/* ============================================================
+   PATCH 39 — 22.3 Zoning Board Activity
+   Append to the END of client/src/kyp-base.css.
+
+   Nothing is deleted from the stylesheet, because .zrow,
+   .zhead and .zsub were never IN the stylesheet. They are
+   three class names the component invented and no rule has
+   ever matched:
+
+     grep -rn "zrow\|zhead\|zsub" client/  ->  3 hits,
+     all three in DevelopmentSection.tsx, none in any CSS.
+
+   So every case rendered with no padding, no border and no
+   separator between the address and the distance. The row
+   moves to .kyp-biz-card (:423), which the sibling
+   subsection 22.2 already uses.
+   ============================================================ */
+
+/* a case row needs a little more air than a business row, and its meta is
+   two lines rather than one */
+.kyp-biz-card.zba{padding:14px 0;align-items:baseline}
+.kyp-biz-card.zba .kyp-biz-cardmeta{margin-top:2px}
+.kyp-biz-card.zba .kyp-biz-cardmeta.sub{font-family:var(--kyp-sans);font-size:11.5px;
+  line-height:1.5;color:var(--kyp-ink2);margin-top:4px}
+
+/* the corridor tag is a CLASSIFICATION and the decision pill is a STATUS.
+   Both are indigoSoft today (:1757 and :1776), so "APPROVED" and
+   "ASHLAND AVENUE" read as the same kind of chip. Outline, not fill. */
+.kyp-corridor{background:transparent;border:1px solid #dfe3f7}
+
+/* a disclosure that matches .kyp-recorder-details (:1179-1185) rather than
+   the browser default */
+.kyp-disclose{margin-top:6px}
+.kyp-disclose summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  list-style:none;font-family:var(--kyp-mono);font-size:9.5px;font-weight:700;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--kyp-indigo)}
+.kyp-disclose summary::-webkit-details-marker{display:none}
+.kyp-disclose .chv{font-size:11px;line-height:1;transition:transform .15s}
+.kyp-disclose[open] .chv{transform:rotate(180deg)}
+.kyp-disclose p{margin:7px 0 0;font-size:11.5px;line-height:1.55;color:var(--kyp-ink2);
+  max-width:62ch}

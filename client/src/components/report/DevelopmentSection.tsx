@@ -111,7 +111,7 @@ function DpdPanel({ dpdData: data, dpdLoading: loading, dpdError: error, radiusM
       <button type="button" className={radiusMi === 1 ? "on" : ""} aria-pressed={radiusMi === 1} onClick={() => onRadiusChange(1)}>1 mile</button>
     </div></div>
     {loading ? <div className="kyp-biz-loading" aria-live="polite"><span/><span/><span/></div> : error || unknown ? <p className="kyp-status-empty unknown" role="alert">Plan Commission applications could not be loaded. Nearby proposals are unknown rather than zero.</p> : applications.length === 0 ? <p className="kyp-emptypanel">No nearby Plan Commission applications were found in this search radius.</p> : applications.map((app: any) => <article className="kyp-biz-card" key={app.id || `${app.address}-${app.applicationType}`}>
-      <div><b>{app.address || "Address unavailable"}</b><span>{app.applicationType || "Plan Commission application"}</span></div>
+      <div>{app.address ? <a className="nm" href={gmaps(app.address)} target="_blank" rel="noopener noreferrer"><b>{app.address}</b><span className="ext" aria-hidden="true">↗</span></a> : <b>Address unavailable</b>}<span>{app.applicationType || "Plan Commission application"}</span></div>
       {typeof app.distanceMi === "number" && <span className="kyp-biz-distance">{app.distanceMi.toFixed(2)} mi</span>}
       <div className="kyp-biz-cardmeta">{app.corridor?.name && <span className="kyp-corridor">{app.corridor.name}</span>}<span className="kyp-pill ind">{app.status || "Filed"}</span>{app.applicant && <span>{app.applicant}</span>}</div>
       {app.proposal && <div className="kyp-biz-cardmeta"><span>{app.proposal}</span></div>}
@@ -138,16 +138,35 @@ function ZbaPanel({ zbaData: data, zbaLoading: loading, zbaError: error, ward, l
     const appType = /special use/i.test(subject) ? "Special Use" : /variation/i.test(subject) ? "Variation" : /appeal/i.test(subject) ? "Appeal" : /amendment/i.test(subject) ? "Amendment" : "";
     const unit = subject.match(/(\d[\d,]*)\s*(?:-|–)?\s*(?:dwelling\s+)?unit/i);
     const story = subject.match(/(\d[\d,]*(?:\s*-\s*story|\s+stor(?:y|ies)))/i);
-    const proposedMatch = subject.match(/to\s+(?:establish|reduce|increase|allow|permit|change|modify|convert|expand|demolish)\s+([\s\S]+?)(?:\.|$)/i);
-    return { appType, building: [unit && `${unit[1]} units`, story?.[1]].filter(Boolean).join(" · "), proposed: proposedMatch?.[1]?.slice(0, 200).trim() };
+    const proposedMatch = subject.match(/to\s+(?:establish|reduce|increase|allow|permit|change|modify|convert|expand|demolish)\s+([\s\S]+?)(?:\.(?!\d)|$)/i);
+    const truncateWords = (value: string, max: number) =>
+      value.length <= max ? value : `${value.slice(0, max).replace(/\s+\S*$/, "")}…`;
+    return { appType, building: [unit && `${unit[1]} units`, story?.[1]].filter(Boolean).join(" · "), proposed: proposedMatch?.[1] ? truncateWords(proposedMatch[1].trim(), 200) : undefined };
   };
   const caseColumn = (items: any[], decision: boolean) => items.length ? items.map((item, index) => {
     const parsed = parseSubject(item.subject || "");
-    return <article className="zrow" key={item.caseNumber || `${item.address}-${index}`}>
-      <div className="zhead"><a href={gmaps(item.address || "")} target="_blank" rel="noopener noreferrer"><b>{item.address}</b></a>{typeof item._distance === "number" && <span className="kyp-biz-distance">{item._distance.toFixed(2)} mi</span>}</div>
-      <div className="kyp-biz-cardmeta">{parsed.appType && <span>{parsed.appType}</span>}{item.zoningDistrict && <span>{item.zoningDistrict}</span>}{item.caseNumber && <span>#{item.caseNumber}</span>}{item.applicant && <span>{item.applicant}</span>}<span>{decision ? item.meetingMonth || dateLabel(item.meetingDate) : item.hearingMonth || dateLabel(item.hearingDate)}</span><span className="kyp-pill ind">{decision ? item.decision : "Upcoming"}</span>{item.corridor?.name && <span className="kyp-corridor">{item.corridor.name}</span>}</div>
-      {parsed.proposed && <p className="zsub">{parsed.proposed}</p>}{parsed.building && <p className="zsub">{parsed.building}</p>}
-      {item.subject && <details><summary>Full application text</summary><p>{item.subject}</p></details>}
+    return <article className="kyp-biz-card zba" key={item.caseNumber || `${item.address}-${index}`}>
+      <div>
+        {item.address ? <a className="nm" href={gmaps(item.address)} target="_blank" rel="noopener noreferrer"><b>{item.address}</b><span className="ext" aria-hidden="true">↗</span></a> : <b>Address unavailable</b>}
+      </div>
+      {typeof item._distance === "number" && <span className="kyp-biz-distance">{item._distance.toFixed(2)} mi</span>}
+      <div className="kyp-biz-cardmeta">
+        <span className="kyp-pill ind">{decision ? item.decision : "Upcoming"}</span>
+        {parsed.appType && <span>{parsed.appType}</span>}
+        {item.zoningDistrict && <span>{item.zoningDistrict}</span>}
+        {item.caseNumber && <span>#{item.caseNumber}</span>}
+        {item.applicant && <span>{item.applicant}</span>}
+        <span>{decision ? item.meetingMonth || dateLabel(item.meetingDate) : item.hearingMonth || dateLabel(item.hearingDate)}</span>
+        {item.corridor?.name && <span className="kyp-corridor">{item.corridor.name}</span>}
+      </div>
+      {(parsed.proposed || parsed.building) && <div className="kyp-biz-cardmeta sub">
+        {parsed.proposed && <span>{parsed.proposed}</span>}
+        {parsed.building && <span>{parsed.building}</span>}
+      </div>}
+      {item.subject && <details className="kyp-disclose">
+        <summary><span className="lbl">Full application text</span><span className="chv" aria-hidden="true">▾</span></summary>
+        <p>{item.subject}</p>
+      </details>}
     </article>;
   }) : <p className="kyp-emptypanel">{decision ? "None found in the last four months." : "No upcoming hearings for this ward."}</p>;
   const items = useMemo(() => {

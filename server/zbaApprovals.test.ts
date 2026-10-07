@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
   deriveZbaCoverageStatus,
+  extractCaseFields,
+  cleanCachedZbaCase,
   getSnapshotWithoutWaiting,
   retainLastGoodOnIncomplete,
   type ZbaActivityCoverage,
@@ -70,3 +72,21 @@ assert.equal(returned.coverage.refreshing, true);
 resolveRefresh();
 
 console.log("ZBA snapshot coverage rules passed");
+
+const collapsedAddress = "2346 N. Western Avenue Application for a variation to the driveway and vehicle access standards for one driveway along W. Fullerton and two driveways along N. Western Avenue";
+const caseBlock = (address: string, applicant = "Actual Applicant LLC") =>
+  `WARD: 1\nZONING DISTRICT: B3-2\nAPPLICANT: ${applicant}\nPREMISES AFFECTED: ${address}\nSUBJECT: Application to reduce the front setback from the required 17.04 feet to 10 feet.\n• Approved`;
+assert.equal(extractCaseFields(caseBlock(collapsedAddress))?.address, "2346 N. Western Avenue");
+assert.equal(extractCaseFields(caseBlock("1054-56 N. Ashland Avenue"))?.address, "1054-56 N. Ashland Avenue");
+assert.equal(extractCaseFields(caseBlock("1054-1056 N. Ashland Avenue"))?.address, "1054-1056 N. Ashland Avenue");
+for (const label of ["OWNER:", "APPLICANT:", "PREMISES:", "SUBJECT:"]) {
+  assert.equal(extractCaseFields(caseBlock("2346 N. Western Avenue", label))?.applicant, "");
+}
+assert.equal(extractCaseFields(caseBlock("2346 N. Western Avenue"))?.applicant, "Actual Applicant LLC");
+assert.ok(extractCaseFields(caseBlock("2346 N. Western Avenue"))?.subject.includes("17.04 feet to 10 feet"));
+const saved = { address: collapsedAddress, applicant: "OWNER:", caseNumber: "168-26-Z", subject: "Original evidence", lat: 41.9 };
+assert.deepEqual(cleanCachedZbaCase(saved), { ...saved, address: "2346 N. Western Avenue", applicant: "" });
+assert.equal(saved.address, collapsedAddress, "cache cleanup must not mutate the saved source record");
+const good = { address: "1054-56 N. Ashland Avenue", applicant: "Actual Applicant LLC" };
+assert.deepEqual(cleanCachedZbaCase(good), good);
+console.log("ZBA address parsing, range preservation, applicant guards and saved-snapshot cleanup passed");
