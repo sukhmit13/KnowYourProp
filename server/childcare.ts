@@ -111,6 +111,8 @@ async function _doLoad(): Promise<void> {
     if (fs.existsSync(communityAreaPath)) {
       const caData = JSON.parse(fs.readFileSync(communityAreaPath, 'utf-8'));
       for (const [name, data] of Object.entries(caData)) {
+        // The legacy export includes a source-note footer, not a 78th area.
+        if (name.startsWith("DATA SOURCE:")) continue;
         const d = data as any;
         communityAreaData.set(normalizeCommunity(name), {
           childrenUnder5: d.childrenUnder5,
@@ -209,6 +211,34 @@ export async function getChildcareAccess(zipCode: string): Promise<ChildcareData
     },
     refreshWarning,
   };
+}
+
+// Discovery and area details must resolve the same source-backed supply records.
+export function rankCommunityChildcareShortages(records: Array<CommunityAreaChildcareData | null>) {
+  return records
+    .filter((record): record is CommunityAreaChildcareData =>
+      record !== null && record.childrenUnder5 > 0 &&
+      record.childrenPerSlot !== null && Number.isFinite(record.childrenPerSlot) &&
+      record.childrenPerSlot > 1)
+    .map(record => ({
+      name: record.communityArea,
+      id: record.communityArea,
+      childrenUnder5: record.childrenUnder5,
+      licensedSlots: record.licensedSlots,
+      childrenPerSlot: record.childrenPerSlot!,
+      status: record.statusLabel,
+      sources: record.sources,
+      refreshWarning: record.refreshWarning,
+    }))
+    .sort((a, b) => b.childrenPerSlot - a.childrenPerSlot || a.name.localeCompare(b.name));
+}
+
+export async function getCommunityChildcareShortages() {
+  await loadChildcareData();
+  const records = await Promise.all(
+    Array.from(communityAreaData.keys(), name => getCommunityAreaChildcareAccess(name)),
+  );
+  return rankCommunityChildcareShortages(records);
 }
 
 export async function getCommunityAreaChildcareAccess(communityArea: string): Promise<CommunityAreaChildcareData | null> {

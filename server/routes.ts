@@ -14,7 +14,7 @@ import { initGIS, lookupLocation, getAldermanForWard, getAldermanStatsForWard, c
 import * as turf from '@turf/turf';
 import { getZoningInfo } from "@shared/zoningData";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
-import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess } from "./childcare";
+import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages } from "./childcare";
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea, resetGroceryCache } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
@@ -8244,33 +8244,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   }
   loadAreaIndex();
   
-  // Load community area childcare data for ranking
-  let communityChildcareData: Record<string, any> = {};
-  try {
-    const childcarePath = path.join(__dirname, 'data', 'community_area_childcare.json');
-    if (fs.existsSync(childcarePath)) {
-      communityChildcareData = JSON.parse(fs.readFileSync(childcarePath, 'utf-8'));
-    }
-  } catch (err) {
-    console.error('Error loading community childcare data:', err);
-  }
-  
-  // Get top 20 community areas by childcare need (highest children-per-slot ratio)
+  // Rank the same refreshed supply records used by community-area details.
   app.get('/api/discovery/top-communities', async (req, res) => {
     try {
-      const ranked = Object.entries(communityChildcareData)
-        .map(([name, data]: [string, any]) => ({
-          name,
-          id: name,
-          childrenUnder5: data.childrenUnder5 || 0,
-          licensedSlots: data.licensedSlots || 0,
-          childrenPerSlot: data.childrenPerSlot || null,
-          status: getChildcareStatus(data.childrenPerSlot)
-        }))
-        .filter(item => item.childrenUnder5 > 0 && item.childrenPerSlot !== null && item.childrenPerSlot > 1)
-        .sort((a, b) => (b.childrenPerSlot || 0) - (a.childrenPerSlot || 0));
-      
-      res.json(ranked);
+      res.json(await getCommunityChildcareShortages());
     } catch (err) {
       console.error('Discovery top communities error:', err);
       res.status(500).json({ message: 'Failed to fetch top communities' });
@@ -8307,12 +8284,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
   
-  function getChildcareStatus(ratio: number | null): string {
-    if (ratio === null || ratio === undefined) return 'Unknown';
-    if (ratio > 3.0) return 'Childcare Desert';
-    if (ratio >= 1.5) return 'Underserved';
-    return 'Adequate';
-  }
   
   // Get area detail by ZIP code
   app.get('/api/area/zip/:zipCode', async (req, res) => {
