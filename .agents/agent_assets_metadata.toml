@@ -146,3 +146,31 @@ mtime_ms = 1791391316292
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/f2377196-eac1-486b-8048-96c3b539db3d/b061ce85-27ed-4c2e-a2ac-152da1d24461"
 storage_version_token = "1791391316984215"
 content_type = "text/csv"
+
+[[outputs]]
+id = "G3Jr_1Q7E4DABkal2T0ea"
+uri = "file://exports/project-insight-prompt-and-suggestions.docx"
+type = "word_document"
+title = "Project Insight Prompt Review — Word Document"
+description = "Complete existing analytical prompt, current output instructions, and suggested improvements. Application unchanged."
+logical_id = "03b00ac0-6a23-45ab-ae50-058191e8fcc5"
+content_hash = "sha256:4923c8f97918c3fd1002dd4d5d6b5cbcab11d9147fae9bbe964310ce61a4945c"
+size = 21114
+mtime_ms = 1791583839746
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/03b00ac0-6a23-45ab-ae50-058191e8fcc5/64d26e9f-e9bb-458a-8d5b-5a2b0d9919f7"
+storage_version_token = "1791583856405023"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "oL2KK8Zks7wpcCBUrkk9p"
+uri = "file://exports/project-insight-prompt-and-suggestions.txt"
+type = "text"
+title = "Project Insight Prompt Review — Plain Text"
+description = "The same complete prompt and recommendations in a downloadable text file."
+logical_id = "a541b448-1726-470b-b516-8d604455dc8c"
+content_hash = "sha256:962b02c66d58aefdf560db92553f758cdf56e9b85b44160044d16fcad5897c85"
+size = 46025
+mtime_ms = 1791583848868
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/a541b448-1726-470b-b516-8d604455dc8c/dd7d351f-b06e-4547-ad09-355d838f565a"
+storage_version_token = "1791583857134451"
+content_type = "text/plain"
