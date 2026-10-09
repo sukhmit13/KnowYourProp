@@ -174,3 +174,31 @@ mtime_ms = 1791583848868
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/a541b448-1726-470b-b516-8d604455dc8c/dd7d351f-b06e-4547-ad09-355d838f565a"
 storage_version_token = "1791583857134451"
 content_type = "text/plain"
+
+[[outputs]]
+id = "3_AbRyf3FVNCz7yu-51LQ"
+uri = "file://generated-artifacts/print-samples/consultant-report-sample.pdf"
+type = "pdf"
+title = "Consultant report sample"
+description = "Five-page portrait research document with detailed tables and attached qualifications. Illustrative data only."
+logical_id = "0d721cbb-2636-4adb-b7eb-56c1486966ff"
+content_hash = "sha256:566543bff7239c06fbd2b2fbb289ac15fa3a76b638c52a23c506dd1ee4d7311e"
+size = 264424
+mtime_ms = 1791589907305
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/0d721cbb-2636-4adb-b7eb-56c1486966ff/e33a1710-d108-40bf-bc5a-55b7311b623a"
+storage_version_token = "1791590038703533"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "erU3ObtFgOdRo4DiAupkO"
+uri = "file://generated-artifacts/print-samples/pitch-deck-sample.pdf"
+type = "pdf"
+title = "Pitch deck sample"
+description = "Five-slide 16:9 landscape presentation using the same illustrative property information."
+logical_id = "a434ca57-dfab-44b2-835c-eba1adec6b5f"
+content_hash = "sha256:ce079bb1d6fffa6f32ff7e348828bca5e6b963724f134655100ee67e6fb9ceb2"
+size = 165020
+mtime_ms = 1791589978512
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/a434ca57-dfab-44b2-835c-eba1adec6b5f/46f3c457-1332-4cad-a8ad-ef2059c6b6b5"
+storage_version_token = "1791590039371220"
+content_type = "application/pdf"

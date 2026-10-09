@@ -57,3 +57,4 @@
 - [Professional Record evidence](professional-record-evidence.md) — neutral property-scoped directory; no named-person success rates, and citywide counts stay withheld until Discovery coverage is reliable.
 - [Demographic source priorities](demographic-source-priorities.md) — preserve the current display while improving source freshness, accuracy, and supported interpretations.
 - [Official demographic source access](official-demographic-source-access.md) — Census requires a key; IECAM has a verified public browser export, not an unauthenticated service API.
+- [Print layout direction](print-layout-direction.md) — consultant document and pitch deck are distinct compositions; selectable subsections must retain attached qualifications.
