@@ -3,6 +3,7 @@ import { inflateSync } from 'zlib';
 import { db } from './db';
 import { zbaCases } from '../shared/schema';
 import { ilike, or, sql } from 'drizzle-orm';
+import { fetchCouncilmaticSearch } from './councilmaticSearch';
 
 const LEGISTAR_BASE = 'https://webapi.legistar.com/v1/chicago';
 
@@ -459,103 +460,6 @@ async function fetchCouncilmaticData(fileNumber: string): Promise<CouncilmaticRe
     return { url, pdfUrls, ...htmlZones, ...htmlApplication, ...htmlContacts };
   } catch {
     return null;
-  }
-}
-
-/** Backup source: Councilmatic's own search index (mirrors City Council records
- *  via its own database, so it stays up when the Legistar web API is down).
- *  Returns pseudo-matter objects shaped like Legistar rows for the shared pipeline. */
-async function fetchCouncilmaticSearch(
-  streetTerm: string,
-  deadline: number,
-): Promise<{ rows: any[]; complete: boolean; partialReason?: string }> {
-  const rows: any[] = [];
-  const q = encodeURIComponent(`"${streetTerm}"`);
-  for (let page = 1; ; page++) {
-    const remaining = deadline - Date.now();
-    if (remaining < 2000) {
-      console.warn(`[zoningHistory] Councilmatic search for "${streetTerm}" stopped at page ${page}: request deadline reached`);
-      return {
-        rows,
-        complete: false,
-        partialReason: 'The Councilmatic search reached its time limit before every matching page could be read.',
-      };
-    }
-    let html: string;
-    try {
-      const resp = await fetch(
-        `https://chicago.councilmatic.org/search/?q=${q}&sort_by=date&order_by=desc${page > 1 ? `&page=${page}` : ''}`,
-        { signal: AbortSignal.timeout(Math.min(10000, remaining)), headers: { 'User-Agent': 'Mozilla/5.0' } },
-      );
-      if (!resp.ok) {
-        console.warn(`[zoningHistory] Councilmatic search HTTP ${resp.status} for "${streetTerm}" page ${page}`);
-        return {
-          rows,
-          complete: false,
-          partialReason: `Councilmatic stopped responding while page ${page} was being read.`,
-        };
-      }
-      html = await resp.text();
-    } catch (e) {
-      console.warn(`[zoningHistory] Councilmatic search failed for "${streetTerm}" page ${page}:`, (e as Error)?.message);
-      return {
-        rows,
-        complete: false,
-        partialReason: `Councilmatic could not be reached while page ${page} was being read.`,
-      };
-    }
-    const blocks = html.split('<p class="h4">').slice(1);
-    if (blocks.length === 0) {
-      // A successful page with results advertised but no parseable blocks means
-      // the site template changed — say so loudly instead of a silent empty history.
-      if (/\d+\s+legislation results/i.test(html) && !/\b0\s+legislation results/i.test(html)) {
-        console.error(`[zoningHistory] Councilmatic page for "${streetTerm}" returned results but none parsed — site template may have changed`);
-      }
-      return {
-        rows,
-        complete: false,
-        partialReason: 'Councilmatic returned results in an unexpected format, so the archive search is incomplete.',
-      };
-    }
-    let parsedThisPage = 0;
-    for (const block of blocks) {
-      const link = block.match(/<a href="\/legislation\/([^/"]+)\/">\s*(?:Ordinance|Order|Resolution|Claim|Appointment|Report|Communication)?\s*([^<]+)</i);
-      if (!link) continue;
-      const fileNum = link[2].trim();
-      const status = block.match(/<span class='label[^']*'>([^<]+)<\/span>/)?.[1]?.trim() || '';
-      const title = block.match(/<p class="search-result">\s*([\s\S]*?)\s*<\/p>/)?.[1]?.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() || '';
-      const dateRaw = block.match(/fa-calendar"><\/i>\s*(\d{1,2}\/\d{1,2}\/\d{4})/)?.[1];
-      let isoDate = '';
-      if (dateRaw) {
-        const [mo, d, y] = dateRaw.split('/').map((x) => parseInt(x, 10));
-        if (y && mo && d) isoDate = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      }
-      if (!title) continue;
-      rows.push({
-        MatterId: null,
-        MatterGuid: '',
-        MatterFile: fileNum,
-        MatterTitle: title,
-        MatterStatusName: status,
-        MatterBodyName: '',
-        MatterIntroDate: isoDate,
-        MatterPassedDate: status.toLowerCase() === 'passed' ? isoDate : '',
-        MatterEnactmentNumber: '',
-      });
-      parsedThisPage++;
-    }
-    if (parsedThisPage === 0) {
-      console.error(`[zoningHistory] Councilmatic page ${page} for "${streetTerm}" had result blocks but none parsed — site template may have changed`);
-      return {
-        rows,
-        complete: false,
-        partialReason: 'Councilmatic returned an unreadable results page, so the archive search is incomplete.',
-      };
-    }
-    // Stop when the page advertises no next page
-    if (!html.includes(`page=${page + 1}`)) {
-      return { rows, complete: true };
-    }
   }
 }
 

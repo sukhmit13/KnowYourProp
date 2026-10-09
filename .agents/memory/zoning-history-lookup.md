@@ -22,3 +22,11 @@ Distinguish “didn't find anything” from “unable to find anything because t
 **Why:** The user requested that the zoning-history summary badge reflect the actual search outcome rather than labeling a successful empty search as incomplete.
 
 **How to apply:** Verify source completion before making a no-match claim. Retain archive-date limitations in the detail text without implying that no historical application ever existed.
+
+## Busy-street search performance
+
+Do not rely on pagination concurrency alone to finish Councilmatic searches for busy streets. Its observed response throughput remained effectively serial even with concurrent requests. Full-document street searches also include many body-only references that the property's title-address matcher would never accept.
+
+**Why:** Milwaukee Avenue searches repeatedly exhausted the deadline despite parallel fetching. Councilmatic's verified `title:` search removed the irrelevant body-only matches without dropping the supported title-address/range evidence.
+
+**How to apply:** Keep retrieval scope aligned with the evidence the matcher actually accepts. If future work adds body-text address matching, revisit title-only retrieval explicitly rather than assuming its coverage is sufficient. Preserve incomplete status on actual source failures.
