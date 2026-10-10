@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ExportControls } from "./_shared/ExportControls";
 import { allIds, groups, sample, SAMPLE_NOTICE } from "./_shared/sampleData";
+import { BrandLogo } from "./BrandLogo";
 import "./_pitch.css";
 
 type ChildId = (typeof allIds)[number];
@@ -10,7 +11,7 @@ function formatNumber(value: number) {
 }
 
 function Kicker({ children }: { children: ReactNode }) {
-  return <div className="pitch-kicker"><span className="pitch-kicker-mark" />{children}</div>;
+  return <div className="pitch-kicker"><span className="pitch-logo-backing"><BrandLogo size={26} /></span>{children}</div>;
 }
 
 function SheetFooter({ page }: { page: number }) {

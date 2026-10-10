@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ExportControls } from "./_shared/ExportControls";
 import { allIds, groups, sample, SAMPLE_NOTICE } from "./_shared/sampleData";
+import { BrandLogo } from "./BrandLogo";
 import "./ConsultantReport.css";
 
 function Money({ value }: { value: number }) {
@@ -14,7 +15,7 @@ function ReportPage({ page, chapter, children }: {
 }) {
   return <article className="cr-page" data-sample-page={page} aria-label={`Page ${page}: ${chapter}`}>
     <div className="cr-page-top">
-      <span className="cr-running">Know Your Property / Research note</span>
+      <span className="cr-running"><BrandLogo size={14} />Know Your Property / Research note</span>
       <span>Chicago · {sample.date}</span>
     </div>
     <div className="cr-chapter">{children}</div>
@@ -50,7 +51,7 @@ export function ConsultantReport() {
         <article className="cr-page cr-cover" data-sample-page="1" aria-label="Page 1: Cover">
           <div className="cr-cover-art" aria-hidden="true" />
           <div className="cr-brandline">
-            <span className="cr-brand"><span className="cr-mark">K</span> KNOW YOUR PROPERTY</span>
+            <span className="cr-brand"><span className="cr-logo-backing"><BrandLogo size={28} /></span> KNOW YOUR PROPERTY</span>
             <span>CHICAGO / RESEARCH SERIES</span>
           </div>
           <div className="cr-cover-core">

@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 const domain = process.env.REPLIT_DEV_DOMAIN;
 if (!domain) throw new Error("REPLIT_DEV_DOMAIN is required");
@@ -30,6 +31,7 @@ try {
     await page.waitForSelector("[data-sample-page]", { timeout: 30000 });
     const sheets = page.locator("[data-sample-page]");
     assert.equal(await sheets.count(), 5, `${component}: default page count`);
+    assert.equal(await sheets.locator('svg[data-testid="img-logo"]').count(), 5, `${component}: website logo on each page`);
     const group = page.getByRole("checkbox", { name: "Include Property & zoning", exact: true });
     const child = page.getByRole("checkbox", { name: "Include Physical property facts", exact: true });
     await child.uncheck();
@@ -72,6 +74,13 @@ try {
       preferCSSPageSize: true,
       displayHeaderFooter: false,
     });
+    const info = execFileSync("pdfinfo", [`${out}/${filename}.pdf`], { encoding: "utf8" });
+    assert.match(info, /Pages:\s+5\b/, "PDF has exactly five pages");
+    const dimensions = info.match(/Page size:\s+([\d.]+) x ([\d.]+) pts/);
+    assert(dimensions, "PDF physical dimensions available");
+    const expected = component === "ConsultantReport" ? [612, 792] : [960, 540];
+    assert(Math.abs(Number(dimensions[1]) - expected[0]) < 1, "PDF width matches intended format");
+    assert(Math.abs(Number(dimensions[2]) - expected[1]) < 1, "PDF height matches intended format");
     assert.deepEqual(errors, [], `${component}: browser errors`);
     console.log(JSON.stringify({ component, pages: sizes.length, sizes: sizes.map(({ text, ...size }) => size), errors }));
     await page.close();

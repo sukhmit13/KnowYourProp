@@ -9,6 +9,12 @@ The user wants two print-layout directions: a portrait document "almost like a c
 
 **How to apply:** Keep these as distinct document compositions, grounded in the existing report's layout, flow, and data presentation, which the user likes. Samples do not authorize replacing the live report or changing its AI prompt.
 
+Print samples and exports must use the website's actual logo and indigo branding. Vary layout and content density, not the brand identity.
+
+**Why:** The user corrected the first samples: "We have our logo, we have indigo. That should be our branding."
+
+**How to apply:** Ground every future print variation in the live site's brand assets and palette; do not introduce a competing palette without an explicit user request.
+
 Keep source notes and qualifications attached to any included claims when content is selectively exported.
 
 **Why:** Hiding a subsection must not detach a limitation from a remaining number or create a stronger evidentiary claim than the underlying report supports.
