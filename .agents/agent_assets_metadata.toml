@@ -202,3 +202,17 @@ mtime_ms = 1791590374923
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/a434ca57-dfab-44b2-835c-eba1adec6b5f/f0aab4cb-70c4-490c-b649-1d6b38188424"
 storage_version_token = "1791590411078767"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "EERDfl7yiZ8oSaTpyUcL2"
+uri = "file://generated-artifacts/print-samples/1254-n-milwaukee-full-report-sample.pdf"
+type = "pdf"
+title = "1254 N Milwaukee — Full Report Sample"
+description = "25-page portrait sample using dated cached parcel, zoning, assessor and tax records. Unreviewed sections are explicitly marked; this is partial research, not a fully verified property report."
+logical_id = "eeb57ee8-df79-41ca-9ed3-c9da15d8aae7"
+content_hash = "sha256:09e33e2be28575d13573d775c7f270880a0b1a7549899f6e8aff15d685f9a0dd"
+size = 468072
+mtime_ms = 1791601761966
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/eeb57ee8-df79-41ca-9ed3-c9da15d8aae7/0a982619-fcec-4f80-8eb7-6d07c474cc08"
+storage_version_token = "1791601789428100"
+content_type = "application/pdf"
