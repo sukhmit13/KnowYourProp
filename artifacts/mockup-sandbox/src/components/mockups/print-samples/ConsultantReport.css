@@ -83,7 +83,7 @@
   font-weight: 700;
   letter-spacing: .16em;
 }
-.cr-logo-backing { display: grid; place-items: center; width: 36px; height: 36px; background: #faf9f6; border-radius: 2px; }
+.cr-logo-backing { display: grid; place-items: center; width: 36px; height: 36px; background: transparent; }
 .cr-cover-core { margin-top: 1.55in; position: relative; z-index: 1; max-width: 5.2in; }
  .cr-kicker { color: #aeb9ff; font-size: 9px; line-height: 1.5; }
 .cr-cover h1 {

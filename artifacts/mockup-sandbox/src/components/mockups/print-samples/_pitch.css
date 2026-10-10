@@ -70,7 +70,7 @@
   text-transform: uppercase;
   letter-spacing: .16em;
 }
-.pitch-sample .pitch-logo-backing { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; background: #faf9f6; border-radius: 2px; }
+.pitch-sample .pitch-logo-backing { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; background: transparent; }
 .pitch-sample .cover-grid {
   flex: 1;
   display: grid;

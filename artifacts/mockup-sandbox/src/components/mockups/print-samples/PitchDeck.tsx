@@ -10,8 +10,8 @@ function formatNumber(value: number) {
   return value.toLocaleString("en-US");
 }
 
-function Kicker({ children }: { children: ReactNode }) {
-  return <div className="pitch-kicker"><span className="pitch-logo-backing"><BrandLogo size={26} /></span>{children}</div>;
+function Kicker({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
+  return <div className="pitch-kicker"><span className="pitch-logo-backing"><BrandLogo size={26} whiteOutline={dark} /></span>{children}</div>;
 }
 
 function SheetFooter({ page }: { page: number }) {
@@ -174,7 +174,7 @@ export function PitchDeck() {
           <span>{slides.length + 1} sheets including cover</span>
         </div>
         <article className="pitch-sheet cover" data-sample-page="cover" aria-label="Cover slide">
-          <Kicker>Know Your Property&nbsp; / &nbsp;Evidence briefing</Kicker>
+          <Kicker dark>Know Your Property&nbsp; / &nbsp;Evidence briefing</Kicker>
           <div className="cover-grid">
             <div>
               <h1>Know the <em>evidence.</em><br />See the frame.</h1>

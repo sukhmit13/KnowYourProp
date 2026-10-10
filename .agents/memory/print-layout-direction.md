@@ -15,6 +15,12 @@ Print samples and exports must use the website's actual logo and indigo branding
 
 **How to apply:** Ground every future print variation in the live site's brand assets and palette; do not introduce a competing palette without an explicit user request.
 
+Against an indigo background, trace each original colored logo wave with white instead of placing the logo on a white box.
+
+**Why:** The user requested this treatment so the waves stand out while keeping their original colors.
+
+**How to apply:** Use a white outline behind each colored wave on indigo covers; leave the original colored logo unchanged on light backgrounds.
+
 Keep source notes and qualifications attached to any included claims when content is selectively exported.
 
 **Why:** Hiding a subsection must not detach a limitation from a remaining number or create a stronger evidentiary claim than the underlying report supports.

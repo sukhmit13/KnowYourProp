@@ -51,7 +51,7 @@ export function ConsultantReport() {
         <article className="cr-page cr-cover" data-sample-page="1" aria-label="Page 1: Cover">
           <div className="cr-cover-art" aria-hidden="true" />
           <div className="cr-brandline">
-            <span className="cr-brand"><span className="cr-logo-backing"><BrandLogo size={28} /></span> KNOW YOUR PROPERTY</span>
+            <span className="cr-brand"><span className="cr-logo-backing"><BrandLogo size={28} whiteOutline /></span> KNOW YOUR PROPERTY</span>
             <span>CHICAGO / RESEARCH SERIES</span>
           </div>
           <div className="cr-cover-core">
