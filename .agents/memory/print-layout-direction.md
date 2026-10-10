@@ -15,9 +15,9 @@ Print samples and exports must use the website's actual logo and indigo branding
 
 **How to apply:** Ground every future print variation in the live site's brand assets and palette; do not introduce a competing palette without an explicit user request.
 
-Against an indigo background, trace each original colored logo wave with white instead of placing the logo on a white box.
+Against an indigo background, trace each original colored logo wave with white instead of placing the logo on a white box. Preserve the original clear spacing between waves, counting the white trace as part of each wave.
 
-**Why:** The user requested this treatment so the waves stand out while keeping their original colors.
+**Why:** The user requested this treatment so the waves stand out while keeping their original colors, then clarified that the added trace must not make the waves look crowded.
 
 **How to apply:** Use a white outline behind each colored wave on indigo covers; leave the original colored logo unchanged on light backgrounds.
 

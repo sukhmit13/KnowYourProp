@@ -32,6 +32,22 @@ try {
     const sheets = page.locator("[data-sample-page]");
     assert.equal(await sheets.count(), 5, `${component}: default page count`);
     assert.equal(await sheets.locator('svg[data-testid="img-logo"]').count(), 5, `${component}: website logo on each page`);
+    const coverLogo = sheets.first().locator('svg[data-testid="img-logo"]');
+    assert.equal(await coverLogo.locator('path[stroke="#fff"]').count(), 4, "Dark cover outlines each wave");
+    assert.equal(await sheets.nth(1).locator('svg[data-testid="img-logo"] path[stroke="#fff"]').count(), 0, "Light-page logo stays unchanged");
+    const outlinedWaves = await coverLogo.locator('path[stroke="#fff"]').evaluateAll(paths => paths.map(path => ({
+      y: Number(path.getAttribute("d").match(/^M1\.5 ([\d.]+)/)[1]),
+      strokeWidth: Number(path.getAttribute("stroke-width")),
+      d: path.getAttribute("d"),
+    })));
+    for (let i = 1; i < outlinedWaves.length; i++) {
+      const clearGap = outlinedWaves[i].y - outlinedWaves[i - 1].y - outlinedWaves[i].strokeWidth;
+      assert(Math.abs(clearGap - 3) < 0.001, "White outlines preserve the original clear vertical gap");
+    }
+    const coloredPaths = await coverLogo.locator('path:not([stroke="#fff"])').evaluateAll(paths => paths.map(path => path.getAttribute("d")));
+    assert.deepEqual(coloredPaths, outlinedWaves.map(wave => wave.d), "White trace follows the colored waves exactly");
+    const logoSize = await coverLogo.evaluate(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height }));
+    assert(Math.abs(logoSize.height / logoSize.width - 1.25) < 0.001, "Expanded wave spacing is not squeezed into a square");
     const group = page.getByRole("checkbox", { name: "Include Property & zoning", exact: true });
     const child = page.getByRole("checkbox", { name: "Include Physical property facts", exact: true });
     await child.uncheck();

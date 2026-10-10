@@ -5,28 +5,29 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({ size = 24, className, whiteOutline = false }: BrandLogoProps) {
+  const centers = whiteOutline ? [5, 11.6, 18.2, 24.8] : [5, 10, 15, 20];
+  const colors = ["#2b3a9e", "#f3b31f", "#2f7d3f", "#d13b26"];
+  const wave = (y: number) => `M1.5 ${y} q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0`;
+
   return (
     <svg
       width={size}
-      height={size}
-      viewBox="0 0 24 24"
+      height={whiteOutline ? size * 30 / 24 : size}
+      viewBox={whiteOutline ? "0 0 24 30" : "0 0 24 24"}
       fill="none"
       strokeWidth="2"
       strokeLinecap="round"
       className={className}
       aria-hidden="true"
       data-testid="img-logo"
+      style={whiteOutline ? { overflow: "visible" } : undefined}
     >
-      {whiteOutline && <>
-        <path d="M1.5 5 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#fff" strokeWidth="3.6" />
-        <path d="M1.5 10 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#fff" strokeWidth="3.6" />
-        <path d="M1.5 15 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#fff" strokeWidth="3.6" />
-        <path d="M1.5 20 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#fff" strokeWidth="3.6" />
-      </>}
-      <path d="M1.5 5 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#2b3a9e" />
-      <path d="M1.5 10 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#f3b31f" />
-      <path d="M1.5 15 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#2f7d3f" />
-      <path d="M1.5 20 q2.625 -2.4 5.25 0 t5.25 0 t5.25 0 t5.25 0" stroke="#d13b26" />
+      {whiteOutline && centers.map((y, index) => (
+        <path key={`outline-${index}`} d={wave(y)} stroke="#fff" strokeWidth="3.6" />
+      ))}
+      {centers.map((y, index) => (
+        <path key={`wave-${index}`} d={wave(y)} stroke={colors[index]} />
+      ))}
     </svg>
   );
 }
