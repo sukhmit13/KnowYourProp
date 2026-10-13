@@ -21,6 +21,12 @@ The verified browser export offers community areas but not a comparable ZIP capa
 
 **How to apply:** Date each measure separately, retain older ZIP capacity transparently until a comparable official export is verified, leave unavailable older-child community workforce values unknown, and never divide CCAP children by licensed capacity as an occupancy rate.
 
+Before/after source-update comparisons are comparisons of what the software reports, not automatically changes in the local population or childcare market.
+
+**Why:** The legacy supply and demographic panels could report different child counts for the same area, and older workforce outputs included generated values. Replacing those inputs with official observations can produce large changes without establishing a real-world rise or decline.
+
+**How to apply:** Reconstruct the earlier values from the earlier data and calculation logic, check the live responses separately, identify every measure's geography and period, and disclose incompatible provider universes or unresolved capacity totals. Never interpret a corrected synthetic workforce rate as a measured historical trend.
+
 CMAP's official community-area snapshot provides senior age cohorts, but its verified export does not supply age-65+ living-alone counts. ZIP Census data supplies both; those ZIP values must not be substituted for community areas.
 
 **Why:** The source audit found genuine community-area age counts alongside legacy, generated living-alone figures. Filling the missing community metric from a ZIP would introduce a geographic mismatch and falsely imply source coverage.
