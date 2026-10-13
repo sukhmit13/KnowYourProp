@@ -27,6 +27,12 @@ Before/after source-update comparisons are comparisons of what the software repo
 
 **How to apply:** Reconstruct the earlier values from the earlier data and calculation logic, check the live responses separately, identify every measure's geography and period, and disclose incompatible provider universes or unresolved capacity totals. Never interpret a corrected synthetic workforce rate as a measured historical trend.
 
+Complete geographic coverage in an IECAM export does not prove a complete provider inventory. IECAM explicitly warns that some centers and sessions may be omitted.
+
+**Why:** A newer portal series counted substantially fewer providers than a legitimate uploaded Illinois Action for Children/DCFS workbook; IAFC's later published workbook confirmed the original broader inventory. The uploaded Census workforce rates were also legitimate even though the app had displayed unrelated generated inputs.
+
+**How to apply:** Check the uploads themselves before judging legacy inputs. Compare IAFC's published Excel workbooks at https://www.actforchildren.org/about/research-data/data with the portal's provider counts, age groups, sessions, and dates. IAFC total center slots include all ages served, so even the broader total is not a verified under-five-only or vacant-seat count. Do not replace a broader inventory with a smaller reporting subset just because its release year is newer.
+
 CMAP's official community-area snapshot provides senior age cohorts, but its verified export does not supply age-65+ living-alone counts. ZIP Census data supplies both; those ZIP values must not be substituted for community areas.
 
 **Why:** The source audit found genuine community-area age counts alongside legacy, generated living-alone figures. Filling the missing community metric from a ZIP would introduce a geographic mismatch and falsely imply source coverage.
