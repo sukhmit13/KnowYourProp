@@ -20,3 +20,9 @@ Separate a historical tax-sale event from current redemption status and ordinary
 **Why:** The Treasurer's official annual sale-result lists expressly include sales later paid or vacated. The Clerk distinguishes sold taxes from open taxes and forfeited taxes that were offered but not sold. A historical sale is not proof of an outstanding lien or transfer of property ownership.
 
 **How to apply:** Use Treasurer sale records to establish a sale occurred, and Clerk redemption evidence to establish its current disposition. Preserve unknown when a source is unavailable; absence from a partial results list does not prove no sale. Never infer a completed sale merely from delinquency, eligibility, or generic scavenger-sale language.
+
+The Treasurer can display a parcel-specific sold-tax warning and its tax-year list directly in the payment overview, not under a separate sold-taxes heading.
+
+**Why:** Live county results contained an explicit sale warning that the app's existing section-based detector missed, while an adjoining PIN displayed only a warning about a possible future sale.
+
+**How to apply:** Inspect the actual parcel warning, normalize line breaks and spacing, and retain its identified tax years. Require affirmative sale evidence; navigation links and conditional language about what happens if taxes are sold do not establish a sale. The warning alone does not establish redemption disposition.
