@@ -1595,7 +1595,7 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
     (city === 'philadelphia' && pin.replace(/[^0-9A-Z\-]/gi, '').length >= 6) // OPA account number
   );
   return useQuery<PropertyTaxResult | null>({
-    queryKey: ['/api/property-tax', pin, city || null],
+    queryKey: ['/api/property-tax', pin, city || null, 'sale-years-v1'],
     enabled: isValidPin,
     retry: 1,
     // Poll when stale (background refresh) OR when paymentStatus is null (first-time Treasurer scrape running in background)

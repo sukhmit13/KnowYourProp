@@ -1,5 +1,6 @@
 import { db } from './db';
 import { propertyTaxCache } from '@shared/schema';
+import { extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
 import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
 import { spawn } from 'child_process';
@@ -94,6 +95,7 @@ interface TreasurerData {
   paymentStatus: 'current' | 'delinquent' | 'sold' | 'unknown';
   taxYears: TaxYearEntry[];
   mailingOwnerName: string | null;
+  soldTaxYears?: number[] | null;
 }
 
 export function hasUsableTreasurerData(data: TreasurerData | null | undefined): data is TreasurerData {
@@ -112,6 +114,7 @@ function getCachedTreasurerData(cached: any): TreasurerData | null {
       : null,
     paymentStatus: cached.paymentStatus as TreasurerData['paymentStatus'],
     taxYears,
+    soldTaxYears: cached.soldTaxYearsJson ?? null,
     mailingOwnerName: cached.ownerName ?? null,
   };
 }
@@ -293,22 +296,17 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
   // year in the history, but use the latest year with both installments.
   const mostRecentBill = taxYears.find(year => year.installment2 > 0)?.billed ?? null;
 
-  // Check if taxes were sold — look in the "Sold Taxes" section specifically
-  const soldSection = (() => {
-    const idx = bodyText.indexOf('SOLD TAXES');
-    return idx !== -1 ? bodyText.slice(idx, idx + 500).toLowerCase() : '';
-  })();
-  const hasSoldIndicator =
-    /your taxes have been sold|scavenger/i.test(soldSection) &&
-    !/have not been sold/i.test(soldSection);
+  const soldTaxYears = extractSoldTaxYears(bodyText);
 
   // Also detect DELINQUENT keyword anywhere in the payments section as a safety net
   const hasDelinquentKeyword = /DELINQUENT/i.test(paymentsSection);
 
-  const paymentStatus = derivePaymentStatus(taxYears, hasSoldIndicator, hasDelinquentKeyword);
+  // A historical sale is independent of the balances on the retrieved bills.
+  const paymentStatus = derivePaymentStatus(taxYears, false, hasDelinquentKeyword);
   const mailingOwnerName = extractMailingOwnerName(bodyText);
 
-  return { totalAnnualTaxAmount: mostRecentBill, paymentStatus, taxYears, mailingOwnerName };
+  return { totalAnnualTaxAmount: mostRecentBill, paymentStatus, taxYears, mailingOwnerName,
+    soldTaxYears: taxYears.length > 0 || soldTaxYears.length > 0 ? soldTaxYears : null };
 }
 
 async function fetchBuildingCharacteristics(pin: string): Promise<PropertyData> {
@@ -546,6 +544,13 @@ async function updateCache(
   const existingTreasurer = getCachedTreasurerData(existing[0]);
   const shouldWriteTreasurer = !!treasurerData
     && (!hasUsableTreasurerData(existingTreasurer) || hasUsableTreasurerData(treasurerData));
+  // Preserve affirmative historical evidence even if a later page omits its
+  // warning. An omitted warning does not prove redemption or undo a past sale.
+  const saleFields = treasurerData?.soldTaxYears != null ? {
+    soldTaxYearsJson: Array.from(new Set([
+      ...(existingTreasurer?.soldTaxYears ?? []), ...treasurerData.soldTaxYears,
+    ])).sort((a, b) => b - a),
+  } : {};
   const treasurerFields = shouldWriteTreasurer && treasurerData
     ? {
         totalAnnualTaxAmount: treasurerData.totalAnnualTaxAmount !== null
@@ -570,6 +575,7 @@ async function updateCache(
         fetchedAt: now,
         lastSuccessfulFetchAt: data.success ? now : existing[0].lastSuccessfulFetchAt,
         ...treasurerFields,
+        ...saleFields,
       })
       .where(eq(propertyTaxCache.pin, normalizedPin));
   } else {
@@ -579,6 +585,7 @@ async function updateCache(
       treasurerBillUrl,
       lastSuccessfulFetchAt: data.success ? now : null,
       ...treasurerFields,
+      ...saleFields,
     });
   }
 }
@@ -617,6 +624,8 @@ export function isTreasurerCacheStale(cached: any): boolean {
 
 // Track PINs with an in-progress background scrape so we don't double-spawn
 const backgroundScrapes = new Set<string>();
+// Upgrade old bill caches once, without launching a new scrape on every poll after a failure.
+const saleCheckAttempts = new Map<string, number>();
 
 export async function getPropertyTax(pin: string, options: { forceRefresh?: boolean; address?: string } = {}): Promise<PropertyTaxResult> {
   const normalizedPin = normalizePin(pin);
@@ -630,7 +639,9 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     .limit(1);
 
   const cachedData = cached[0];
-  const needsTreasurerScrape = options.forceRefresh || isTreasurerCacheStale(cachedData);
+  const needsSaleCheck = cachedData?.soldTaxYearsJson == null
+    && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
+  const needsTreasurerScrape = options.forceRefresh || isTreasurerCacheStale(cachedData) || needsSaleCheck;
 
   // Always fetch assessor data (fast Socrata call ~500ms — building sqft, land sqft, year built, etc.)
   let assessorData = await fetchBuildingCharacteristics(normalizedPin);
@@ -665,7 +676,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
         ...cachedTreasurer,
         paymentStatus: derivePaymentStatus(
           cachedTreasurer.taxYears,
-          cachedTreasurer.paymentStatus === 'sold',
+          cachedTreasurer.soldTaxYears == null && cachedTreasurer.paymentStatus === 'sold',
         ),
       };
       isStaleResult = true;
@@ -675,6 +686,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     // Kick off background scrape if one isn't already running for this PIN
     if (!backgroundScrapes.has(normalizedPin)) {
       backgroundScrapes.add(normalizedPin);
+      saleCheckAttempts.set(normalizedPin, Date.now());
       const label = cachedData ? 'stale cache' : 'first-time lookup';
       console.log(`[TREASURER] Starting background scrape (${label}) for ${normalizedPin}`);
       scrapeTreasurerData(normalizedPin)
@@ -693,7 +705,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
         ...cachedTreasurer,
         paymentStatus: derivePaymentStatus(
           cachedTreasurer.taxYears,
-          cachedTreasurer.paymentStatus === 'sold',
+          cachedTreasurer.soldTaxYears == null && cachedTreasurer.paymentStatus === 'sold',
         ),
       };
     }
@@ -720,6 +732,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     totalAnnualTaxAmount: finalTreasurer?.totalAnnualTaxAmount ?? null,
     paymentStatus: finalTreasurer?.paymentStatus ?? null,
     taxYears: finalTreasurer?.taxYears ?? [],
+    soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
     treasurerScrapedAt: cachedData?.treasurerScrapedAt
       ? cachedData.treasurerScrapedAt.toISOString()
       : (needsTreasurerScrape && finalTreasurer ? now.toISOString() : null),

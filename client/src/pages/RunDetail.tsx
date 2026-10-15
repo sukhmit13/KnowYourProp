@@ -43,6 +43,7 @@ import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Badge } from "@/components/ui/badge";
+import { PropertyTaxStatusBadges } from "@/components/PropertyTaxStatusBadges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MapPin, Building2, Ruler, Map as MapIcon, Layers, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, ClipboardCheck, Baby, Info, DollarSign, ExternalLink, User, Vote, Train, Bus, RefreshCw, Receipt, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingUp, TrendingDown, Star, Users, ChevronDown, ChevronUp, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Scale, Waves, Bike, Plane, BarChart3, HardHat, Navigation, Palette, Newspaper, GraduationCap, Link2, CreditCard, Lock, Mic, Gavel, Car, Tag, Copy, BookOpen, EyeOff, Calendar } from "lucide-react";
@@ -8210,31 +8211,10 @@ export default function RunDetail() {
                           return null;
                         })()}
                         {/* Primary parcel tax status */}
-                        {propertyTaxData?.paymentStatus && propertyTaxData.paymentStatus !== 'unknown' && (
-                          <Badge className={`text-xs ${
-                            propertyTaxData.paymentStatus === 'delinquent'
-                              ? 'bg-red-600 text-white border-red-600'
-                              : propertyTaxData.paymentStatus === 'sold'
-                              ? 'bg-red-700 text-white border-red-700 font-bold'
-                              : 'bg-green-600 text-white border-green-600'
-                          }`}>
-                            {propertyTaxData.paymentStatus === 'delinquent' && (() => {
-                              const yr = propertyTaxData.taxYears?.find(t => t.status === 'partial')?.year;
-                              return `⚠ Delinquent${yr ? ` · TY${yr}` : ''}`;
-                            })()}
-                            {propertyTaxData.paymentStatus === 'sold' && '🚨 Tax Sold'}
-                            {propertyTaxData.paymentStatus === 'current' && '✓ Taxes Current'}
-                          </Badge>
-                        )}
+                        <PropertyTaxStatusBadges data={propertyTaxData} pin={propertyTaxData?.pin} />
                         {/* Co-parcel tax status — only shown when status is non-current (delinquent/sold) or differs from primary */}
-                        {coParcelPin && coParcelTaxData?.paymentStatus && coParcelTaxData.paymentStatus !== 'unknown' && coParcelTaxData.paymentStatus !== 'current' && (
-                          <Badge className={`text-xs ${
-                            coParcelTaxData.paymentStatus === 'sold'
-                              ? 'bg-red-700 text-white border-red-700 font-bold'
-                              : 'bg-red-600 text-white border-red-600'
-                          }`}>
-                            {coParcelTaxData.paymentStatus === 'sold' ? '🚨 Co-parcel Tax Sold' : `⚠ Co-parcel Delinquent`}
-                          </Badge>
+                        {coParcelPin && (coParcelTaxData?.paymentStatus !== "current" || !!coParcelTaxData?.soldTaxYears?.length) && (
+                          <PropertyTaxStatusBadges data={coParcelTaxData} coParcel pin={coParcelPin} />
                         )}
                         {/* Combined property tax badge — installment-aware */}
                         {(() => {

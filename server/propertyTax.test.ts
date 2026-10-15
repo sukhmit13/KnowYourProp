@@ -71,6 +71,20 @@ test("ordinary, repeated, and narrow non-breaking heading spaces parse identical
   }
 });
 
+test("the county's inline sale warning preserves its year without replacing bill delinquency", () => {
+  const parsed = parseTreasurerText(countyText.replace("Are Your Taxes Paid?",
+    "Are Your Taxes Paid?\nURGENT!\nYOUR DELINQUENT TAXES\nHAVE BEEN SOLD FOR TAX YEAR(S):\u00a0 2022"));
+  assert.deepEqual(parsed.soldTaxYears, [2022]);
+  assert.equal(parsed.paymentStatus, "delinquent");
+  assert.equal(parsed.taxYears.length, 3);
+  assert.ok(!parsed.taxYears.some(y => y.year === 2022), "do not invent a bill for a sold year");
+});
+
+test("a future-sale warning does not establish sold taxes", () => {
+  const parsed = parseTreasurerText(countyText + "\nTaxes for tax year 2023 may be sold at the Annual Tax Sale.");
+  assert.deepEqual(parsed.soldTaxYears, []);
+});
+
 test("a first installment does not invent a second installment or a full-year bill", () => {
   const parsed = parseTreasurerText(`Are Your Taxes Paid?
 Tax Year\u00a02025\u00a0(billed in\u00a02026)

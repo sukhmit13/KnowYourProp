@@ -269,7 +269,9 @@ async function recordAttempt(parcel: NonNullable<Awaited<ReturnType<typeof claim
   try {
     const result = await scrapeTreasurerDataUncached(parcel.pin);
     const taxYears = result.taxYears ?? [];
-    const status = result.paymentStatus;
+    // Discovery's existing aggregate status includes historical sold-tax evidence;
+    // the individual report now keeps sale years separate from bill delinquency.
+    const status = result.soldTaxYears?.length ? 'sold' : result.paymentStatus;
     const confirmed = (status === 'current' || status === 'delinquent' || status === 'sold') && taxYears.length > 0;
     const due = amountDue(taxYears);
     const oldestYear = oldestUnpaidYear(taxYears);

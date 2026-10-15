@@ -1,4 +1,23 @@
-/** Pure adapter: configuration is supplied by the scraper, never logged. */
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+/** Reuse shipped Chromium when the installed Playwright version expects a newer download. */
+function chromiumExecutable(chromium) {
+  if (existsSync(chromium.executablePath())) return {};
+  for (const root of ["playwright-browsers", ".cache/ms-playwright"]) {
+    const absoluteRoot = path.resolve(root);
+    if (!existsSync(absoluteRoot)) continue;
+    for (const directory of readdirSync(absoluteRoot)) {
+      if (!directory.startsWith("chromium-")) continue;
+      for (const suffix of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+        const executablePath = path.join(absoluteRoot, directory, suffix);
+        if (existsSync(executablePath)) return { executablePath };
+      }
+    }
+  }
+  return {};
+}
+
 export function isTreasurerResultsUrl(url) {
   const pathname = new URL(String(url)).pathname;
   return /yourpropertytax|\/Error\.aspx/i.test(pathname);
@@ -43,6 +62,7 @@ export async function openTreasurerSearchBrowser(chromium, rawProxy, url, log = 
   for (let attempt = 0; attempt < (rawProxy ? 2 : 1); attempt++) {
     const browser = await chromium.launch({
       headless: true,
+      ...chromiumExecutable(chromium),
       args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
       ...(attempt ? { proxy: treasurerProxyConfig(rawProxy) } : {}),
     });

@@ -108,6 +108,7 @@ export const propertyTaxCache = pgTable("property_tax_cache", {
   totalAnnualTaxAmount: numeric("total_annual_tax_amount"), // null if parsing failed
   paymentStatus: text("payment_status"), // 'current' | 'delinquent' | 'sold' | 'unknown'
   taxYearsJson: jsonb("tax_years_json"), // Array of {year, billed, amountDue}
+  soldTaxYearsJson: jsonb("sold_tax_years_json").$type<number[]>(), // null = not checked by the sale-year parser
   treasurerBillUrl: text("treasurer_bill_url").notNull(),
   fetchedAt: timestamp("fetched_at").defaultNow(),
   lastSuccessfulFetchAt: timestamp("last_successful_fetch_at"),
@@ -412,6 +413,7 @@ export interface PropertyTaxResult {
   totalAnnualTaxAmount: number | null;
   paymentStatus: 'current' | 'delinquent' | 'sold' | 'unknown' | null;
   taxYears: TaxYearEntry[];
+  soldTaxYears?: number[] | null; // Explicit county sale warning; redemption disposition is not established
   treasurerScrapedAt: string | null;
   // Mailing owner name from Cook County Treasurer (most current — reflects $0 deed transfers)
   mailingOwnerName: string | null;
