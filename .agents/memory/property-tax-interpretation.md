@@ -14,3 +14,9 @@ If a cached summary year conflicts with dated, itemized installment history, do 
 **Why:** A cached headline year was one year ahead of the detailed paid-bill rows while repeating their annual amount. Treating the headline as authoritative would have presented a prior-year bill as a new-year liability.
 
 **How to apply:** Prefer the explicit year attached to the complete installment record, disclose the inconsistency, and retain the source retrieval date. A lookup link is not evidence that a new bill PDF was reviewed.
+
+Separate a historical tax-sale event from current redemption status and ordinary bill delinquency. Match by exact PIN and tax year; the auction calendar year is a separate field.
+
+**Why:** The Treasurer's official annual sale-result lists expressly include sales later paid or vacated. The Clerk distinguishes sold taxes from open taxes and forfeited taxes that were offered but not sold. A historical sale is not proof of an outstanding lien or transfer of property ownership.
+
+**How to apply:** Use Treasurer sale records to establish a sale occurred, and Clerk redemption evidence to establish its current disposition. Preserve unknown when a source is unavailable; absence from a partial results list does not prove no sale. Never infer a completed sale merely from delinquency, eligibility, or generic scavenger-sale language.
