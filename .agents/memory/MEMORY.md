@@ -59,3 +59,4 @@
 - [Official demographic source access](official-demographic-source-access.md) — Census requires a key; IECAM has a verified public browser export, not an unauthenticated service API.
 - [Print layout direction](print-layout-direction.md) — distinct document/deck compositions must retain website logo and indigo branding, plus qualifications on selected content.
 - [Publishing diagnostics](publishing-diagnostics.md) — old build-history results do not identify the latest failed attempt; distinguish build, startup, and serving errors.
+- [Dependency remediation](dependency-remediation.md) — the guard-only braces fork is deliberate while upstream is unpatched; both strings and AST walkers need depth limits.
