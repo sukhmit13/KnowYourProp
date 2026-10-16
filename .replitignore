@@ -1,17 +1,1 @@
 /generated-artifacts/
-
-# Development history, download caches, and Replit tooling are not runtime inputs.
-# Keep these in the workspace, but out of the deployment image (8 GiB limit).
-/.git/
-/.cache/
-/.local/
-
-# Isolated design previews and research/verification outputs are not app services.
-/artifacts/mockup-sandbox/
-/research/
-/screenshots/
-
-# Raw extracted GTFS tables are regenerated from the retained ZIPs when needed.
-# The production build already excludes these directories from dist/data.
-/server/data/gtfs/cta_gtfs/
-/server/data/gtfs/metra_gtfs/

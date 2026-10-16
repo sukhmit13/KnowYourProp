@@ -3,6 +3,8 @@ import { build as viteBuild } from "vite";
 import { rm, readFile, cp } from "fs/promises";
 import { execSync } from "child_process";
 import path from "path";
+import { createRequire } from "node:module";
+import { cleanupDeploymentArtifacts } from "./deploymentCleanup";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -86,6 +88,14 @@ async function buildAll() {
     external: externals,
     logLevel: "info",
   });
+
+  const require = createRequire(import.meta.url);
+  const browserManifest = JSON.parse(await readFile(
+    path.join(path.dirname(require.resolve("playwright-core")), "browsers.json"), "utf8",
+  ));
+  console.log("removing regenerable deployment caches and obsolete browser downloads...");
+  const removed = await cleanupDeploymentArtifacts(process.cwd(), browserManifest.browsers);
+  for (const directory of removed) console.log(`Removed disposable deployment files: ${directory}`);
 }
 
 buildAll().catch((err) => {
