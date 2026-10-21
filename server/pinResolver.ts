@@ -2,6 +2,8 @@ import { db } from './db';
 import { pinLookupCache, type PinLookupResult } from '@shared/schema';
 import { eq } from 'drizzle-orm';
 import { matchAddress } from './addressMatcher';
+import { parseExemptionHistory } from './exemptionHistory';
+import type { ExemptionRecord } from '../shared/exemptions';
 
 const CACHE_DURATION_DAYS = 30;
 const ASSESSOR_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
@@ -1043,18 +1045,6 @@ async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
   }
 }
 
-interface ExemptionRecord {
-  year: string;
-  homeowner: number | null;
-  senior: number | null;
-  seniorFreeze: number | null;
-  disabledPersons: number | null;
-  disabledVeterans: number | null;
-  returningVeterans: number | null;
-  longtimeHomeowner: number | null;
-  homeImprovement: number | null;
-}
-
 async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
@@ -1075,79 +1065,7 @@ async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | n
 
     const html = await response.text();
 
-    const exemptionStart = html.indexOf('detail-exemption--status');
-    if (exemptionStart === -1) {
-      console.log('[EXEMPTION SCRAPER] No exemption section found in page');
-      return null;
-    }
-
-    // Grab the exemption section (generous window)
-    const section = html.substring(exemptionStart, exemptionStart + 12000);
-
-    // Parse column headers by extracting content between pt-header row start and first pt-body row
-    const columnOrder: string[] = [];
-    const headerRowStart = section.indexOf('pt-header equal-height');
-    const firstBodyRowStart = section.indexOf('pt-body equal-height');
-    if (headerRowStart !== -1 && firstBodyRowStart !== -1 && firstBodyRowStart > headerRowStart) {
-      const headerSlice = section.substring(headerRowStart, firstBodyRowStart);
-      const colMatches = headerSlice.matchAll(/<div class="col-xs-\d+">([\s\S]*?)<\/div>/g);
-      for (const m of colMatches) {
-        columnOrder.push(m[1].trim().replace(/\s+/g, ' '));
-      }
-    }
-    // columnOrder[0] is blank (year column), rest are exemption names
-
-    const parseValue = (raw: string): number | null => {
-      const clean = raw.replace(/<[^>]*>/g, '').trim();
-      if (!clean || clean === 'N/A' || clean === '-' || clean === '') return null;
-      const num = parseFloat(clean.replace(/[$,\s]/g, ''));
-      return isNaN(num) ? null : num;
-    };
-
-    const mapColToField = (colName: string): keyof ExemptionRecord | null => {
-      const n = colName.toLowerCase();
-      if (n.includes('senior freeze') || n.includes('freeze')) return 'seniorFreeze';
-      if (n.includes('senior')) return 'senior';
-      if (n.includes('homeowner') && !n.includes('longtime')) return 'homeowner';
-      if (n.includes('longtime')) return 'longtimeHomeowner';
-      if (n.includes('disabled persons')) return 'disabledPersons';
-      if (n.includes('disabled veterans') || (n.includes('disabled') && n.includes('vet'))) return 'disabledVeterans';
-      if (n.includes('returning')) return 'returningVeterans';
-      if (n.includes('home improvement') || n.includes('improvement')) return 'homeImprovement';
-      return null;
-    };
-
-    // Find all pt-body rows
-    const records: ExemptionRecord[] = [];
-    const bodyRowPattern = /<div class="row pt-body equal-height">([\s\S]*?)(?=<div class="row|<\/div>\s*<\/div>\s*<\/div>\s*<\/div>)/g;
-    let rowMatch: RegExpExecArray | null;
-
-    while ((rowMatch = bodyRowPattern.exec(section)) !== null) {
-      const rowHtml = rowMatch[1];
-      const cellMatches = [...rowHtml.matchAll(/<div class="col-xs-\d+[^"]*">([\s\S]*?)<\/div>/g)];
-      if (cellMatches.length < 2) continue;
-
-      const yearRaw = cellMatches[0][1].replace(/<[^>]*>/g, '').trim();
-      if (!/^\d{4}$/.test(yearRaw)) continue;
-
-      const rec: ExemptionRecord = {
-        year: yearRaw,
-        homeowner: null, senior: null, seniorFreeze: null,
-        disabledPersons: null, disabledVeterans: null,
-        returningVeterans: null, longtimeHomeowner: null, homeImprovement: null,
-      };
-
-      // Map each data column to a field using the header order
-      for (let i = 1; i < cellMatches.length; i++) {
-        const headerName = columnOrder[i] || '';
-        const field = mapColToField(headerName);
-        if (field) {
-          (rec as any)[field] = parseValue(cellMatches[i][1]);
-        }
-      }
-
-      records.push(rec);
-    }
+    const records = parseExemptionHistory(html);
 
     console.log(`[EXEMPTION SCRAPER] Parsed ${records.length} exemption year records for PIN ${cleanPin}`);
     return records.length > 0 ? records : null;

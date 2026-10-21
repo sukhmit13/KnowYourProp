@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { countyLookupState } from "@/lib/countyLookupState";
+import type { ExemptionRecord } from "@shared/exemptions";
 import type { ListingClaim } from "@shared/listingChecks";
 import { api, buildUrl, type RunInput, type ScenarioInput, type LookupInput } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
@@ -1883,17 +1884,7 @@ interface PinLookupResult {
     attorneyFirmName?: string;
     appellant: string;
   }[];
-  exemptionHistory?: {
-    year: string;
-    homeowner: number | null;
-    longtimeHomeowner: number | null;
-    senior: number | null;
-    seniorFreeze: number | null;
-    disabledPersons: number | null;
-    disabledVeterans: number | null;
-    returningVeterans: number | null;
-    homeImprovement: number | null;
-  }[];
+  exemptionHistory?: ExemptionRecord[];
 }
 
 export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number) {

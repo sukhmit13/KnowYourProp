@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
+import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
@@ -4058,19 +4059,13 @@ export default function RunDetail() {
     .slice()
     .sort((a, b) => Number(b.taxYear) - Number(a.taxYear));
   const successfulAppeals = propertyAppeals.filter((appeal) => appeal.borTotalValue < appeal.assessorTotalValue);
-  const currentExemptionRecord = pinLookupData?.exemptionHistory?.[0] ?? null;
-  const currentExemptionTypes: Array<[keyof NonNullable<typeof currentExemptionRecord>, string]> = [
-    ["homeowner", "Homeowner"],
-    ["longtimeHomeowner", "Longtime homeowner"],
-    ["senior", "Senior"],
-    ["seniorFreeze", "Senior freeze"],
-    ["disabledPersons", "Persons with disabilities"],
-    ["disabledVeterans", "Disabled veteran"],
-    ["returningVeterans", "Returning veteran"],
-    ["homeImprovement", "Home improvement"],
-  ];
+  const exemptionRecords = [...(pinLookupData?.exemptionHistory ?? [])].sort((a, b) => Number(b.year) - Number(a.year));
+  const currentExemptionRecord = exemptionRecords[0] ?? null;
+  const currentExemptionTypes = EXEMPTION_TYPES;
+  const visibleExemptionTypes = currentExemptionTypes.filter(([key]) =>
+    exemptionRecords.some((row) => exemptionReceived(row, key)));
   const onFileExemptions = currentExemptionRecord
-    ? currentExemptionTypes.filter(([key]) => Number(currentExemptionRecord[key] ?? 0) > 0)
+    ? currentExemptionTypes.filter(([key]) => exemptionReceived(currentExemptionRecord, key))
     : [];
   const hasOwnerOccupancyEvidence = onFileExemptions.some(([key]) =>
     ["homeowner", "longtimeHomeowner", "senior", "seniorFreeze", "disabledPersons", "disabledVeterans", "returningVeterans"].includes(String(key))
@@ -10194,31 +10189,31 @@ export default function RunDetail() {
                   <KypSubhead subsection={propertyTaxSubsections.exemptions}>
                     <span className="lbl">Exemptions</span>
                     <span className="ct">
-                      Cook County Assessor · {onFileExemptions.length} on file
+                      Cook County Assessor · {currentExemptionRecord ? `${onFileExemptions.length} confirmed received (${currentExemptionRecord.year})` : "Receipt status not reported"}
                     </span>
                   </KypSubhead>
                   <div>
                   <div className="kyp-recgrid inline kyp-tax-facts" data-testid="exemption-facts">
-                    <div className="hi"><span className="k">On file</span><span className="v">{onFileExemptions.length ? onFileExemptions.map(([, name]) => name).join(", ") : "None recorded"}</span></div>
+                    <div className="hi"><span className="k">Received{currentExemptionRecord ? ` (${currentExemptionRecord.year})` : ""}</span><span className="v">{onFileExemptions.length ? onFileExemptions.map(([, name]) => name).join(", ") : "No receipt confirmed"}</span></div>
                     <div><span className="k">History</span><span className="v">{pinLookupData.exemptionHistory?.length ? `${pinLookupData.exemptionHistory.length} tax years` : "No history"}</span></div>
-                    <div><span className="k">Recorded EAV reduction</span><span className="v">{onFileExemptions.length && currentExemptionRecord ? `$${onFileExemptions.reduce((sum, [key]) => sum + Number(currentExemptionRecord[key] ?? 0), 0).toLocaleString("en-US")}` : "None recorded"}</span></div>
+                    <div><span className="k">Published exemption amounts</span><span className="v">{exemptionAmountSummary(currentExemptionRecord)}</span></div>
                   </div>
                   {!!pinLookupData.exemptionHistory?.length && (
                     <div className="overflow-x-auto">
                       <table className="kyp-dtab kyp-tax-table" data-testid="exemption-history-table">
-                        <thead><tr><th>Year</th>{currentExemptionTypes.filter(([key]) => pinLookupData.exemptionHistory!.some((row) => Number((row as any)[key]) > 0)).map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
+                        <thead><tr><th>Year</th>{visibleExemptionTypes.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
                         <tbody>
-                          {pinLookupData.exemptionHistory.slice(0, 6).map((row) => (
+                          {exemptionRecords.slice(0, 6).map((row) => (
                             <tr key={row.year}>
                               <td>{row.year}</td>
-                              {currentExemptionTypes.filter(([key]) => pinLookupData.exemptionHistory!.some((historyRow) => Number((historyRow as any)[key]) > 0)).map(([key]) => {
-                                const value = Number((row as any)[key] ?? 0);
-                                return <td key={String(key)} className="base">{value > 0 ? `$${value.toLocaleString("en-US")}` : "—"}</td>;
-                              })}
+                              {visibleExemptionTypes.map(([key]) => (
+                                <td key={key} className="base">{formatExemptionValue(row, key)}</td>
+                              ))}
                             </tr>
                           ))}
                         </tbody>
                       </table>
+                      <p className="sm">“Received” is the Assessor’s reported status, not a dollar amount. Missing amounts are not treated as zero or deducted again from a tax bill. “Not reported” does not mean an exemption was denied.</p>
                     </div>
                   )}
                   {hasOwnerOccupancyEvidence && (

@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { storage } from './storage';
 import { getPropertyTax } from './propertyTax';
 import { resolvePinFromAddress } from './pinResolver';
+import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
 import { getNearbySchools, type NearbySchoolsResult, type CpsSchool } from './schoolsNearby';
@@ -434,6 +435,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <thead><tr><th>Tax year</th><th>Type</th><th>Assessor total</th><th>Board total</th><th>Result</th></tr></thead>
       <tbody>${d.pinDetail.appealHistory.slice(0, 5).map((a: any) => `<tr><td>${esc(a.taxYear)}</td><td>${esc(a.appealType || '—')}</td><td>${fmtMoney(a.assessorTotalValue)}</td><td>${fmtMoney(a.borTotalValue)}</td><td>${esc(a.result || '—')}</td></tr>`).join('')}</tbody>
     </table>` : ''}
+    ${d.pinDetail?.exemptionHistory?.length ? `
+    <h3 class="sub-h">Exemption History · Cook County Assessor</h3>
+    <table class="dt">
+      <thead><tr><th>Tax year</th>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((row: any) => exemptionReceived(row, key))).map(([, label]) => `<th>${esc(label)}</th>`).join('')}</tr></thead>
+      <tbody>${[...d.pinDetail.exemptionHistory].sort((a, b) => Number(b.year) - Number(a.year)).slice(0, 6).map((row: any) => `<tr><td>${esc(row.year)}</td>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((history: any) => exemptionReceived(history, key))).map(([key]) => `<td>${esc(formatExemptionValue(row, key))}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>
+    <p class="body-p">Received is the Assessor's reported receipt status. An unpublished amount is not zero and is not deducted again from a tax bill. Not reported does not mean denied.</p>` : ''}
   </section>` });
 
   // --- New construction ---

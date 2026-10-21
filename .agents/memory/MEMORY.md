@@ -39,6 +39,7 @@
 - [Treasurer cache safety](treasurer-cache-safety.md) — empty Treasurer refreshes must never erase a previously verified bill or payment history.
 - [County lookup evidence](county-lookup-evidence.md) — a cached PIN does not prove browser delivery; Assessor fields do not prove Treasurer bill retrieval.
 - [Property tax interpretation](property-tax-interpretation.md) — a first installment is not a full-year bill; assessor class, not zoning, controls implied value, and ambiguous classes suppress the ratio.
+- [Exemption receipt evidence](exemption-receipt-evidence.md) — county Yes/No receipt is separate from amounts; unpublished is not zero, and numeric-only checks discard valid receipt.
 - [West Town pilot isolation](west-town-pilot-isolation.md) — Market Discovery scans are lazy, self-contained, and must never share individual report tax data.
 - [GitHub sync with oversized history](github-sync-large-history.md) — old non-LFS blobs can block normal pushes even after current files move to LFS.
 - [Historic status legal framing](historic-status-legal-framing.md) — CHRS survey ratings are not designations or credit eligibility; only Red/Orange automatically trigger a 90-day demolition hold.

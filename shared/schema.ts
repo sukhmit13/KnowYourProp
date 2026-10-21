@@ -3,6 +3,7 @@ import { pgTable, text, serial, integer, boolean, timestamp, numeric, jsonb, pri
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
+import type { ExemptionRecord } from "./exemptions";
 
 // === TABLE DEFINITIONS ===
 
@@ -583,17 +584,7 @@ export interface PinLookupResult {
     boardBuilding?: number;
     boardTotal?: number;
   }[];
-  exemptionHistory?: {
-    year: string;
-    homeowner: number | null;
-    senior: number | null;
-    seniorFreeze: number | null;
-    disabledPersons: number | null;
-    disabledVeterans: number | null;
-    returningVeterans: number | null;
-    longtimeHomeowner: number | null;
-    homeImprovement: number | null;
-  }[];
+  exemptionHistory?: ExemptionRecord[];
 }
 
 // === CONSTANTS ===
