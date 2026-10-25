@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
+import { firstGeocodeMatch } from './utils/geocodeFallback';
 import * as turf from '@turf/turf';
 import axios from 'axios';
 import proj4 from 'proj4';
@@ -461,6 +462,11 @@ export async function lookupLocation(address: string): Promise<GISResult> {
   };
 
   const normalizedAddress = normalizeForCensus(address);
+  let providerFailed = false;
+  const onGeocodeFailure = (name: string, error: unknown) => {
+    providerFailed = true;
+    console.warn(`[Geocode fallback] ${name} failed:`, error instanceof Error ? error.message : String(error));
+  };
 
   // Quick city pre-check from address string (before Census call)
   // Used to skip Chicago-specific API calls for Philadelphia addresses
@@ -501,17 +507,18 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     return { matchedAddress: locMatch.matchedAddress, lon: locLon, lat: locLat, tractGeoid, zip: locMatch.addressComponents?.zip || null };
   };
 
-  // 1. Try geographies endpoint with normalized address
-  let data = await callGeographies(normalizedAddress);
-
-  // 2. If not found, retry with abbreviated street directions/suffixes
-  if (!data.result.addressMatches || data.result.addressMatches.length === 0) {
-    const abbreviated = abbreviateStreet(normalizedAddress);
-    if (abbreviated !== normalizedAddress) {
-      console.log(`[Geocode retry] Abbreviated form: ${abbreviated}`);
-      data = await callGeographies(abbreviated);
-    }
-  }
+  // Retry on an empty match AND on a provider failure/timeout. Previously a
+  // thrown Census error skipped every remaining provider.
+  const abbreviated = abbreviateStreet(normalizedAddress);
+  const addressForms = [...new Set([normalizedAddress, abbreviated])];
+  const data: CensusResponse = await firstGeocodeMatch(
+    addressForms.map(addr => ({
+      name: 'Census geographies',
+      lookup: () => callGeographies(addr),
+    })),
+    result => !!result.result?.addressMatches?.length,
+    onGeocodeFailure,
+  ) ?? { result: { addressMatches: [] } };
 
   // Helper: reverse-geocode lat/lon to Census tract GEOID
   const reverseGeocodeTract = async (lon: number, lat: number): Promise<string | null> => {
@@ -551,17 +558,24 @@ export async function lookupLocation(address: string): Promise<GISResult> {
         : r.display_name || addr;
       const tractGeoid = await reverseGeocodeTract(nomLon, nomLat);
       return { matchedAddress: displayName, lon: nomLon, lat: nomLat, tractGeoid, zip };
-    } catch (_) { return null; }
+    } catch (error) {
+      onGeocodeFailure('Nominatim', error);
+      return null;
+    }
   };
 
   // 3. If still not found, fall back to Census locations endpoint + reverse tract lookup
   let fallbackResult: { matchedAddress: string; lon: number; lat: number; tractGeoid: string | null; zip: string | null } | null = null;
   if (!data.result.addressMatches || data.result.addressMatches.length === 0) {
     console.log(`[Geocode fallback] Trying Census locations endpoint for: ${normalizedAddress}`);
-    fallbackResult = await callLocationsWithTract(normalizedAddress);
-    if (!fallbackResult) {
-      fallbackResult = await callLocationsWithTract(abbreviateStreet(normalizedAddress));
-    }
+    fallbackResult = await firstGeocodeMatch(
+      addressForms.map(addr => ({
+        name: 'Census locations',
+        lookup: () => callLocationsWithTract(addr),
+      })),
+      () => true,
+      onGeocodeFailure,
+    );
   }
 
   // 4. Final fallback: Nominatim (OpenStreetMap)
@@ -572,6 +586,9 @@ export async function lookupLocation(address: string): Promise<GISResult> {
       fallbackResult = await callNominatim(abbreviateStreet(normalizedAddress));
     }
     if (!fallbackResult) {
+      if (providerFailed) {
+        throw new Error('Address lookup services are temporarily unavailable. Please try again shortly.');
+      }
       throw new Error('Address not found. Please include the full city and state (e.g. "Chicago, IL" or "Philadelphia, PA") and use a valid street address.');
     }
   }

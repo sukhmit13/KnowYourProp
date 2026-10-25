@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligibilityResult } from "@shared/schema";
 import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
+import { geocodingErrorMessage } from "@/lib/geocodingErrors";
 
 // ============================================
 // RUNS HOOKS
@@ -355,17 +356,11 @@ export function useGeocodeLookup() {
         credentials: "include",
       });
       if (!res.ok) {
-        if (res.status === 429) {
-          throw new Error('Too many requests. Please wait a moment.');
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 422 && body.message === 'OUTSIDE_CHICAGO') {
+          throw new OutsideChicagoError();
         }
-        if (res.status === 422) {
-          const body = await res.json().catch(() => ({}));
-          if (body.message === 'OUTSIDE_CHICAGO') throw new OutsideChicagoError();
-        }
-        if (res.status === 400) {
-          throw new Error('Invalid address format.');
-        }
-        throw new Error('Failed to lookup address');
+        throw new Error(geocodingErrorMessage(res.status, body));
       }
       return api.geocoding.lookup.responses[200].parse(await res.json());
     },
