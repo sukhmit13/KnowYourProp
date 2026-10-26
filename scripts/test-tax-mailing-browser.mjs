@@ -31,7 +31,8 @@ function Fixture(){
   const [value,setValue]=React.useState(mailing);
   window.setMailingFixture=setValue;
   return React.createElement("main",{className:"kyp-report",style:{padding:20,maxWidth:1100,margin:"0 auto"}},
-    React.createElement(TaxMailingDetails,{mailing:value,isRefreshing:true}));
+    React.createElement("section",{className:"kyp-tax"},
+      React.createElement(TaxMailingDetails,{mailing:value,isRefreshing:true})));
 }
 ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Fixture));
 `;
@@ -49,6 +50,11 @@ try {
     assert.ok(await page.getByText("EXAMPLE HOLDINGS CO AGENT", { exact: true }).isVisible());
     assert.ok(await page.getByText("ARLINGTON, VA 22209-3921", { exact: true }).isVisible());
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `overflow at ${width}`);
+    assert.equal(
+      await page.locator(".kyp-tax-mailing-grid").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length),
+      width < 761 ? 1 : 2,
+      `record grid columns at ${width}`,
+    );
     await page.screenshot({ path: `/tmp/tax-mailing-${width}.png`, fullPage: true });
     await page.emulateMedia({ media: "print" });
     assert.ok(await page.getByText("EXAMPLE HOLDINGS CO AGENT", { exact: true }).isVisible());

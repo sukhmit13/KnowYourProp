@@ -1080,6 +1080,12 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
    ============================================================ */
 .kyp-tax{padding:2px 0 18px}
 .kyp-tax-part{margin-top:20px}
+.kyp-tax .kyp-subhead.kyp-tax-mailing-heading{margin:18px 0 8px}
+.kyp-tax .kyp-tax-mailing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kyp-tax .kyp-tax-mailing-grid.inline>div{min-width:0}
+.kyp-tax .kyp-tax-mailing-grid .k{white-space:normal}
+.kyp-tax .kyp-tax-mailing-grid .v{min-width:0;overflow-wrap:anywhere}
+.kyp-tax .kyp-tax-mailing-note{margin:7px 0 0;font-size:11px;line-height:1.5;color:var(--kyp-muted)}
 .kyp-tax .kyp-subhead{margin-top:25px}
 .kyp-tax .kyp-subhead:first-child{margin-top:9px}
 .kyp-tax .kyp-subhead .ct{margin-left:auto;text-align:right}
@@ -1176,6 +1182,7 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
 .kyp-ownership .kyp-recorder-list .kyp-xact:last-child{margin-bottom:0}
 @media (max-width:760px){
   .kyp-recgrid.inline{grid-template-columns:1fr 1fr}
+  .kyp-tax .kyp-recgrid.inline.kyp-tax-mailing-grid{grid-template-columns:1fr}
   .kyp-vs .vh,.kyp-vs .vr{grid-template-columns:1.05fr 1fr 1fr}
   .kyp-vs .vh span:last-child,.kyp-vs .vr .d{display:none}
   .kyp-tier{grid-template-columns:82px 1fr 78px;gap:8px}

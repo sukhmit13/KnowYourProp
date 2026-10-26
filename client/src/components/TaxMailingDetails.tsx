@@ -28,24 +28,24 @@ export default function TaxMailingDetails({
       data-testid="tax-mailing-details"
       aria-labelledby="tax-mailing-details-heading"
     >
-      <h3 id="tax-mailing-details-heading" className="kyp-subhead">
+      <h4 id="tax-mailing-details-heading" className="kyp-subhead sub kyp-tax-mailing-heading">
         <span className="lbl">Tax bill mailing information</span>
         <span className="ct">Cook County Treasurer</span>
-      </h3>
+      </h4>
 
       {hasMailing && mailing ? (
         <>
-          <div className="kyp-recgrid inline kyp-tax-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
-            <div style={{ display: "block", minWidth: 0 }}>
-              <span className="k" style={{ display: "block", whiteSpace: "normal", marginBottom: 6 }}>County-listed recipient</span>
-              <span className="v" style={{ display: "block", whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          <div className="kyp-recgrid inline kyp-tax-facts kyp-tax-mailing-grid">
+            <div>
+              <span className="k">County-listed recipient</span>
+              <span className="v">
                 {mailing.recipientName?.trim() || "Not returned by Cook County Treasurer"}
               </span>
             </div>
-            <div style={{ display: "block", minWidth: 0 }}>
-              <span className="k" style={{ display: "block", whiteSpace: "normal", marginBottom: 6 }}>Tax mailing address</span>
+            <div>
+              <span className="k">Tax mailing address</span>
               {mailing.addressLines.length > 0 ? (
-                <address className="kyp-tax-address v not-italic break-words" style={{ display: "block", whiteSpace: "normal", overflowWrap: "anywhere" }}>
+                <address className="kyp-tax-address v not-italic">
                   {mailing.addressLines.map((line, index) => (
                     <div className="kyp-tax-address-line" key={`${index}-${line}`}>
                       {line}
@@ -53,13 +53,13 @@ export default function TaxMailingDetails({
                   ))}
                 </address>
               ) : (
-                <div>Not returned by Cook County Treasurer</div>
+                <div className="v">Not returned by Cook County Treasurer</div>
               )}
             </div>
           </div>
 
-          <p className="kyp-note">
-            Source: Cook County Treasurer
+          <p className="kyp-tax-mailing-note">
+            Cook County Treasurer
             {" · "}
             Checked{" "}
             <time dateTime={mailing.checkedAt}>
@@ -77,7 +77,7 @@ export default function TaxMailingDetails({
           )}
         </>
       ) : (
-        <p className="kyp-note" role="status">
+        <div className="kyp-tax-state" role="status">
           County-listed recipient and tax mailing address are unavailable. No owner
           or property address is substituted. Tax-bill routing information, when
           available, is not proof of legal ownership or occupancy.
@@ -86,7 +86,7 @@ export default function TaxMailingDetails({
               {" "}Refreshing Cook County Treasurer details…
             </span>
           )}
-        </p>
+        </div>
       )}
     </div>
   );
