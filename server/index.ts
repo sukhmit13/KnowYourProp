@@ -195,6 +195,9 @@ async function seedTeamAccounts() {
 
 (async () => {
   const { pool } = await import("./db");
+  // Additive migration also runs on publish; do not use a broad schema push
+  // against this project's legacy county-record tables.
+  await pool.query("ALTER TABLE property_tax_cache ADD COLUMN IF NOT EXISTS tax_mailing_json jsonb");
   await ensureSessionTable(pool).catch(err => log(`Session table init error: ${err.message}`, 'express'));
 
   // One-time browser-cache purge for clients stuck on a stale cached bundle.

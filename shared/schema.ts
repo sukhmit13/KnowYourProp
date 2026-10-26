@@ -1,3 +1,4 @@
+import type { TaxBillMailing } from "./taxMailing";
 
 import { pgTable, text, serial, integer, boolean, timestamp, numeric, jsonb, primaryKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
@@ -110,6 +111,7 @@ export const propertyTaxCache = pgTable("property_tax_cache", {
   paymentStatus: text("payment_status"), // 'current' | 'delinquent' | 'sold' | 'unknown'
   taxYearsJson: jsonb("tax_years_json"), // Array of {year, billed, amountDue}
   soldTaxYearsJson: jsonb("sold_tax_years_json").$type<number[]>(), // null = not checked by the sale-year parser
+  taxMailingJson: jsonb("tax_mailing_json").$type<TaxBillMailing>(),
   treasurerBillUrl: text("treasurer_bill_url").notNull(),
   fetchedAt: timestamp("fetched_at").defaultNow(),
   lastSuccessfulFetchAt: timestamp("last_successful_fetch_at"),
@@ -416,8 +418,9 @@ export interface PropertyTaxResult {
   taxYears: TaxYearEntry[];
   soldTaxYears?: number[] | null; // Explicit county sale warning; redemption disposition is not established
   treasurerScrapedAt: string | null;
-  // Mailing owner name from Cook County Treasurer (most current — reflects $0 deed transfers)
+  // Legacy field. A tax bill recipient is NOT proof of ownership.
   mailingOwnerName: string | null;
+  taxMailing?: TaxBillMailing | null;
   // Building characteristics from Cook County Assessor
   landSquareFeet: number | null;
   buildingSquareFeet: number | null;

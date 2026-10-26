@@ -390,7 +390,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Property Snapshot</h2>
     <div class="grid3">
       ${fact('Parcel (PIN)', d.pin ? fmtPin(d.pin) : 'Unavailable')}
-      ${fact('Owner of record', t?.mailingOwnerName ?? 'Unavailable', t?.mailingOwnerName ? 'Per Cook County Treasurer mailing record' : undefined)}
+      ${fact('Owner of record', 'Unavailable', 'Tax mailing information is not ownership evidence')}
       ${fact('Property class', t?.propertyClass ?? '—')}
       ${fact('Building sq ft', fmtNum(t?.buildingSquareFeet))}
       ${fact('Land sq ft', fmtNum(t?.landSquareFeet))}
@@ -405,6 +405,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Payment status', t?.paymentStatus ? t.paymentStatus.charAt(0).toUpperCase() + t.paymentStatus.slice(1) : '—')}
       ${fact('Assessor record', t?.assessorUrl ? 'cookcountyassessor.com' : '—')}
     </div>
+    <h3 class="sub-h">Tax bill mailing information · Cook County Treasurer</h3>
+    <div class="grid3">
+      ${fact('County-listed recipient', t?.taxMailing?.recipientName || 'Not returned by Cook County Treasurer')}
+      ${fact('Tax mailing address', t?.taxMailing?.addressLines?.join(', ') || 'Not returned by Cook County Treasurer')}
+      ${fact('Mailing record checked', t?.taxMailing?.checkedAt ? new Date(t.taxMailing.checkedAt).toLocaleDateString('en-US') : 'Not available')}
+    </div>
+    <p class="body-p">This is where the county sends the tax bill. It is not proof of legal ownership or occupancy and may differ from the property address.</p>
     ${t?.taxYears?.length ? `
     <table class="dt">
       <thead><tr><th>Tax year</th><th>Billed</th><th>Amount due</th></tr></thead>

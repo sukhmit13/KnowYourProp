@@ -6,6 +6,9 @@ import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import path from 'path';
+import type { TaxBillMailing } from '../shared/taxMailing';
+import { mergeTaxMailing } from '../shared/taxMailing';
+import { parseTreasurerMailing } from './treasurerMailing';
 
 const CACHE_DURATION_DAYS = 7;
 
@@ -95,6 +98,7 @@ interface TreasurerData {
   paymentStatus: 'current' | 'delinquent' | 'sold' | 'unknown';
   taxYears: TaxYearEntry[];
   mailingOwnerName: string | null;
+  taxMailing?: TaxBillMailing | null;
   soldTaxYears?: number[] | null;
 }
 
@@ -115,16 +119,9 @@ function getCachedTreasurerData(cached: any): TreasurerData | null {
     paymentStatus: cached.paymentStatus as TreasurerData['paymentStatus'],
     taxYears,
     soldTaxYears: cached.soldTaxYearsJson ?? null,
-    mailingOwnerName: cached.ownerName ?? null,
+    mailingOwnerName: null,
+    taxMailing: cached.taxMailingJson ?? null,
   };
-}
-
-function extractMailingOwnerName(_bodyText: string): string | null {
-  // The Cook County Treasurer page shows only the mailing address (street + city),
-  // not the taxpayer/owner name. Attempting to parse a name from this page
-  // reliably captures navigation text instead. Owner name comes from the
-  // Cook County Recorder deed grantee lookup (via lien search).
-  return null;
 }
 
 const TREASURER_SEARCH_URL = 'https://www.cookcountytreasurer.com/setsearchparameters.aspx';
@@ -303,9 +300,8 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
 
   // A historical sale is independent of the balances on the retrieved bills.
   const paymentStatus = derivePaymentStatus(taxYears, false, hasDelinquentKeyword);
-  const mailingOwnerName = extractMailingOwnerName(bodyText);
-
-  return { totalAnnualTaxAmount: mostRecentBill, paymentStatus, taxYears, mailingOwnerName,
+  return { totalAnnualTaxAmount: mostRecentBill, paymentStatus, taxYears,
+    mailingOwnerName: null, taxMailing: parseTreasurerMailing(bodyText),
     soldTaxYears: taxYears.length > 0 || soldTaxYears.length > 0 ? soldTaxYears : null };
 }
 
@@ -559,9 +555,12 @@ async function updateCache(
         paymentStatus: treasurerData.paymentStatus,
         taxYearsJson: treasurerData.taxYears as any,
         treasurerScrapedAt: now,
-        ...(treasurerData.mailingOwnerName ? { ownerName: treasurerData.mailingOwnerName } : {}),
       }
     : {};
+  // Mailing evidence has its own source timestamp and is independent of bill
+  // parsing. An absent/failed mailing block cannot erase a verified record.
+  const taxMailing = mergeTaxMailing(existing[0]?.taxMailingJson, treasurerData?.taxMailing);
+  const mailingFields = taxMailing ? { taxMailingJson: taxMailing } : {};
 
   if (treasurerData && !shouldWriteTreasurer) {
     console.warn(`[TREASURER] Ignoring empty refresh for ${normalizedPin}; preserving the last verified tax bill.`);
@@ -576,6 +575,7 @@ async function updateCache(
         lastSuccessfulFetchAt: data.success ? now : existing[0].lastSuccessfulFetchAt,
         ...treasurerFields,
         ...saleFields,
+        ...mailingFields,
       })
       .where(eq(propertyTaxCache.pin, normalizedPin));
   } else {
@@ -586,6 +586,7 @@ async function updateCache(
       lastSuccessfulFetchAt: data.success ? now : null,
       ...treasurerFields,
       ...saleFields,
+      ...mailingFields,
     });
   }
 }
@@ -641,7 +642,9 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   const cachedData = cached[0];
   const needsSaleCheck = cachedData?.soldTaxYearsJson == null
     && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
-  const needsTreasurerScrape = options.forceRefresh || isTreasurerCacheStale(cachedData) || needsSaleCheck;
+  const needsMailingCheck = cachedData?.taxMailingJson == null
+    && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
+  const needsTreasurerScrape = options.forceRefresh || isTreasurerCacheStale(cachedData) || needsSaleCheck || needsMailingCheck;
 
   // Always fetch assessor data (fast Socrata call ~500ms — building sqft, land sqft, year built, etc.)
   let assessorData = await fetchBuildingCharacteristics(normalizedPin);
@@ -747,7 +750,8 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     yearBuilt: assessorData.yearBuilt,
     stories: assessorData.stories,
     propertyClass: assessorData.propertyClass,
-    mailingOwnerName: finalTreasurer?.mailingOwnerName ?? cachedData?.ownerName ?? null,
+    mailingOwnerName: null,
+    taxMailing: mergeTaxMailing(cachedData?.taxMailingJson, finalTreasurer?.taxMailing),
     ...(coParcelPin ? { coParcelPin, coParcelAddress } : {}),
   };
 

@@ -37,6 +37,7 @@
 - [JSX comment placement](jsx-comment-placement.md) — a {/* comment */} directly inside a .map() arrow parenthesized return breaks the Babel build; put comments above the map call.
 - [Ownership & Title evidence](ownership-title-evidence.md) — debt is resolved-snapshot-only; failed recorder searches stay unknown; historical releases remain visible and hedged.
 - [Treasurer cache safety](treasurer-cache-safety.md) — empty Treasurer refreshes must never erase a previously verified bill or payment history.
+- [Tax mailing evidence](tax-mailing-evidence.md) — bill recipients and mailing addresses belong under Taxes; never treat them as proof of ownership or occupancy.
 - [County lookup evidence](county-lookup-evidence.md) — a cached PIN does not prove browser delivery; Assessor fields do not prove Treasurer bill retrieval.
 - [Property tax interpretation](property-tax-interpretation.md) — a first installment is not a full-year bill; assessor class, not zoning, controls implied value, and ambiguous classes suppress the ratio.
 - [Exemption receipt evidence](exemption-receipt-evidence.md) — county Yes/No receipt is separate from amounts; unpublished is not zero, and numeric-only checks discard valid receipt.

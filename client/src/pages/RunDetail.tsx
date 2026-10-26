@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
+import TaxMailingDetails from "@/components/TaxMailingDetails";
 import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
@@ -10016,6 +10017,7 @@ export default function RunDetail() {
                         </span>
                         {propertyTaxData.isStale && <span className="kyp-tax-muted">Refreshing the Treasurer record…</span>}
                       </div>
+                      <TaxMailingDetails mailing={propertyTaxData.taxMailing} isRefreshing={propertyTaxData.isStale} />
                       {propertyTaxData.paymentStatus === "sold" && (
                         <p className="kyp-note kyp-tax-alert" data-testid="tax-sale-note">A tax sale is reported. Confirm redemption status with the County Clerk before relying on this record.</p>
                       )}
