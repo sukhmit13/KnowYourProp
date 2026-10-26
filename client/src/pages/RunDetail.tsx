@@ -2886,7 +2886,7 @@ export default function RunDetail() {
     return compatibility;
   })();
 
-  const requiresZoningChange = effectiveCompatibility && effectiveCompatibility.permission !== 'permitted';
+  const requiresZoningChange = !!effectiveCompatibility && effectiveCompatibility.permission !== 'permitted';
 
   // Auto-open the nested ZBA history when the selected use isn't as-of-right
   useEffect(() => {
@@ -2907,7 +2907,7 @@ export default function RunDetail() {
     requiresZoningChange ? wardNumber : null
   );
 
-  const showCitywideContext = zbaWardData && (zbaWardData.totalCases < 10 || zbaWardData.totalRepresentatives < 3);
+  const showCitywideContext = !!zbaWardData && (zbaWardData.totalCases < 10 || zbaWardData.totalRepresentatives < 3);
   const { data: zbaCityData, isLoading: isLoadingZbaCity } = useZbaCitySummary(
     requiresZoningChange && showCitywideContext
   );

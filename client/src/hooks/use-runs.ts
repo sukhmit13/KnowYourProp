@@ -2208,7 +2208,7 @@ export function useZbaWardSummary(ward: number | null | undefined) {
 export function useZbaCitySummary(enabled: boolean = true) {
   return useQuery<ZbaSummaryResponse | null>({
     queryKey: ['/api/zba/city-summary'],
-    enabled,
+    enabled: !!enabled,
     queryFn: async () => {
       const res = await fetch('/api/zba/city-summary', {
         credentials: "include",
