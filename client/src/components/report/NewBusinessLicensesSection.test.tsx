@@ -81,6 +81,9 @@ test("new license records are not presented as confirmed business openings", () 
   assert.match(markup, /ISSUE initial license applications only, renewals excluded/);
   assert.match(markup, /Unseen in prior-year issuances does not prove a new opening/);
   assert.match(markup, /License start Jan 2026/);
+  assert.match(markup, /href="https:\/\/www\.bbb\.org\/search\?find_text=Test\+Cafe&amp;find_loc=100\+N\+Main\+St%2C\+Chicago%2C\+IL"/);
+  assert.match(markup, /Search BBB ↗/);
+  assert.match(markup, /BBB links search the recorded name and address; results are not verified matches/);
   assert.doesNotMatch(markup, />New businesses<|distinct openings|Formation change|filter openings|matching opening|1 openings|Issued Jan/);
 });
 

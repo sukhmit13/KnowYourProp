@@ -54,3 +54,9 @@ Preserve both insight views: business arrivals/turnover and changing offerings, 
 **How to apply:** Keep these two questions separate when developing business insights. Retain possible replacements as useful activity, without labeling them net additions. Occupancy, vacancy, closure, cuisine, and demographic conclusions require evidence beyond initial license applications.
 
 Source: https://data.cityofchicago.org/Community-Economic-Development/Business-Licenses/r5kz-chrr
+
+For business-directory context, use an outbound BBB search link built from the public business name and licensed address; do not copy BBB profile data into the report or imply a search result is a verified match.
+
+**Why:** The user chose BBB search links to avoid inaccurate directory matches, and BBB terms restrict republication and aggregation.
+
+**How to apply:** Keep directory results on BBB for users to verify. Do not store or display BBB profile details unless permitted use and identity matching are separately established.

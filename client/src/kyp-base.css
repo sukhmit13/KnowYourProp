@@ -413,6 +413,7 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
 .kyp-biz .kyp-biz-history-note{font-size:10.5px;line-height:1.45;color:var(--kyp-muted);margin:8px 0 0}
 .kyp-biz .kyp-biz-clear{margin-top:7px;padding:0;border:0;background:none;color:var(--kyp-indigo);font:700 9px/1.4 var(--kyp-mono);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
 .kyp-biz .kyp-biz-cardmeta>span:first-child{color:var(--kyp-ink2);font-weight:700}
+.kyp-biz .kyp-biz-cardmeta a.kyp-bbb-search{display:inline;margin:0;color:var(--kyp-indigo);font:700 9px/1.4 var(--kyp-mono);white-space:nowrap}
 @media(max-width:600px){
   .kyp-biz .kyp-biz-annual table{min-width:410px}
   .kyp-biz .kyp-biz-filter{flex:1 1 calc(50% - 6px);justify-content:space-between}

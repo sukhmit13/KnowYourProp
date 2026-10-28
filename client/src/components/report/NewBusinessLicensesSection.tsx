@@ -257,6 +257,18 @@ export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) 
                     {business.corridor && <span className="kyp-corridor">{business.corridor.name}</span>}
                     {business.licenses.map((license) => <span className="kyp-liccat" key={`${license.licenseType}-${license.startDate}`}>{license.licenseType}</span>)}
                     {earliest && <span>License start {monthYear(earliest)}</span>}
+                    <a
+                      className="kyp-bbb-search"
+                      href={`https://www.bbb.org/search?${new URLSearchParams({
+                        find_text: business.name,
+                        find_loc: `${business.address}, Chicago, IL`,
+                      }).toString()}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Search BBB for ${business.name} near ${business.address}; verify the result independently`}
+                    >
+                      Search BBB ↗
+                    </a>
                   </div>
                 </article>
               );
@@ -269,7 +281,7 @@ export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) 
           </button>
         )}
         <div className="kyp-src">
-          Source: Chicago Business Licenses, AAI issued records; ISSUE initial license applications only, renewals excluded. Selected food, liquor, entertainment, manufacturing, hotel, and art license types within 1 mile. Same corridor logic uses equal annual 12-month windows and a preceding 12-month lookback; records are fetched across three years. Businesses are grouped by name and normalized street address, so multiple licenses at one establishment count once. Same-address name changes may reflect a replacement, rename, or co-tenancy; they do not confirm any of those or establish net growth. Unseen in prior-year issuances does not prove a new opening; there is no closure census. Dates shown are license term start dates.
+          Source: Chicago Business Licenses, AAI issued records; ISSUE initial license applications only, renewals excluded. Selected food, liquor, entertainment, manufacturing, hotel, and art license types within 1 mile. Same corridor logic uses equal annual 12-month windows and a preceding 12-month lookback; records are fetched across three years. Businesses are grouped by name and normalized street address, so multiple licenses at one establishment count once. Same-address name changes may reflect a replacement, rename, or co-tenancy; they do not confirm any of those or establish net growth. Unseen in prior-year issuances does not prove a new opening; there is no closure census. Dates shown are license term start dates. BBB links search the recorded name and address; results are not verified matches.
         </div>
       </div>
     </div>
