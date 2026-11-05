@@ -9,6 +9,12 @@ Debt facts in Ownership & Title must come from the reconciled debt snapshot, nev
 
 **How to apply:** Preserve original-recorded-principal wording (never balance), maximum-indebtedness wording for revolving lines, confidence gates for rate/maturity, and explicit verification caveats for inferred refinance or probable-clearance states. Keep released/probably-cleared filings visible as muted history with the best available release evidence.
 
+Recorder searches can return a Cloudflare 403 block page even in an ordinary Playwright browser. Zero parsed document rows alone is not evidence of a successful empty search.
+
+**Why:** A live browser probe encountered this response while an affected production cache contained zero documents and no owner. A blocked HTML page can otherwise look like a property with no recorded instruments.
+
+**How to apply:** Require a successful response and positive identification of the Recorder results page or its explicit no-records state before accepting emptiness. Failed access must remain unknown and must not erase verified cached history or support a clear-title claim.
+
 Cross-collateralization must be a **loan-specific, valid-PIN evidence claim**, never inferred from raw OCR PIN count, an extraction boolean, loan amount, or the owner's companion parcels. A malformed OCR PIN can count as a second raw string while the Recorder index only assigns the loan to the subject parcel. Distinguish "only one PIN identified in available records" from proof that a loan could not cover any other property.
 
 **Why:** A single-parcel bank mortgage was depicted as blanket debt because the OCR extraction held a malformed second PIN; its companion parcel's Recorder index did not list that mortgage. Optional AI takeaways and old cached snapshots can repeat the error after the deterministic calculation is fixed.
