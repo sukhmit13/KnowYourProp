@@ -63,3 +63,4 @@
 - [Publishing diagnostics](publishing-diagnostics.md) — distinguish build, image packaging, startup, and live errors; ignore rules alone do not prove image-size reduction.
 - [Dependency remediation](dependency-remediation.md) — the guard-only braces fork is deliberate while upstream is unpatched; both strings and AST walkers need depth limits.
 - [Transit source coverage](transit-source-coverage.md) — combined access conclusions require both agencies; unavailable feeds are not absent service, and failed refreshes retain usable cached stops.
+- [NMTC source access](nmtc-source-access.md) — legacy CIMS hostname failed DNS despite indexed REST listings; verify live official mapping/data access before trusting eligibility.
