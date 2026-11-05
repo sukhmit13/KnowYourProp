@@ -1,3 +1,4 @@
+import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { type ReactNode } from "react";
 import { type ScanSection } from "./CollapsibleSection";
 import { SECTION_META, SECTION_ORDER } from "./sectionRegistry";
@@ -35,8 +36,8 @@ const num = (n: unknown): number | undefined => (typeof n === "number" && isFini
 /** All fields optional — pass whatever RunDetail has in scope; the rest falls back to summary.
  *  Field names/shapes verified against the live code. */
 export interface ScanCtx {
-  transitTakeaway?: { headline?: string | null } | null;
-  transitData?: { ctaRail?: { distance?: number | string }[]; metra?: { distance?: number | string }[]; ctaBus?: { distance?: number | string }[] } | null;
+  transitTakeaway?: { headline?: string | null; sourceVersion?: number } | null;
+  transitData?: { coverageComplete?: boolean; ctaRail?: { distance?: number | string }[]; metra?: { distance?: number | string }[]; ctaBus?: { distance?: number | string }[] } | null;
   crimeTakeaway?: { headline?: string | null } | null;
   crimeTractData?: { violent?: { saferThanPercent?: number }; trend?: { yoyPercent?: number }; saferThanPercent?: number } | null;
   hmdaTakeaway?: { headline?: string | null } | null;
@@ -63,6 +64,9 @@ export interface ScanCtx {
   lienData?: {
     activeLienCount?: number;
     searchFailed?: boolean;
+    searchVerified?: boolean;
+    overallStatus?: string;
+    documents?: { documentNumber?: string }[];
   } | null;
   isLoadingLiens?: boolean;
   businessLicenses?: { totalCount: number; priorPeriodCount: number; changePct: number | null; issuanceComparison?: CorridorLicenseComparison } | null;
@@ -89,7 +93,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   // Never let co-parcel ownership or a failed recorder search imply clean title.
   const activeLisPendens = ctx.lienDistress?.lis?.activeCount ?? 0;
   const activeLiens = ctx.lienData?.activeLienCount ?? 0;
-  const titleUnavailable = !!ctx.lienData?.searchFailed || !ctx.lienData;
+  const titleUnavailable = !hasVerifiedRecorderSearch(ctx.lienData);
   if (ctx.lienDistress?.hasForeclosureActive) {
     dyn.ownership = {
       takeaway: <>An active foreclosure filing needs <em>title review before closing</em>.</>,
@@ -138,15 +142,21 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   const metra = ctx.transitData?.metra;
   const bus = ctx.transitData?.ctaBus || [];
   let tier: "Strong" | "Moderate" | "Limited" | undefined;
-  if (ctx.transitData) {
+  if (ctx.transitData?.coverageComplete === true) {
     const rapidWithin10 = [rail?.[0], metra?.[0]].some((s) => s && Number(s.distance) <= 0.5);
     const closeBusRoutes = bus.filter((s) => Number(s.distance) <= 0.25).length;
     tier = rapidWithin10 && closeBusRoutes >= 2 ? "Strong" : rapidWithin10 || closeBusRoutes >= 2 ? "Moderate" : "Limited";
   }
-  if (ctx.transitTakeaway?.headline || tier) dyn.transit = {
-    takeaway: mdEmph(ctx.transitTakeaway?.headline),
+  if (tier) dyn.transit = {
+    takeaway: ctx.transitTakeaway?.sourceVersion === 3 && ctx.transitTakeaway.headline
+      ? mdEmph(ctx.transitTakeaway.headline)
+      : <>{tier} access based on nearby CTA and Metra stops.</>,
     verdict: tier ? { tone: tier === "Strong" ? "good" : tier === "Limited" ? "attention" : "context", label: `${tier} access` } : undefined,
     hero: rail?.length ? { value: String(rail.length), label: "rail stops" } : undefined,
+  };
+  else dyn.transit = {
+    takeaway: <>Transit source data is unavailable; nearby service has not been verified.</>,
+    verdict: { tone: "context", label: "Status unknown" },
   };
 
   // 8 · Crime — headline + safer-than percentile

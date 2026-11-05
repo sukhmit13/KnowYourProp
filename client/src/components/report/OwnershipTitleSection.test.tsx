@@ -33,6 +33,7 @@ const render = (schema_version: number, { historical = false, noTimeline = false
         lienData={{
           pin: subject,
           ownerName: "Example Owner",
+          searchVerified: true,
           liens: historical ? [{ documentNumber: "OLD-LIEN", documentType: "Released lien", isReleased: true, recordingDate: "2021-01-01" }] : [],
           documents: [],
           ownerLiens: [{ documentNumber: "OWNER-LIEN-123", documentType: "Judgment lien", viewLink: "https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=17071170240000" }],

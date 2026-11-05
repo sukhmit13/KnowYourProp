@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
+import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 
 // ---- Sale History derivation (spec: every flag computed in code, not an LLM) ----
 // Pure, exported helper carrying forward the proven saleVM/decoratedVM logic from the
@@ -461,7 +462,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     ) || null;
   const owner = lienData?.ownerName || latest?.grantee || "Owner not resolved";
   const entity = /LLC|L\.L\.C|TRUST|INC|LP\b/i.test(owner);
-  const titleKnown = !!lienData && !lienData.searchFailed;
+  const titleKnown = hasVerifiedRecorderSearch(lienData);
   const activeLienCount = titleKnown
     ? Math.max(Number(lienData?.activeLienCount ?? 0), liens.length)
     : null;
@@ -617,6 +618,15 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         {entity && <span className="oent">Entity</span>}
         <span className="osince">Held since <b>{since}</b></span>
       </div>
+      {!titleKnown && (
+        <div className="kyp-status-empty unknown" role="status">
+          {isLoadingLiens ? "Checking Recorder records." : "Recorder records could not be verified. Missing ownership or deed information does not establish that no records exist or that title is clear."}
+          {!isLoadingLiens && recorderSearchUrl && <> <a href={recorderSearchUrl} target="_blank" rel="noopener noreferrer">Check the Recorder directly ↗</a></>}
+        </div>
+      )}
+      {titleKnown && lienData?.isStale && (
+        <div className="kyp-status-empty">Previously retrieved Recorder history is shown while a refresh is pending or unavailable. Check the Recorder directly for recent changes.</div>
+      )}
       {(relatedParcels.length > 0 || coverageRows.length > 0) && (
         <div className="kyp-ownership-coverage" id={relatedParcels.length > 0 ? "asmb-double-lot" : undefined} data-testid="ownership-parcel-coverage">
           <span className="coverage-label">Parcel coverage</span>
@@ -725,10 +735,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         </div>
       ))}
       <details className="kyp-recorder-details" data-testid="ownership-deed-history">
-        <summary><span className="kyp-recorder-label">Deed history</span><span className="kyp-recorder-count">{lienData?.searchFailed ? "Search incomplete" : `${deedInstruments.length} recorded instrument${deedInstruments.length === 1 ? "" : "s"}`}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+        <summary><span className="kyp-recorder-label">Deed history</span><span className="kyp-recorder-count">{!titleKnown ? "Search incomplete" : `${deedInstruments.length} recorded instrument${deedInstruments.length === 1 ? "" : "s"}`}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
         <div className="kyp-recorder-content">
           <div className="kyp-method">Every deed returned for this PIN, including transfers that are not qualifying sales. Document links open Recorder results; locate the listed number there because direct document links expire.</div>
-          {lienData?.searchFailed && <div className="kyp-status-empty unknown">The Recorder search failed; this history may be incomplete.</div>}
+          {!titleKnown && <div className="kyp-status-empty unknown">The Recorder search could not be verified; this history may be incomplete.</div>}
           {deedInstruments.length > 0
             ? <RecorderInstrumentList documents={deedInstruments} recorderSearchUrl={recorderSearchUrl} testId="ownership-deed-documents" deeds />
             : <div className="kyp-status-empty unknown">{isLoadingLiens ? "Deed records are loading." : "No deed instruments were returned for this PIN."}</div>}

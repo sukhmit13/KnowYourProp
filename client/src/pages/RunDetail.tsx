@@ -14034,11 +14034,11 @@ export default function RunDetail() {
                       </p>
                     )}
 
-                    <div className="kyp-src">Source: CTA and Metra GTFS feeds</div>
+                    <div className="kyp-src">Source: CTA and Metra GTFS feeds. Previously usable cached data may be retained during feed outages. Distances are straight-line; walk times are estimates.</div>
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Transit data is loading. Please check back in a moment.
+                    Complete transit data is temporarily unavailable. Nearby CTA and Metra service has not been verified; this does not mean there are no nearby stops. The lookup will retry automatically.
                   </p>
                 )}
           </motion.div>

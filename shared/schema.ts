@@ -491,6 +491,8 @@ export interface LienResult {
   overallStatus: 'clear' | 'has_liens' | 'has_foreclosure' | 'unknown';
   /** True when the scrape itself failed — absence of data is NOT the same as clean title */
   searchFailed?: boolean;
+  /** Successful Recorder page validation, including explicitly confirmed empty searches. */
+  searchVerified?: boolean;
   // Owner name search results
   ownerName: string | null;
   ownerLiens: LienDocument[];

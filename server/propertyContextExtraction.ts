@@ -492,7 +492,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
     }
 
     // --- title_distress + sale_history (recorder of deeds) ---
-    if (srcLien && lienRow) {
+    if (srcLien && lienRow && Array.isArray(lienRow.documentsJson) && lienRow.documentsJson.length > 0) {
       if (lienRow.ownerName) {
         ops.addSectionFact("title_distress", {
           field: "owner_name",

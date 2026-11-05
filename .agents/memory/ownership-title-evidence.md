@@ -15,6 +15,12 @@ Recorder searches can return a Cloudflare 403 block page even in an ordinary Pla
 
 **How to apply:** Require a successful response and positive identification of the Recorder results page or its explicit no-records state before accepting emptiness. Failed access must remain unknown and must not erase verified cached history or support a clear-title claim.
 
+Empty Recorder searches are deliberately verified live rather than persisted as reusable evidence. Legacy empty caches have no trustworthy page-validation provenance.
+
+**Why:** Historical empty rows can represent blocked searches. Rechecking a genuine empty property costs another lookup, but accepting an unproven empty cache can falsely imply clear title. A new empty response must also never erase previously retrieved instruments.
+
+**How to apply:** Keep this conservative distinction unless durable, versioned verification provenance is introduced for empty searches. Freshness alone does not make an empty cache trustworthy.
+
 Cross-collateralization must be a **loan-specific, valid-PIN evidence claim**, never inferred from raw OCR PIN count, an extraction boolean, loan amount, or the owner's companion parcels. A malformed OCR PIN can count as a second raw string while the Recorder index only assigns the loan to the subject parcel. Distinguish "only one PIN identified in available records" from proof that a loan could not cover any other property.
 
 **Why:** A single-parcel bank mortgage was depicted as blanket debt because the OCR extraction held a malformed second PIN; its companion parcel's Recorder index did not list that mortgage. Optional AI takeaways and old cached snapshots can repeat the error after the deterministic calculation is fixed.

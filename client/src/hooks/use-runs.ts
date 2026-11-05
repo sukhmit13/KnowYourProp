@@ -804,6 +804,7 @@ export interface TransitResult {
 }
 
 export interface TransitProximityData {
+  coverageComplete: true;
   ctaRail: TransitResult[];
   ctaBus: TransitResult[];
   metra: TransitResult[];
@@ -811,12 +812,12 @@ export interface TransitProximityData {
 
 export function useTransitProximity(lat: number | null | undefined, lon: number | null | undefined) {
   return useQuery<TransitProximityData | null>({
-    queryKey: ['/api/transit/nearby', lat, lon],
+    queryKey: ['/api/transit/nearby', 'complete-feeds-v1', lat, lon],
     enabled: lat !== null && lat !== undefined && lon !== null && lon !== undefined,
     retry: 10,
     retryDelay: (attempt) => Math.min(5000 * (attempt + 1), 30000),
     refetchInterval: (query) => {
-      if (query.state.error || (!query.state.data && !query.state.isFetching)) {
+      if (query.state.error || !query.state.data) {
         return 15000;
       }
       return false;
@@ -833,7 +834,12 @@ export function useTransitProximity(lat: number | null | undefined, lon: number 
         throw new Error('Transit data still loading');
       }
       if (!res.ok) throw new Error('Failed to fetch transit data');
-      return await res.json();
+      const result = await res.json();
+      if (result.coverageComplete !== true || !Array.isArray(result.ctaRail)
+        || !Array.isArray(result.ctaBus) || !Array.isArray(result.metra)) {
+        throw new Error('Transit source coverage is incomplete');
+      }
+      return result;
     },
   });
 }

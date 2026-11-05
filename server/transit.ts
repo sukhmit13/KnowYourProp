@@ -7,6 +7,7 @@ import { createWriteStream } from 'fs';
 import { createReadStream } from 'fs';
 import { createInterface } from 'readline';
 import AdmZip from 'adm-zip';
+import { usableTransitFeed, mergeTransitFeeds, skipTransitRefresh } from './transitFeedHealth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -233,6 +234,12 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
   const zipFileName = agency.toLowerCase() + '_gtfs.zip';
   const zipPath = path.join(GTFS_CACHE_DIR, zipFileName);
   const processedCachePath = path.join(GTFS_CACHE_DIR, agency.toLowerCase() + '_stops_processed.json');
+  const previousProcessed = (): Stop[] => {
+    try {
+      const cached = JSON.parse(fs.readFileSync(processedCachePath, 'utf8'));
+      return usableTransitFeed(cached, agency) ? cached : [];
+    } catch { return []; }
+  };
 
   // Fast path: if a pre-processed JSON cache exists and is newer than the zip, use it directly.
   // This makes subsequent server restarts nearly instant instead of re-parsing GTFS.
@@ -245,7 +252,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
         const railCount = cached.filter(s => s.routeType === 1 || s.routeType === 2).length;
         const busCount = cached.filter(s => s.routeType === 3).length;
         console.log(`Loaded ${cached.length} ${agency} stops from processed cache (${railCount} rail, ${busCount} bus)`);
-        return cached;
+        if (usableTransitFeed(cached, agency)) return cached;
       } catch {
         // Corrupt cache — fall through to full parse
       }
@@ -265,14 +272,20 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
   if (needsDownload) {
     console.log(`Downloading ${agency} GTFS data from ${zipUrl}...`);
     try {
-      await downloadFile(zipUrl, zipPath);
+      const temporaryPath = `${zipPath}.download`;
+      await downloadFile(zipUrl, temporaryPath);
+      const zip = new AdmZip(temporaryPath);
+      for (const name of ['stops.txt', 'routes.txt', 'trips.txt', 'stop_times.txt']) {
+        if (!zip.getEntry(name)) throw new Error(`GTFS download missing ${name}`);
+      }
+      fs.renameSync(temporaryPath, zipPath);
       console.log(`Downloaded ${agency} GTFS data`);
     } catch (err) {
       console.error(`Failed to download ${agency} GTFS:`, err);
       if (fs.existsSync(zipPath)) {
         console.log(`Using stale cached ${agency} GTFS data`);
       } else {
-        return [];
+        return previousProcessed();
       }
     }
   }
@@ -292,7 +305,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
       console.log(`Deleting corrupt ${agency} GTFS cache for re-download on next attempt`);
       try { fs.unlinkSync(zipPath); } catch {}
     }
-    return [];
+    return previousProcessed();
   }
   
   const stopsData = await parseCSV(stopsPath);
@@ -444,6 +457,10 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
   const railCount = stops.filter(s => s.routeType === 1 || s.routeType === 2).length;
   const busCount = stops.filter(s => s.routeType === 3).length;
   console.log(`Loaded ${stops.length} ${agency} stops (${railCount} rail, ${busCount} bus)`);
+  if (!usableTransitFeed(stops, agency)) {
+    console.error(`${agency} feed incomplete; retaining previously verified processed data`);
+    return previousProcessed();
+  }
 
   // Save processed stops to JSON so the next server restart can skip GTFS re-parsing
   try {
@@ -469,7 +486,7 @@ function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
 }
 
 export async function initTransit(retryCount: number = 0): Promise<void> {
-  if (isInitialized && Date.now() - lastRefresh < CACHE_DURATION_MS) {
+  if (skipTransitRefresh(isInitialized, lastRefresh, Date.now(), CACHE_DURATION_MS, retryCount)) {
     return;
   }
 
@@ -483,6 +500,18 @@ export async function initTransit(retryCount: number = 0): Promise<void> {
   
   initInProgress = true;
   console.log(`Initializing transit data${retryCount > 0 ? ` (retry ${retryCount})` : ''}...`);
+  // Previously validated stop data remains usable during slow network refreshes,
+  // including cold starts where only the processed cache was packaged.
+  for (const agency of ['CTA', 'Metra'] as const) {
+    try {
+      const cached = JSON.parse(fs.readFileSync(path.join(GTFS_CACHE_DIR, `${agency.toLowerCase()}_stops_processed.json`), 'utf8'));
+      if (usableTransitFeed(cached, agency)) {
+        if (agency === 'CTA' && ctaStops.length === 0) ctaStops = cached;
+        if (agency === 'Metra' && metraStops.length === 0) metraStops = cached;
+      }
+    } catch { /* No usable persisted cache; readiness remains false. */ }
+  }
+  isInitialized = ctaStops.length > 0 && metraStops.length > 0;
   
   try {
     const [ctaResult, metraResult] = await Promise.allSettled([
@@ -500,11 +529,12 @@ export async function initTransit(retryCount: number = 0): Promise<void> {
       console.error('Metra GTFS load failed:', metraResult.reason);
     }
 
-    if (cta.length > 0 || metra.length > 0) {
-      ctaStops = cta;
-      metraStops = metra;
-      lastRefresh = Date.now();
-      isInitialized = true;
+    if (cta.length > 0 || metra.length > 0 || ctaStops.length > 0 || metraStops.length > 0) {
+      const merged = mergeTransitFeeds({ cta: ctaStops, metra: metraStops }, { cta, metra });
+      ctaStops = merged.cta;
+      metraStops = merged.metra;
+      if (merged.completeRefresh) lastRefresh = Date.now();
+      isInitialized = merged.ready;
       console.log(`Transit data initialized: ${ctaStops.length} CTA stops, ${metraStops.length} Metra stops`);
       
       if ((cta.length === 0 || metra.length === 0) && retryCount < 3) {
@@ -541,10 +571,12 @@ function scheduleRetry(retryCount: number) {
 }
 
 export function findNearestTransit(lat: number, lon: number, maxResults: number = 5): {
+  coverageComplete: true;
   ctaRail: TransitResult[];
   ctaBus: TransitResult[];
   metra: TransitResult[];
 } {
+  if (!isInitialized) throw new Error('Transit source coverage is incomplete');
   const busMaxDistance = 0.5; // 0.5 mile radius for bus stops
   const railMaxDistance = 2.0; // 2 mile radius for train stations
   
@@ -655,6 +687,7 @@ export function findNearestTransit(lat: number, lon: number, maxResults: number 
     .slice(0, maxResults);
   
   return {
+    coverageComplete: true,
     ctaRail: ctaRailStops.map(s => ({
       stopName: s.stopName,
       distance: Math.round(s.distance * 100) / 100,

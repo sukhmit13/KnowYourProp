@@ -2,8 +2,10 @@
 // Run as child process: node recorder-scraper.mjs <pin>
 // Output: JSON result on stdout
 // 
-// Goes directly to ResultByPin page — no CAPTCHA, no form submission required.
+// Uses ResultByPin directly; blocked or redirected pages are search failures.
 // Table columns: [0: empty, 1: "View" link, 2: Doc Number, 3: Doc Recorded, 4: Doc Executed, 5: Doc Type]
+
+import { validateRecorderSearchPage } from './recorderSearchValidation.mjs';
 
 const pin = process.argv[2];
 if (!pin) {
@@ -49,17 +51,22 @@ try {
     'Accept-Language': 'en-US,en;q=0.9',
   });
 
-  await page.goto(directUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  const response = await page.goto(directUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  if (response?.status() !== 200) throw new Error(`Recorder search unavailable (HTTP ${response?.status() ?? 'unknown'})`);
   await page.waitForTimeout(2000);
 
   process.stderr.write(`[recorder] Page loaded: ${page.url()}\n`);
 
   const bodyText = await page.evaluate(() => document.body.innerText);
+  const headers = await page.evaluate(() => document.querySelector('table tr')?.textContent || '');
+  const validation = validateRecorderSearchPage({
+    status: response?.status(), url: page.url(), pin: normalizedPin, body: bodyText, headers,
+  });
 
   // Check for no results
-  if (/no records|no results|no documents/i.test(bodyText) && !(await page.locator('table tr').count() > 2)) {
+  if (validation.noResults && !(await page.locator('table tr').count() > 2)) {
     process.stderr.write('[recorder] No documents found\n');
-    process.stdout.write(JSON.stringify({ success: true, documents: [], noResults: true, scrapedAt: new Date().toISOString() }));
+    process.stdout.write(JSON.stringify({ success: true, searchVerified: true, documents: [], noResults: true, scrapedAt: new Date().toISOString() }));
     process.exit(0);
   }
 
@@ -126,6 +133,7 @@ try {
   });
 
   process.stderr.write(`[recorder] Parsed ${documents.length} documents\n`);
+  if (documents.length === 0) throw new Error('Recorder results table contained no recognized documents');
 
   const enriched = documents.map(doc => {
     const amt = doc.amountText ? parseFloat(doc.amountText.replace(/[$,\s]/g, '')) : 0;
@@ -633,6 +641,7 @@ try {
 
   process.stdout.write(JSON.stringify({
     success: true,
+    searchVerified: true,
     documents: enriched,
     ownerName,
     legalDescriptionPins,

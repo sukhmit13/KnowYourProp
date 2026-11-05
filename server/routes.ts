@@ -1885,7 +1885,8 @@ export async function registerRoutes(
   app.get('/api/runs/:id/transit-takeaway', async (req, res) => {
     const run = await loadOwnedRun(req, res);
     if (!run) return;
-    return res.json((run as any).transitTakeaway ?? null);
+    const cached = (run as any).transitTakeaway;
+    return res.json(cached?.sourceVersion === 3 ? cached : null);
   });
 
   app.post('/api/runs/:id/transit-takeaway', async (req, res) => {
@@ -1991,7 +1992,7 @@ export async function registerRoutes(
 
     const { createHash } = await import('crypto');
     // 'transit-v2': prompt-version salt — bump when the transit takeaway prompt changes so cached outputs regenerate
-    const dataHash = createHash('sha256').update('transit-v2' + JSON.stringify(takeawayData)).digest('hex').slice(0, 24);
+    const dataHash = createHash('sha256').update('transit-v3-complete-feeds' + JSON.stringify(takeawayData)).digest('hex').slice(0, 24);
     const cached = (run as any).transitTakeaway;
     if (cached && cached.dataHash === dataHash && cached.headline) return res.json(cached);
     if (cached?.generatedAt && Date.now() - new Date(cached.generatedAt).getTime() < 10 * 60 * 1000) {
@@ -2017,6 +2018,7 @@ export async function registerRoutes(
         dataHash,
         generatedAt: new Date().toISOString(),
       } : { headline: null, bullets: [], accessTier, dataHash, generatedAt: new Date().toISOString() };
+      (takeaway as any).sourceVersion = 3;
       await storage.saveTransitTakeaway(run.id, takeaway);
       return res.json(takeaway);
     } catch (err) {
@@ -7037,8 +7039,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.status(400).json({ message: "lat and lon are required as numbers" });
       }
 
+      initTransit().catch(err => console.error('Transit refresh error:', err));
       if (!isTransitInitialized()) {
-        initTransit().catch(err => console.error('Transit re-init error:', err));
         return res.status(503).json({ 
           message: "Transit data is still loading. Please try again in a moment.",
           ctaRail: [],
