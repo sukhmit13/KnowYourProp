@@ -15,6 +15,12 @@ Recorder searches can return a Cloudflare 403 block page even in an ordinary Pla
 
 **How to apply:** Require a successful response and positive identification of the Recorder results page or its explicit no-records state before accepting emptiness. Failed access must remain unknown and must not erase verified cached history or support a clear-title claim.
 
+On 2026-11-05 Chicago local time, a fresh browser session from the workspace received Cloudflare HTTP 403 on the Recorder homepage, search page, and direct parcel-results page. Visiting the homepage first did not establish a usable session. The agent's separate web-fetch reader could retrieve the parcel's real indexed documents through the same official URL.
+
+**Why:** This distinguishes environment-specific access refusal from a dead source, wrong parcel URL, absent instruments, or a proven missing-cookie requirement. Agent-side retrieval is not an application-runtime fallback.
+
+**How to apply:** Verify any replacement from the running application's environment before declaring access restored. Owner-name search completion and parcel search completion need independent positive page verification; a stored timestamp alone is insufficient evidence that a name search succeeded.
+
 Empty Recorder searches are deliberately verified live rather than persisted as reusable evidence. Legacy empty caches have no trustworthy page-validation provenance.
 
 **Why:** Historical empty rows can represent blocked searches. Rechecking a genuine empty property costs another lookup, but accepting an unproven empty cache can falsely imply clear title. A new empty response must also never erase previously retrieved instruments.
