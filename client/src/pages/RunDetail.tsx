@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
 import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
+import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
@@ -2556,7 +2557,6 @@ export default function RunDetail() {
 
   const incMeta = (() => {
     const zUp = facts?.zoning?.toUpperCase() ?? '';
-    const rZone = zUp.startsWith('R');
     const ezIn = locationIncentivesData?.enterpriseZone?.inZone ?? false;
     // CDG eligibility (mirrors the CDG section logic)
     const zl = zUp.charAt(0);
@@ -2584,9 +2584,9 @@ export default function RunDetail() {
       'class6b': { state: (zUp.startsWith('M') || zUp.startsWith('PMD')) ? 1 : 3, type: 1, idx: 2, badge: (zUp.startsWith('M') || zUp.startsWith('PMD')) ? 'Zoning Match — Verify' : 'Not Eligible', show: true },
       'class7': { state: (!!tifDistrictName || ezIn) ? 1 : 3, type: 1, idx: 3, badge: (!!tifDistrictName || ezIn) ? 'In Qualifying Zone' : 'Not Eligible', show: isCommercialProjectType },
       'nmtc': {
-        state: nmtcData?.eligible ? (rZone ? (isCommercialProjectType ? 1 : 3) : 0) : 3,
+        state: nmtcPresentation(nmtcData).state,
         type: 2, idx: 1,
-        badge: nmtcData?.eligible ? (rZone ? (isCommercialProjectType ? 'Rezoning Needed' : 'Not Eligible (Residential)') : (nmtcData.distressLabel || 'Eligible Tract')) : 'Not Eligible',
+        badge: nmtcPresentation(nmtcData).badge,
         show: true,
       },
       'opportunity-zone': { state: facts?.opportunityZone ? 0 : 3, type: 2, idx: 2, badge: facts?.opportunityZone ? 'In Opportunity Zone' : 'Not in Zone', show: true },
@@ -3247,7 +3247,7 @@ export default function RunDetail() {
     lines.push(`\nPROGRAMS & INCENTIVES:`);
     if (todData) lines.push(`  TOD (Transit-Oriented Development): ${todData.inTOD ? `Eligible — ${todData.nearestStation}${todData.stationType ? ` (${todData.stationType})` : ''}${todData.distance ? `, ${todData.distance} mi` : ''}` : 'Not in TOD area'}`);
     if (sbifData?.sbif) lines.push(`  SBIF (Small Business Improvement Fund): ${sbifData.sbif.authorized ? `Eligible — ${sbifData.sbif.statusLabel || sbifData.sbif.status}` : 'Not eligible'}`);
-    if (nmtcData) lines.push(`  NMTC (New Markets Tax Credit): ${nmtcData.eligible ? `Eligible${nmtcData.distressLabel ? ` — ${nmtcData.distressLabel}` : ''}` : 'Not eligible'}`);
+    if (nmtcData) lines.push(`  NMTC (New Markets Tax Credit): ${nmtcData.statusLabel}${nmtcData.status === 'qualified' ? ` — ${nmtcData.distressLabel}. Project eligibility requires CDE review.` : ''}`);
     if (mmrpData) lines.push(`  MMRP (Micro Market Recovery Program): ${mmrpData.inMmrpZone ? `In zone${mmrpData.zoneName ? ` — ${mmrpData.zoneName}` : ''}` : 'Not in zone'}`);
     if (locationIncentivesData?.enterpriseZone) lines.push(`  Enterprise Zone: ${locationIncentivesData.enterpriseZone.inZone ? 'Eligible' : 'Not in zone'}`);
     if (facts.opportunityZone) lines.push(`  Opportunity Zone: Yes — federal capital gains tax incentives available`);
@@ -7284,12 +7284,12 @@ export default function RunDetail() {
                           {nmtcData.statusLabel}
                           {nmtcData.eligible && nmtcData.distressLabel && <> — <em>{nmtcData.distressLabel}</em></>}
                         </>}
-                        verdict_sub={nmtcData.distressLevel === 'deep_distress'
-                          ? 'This tract shows deep economic distress — projects here are strongly competitive for NMTC allocation.'
-                          : nmtcData.distressLevel === 'severe_distress'
-                          ? 'This tract shows severe distress — projects here are highly competitive for NMTC allocation.'
-                          : 'New Markets Tax Credits provide tax incentives for investments in low-income communities.'}
-                        keyfacts={nmtcData.eligible && nmtcData.distressDetails ? [
+                        verdict_sub={nmtcData.status === 'unknown'
+                          ? 'The official source could not be verified. This is not a finding of ineligibility; confirm using the CDFI Fund map.'
+                          : nmtcData.status === 'qualified'
+                          ? 'Tract qualification is confirmed, not project approval. A certified CDE must evaluate the proposed business, financing, and community benefits.'
+                          : 'The official dataset does not designate this tract as a qualifying low-income community. A CDE can advise on any other statutory eligibility pathway.'}
+                        keyfacts={nmtcData.status !== 'unknown' && nmtcData.distressDetails ? [
                           ...(nmtcData.distressDetails.povertyRate !== null ? [{
                             label: 'Poverty Rate', value: `${nmtcData.distressDetails.povertyRate}%`,
                             detail: nmtcData.distressDetails.povertyRateQualified ? 'qualifies' : undefined,
@@ -7301,14 +7301,14 @@ export default function RunDetail() {
                           ...(nmtcData.distressDetails.unemploymentRate !== null ? [{
                             label: 'Unemployment', value: `${nmtcData.distressDetails.unemploymentRate}%`,
                             detail: nmtcData.distressDetails.ratioQualified && nmtcData.distressDetails.unemploymentRateRatio !== null
-                              ? `${nmtcData.distressDetails.unemploymentRateRatio.toFixed(1)}x area avg — qualifies`
+                              ? `${nmtcData.distressDetails.unemploymentRateRatio.toFixed(1)}x national rate — distress criterion`
                               : undefined,
                           }] : []),
                           ...(nmtcData.distressDetails.censusTractFips ? [{
                             label: 'Census Tract FIPS', value: <span style={{ fontSize: 14 }}>{nmtcData.distressDetails.censusTractFips}</span>,
                           }] : []),
                           ...(nmtcData.distressDetails.povertyPopulation !== null ? [{
-                            label: 'Poverty Population', value: nmtcData.distressDetails.povertyPopulation.toLocaleString(),
+                            label: 'Population Assessed for Poverty', value: nmtcData.distressDetails.povertyPopulation.toLocaleString(),
                           }] : []),
                           {
                             label: nmtcData.distressDetails.highMigration ? 'Metro — High Migration' : 'Metro Designation',
@@ -7323,7 +7323,7 @@ export default function RunDetail() {
                           ] },
                           { head: 'Eligibility', items: [
                             'Project located in qualifying low-income census tract',
-                            'Minimum investment typically $5 million or more',
+                            'Investment size and financing terms depend on the CDE',
                             'Project must create jobs or provide services in community',
                             'Must work with certified CDE to access credits',
                           ] },
@@ -7332,25 +7332,25 @@ export default function RunDetail() {
                         links={[
                           { label: 'NMTC Program Details', href: 'https://www.cdfifund.gov/programs-training/programs/new-markets-tax-credit' },
                           ...(nmtcData.verificationUrl ? [{ label: 'Verify on CIMS Map', href: nmtcData.verificationUrl }] : []),
+                          ...(nmtcData.sourceDataUrl ? [{ label: 'Official Qualification Data', href: nmtcData.sourceDataUrl }] : []),
                         ]}
                         source={nmtcData.source}>
                         {nmtcData.eligible && facts?.zoning?.startsWith('R') && isCommercialProjectType && (
                           <div className="inc-v" style={{ marginTop: 12, background: 'var(--cautionSoft)', boxShadow: 'inset 3px 0 0 var(--caution)' }}>
                             <div className="vt">Maybe — Commercial Project in Residential Zone</div>
                             <div className="vs">
-                              This property is in an NMTC-qualified census tract, and your selected project use (<strong>{selectedProjectType}</strong>) is a commercial use that could qualify for NMTC.
-                              However, the property is currently zoned <strong>{facts.zoning}</strong> (Residential), so you would need to obtain a zoning change or special use permit before proceeding with a commercial project.
-                              If rezoning is approved, this location would be eligible for NMTC incentives, provided the project meets the minimum investment threshold (typically $5M+) and creates jobs or community impact.
+                              This property is in an NMTC-qualified census tract. Your selected use (<strong>{selectedProjectType}</strong>) needs separate project review by a certified CDE.
+                              Current zoning is <strong>{facts.zoning}</strong>; verify whether the proposed use is permitted or needs zoning relief. Residential zoning does not change the tract's NMTC qualification.
                             </div>
                           </div>
                         )}
                         {nmtcData.eligible && facts?.zoning?.startsWith('R') && !isCommercialProjectType && (
                           <div className="inc-v" style={{ marginTop: 12, background: 'var(--cautionSoft)', boxShadow: 'inset 3px 0 0 var(--caution)' }}>
-                            <div className="vt">Unlikely to Qualify — Residential Zoning</div>
+                            <div className="vt">Qualified Tract — Confirm Project Fit</div>
                             <div className="vs">
-                              This property is zoned <strong>{facts.zoning}</strong> (Residential). NMTC is designed for commercial projects
-                              of $5M or more that result in job creation or significant community impact. Residential properties
-                              typically do not meet these requirements unless they are part of a larger mixed-use or community development project.
+                              This property is zoned <strong>{facts.zoning}</strong> (Residential), but its tract qualification is independent of zoning.
+                              Residential rental property is generally excluded from NMTC-qualified businesses; mixed-use and other proposals require CDE review.
+                              Confirm the actual project use and any zoning approvals separately.
                             </div>
                           </div>
                         )}

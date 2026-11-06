@@ -389,6 +389,7 @@ export interface NmtcEligibilityResult {
   distressLabel: string;
   distressDetails: NmtcDistressDetails | null;
   source: string;
+  sourceDataUrl?: string;
   verificationUrl: string;
   lastChecked: string;
 }

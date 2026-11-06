@@ -6010,8 +6010,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     try {
       const { lat, lon } = req.body;
       
-      if (typeof lat !== 'number' || typeof lon !== 'number') {
-        return res.status(400).json({ message: "lat and lon are required as numbers" });
+      if (typeof lat !== 'number' || typeof lon !== 'number' ||
+          !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return res.status(400).json({ message: "Valid lat and lon coordinates are required" });
       }
 
       const result = await checkNmtcEligibility(lat, lon);
@@ -6022,8 +6023,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         eligible: false,
         status: 'unknown',
         statusLabel: 'Error checking NMTC eligibility',
-        source: 'CDFI Fund CIMS – 2016–2020 NMTC Qualified Census Tracts',
-        verificationUrl: 'https://www.cdfifund.gov/programs-training/certification/nmtc/pages/mapping-system.aspx',
+        distressLevel: 'unknown',
+        distressLabel: 'Unknown',
+        distressDetails: null,
+        source: 'CDFI Fund official NMTC 2016–2020 ACS qualification dataset',
+        verificationUrl: 'https://www.cdfifund.gov/cims',
         lastChecked: new Date().toISOString()
       });
     }

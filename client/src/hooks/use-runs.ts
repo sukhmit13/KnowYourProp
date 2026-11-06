@@ -573,8 +573,12 @@ export function useSbifEligibility(tifName: string | null | undefined) {
 
 export function useNmtcEligibility(lat: number | null | undefined, lon: number | null | undefined) {
   return useQuery<NmtcEligibilityResult | null>({
-    queryKey: ['/api/nmtc/check', lat, lon],
+    queryKey: ['/api/nmtc/check', lat, lon, 'official-2020-tracts'],
     enabled: lat !== null && lat !== undefined && lon !== null && lon !== undefined,
+    // An inconclusive response is not a permanent negative. Revisit/focus can retry
+    // after 30 seconds, while official determinations stay fresh for one day.
+    staleTime: (query) => query.state.data?.status === 'unknown' ? 30_000 : 24 * 60 * 60 * 1000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       if (lat === null || lat === undefined || lon === null || lon === undefined) return null;
       const res = await fetch('/api/nmtc/check', {
