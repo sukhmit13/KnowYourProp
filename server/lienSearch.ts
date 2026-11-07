@@ -7,8 +7,10 @@ import { existsSync } from 'fs';
 import path from 'path';
 import { hasUsableRecorderCache } from '@shared/recorderEvidence';
 import { validateRecorderScrape } from './recorderSearchValidation.mjs';
+import { createRecorderJobBudget } from './recorderJobBudget';
 
 const CACHE_DURATION_DAYS = 30;
+const recorderJobs = createRecorderJobBudget();
 
 const workspaceBrowsersPath = path.join(process.cwd(), 'playwright-browsers');
 const playwrightEnv = existsSync(workspaceBrowsersPath)
@@ -429,8 +431,9 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
   };
 }
 
-async function runScraper(pin: string): Promise<{ documents: LienDocument[]; scrapedAt: string; ownerName: string | null; legalDescriptionPins: Array<{ pin: string; address: string }>; deedGrantor: string | null; deedGrantee: string | null } | null> {
-  return new Promise((resolve) => {
+type RecorderScrape = { documents: LienDocument[]; scrapedAt: string; ownerName: string | null; legalDescriptionPins: Array<{ pin: string; address: string }>; deedGrantor: string | null; deedGrantee: string | null };
+async function runScraper(pin: string): Promise<RecorderScrape | null> {
+  return recorderJobs.run(`pin:${normalizePin(pin)}`, () => new Promise<RecorderScrape | null>((resolve) => {
     const scraperPath = path.join(path.dirname(new URL(import.meta.url).pathname), 'recorder-scraper.mjs');
     const normalizedPin = normalizePin(pin);
 
@@ -513,11 +516,11 @@ async function runScraper(pin: string): Promise<{ documents: LienDocument[]; scr
       console.error(`[lienSearch] Scraper spawn error: ${err.message}`);
       resolve(null);
     });
-  });
+  }));
 }
 
 async function runOwnerLienScraper(ownerName: string): Promise<{ ownerLiens: LienDocument[]; scrapedAt: string } | null> {
-  return new Promise((resolve) => {
+  return recorderJobs.run(`name:${ownerName.trim().toUpperCase()}`, () => new Promise<{ ownerLiens: LienDocument[]; scrapedAt: string } | null>((resolve) => {
     const scraperPath = path.join(path.dirname(new URL(import.meta.url).pathname), 'recorder-name-scraper.mjs');
     console.log(`[lienSearch] Spawning owner lien scraper for: ${ownerName}`);
     const child = spawn('node', [scraperPath, ownerName], {
@@ -553,7 +556,7 @@ async function runOwnerLienScraper(ownerName: string): Promise<{ ownerLiens: Lie
       }
     });
     child.on('error', (err: Error) => { console.error(`[lienSearch] Name scraper spawn error: ${err.message}`); resolve(null); });
-  });
+  }));
 }
 
 async function updateLienCache(
@@ -676,7 +679,7 @@ async function retryableRecorderSearch(pin: string, force = false) {
   return result;
 }
 
-export async function getLienData(pin: string, options: { forceRefresh?: boolean; ownerName?: string | null } = {}): Promise<LienResult> {
+export async function getLienData(pin: string, options: { forceRefresh?: boolean; ownerName?: string | null; cacheOnly?: boolean } = {}): Promise<LienResult> {
   const normalizedPin = normalizePin(pin);
   const { forceRefresh = false, ownerName } = options;
 
@@ -684,6 +687,13 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
   const cachedData = cached[0];
   const hasCache = hasUsableRecorderCache(cachedData);
   const isStaleCache = isCacheStale(cachedData);
+  // Public shared reports may read saved evidence, but must never start paid work.
+  if (options.cacheOnly) {
+    const docs = (cachedData?.documentsJson as LienDocument[]) || [];
+    return attachOwnerLiens(deriveResult(normalizedPin, docs,
+      hasCache ? cachedData.scrapedAt!.toISOString() : null, isStaleCache || !hasCache),
+    cachedData);
+  }
 
   // -- PROPERTY DOCUMENTS SECTION --
 

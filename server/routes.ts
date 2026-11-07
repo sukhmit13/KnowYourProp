@@ -6315,7 +6315,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === LIEN / RECORDER OF DEEDS ===
 
+  async function recorderUser(req: Request) {
+    if (req.isAuthenticated?.() && req.user) return req.user;
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) return null;
+    const { resolveUserFromToken } = await import('./auth.js');
+    return resolveUserFromToken(header.slice(7).trim());
+  }
+
   app.post('/api/lien-search', async (req, res) => {
+    if (rejectCrossOrigin(req, res)) return;
     try {
       const { pin, refresh, ownerName, city, address } = req.body;
       if (!pin || typeof pin !== 'string') {
@@ -6339,7 +6348,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const cleanOwnerName = typeof ownerName === 'string' && ownerName.trim().length > 1
         ? ownerName.trim().toUpperCase()
         : null;
-      const result = await getLienData(pin, { forceRefresh: refresh === true, ownerName: cleanOwnerName });
+      const signedIn = !!(await recorderUser(req));
+      if (!signedIn && refresh === true) return res.status(401).json({ message: 'Sign in to refresh Recorder records.' });
+      const result = await getLienData(pin, { forceRefresh: refresh === true, ownerName: cleanOwnerName, cacheOnly: !signedIn });
       res.json(result);
     } catch (err) {
       console.error('Lien search error:', err);
@@ -6447,7 +6458,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // Owner-name-only lien search — re-searches by a user-specified name without re-scraping property docs
   app.post('/api/lien-search/owner', async (req, res) => {
+    if (rejectCrossOrigin(req, res)) return;
     try {
+      if (!(await recorderUser(req))) return res.status(401).json({ message: 'Sign in to search Recorder records.' });
       const { pin, ownerName } = req.body;
       if (!pin || typeof pin !== 'string') return res.status(400).json({ message: 'pin is required' });
       if (!ownerName || typeof ownerName !== 'string' || ownerName.trim().length < 2) {
@@ -6465,7 +6478,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.delete('/api/lien-search/cache', async (req, res) => {
+    if (rejectCrossOrigin(req, res)) return;
     try {
+      if (!(await recorderUser(req))) return res.status(401).json({ message: 'Sign in to clear Recorder records.' });
       const count = await storage.clearLienCache();
       res.json({ cleared: count });
     } catch (err) {

@@ -27,6 +27,18 @@ When diagnosing Recorder access, test a configured proxy against a neutral contr
 
 **How to apply:** Establish proxy health before changing Recorder parsing or navigation. Require actual county result-page evidence, not the intermediary's success status, and do not attribute a proxy authentication failure to Cook County.
 
+Recorder retrieval and document analysis are a launch requirement, not optional report enhancements.
+
+**Why:** The user said, “I can't put a site out there where it's not pulling the recorder records of deeds and us being able to analyze it.” Do not substitute subscription-growth or agentic-feature work for making this core workflow reliable.
+
+**How to apply:** Verify the list, actual instrument PDFs, and downstream analysis before describing Recorder access as restored. Distinguish development verification from the published site's behavior.
+
+The hosted-browser fallback is deliberately secondary to direct access and cached evidence. Its minimum charge applies per session, not per report.
+
+**Why:** The user approved testing Firecrawl after discussing additional operating costs. Separate parcel, owner-name, and PDF-download sessions can each incur the one-minute minimum even when their combined work is short.
+
+**How to apply:** Measure complete cold-report session counts before quoting per-report cost; do not extrapolate the single-session document-download test to the whole pipeline. Close provider sessions explicitly and keep public cached-report views from initiating paid retrievals.
+
 Empty Recorder searches are deliberately verified live rather than persisted as reusable evidence. Legacy empty caches have no trustworthy page-validation provenance.
 
 **Why:** Historical empty rows can represent blocked searches. Rechecking a genuine empty property costs another lookup, but accepting an unproven empty cache can falsely imply clear title. A new empty response must also never erase previously retrieved instruments.

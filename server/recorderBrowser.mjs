@@ -77,10 +77,19 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
   };
   try {
     // The connector API base already includes /v2. No prompt/agent surcharge.
-    const response = await service.proxy("firecrawl", "/interact", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ttl: 120, activityTtl: 45 }),
-    });
+    let response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      response = await service.proxy("firecrawl", "/interact", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ttl: 120, activityTtl: 45 }),
+      });
+      if (response.status !== 429 || attempt === 1) break;
+      // Provider plan limits can allow only two session starts per minute.
+      // Waiting here is not billed browser time: no session exists yet.
+      const seconds = Math.min(65, Math.max(1, Number(response.headers?.get("retry-after")) || 60));
+      log(`Hosted Recorder session-start rate limit; retrying once in ${seconds} seconds.`);
+      await (dependencies.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(seconds * 1000);
+    }
     if (!response.ok) throw new Error(`Hosted Recorder session unavailable (HTTP ${response.status})`);
     const session = await response.json();
     id = session.id;

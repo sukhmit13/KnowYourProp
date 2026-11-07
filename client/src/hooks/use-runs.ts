@@ -1690,6 +1690,11 @@ export function useClearTaxCache() {
 import type { LienResult } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 
+function recorderRequestHeaders(): Record<string, string> {
+  const token = localStorage.getItem("kyp_auth_token");
+  return { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
 export function useLienSearch(pin: string | null | undefined, ownerName?: string | null, city?: string | null) {
   const isValidPin = !!pin && (
     pin.replace(/[^0-9]/g, '').length === 14 || // Cook County
@@ -1707,7 +1712,7 @@ export function useLienSearch(pin: string | null | undefined, ownerName?: string
       if (!pin) return null;
       const res = await fetch('/api/lien-search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: recorderRequestHeaders(),
         body: JSON.stringify({ pin, ownerName: ownerName || undefined, city: city || undefined }),
         credentials: 'include',
       });
@@ -1725,7 +1730,7 @@ export function useRefreshLienSearch() {
     mutationFn: async ({ pin, ownerName }: { pin: string; ownerName?: string | null }) => {
       const res = await fetch('/api/lien-search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: recorderRequestHeaders(),
         body: JSON.stringify({ pin, refresh: true, ownerName: ownerName || undefined }),
         credentials: 'include',
       });
@@ -1753,7 +1758,7 @@ export function useOwnerLienSearch() {
     mutationFn: async ({ pin, ownerName }: { pin: string; ownerName: string; city?: string | null }) => {
       const res = await fetch('/api/lien-search/owner', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: recorderRequestHeaders(),
         body: JSON.stringify({ pin, ownerName }),
         credentials: 'include',
       });
