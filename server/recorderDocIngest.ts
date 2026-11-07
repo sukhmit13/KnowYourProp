@@ -13,6 +13,7 @@ import { recorderDocCache, type LienDocument } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { getLienData } from "./lienSearch";
 import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./recorderBrowser.mjs";
+import { recordRetrievalAttempt } from "./retrievalHealth";
 
 const EXTRACT_MODEL = "claude-haiku-4-5";
 const OCR_MODEL = "mistral-ocr-latest";
@@ -290,6 +291,8 @@ export async function downloadParcelDocs(pin: string, docNumbers: Set<string>): 
   const out = new Map<string, Buffer>();
   const listUrl = `https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=${pin}`;
   const session = await openRecorderBrowser(chromium, {
+    scope: "document-session",
+    observe: event => { void recordRetrievalAttempt(event).catch(() => console.error("[retrieval-health] Recorder document-session health could not be recorded.")); },
     url: listUrl, pin,
     log: (message: string) => console.log(`[docIngest] ${message}`),
   });

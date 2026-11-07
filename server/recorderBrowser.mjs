@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { validateRecorderSearchPage, validateRecorderNamePage } from "./recorderSearchValidation.mjs";
+import { emitRetrievalAttempt, failureCategory } from "./retrievalAttempt.mjs";
 
 function launchOptions(chromium) {
   const options = { headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] };
@@ -43,20 +44,28 @@ async function connector() {
  */
 export async function openRecorderBrowser(chromium, options, dependencies = {}) {
   const log = options.log || (() => {});
+  const source = "recorder";
+  const scope = options.scope || (options.ownerName ? "owner-search" : "parcel-search");
+  const observe = dependencies.observe || options.observe || emitRetrievalAttempt;
+  const ttl = 120;
+  const label = "Recorder";
   const load = dependencies.load || loadRecorderResults;
   let browser;
+  const directStarted = Date.now();
   try {
     browser = await chromium.launch(launchOptions(chromium));
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1280, height: 900 });
     const validation = await load(page, options);
+    observe({ source, scope, method: "direct", outcome: "success", elapsedMs: Date.now() - directStarted });
     return { browser, page, validation, remote: false, close: async () => { await browser.close(); } };
-  } catch {
+  } catch (error) {
+    observe({ source, scope, method: "direct", outcome: "failure", reason: failureCategory(error), elapsedMs: Date.now() - directStarted });
     await browser?.close().catch(() => {});
-    log("Direct Recorder access failed; trying the connected hosted browser.");
+    log(`Direct ${label} access failed; trying the connected hosted browser.`);
   }
 
-  const service = await (dependencies.connector || connector)();
+  let service;
   let id;
   let remoteBrowser;
   let closed = false;
@@ -68,20 +77,21 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
     if (id) {
       try {
         const response = await service.proxy("firecrawl", `/interact/${id}`, { method: "DELETE" });
-        if (!response.ok) log(`Hosted Recorder session cleanup HTTP ${response.status}; its 120-second expiry remains in place.`);
+        if (!response.ok) log(`Hosted ${label} session cleanup HTTP ${response.status}; its ${ttl}-second expiry remains in place.`);
       } catch {
-        log("Hosted Recorder session cleanup failed; its 120-second expiry remains in place.");
+        log(`Hosted ${label} session cleanup failed; its ${ttl}-second expiry remains in place.`);
       }
-      log(`Hosted Recorder browser closed after ${Math.ceil((Date.now() - started) / 1000)} seconds.`);
+      log(`Hosted ${label} browser closed after ${Math.ceil((Date.now() - started) / 1000)} seconds.`);
     }
   };
   try {
+    service = await (dependencies.connector || connector)();
     // The connector API base already includes /v2. No prompt/agent surcharge.
     let response;
     for (let attempt = 0; attempt < 2; attempt++) {
       response = await service.proxy("firecrawl", "/interact", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ttl: 120, activityTtl: 45 }),
+        body: JSON.stringify({ ttl, activityTtl: 45 }),
       });
       if (response.status !== 429 || attempt === 1) break;
       // Provider plan limits can allow only two session starts per minute.
@@ -106,8 +116,10 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
     if (!context) throw new Error("Hosted Recorder browser has no context");
     const page = await context.newPage();
     const validation = await load(page, options);
+    observe({ source, scope, method: "firecrawl", outcome: "success", elapsedMs: Date.now() - started });
     return { browser: remoteBrowser, page, validation, remote: true, close };
   } catch (error) {
+    observe({ source, scope, method: "firecrawl", outcome: "failure", reason: failureCategory(error), elapsedMs: Date.now() - started });
     await close();
     throw error;
   }

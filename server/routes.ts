@@ -6393,6 +6393,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (normalizedPin.length !== 14) return res.status(400).json({ message: 'PIN must be 14 digits' });
       const { getCachedDebtSnapshot, assertCollateralEvidence } = await import('./debtSnapshot');
       const rec = await getCachedDebtSnapshot(normalizedPin);
+      const { RECORDER_ACCESS_REPAIR_BEFORE } = await import('./recorderCacheRepair');
+      // Discard only old zero-document snapshots created during failed access.
+      // Keep valid debt snapshots and the immutable extracted instruments.
+      if (rec && !rec.snap?.docs_total && Date.parse(rec.updatedAt) < Date.parse(RECORDER_ACCESS_REPAIR_BEFORE)) return res.json(null);
       // Never serve pre-evidence parcel-scope claims from an older snapshot.
       // The report will rebuild it from the Recorder cache when authenticated.
       if (rec?.snap?.schema_version !== 4) return res.json(null);

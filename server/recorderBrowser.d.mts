@@ -4,6 +4,8 @@ interface RecorderBrowserOptions {
   url: string;
   pin?: string;
   ownerName?: string;
+  scope?: string;
+  observe?: (event: import("./retrievalHealthPolicy").RetrievalAttempt) => void;
   log?: (message: string) => void;
 }
 export function loadRecorderResults(page: Page, options: RecorderBrowserOptions): Promise<{ noResults: boolean }>;

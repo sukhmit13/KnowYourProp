@@ -54,6 +54,7 @@ test("proxy authentication failure is explicit and does not wait for nonexistent
 test("a failed direct connection uses the optional proxy and closes failed browsers", async () => {
   const proxies = [], closed = [];
   const opened = await openTreasurerSearchBrowser({
+    executablePath: () => "/bin/sh",
     launch: async opts => {
       const index = proxies.length; proxies.push(opts.proxy);
       return {

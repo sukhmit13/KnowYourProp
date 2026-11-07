@@ -4,7 +4,7 @@ import { ReplitConnectors } from "@replit/connectors-sdk";
 // Sends a short email to the owner whenever a team member signs in on the
 // live site. Fire-and-forget: a failure here must never block or fail login.
 
-const ALERT_RECIPIENT = "sukhmitkalsi@gmail.com";
+export const ALERT_RECIPIENT = "sukhmitkalsi@gmail.com";
 // Only alert in production — dev/preview logins (including automated tests)
 // would be noise.
 const ENABLED = process.env.NODE_ENV === "production";

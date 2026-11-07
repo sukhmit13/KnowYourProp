@@ -1701,7 +1701,7 @@ export function useLienSearch(pin: string | null | undefined, ownerName?: string
     (city === 'philadelphia' && pin.replace(/[^0-9A-Z\-]/gi, '').length >= 6) // OPA account number
   );
   return useQuery<LienResult | null>({
-    queryKey: ['/api/lien-search', pin, ownerName || null, city || null],
+    queryKey: ['/api/lien-search', pin, ownerName || null, city || null, 'recorder-access-repair-2026-11'],
     enabled: isValidPin,
     refetchInterval: (query) => {
       const data = query.state.data;

@@ -8,6 +8,12 @@ import type { ExemptionRecord } from "./exemptions";
 
 // === TABLE DEFINITIONS ===
 
+export const retrievalMethodHealth = pgTable("retrieval_method_health", {
+  key: text("key").primaryKey(),
+  data: jsonb("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const neighborhoodNewsArchive = pgTable("neighborhood_news_archive", {
   neighborhood: text("neighborhood").notNull(),
   urlHash: text("url_hash").notNull(),

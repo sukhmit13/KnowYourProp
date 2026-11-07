@@ -3,6 +3,12 @@ name: Treasurer cache safety
 description: Preserve verified Cook County Treasurer bill data when a later scraper attempt returns no usable result.
 ---
 
+Keep the working property-tax retrieval unchanged; a backup is a planning item only unless the user explicitly asks to implement it.
+
+**Why:** The user clarified, “Dont change anything regarding how we get the property tax info,” because the current method is working and the earlier tax issue is fixed.
+
+**How to apply:** Do not replace or reroute the tax scraper, form submission, CAPTCHA handling, proxy order, timeouts, or cache behavior while planning a contingency. A Firecrawl experiment did not establish a working tax-bill fallback.
+
 Treat an empty or unknown Treasurer scrape as a failed refresh, not a clean tax record, whenever the cache already has a usable bill or payment history.
 
 **Why:** Treasurer CAPTCHA or page-format failures can produce an unknown status with no tax years. Overwriting a verified cache with that payload makes the report lose its tax amount and paid-status history, even though the source data had previously been retrieved.
