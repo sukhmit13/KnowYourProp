@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
@@ -417,11 +418,14 @@ const maturityRunway = (mortgage: any, isCleared: boolean): { progress: number; 
   };
 };
 
-export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, lienDistress, isLoadingLiens, relatedParcels = [], address, saleDerivation, pin, city }: {
+export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, relatedParcels = [], address, saleDerivation, pin, city }: {
   pinLookupData?: any;
   lienData?: any;
   debtSnapRec?: any;
   isDebtSnapshotFetched?: boolean;
+  isBuildingDebtSnapshot?: boolean;
+  debtSnapshotError?: string | null;
+  onRetryDebtSnapshot?: () => void;
   lienDistress?: any;
   isLoadingLiens?: boolean;
   relatedParcels?: any[];
@@ -439,8 +443,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   );
   const sales = derived.decoratedVM;
   const latest = derived.recentSale || undefined;
-  const snap = debtSnapRec?.snap?.schema_version === 4 ? debtSnapRec.snap : null;
+  const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec.snap : null;
   const debtSnapshotReady = !!snap;
+  const debtSnapshotOutdated = !!(snap && lienData?.scrapedAt && debtSnapRec?.updatedAt
+    && Date.parse(lienData.scrapedAt) > Date.parse(debtSnapRec.updatedAt));
   // Debt facts are snapshot-only. Raw recorder mortgages are intentionally not
   // used here because they have not gone through release/sale reconciliation.
   const active = debtSnapshotReady ? (snap?.active || []) : [];
@@ -475,7 +481,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       : (activeLienCount ?? 0) > 0
         ? ["att", `${activeLienCount} active lien${activeLienCount === 1 ? "" : "s"}`]
         : titleKnown
-          ? ["good", "Clear title"]
+          ? !debtSnapshotReady || debtSnapshotOutdated ? ["ctx", "Debt review pending"]
+            : active.length > 0 ? ["att", "Recorded mortgages"] : ["good", "No adverse filings found"]
           : ["ctx", isLoadingLiens ? "Checking" : "Status unknown"];
 
   const since = latest?.monthYear || "unknown";
@@ -586,7 +593,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
           <span className="bl">Original recorded principal</span>
           <span className="bd">
             {!debtSnapshotReady
-              ? (isDebtSnapshotFetched ? "Resolved debt snapshot unavailable" : "Resolving recorder debt")
+              ? (isBuildingDebtSnapshot || !isDebtSnapshotFetched ? "Reconciling recorder debt" : "Debt analysis not completed")
               : active.length
                 ? `${active.length} unreleased instrument${active.length === 1 ? "" : "s"} · not a balance`
                 : "No unreleased mortgage in resolved snapshot"}
@@ -748,14 +755,31 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
 
       <KypSubhead subsection={subsections.debt}>
         <span className="lbl">Debt on title</span>
-        <span className="ct">{debtSnapshotReady ? `current owner · ${active.length} unreleased · ${released.length} historical/cleared` : "resolved snapshot required"}</span>
+        <span className="ct">{debtSnapshotReady ? `current owner · ${active.length} unreleased · ${released.length} historical/cleared` : isBuildingDebtSnapshot ? "analysis in progress" : "resolved snapshot required"}</span>
         <span className="rule" />
       </KypSubhead>
       <div>
+      {debtSnapshotReady && (isBuildingDebtSnapshot || debtSnapshotOutdated) && (
+        <div className="kyp-status-empty unknown" role="status">
+          <b>{isBuildingDebtSnapshot ? "Updating the debt timeline." : debtSnapshotError ? "Debt timeline update did not finish." : "New Recorder records await reconciliation."}</b>{" "}
+          Showing the previously saved analysis until the latest instruments have been reconciled.
+          {!isBuildingDebtSnapshot && onRetryDebtSnapshot && (
+            <div><button type="button" className="mt-3 rounded-md border border-indigo-200 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50" onClick={onRetryDebtSnapshot}>Retry debt analysis</button></div>
+          )}
+        </div>
+      )}
       {!debtSnapshotReady ? (
-        <div className="kyp-status-empty unknown">
-          <b>Debt status is not resolved yet.</b>{" "}
-          {isDebtSnapshotFetched ? "The reconciled debt snapshot is unavailable; raw mortgage records are not shown as active debt." : "Recorder mortgages are still being reconciled against releases and sales."}
+        <div className="kyp-status-empty unknown" role="status" data-testid="ownership-debt-status">
+          {isBuildingDebtSnapshot || !isDebtSnapshotFetched ? (
+            <><b>Preparing the debt timeline.</b>{" "}Recorder documents are being retrieved and reconciled against releases and sales. This may take a few minutes.</>
+          ) : debtSnapshotError ? (
+            <><b>Debt analysis did not finish.</b>{" "}The report could not complete or retrieve the reconciled analysis. Saved instruments will be reused when you retry.</>
+          ) : (
+            <><b>Debt analysis has not completed yet.</b>{" "}A reconciled snapshot is required before recorded mortgages can be shown as unreleased debt.</>
+          )}
+          {!isBuildingDebtSnapshot && isDebtSnapshotFetched && onRetryDebtSnapshot && (
+            <div><button type="button" className="mt-3 rounded-md border border-indigo-200 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50" onClick={onRetryDebtSnapshot}>Retry debt analysis</button></div>
+          )}
         </div>
       ) : active.length === 0 && released.length === 0 && (
         <div className="kyp-status-empty">No mortgage instrument was available in the recorder result.</div>
@@ -896,7 +920,9 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
           )}
           {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && (
             <div className="kyp-status-empty clear">
-              <b>No active foreclosure, lis pendens, or property lien was found.</b> A title company must still run the closing-date search and confirm releases.
+              <b>No active foreclosure, lis pendens, or property lien was found in the indexed records.</b>{" "}
+              {!debtSnapshotReady && "Mortgage reconciliation is still required. "}
+              A title company must still run the closing-date search and confirm releases.
             </div>
           )}
         </>

@@ -9,6 +9,18 @@ Debt facts in Ownership & Title must come from the reconciled debt snapshot, nev
 
 **How to apply:** Preserve original-recorded-principal wording (never balance), maximum-indebtedness wording for revolving lines, confidence gates for rate/maturity, and explicit verification caveats for inferred refinance or probable-clearance states. Keep released/probably-cleared filings visible as muted history with the best available release evidence.
 
+Verified Recorder “Prior Documents” links must supplement PDF-extracted release references during reconciliation.
+
+**Why:** OCR compressed a release’s references into shorthand and left an already-released historical mortgage in the unreleased stack, even though the county detail page listed exact instrument numbers.
+
+**How to apply:** Merge explicit same-instrument county references at analysis time without rewriting immutable PDF extractions. Never guess how to expand OCR shorthand. Version the derived reconciliation so older classifications and takeaways are rebuilt.
+
+Recorder retrieval and debt reconciliation must complete as one connected report flow; an initial missing snapshot is not evidence that an ongoing build failed.
+
+**Why:** A production report displayed “unavailable” while its analysis was still running and saved successfully shortly afterward. A once-per-PIN browser guard also prevented rebuilding after a fresh Recorder lookup.
+
+**How to apply:** Distinguish pending/error/ready states, check saved results after long requests, offer explicit recovery using cached work, and bound automatic attempts by the index generation rather than the PIN alone. Polling saved results must not repeatedly trigger paid builds.
+
 Recorder searches can return a Cloudflare 403 block page even in an ordinary Playwright browser. Zero parsed document rows alone is not evidence of a successful empty search.
 
 **Why:** A live browser probe encountered this response while an affected production cache contained zero documents and no owner. A blocked HTML page can otherwise look like a property with no recorded instruments.

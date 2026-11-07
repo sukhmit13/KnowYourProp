@@ -14,6 +14,8 @@ import { sql } from "drizzle-orm";
 import { db } from "./db";
 import { ingestParcel, type ExtractedRecorderDoc } from "./recorderDocIngest";
 import { debtReadWindowStart } from "./debtReadWindow";
+import { withRecorderReleaseEvidence } from "./debtIndexEvidence";
+import { DEBT_RECONCILIATION_VERSION } from "@shared/debtSnapshotVersion";
 import { reconcile } from "./debtReconcile";
 import { applyMaturityEstimates } from "./debtMaturityEstimate";
 import { resolveState, type ResolvedState, type SalesSectionRef } from "./debtResolveState";
@@ -25,6 +27,7 @@ import { sanitizeRowHtml } from "./takeaway";
 // Snapshot shape sent to BOTH the card and the takeaway model
 export interface DebtSnap extends ResolvedState {
   schema_version: 4;
+  reconciliation_version?: number;
   docs_total: number;                       // all indexed recorder docs for the PIN
   report_estimated_value?: number | null;   // whitelisted cross-reference
   subject_is_commercial?: boolean | null;   // whitelisted cross-reference
@@ -185,8 +188,9 @@ export async function buildDebtSnap(
   // stubs instead of download/OCR work. No genuine sale ⇒ null ⇒ full ingest.
   const salesSection = await loadSalesSection(normalizedPin);
   const windowStart = debtReadWindowStart(salesSection?.most_recent_sale_date ?? null);
-  const docs = await ingestParcel(normalizedPin, { windowStart });
+  const extracted = await ingestParcel(normalizedPin, { windowStart });
   const lienData = await getLienData(normalizedPin); // cached — count of ALL indexed docs
+  const docs = withRecorderReleaseEvidence(extracted, lienData);
   const indexByPin = await siblingIndexPromise;
   const siblingValue = new Map(coParcels.map(c => [c.pin.replace(/\D/g, ""), c.estimatedValue ?? null]));
   const resolved = resolveState(
@@ -203,6 +207,7 @@ export async function buildDebtSnap(
   return {
     ...resolved,
     schema_version: 4,
+    reconciliation_version: DEBT_RECONCILIATION_VERSION,
     docs_total: lienData.documents?.length ?? docs.length,
     report_estimated_value: ctx?.estimatedValue ?? null,
     subject_is_commercial: ctx?.isCommercial ?? null,

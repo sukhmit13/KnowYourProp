@@ -160,7 +160,7 @@ test("Ownership & Title uses unknown only after an unresolved search completes",
 
 test("Ownership & Title preserves a cached result during refresh", () => {
   const section = ownership({ isLoadingLiens: true, lienData: { activeLienCount: 0, searchVerified: true } });
-  assert.equal(section?.verdict?.label, "Clear title");
+  assert.equal(section?.verdict?.label, "No adverse filings found");
 });
 
 test("Ownership & Title shows Checking during retry of a failed search", () => {

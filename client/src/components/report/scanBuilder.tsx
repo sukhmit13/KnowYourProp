@@ -125,7 +125,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
       takeaway: cc && cc !== "exact"
         ? <>No active title claim was found; <em>confirm companion-parcel control</em>.</>
         : <>No active foreclosure, lis pendens, or property lien was found.</>,
-      verdict: { tone: "good", label: "Clear title" },
+      verdict: { tone: "context", label: "No adverse filings found" },
     };
   }
 

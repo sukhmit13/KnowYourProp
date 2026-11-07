@@ -9,6 +9,7 @@ import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligib
 import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
 import { geocodingErrorMessage } from "@/lib/geocodingErrors";
+import { debtTimelinePollInterval } from "@/lib/debtTimelineState";
 
 // ============================================
 // RUNS HOOKS
@@ -4393,6 +4394,7 @@ export interface DebtSnapshotRecord {
   pin: string;
   snap: {
     schema_version?: number;
+    reconciliation_version?: number;
     current_owner: string | null; ownership_acquired: string | null; acquired_via: string;
     active: any[]; satisfied?: any[]; cleared_by_sale: any[]; distress: any[]; foreclosure_active: boolean;
     liens: any[]; flags: string[]; docs_total: number;
@@ -4402,20 +4404,22 @@ export interface DebtSnapshotRecord {
   snapHash: string;
   takeaway: { title: string; rows: Array<{ tone: 'good' | 'caution' | 'insight' | 'bad'; html: string; chip: string | null }> } | null;
   generatedAt: string | null;
+  updatedAt?: string;
 }
 
-export function useDebtSnapshot(pin: string | null | undefined) {
+export function useDebtSnapshot(pin: string | null | undefined, buildStartedAt = 0) {
   const normalized = (pin ?? '').replace(/\D/g, '');
   return useQuery<DebtSnapshotRecord | null>({
     queryKey: ['/api/debt-snapshot', normalized],
     enabled: normalized.length === 14,
     queryFn: async () => {
-      const res = await fetch(`/api/debt-snapshot/${normalized}`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
-      if (!res.ok) return null;
+      const res = await fetch(`/api/debt-snapshot/${normalized}`, { credentials: 'include', headers: listingSnapshotAuthHeaders(), cache: 'no-store' });
+      if (!res.ok) throw new Error(`Could not load saved debt analysis (HTTP ${res.status}).`);
       return res.json();
     },
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: query => debtTimelinePollInterval(query.state.data?.updatedAt, buildStartedAt),
   });
 }
 
@@ -4438,7 +4442,10 @@ export function useBuildDebtSnapshot(pin: string | null | undefined) {
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
+      // A GET started before this build completed must not replace the new
+      // snapshot with its older null/previous response.
+      await queryClient.cancelQueries({ queryKey: ['/api/debt-snapshot', normalized] });
       queryClient.setQueryData(['/api/debt-snapshot', normalized], data);
     },
   });

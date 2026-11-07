@@ -19,6 +19,7 @@ const mortgage = (doc: string, pins: string[], blanket: boolean) => ({
 });
 const snap = (schema_version: number) => ({
   schema_version,
+  reconciliation_version: 1,
   active: [mortgage("SOLO", [subject], false), mortgage("BOTH", [subject, companion], true)],
   satisfied: [],
   cleared_by_sale: [],

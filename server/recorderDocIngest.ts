@@ -436,6 +436,11 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
     await Promise.all(workers);
   }
 
+  const ingestedIds = new Set(results.map(doc => doc.doc_number));
+  const missing = toFetch.filter(doc => !ingestedIds.has(doc.documentNumber));
+  if (missing.length) {
+    throw new Error(`Debt analysis incomplete: ${missing.length} required instrument(s) could not be read. Successfully extracted instruments are saved for retry.`);
+  }
   console.log(`[docIngest] ${normalizedPin}: ${results.length} structured docs`, JSON.stringify(results, null, 2));
   return results;
 }

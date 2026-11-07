@@ -6388,6 +6388,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   const debtSnapshotInFlight = new Set<string>();
 
   app.get('/api/debt-snapshot/:pin', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       const normalizedPin = String(req.params.pin || '').replace(/\D/g, '');
       if (normalizedPin.length !== 14) return res.status(400).json({ message: 'PIN must be 14 digits' });
@@ -6399,7 +6400,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (rec && !rec.snap?.docs_total && Date.parse(rec.updatedAt) < Date.parse(RECORDER_ACCESS_REPAIR_BEFORE)) return res.json(null);
       // Never serve pre-evidence parcel-scope claims from an older snapshot.
       // The report will rebuild it from the Recorder cache when authenticated.
-      if (rec?.snap?.schema_version !== 4) return res.json(null);
+      const { isCurrentDebtSnapshot } = await import('@shared/debtSnapshotVersion');
+      if (!isCurrentDebtSnapshot(rec?.snap)) return res.json(null);
       assertCollateralEvidence(rec.snap, normalizedPin);
       return res.json(rec);
     } catch (err) {

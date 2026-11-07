@@ -11,6 +11,8 @@ import { DevelopmentSection } from "@/components/report/DevelopmentSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
 import type { ProfessionalRecord } from "@shared/professionalRecord";
 import { OwnershipTitleSection, deriveSaleHistory } from "@/components/report/OwnershipTitleSection";
+import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
+import { debtTimelineAttemptKey } from "@/lib/debtTimelineState";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
@@ -2462,8 +2464,9 @@ export default function RunDetail() {
   }, [lienData, pinLookupData?.saleHistory, derivedOwnerName]);
   // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
   // Auto-build once when the recorder index is in and no resolved snapshot exists yet.
-  const { data: debtSnapRec, isFetched: debtSnapFetched } = useDebtSnapshot(submittedPin);
   const buildDebtSnap = useBuildDebtSnapshot(submittedPin);
+  const { data: debtSnapRec, isFetched: debtSnapFetched, isError: debtSnapReadFailed,
+    error: debtSnapReadError, refetch: refetchDebtSnap } = useDebtSnapshot(submittedPin, buildDebtSnap.submittedAt);
   const debtSnapAttemptedRef = useRef<string | null>(null);
   const primaryDocNos = (pinLookupData?.saleHistory ?? []).map(s => s.docNo).filter(Boolean);
   const legalDescriptionPins = lienData?.legalDescriptionPins ?? [];
@@ -2483,35 +2486,44 @@ export default function RunDetail() {
     () => deriveSaleHistory({ pinLookupData, lienData, relatedParcels }),
     [pinLookupData, lienData, relatedParcels],
   );
+  const debtBuildInputs = () => ({
+    estimatedValue: pinLookupData?.commercialData?.marketValue || null,
+    isCommercial: zoningInfo?.category ? zoningInfo.category !== 'residential' : null,
+    coParcels: relatedParcels.map(rp => ({ pin: (rp.pin || '').replace(/\D/g, '') }))
+      .filter(c => c.pin.length === 14),
+  });
+  const retryDebtTimeline = async () => {
+    if (buildDebtSnap.isPending) return;
+    debtSnapAttemptedRef.current = debtTimelineAttemptKey(submittedPin || "", lienData?.scrapedAt);
+    // Recover a completed shared snapshot before starting any paid work again.
+    const saved = await refetchDebtSnap();
+    if (saved.isError) return;
+    if (isCurrentDebtSnapshot(saved.data?.snap) && saved.data?.updatedAt
+      && (!lienData?.scrapedAt || Date.parse(saved.data.updatedAt) >= Date.parse(lienData.scrapedAt))) return;
+    buildDebtSnap.mutate(debtBuildInputs());
+  };
   useEffect(() => {
     const normalizedPin = (submittedPin ?? '').replace(/\D/g, '');
     if (normalizedPin.length !== 14 || facts?.city === 'philadelphia') return;
-    if (!debtSnapFetched || buildDebtSnap.isPending) return;
+    if (!debtSnapFetched || debtSnapReadFailed || buildDebtSnap.isPending) return;
     if (!lienData || lienData.detailsPending || !(lienData.documents?.length > 0)) return;
     // Rebuild when no snapshot exists yet OR the recorder index has been
     // re-scraped since the snapshot was built (new docs → new hash → the server
     // regenerates; unchanged docs → cheap cache hit, no LLM call).
     const recordStale = !!(debtSnapRec && lienData.scrapedAt && (debtSnapRec as any).updatedAt
       && new Date(lienData.scrapedAt).getTime() > new Date((debtSnapRec as any).updatedAt).getTime());
-    const snapshotSchemaIsCurrent = debtSnapRec?.snap?.schema_version === 4;
+    const snapshotSchemaIsCurrent = isCurrentDebtSnapshot(debtSnapRec?.snap);
     if (debtSnapRec && !recordStale && snapshotSchemaIsCurrent) return;
     // Don't consume the per-pin attempt before the related-parcels lookup
     // settles — otherwise blanket detection routinely misses its co-parcel
     // evidence for the mount. (Disabled query ⇒ isLoading false ⇒ proceeds.)
     if (relatedParcelsLoading) return;
-    if (debtSnapAttemptedRef.current === normalizedPin) return;   // one attempt per pin per mount
-    debtSnapAttemptedRef.current = normalizedPin;
-    buildDebtSnap.mutate({
-      estimatedValue: pinLookupData?.commercialData?.marketValue || null,
-      isCommercial: zoningInfo?.category ? zoningInfo.category !== 'residential' : null,
-      // Co-parcels feed loan-scoped blanket detection server-side (index-only —
-      // the server never scrapes/OCRs a sibling to answer this).
-      coParcels: relatedParcels
-        .map(rp => ({ pin: (rp.pin || '').replace(/\D/g, '') }))
-        .filter(c => c.pin.length === 14),
-    });
+    const attemptKey = debtTimelineAttemptKey(normalizedPin, lienData.scrapedAt);
+    if (debtSnapAttemptedRef.current === attemptKey) return;
+    debtSnapAttemptedRef.current = attemptKey;
+    buildDebtSnap.mutate(debtBuildInputs());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submittedPin, debtSnapFetched, debtSnapRec, lienData, facts?.city, relatedParcelsData, relatedParcelsLoading]);
+  }, [submittedPin, debtSnapFetched, debtSnapReadFailed, debtSnapRec, lienData, facts?.city, relatedParcelsData, relatedParcelsLoading]);
 
   // Landmark check covers primary parcel and all co-parcels in the assembled site
   const coParcelAddresses = relatedParcels.map(rp => rp.formattedAddress).filter(Boolean);
@@ -13113,7 +13125,7 @@ export default function RunDetail() {
           {/* 04 · Ownership & Title — one evidence-first surface for transfers, debt and claims. */}
           <AccordionSection {...accProps("ownership")}>
             <motion.div id="print-section-ownership" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }}>
-              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} />
+              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} isBuildingDebtSnapshot={buildDebtSnap.isPending || !!lienData?.detailsPending} debtSnapshotError={buildDebtSnap.error?.message || debtSnapReadError?.message || null} onRetryDebtSnapshot={lienData?.documents?.length && !lienData?.detailsPending ? retryDebtTimeline : undefined} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} />
             </motion.div>
           </AccordionSection>
 
