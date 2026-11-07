@@ -5,6 +5,7 @@
 // Uses the simple GET search endpoint: /Search/Result?id1=<name>
 // This searches all documents (grantor + grantee) for the given name.
 // We then filter results to personal lien types only.
+import { openRecorderBrowser } from './recorderBrowser.mjs';
 
 const ownerName = process.argv[2];
 if (!ownerName || ownerName.trim().length < 2) {
@@ -48,40 +49,32 @@ process.stderr.write(`[name-scraper] Searching owner liens for: ${ownerName}\n`)
 process.stderr.write(`[name-scraper] URL: ${searchUrl}\n`);
 
 const { chromium } = await import('playwright');
-const browser = await chromium.launch({
-  headless: true,
-  args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
-});
+let session;
 
 try {
-  const page = await browser.newPage();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.setExtraHTTPHeaders({
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'en-US,en;q=0.9',
+  session = await openRecorderBrowser(chromium, {
+    url: searchUrl, ownerName,
+    log: message => process.stderr.write(`[name-scraper] ${message}\n`),
   });
-
-  // Direct GET request — no form submission, no CSRF, no navigation race conditions
-  await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForTimeout(2000);
+  const { page, validation } = session;
 
   const resultUrl = page.url();
   process.stderr.write(`[name-scraper] Result URL: ${resultUrl}\n`);
 
   // Check for no-results message
-  const bodyText = await page.evaluate(() => document.body.innerText);
-  const hasNoResults = /no records|no results|no documents found/i.test(bodyText);
+  const hasNoResults = validation.noResults;
 
   if (hasNoResults) {
     process.stderr.write(`[name-scraper] No results found for: ${ownerName}\n`);
     process.stdout.write(JSON.stringify({
       success: true,
+      searchVerified: true,
       ownerName,
       ownerLiens: [],
       totalDocsReturned: 0,
       scrapedAt: new Date().toISOString(),
     }));
+    await session.close();
     process.exit(0);
   }
 
@@ -127,6 +120,7 @@ try {
   });
 
   process.stderr.write(`[name-scraper] Raw documents found: ${rawDocs.length}\n`);
+  if (!rawDocs.length) throw new Error("Recorder name results table contained no recognized documents");
 
   // Filter to personal lien types only
   const personalLiens = rawDocs
@@ -152,6 +146,7 @@ try {
 
   process.stdout.write(JSON.stringify({
     success: true,
+    searchVerified: true,
     ownerName,
     ownerLiens: personalLiens,
     totalDocsReturned: rawDocs.length,
@@ -161,5 +156,5 @@ try {
   process.stderr.write(`[name-scraper] Error: ${err.message}\n${err.stack}\n`);
   process.stdout.write(JSON.stringify({ error: err.message, ownerName }));
 } finally {
-  await browser.close();
+  await session?.close();
 }

@@ -12,6 +12,7 @@ import { db } from "./db";
 import { recorderDocCache, type LienDocument } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { getLienData } from "./lienSearch";
+import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./recorderBrowser.mjs";
 
 const EXTRACT_MODEL = "claude-haiku-4-5";
 const OCR_MODEL = "mistral-ocr-latest";
@@ -283,30 +284,25 @@ function displayPdfMatchesDoc(pdfUrl: string, docNumber: string): boolean {
 
 const DOWNLOAD_CONCURRENCY = 4; // parallel recorder pages (mirrors the scraper's small tab cap)
 
-async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise<Map<string, Buffer>> {
+export async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise<Map<string, Buffer>> {
+  if (!docNumbers.size) return new Map();
   const { chromium } = await import("playwright");
-  const { chromiumLaunchOverrides } = await import("./playwrightEnv");
-  const browser = await chromium.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
-    ...chromiumLaunchOverrides(chromium),
-  });
   const out = new Map<string, Buffer>();
   const listUrl = `https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=${pin}`;
+  const session = await openRecorderBrowser(chromium, {
+    url: listUrl, pin,
+    log: (message: string) => console.log(`[docIngest] ${message}`),
+  });
+  const { browser } = session;
   const queue = Array.from(docNumbers);
   let next = 0;
   let workersReady = 0;
   try {
-    const workers = Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, queue.length) }, async () => {
+    const workers = Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, queue.length) }, async (_, workerIndex) => {
       let page;
       try {
-        page = await browser.newPage();
-        await page.setExtraHTTPHeaders({
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Accept-Language": "en-US,en;q=0.9",
-        });
-        await page.goto(listUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
-        await page.waitForTimeout(2000);
+        page = workerIndex === 0 ? session.page : await browser.contexts()[0].newPage();
+        if (workerIndex !== 0) await loadRecorderResults(page, { url: listUrl, pin });
         workersReady++;
       } catch (e) {
         console.warn(`[docIngest] download worker failed to open ResultByPin — ${(e as Error).message}`);
@@ -323,10 +319,11 @@ async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise
             const row = page.locator(`xpath=//table//tr[.//td//span[normalize-space(text())="${docNumber}"]]`).first();
             if (await row.count() === 0) { console.warn(`[docIngest] ${docNumber}: row not found on ResultByPin`); continue; }
             await Promise.all([
-              page.waitForLoadState("domcontentloaded"),
+              page.waitForURL("**/Document/Detail?**", { waitUntil: "domcontentloaded", timeout: 30000 }),
               row.locator("a").first().click(),
             ]);
-            await page.waitForTimeout(1200);
+            await page.locator('iframe[src*="DisplayPdf"], a[href*="DisplayPdf"]').first()
+              .waitFor({ state: "attached", timeout: 10000 });
             const pdfUrl = await page.evaluate(() => {
               const el = document.querySelector('iframe[src*="DisplayPdf"], a[href*="DisplayPdf"]') as HTMLIFrameElement | HTMLAnchorElement | null;
               return el ? ((el as HTMLIFrameElement).src || (el as HTMLAnchorElement).href) : null;
@@ -336,19 +333,17 @@ async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise
               console.warn(`[docIngest] ${docNumber}: detail page serves a different instrument (${pdfUrl.slice(0, 80)}) — skipped`);
             }
             else {
-              const resp = await page.request.get(pdfUrl, { timeout: 60000 });
-              if (resp.ok()) {
-                const bytes = Buffer.from(await resp.body());
-                if (bytes.length > 500) out.set(docNumber, bytes);
-                else console.warn(`[docIngest] ${docNumber}: DisplayPdf returned ${bytes.length} bytes — skipped`);
-              } else console.warn(`[docIngest] ${docNumber}: DisplayPdf HTTP ${resp.status()}`);
+              const bytes = await fetchRecorderPdf(page, pdfUrl);
+              if (bytes.length > 500) out.set(docNumber, bytes);
+              else console.warn(`[docIngest] ${docNumber}: DisplayPdf returned ${bytes.length} bytes — skipped`);
             }
             // Return to the results list for the next click-through
-            await page.goto(listUrl, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
-            await page.waitForTimeout(800);
           } catch (e) {
             console.warn(`[docIngest] ${docNumber}: download failed — ${(e as Error).message}`);
           }
+          // Recover the list after errors too; otherwise one failed PDF can make
+          // all subsequent rows disappear because the page is still on Detail.
+          if (next < queue.length) await loadRecorderResults(page, { url: listUrl, pin });
         }
       } finally {
         await page.close().catch(() => {});
@@ -361,8 +356,9 @@ async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise
     if (queue.length > 0 && workersReady === 0) {
       throw new Error(`recorder download failed: no worker could open ResultByPin for ${pin} (${queue.length} docs pending)`);
     }
+    if (queue.length > 0 && out.size === 0) throw new Error("Recorder returned no verified PDF documents");
   } finally {
-    await browser.close();
+    await session.close();
   }
   return out;
 }

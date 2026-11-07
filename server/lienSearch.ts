@@ -532,6 +532,10 @@ async function runOwnerLienScraper(ownerName: string): Promise<{ ownerLiens: Lie
       try {
         const result = JSON.parse(stdout);
         if (result.error) { console.error(`[lienSearch] Name scraper error: ${result.error}`); resolve(null); return; }
+        if (result.success !== true || result.searchVerified !== true || !Array.isArray(result.ownerLiens)
+          || !Number.isInteger(result.totalDocsReturned) || result.totalDocsReturned < 0) {
+          throw new Error("Recorder name scraper did not verify its result");
+        }
         const ownerLiens: LienDocument[] = (result.ownerLiens || []).map((d: any) => ({
           documentNumber: d.documentNumber || '',
           documentType: d.documentType || '',

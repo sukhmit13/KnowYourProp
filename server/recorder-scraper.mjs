@@ -5,7 +5,7 @@
 // Uses ResultByPin directly; blocked or redirected pages are search failures.
 // Table columns: [0: empty, 1: "View" link, 2: Doc Number, 3: Doc Recorded, 4: Doc Executed, 5: Doc Type]
 
-import { validateRecorderSearchPage } from './recorderSearchValidation.mjs';
+import { openRecorderBrowser } from './recorderBrowser.mjs';
 
 const pin = process.argv[2];
 if (!pin) {
@@ -37,36 +37,22 @@ process.stderr.write(`[recorder] Fetching documents for PIN: ${normalizedPin}\n`
 process.stderr.write(`[recorder] URL: ${directUrl}\n`);
 
 const { chromium } = await import('playwright');
-const browser = await chromium.launch({
-  headless: true,
-  args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
-});
+let session;
 
 try {
-  const page = await browser.newPage();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.setExtraHTTPHeaders({
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'en-US,en;q=0.9',
+  session = await openRecorderBrowser(chromium, {
+    url: directUrl, pin: normalizedPin,
+    log: message => process.stderr.write(`[recorder] ${message}\n`),
   });
-
-  const response = await page.goto(directUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  if (response?.status() !== 200) throw new Error(`Recorder search unavailable (HTTP ${response?.status() ?? 'unknown'})`);
-  await page.waitForTimeout(2000);
+  const { browser, page, validation } = session;
 
   process.stderr.write(`[recorder] Page loaded: ${page.url()}\n`);
-
-  const bodyText = await page.evaluate(() => document.body.innerText);
-  const headers = await page.evaluate(() => document.querySelector('table tr')?.textContent || '');
-  const validation = validateRecorderSearchPage({
-    status: response?.status(), url: page.url(), pin: normalizedPin, body: bodyText, headers,
-  });
 
   // Check for no results
   if (validation.noResults && !(await page.locator('table tr').count() > 2)) {
     process.stderr.write('[recorder] No documents found\n');
     process.stdout.write(JSON.stringify({ success: true, searchVerified: true, documents: [], noResults: true, scrapedAt: new Date().toISOString() }));
+    await session.close();
     process.exit(0);
   }
 
@@ -654,5 +640,5 @@ try {
   process.stderr.write(`[recorder] Error: ${err.message}\n${err.stack}\n`);
   process.stdout.write(JSON.stringify({ error: err.message }));
 } finally {
-  await browser.close();
+  await session?.close();
 }
