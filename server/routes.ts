@@ -986,13 +986,13 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // Commercial for-lease market (LoopNet/Crexi via Apify) — cache-read ONLY.
   // fetchCrexiData starts a paid actor run on cache miss; never call it here.
   if (geo?.zipCode) {
-    const crexi = readCachedCrexi(geo.zipCode);
+    const crexi = await readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon));
     if (crexi) {
       extraLines.push(`\nCOMMERCIAL LEASE MARKET (LoopNet, ZIP ${geo.zipCode}, data fetched ${String(crexi.fetchedAt).slice(0, 10)}):`);
       if (crexi.count === 0) {
-        extraLines.push('  No commercial for-lease listings found in this ZIP.');
+        extraLines.push('  No priced listings with verified coordinates matched the cached nearby sample. This is not proof that no commercial space is available.');
       } else {
-        extraLines.push(`  Active For-Lease Listings: ${crexi.count}${crexi.corridorListingCount ? ` (${crexi.corridorListingCount} on the same corridor)` : ''}`);
+        extraLines.push(`  For-Lease Listings in the ${crexi.radiusMilesUsed}-mile cached sample as of the retrieval date (not live availability or a complete ZIP count): ${crexi.count}`);
         if (crexi.avgPricePerSqFtYear != null) extraLines.push(`  Average Asking Rent: $${crexi.avgPricePerSqFtYear}/SF/year`);
         if (crexi.medianSqFt != null) extraLines.push(`  Median Size: ${Number(crexi.medianSqFt).toLocaleString()} SF${crexi.minSqFt != null && crexi.maxSqFt != null ? ` (range ${Number(crexi.minSqFt).toLocaleString()}–${Number(crexi.maxSqFt).toLocaleString()} SF)` : ''}`);
         const top = [...crexi.listings].sort((a, b) => Number(b.onCorridor) - Number(a.onCorridor) || (a.distanceMiles ?? 99) - (b.distanceMiles ?? 99)).slice(0, 3);

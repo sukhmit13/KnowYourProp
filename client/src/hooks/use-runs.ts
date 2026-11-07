@@ -3813,7 +3813,7 @@ export function useLoopNet(
   enabled: boolean = true,
 ) {
   return useQuery<any>({
-    queryKey: ['/api/loopnet', lat?.toFixed(4), lon?.toFixed(4), zipCode],
+    queryKey: ['/api/loopnet', lat?.toFixed(4), lon?.toFixed(4), zipCode, address?.trim().toUpperCase()],
     enabled:
       enabled &&
       typeof lat === 'number' &&
@@ -3833,7 +3833,7 @@ export function useLoopNet(
     },
     staleTime: 0,
     refetchInterval: (query: any) =>
-      (!query.state.data || query.state.data.status === 'pending') ? 25000 : false,
+      (!query.state.data || query.state.data.status === 'pending' || query.state.data.refreshPending) ? 25000 : false,
     refetchOnWindowFocus: false,
   });
 }

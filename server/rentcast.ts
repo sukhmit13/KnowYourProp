@@ -5,17 +5,17 @@
  *
  * Cache strategy: PostgreSQL rentcast_cache table (survives server restarts and redeployments)
  * - ZIP market data: 30-day TTL, keyed by ZIP code
- * - Radius listings: 30-day TTL, keyed to ~1km grid so nearby addresses share one entry
+ * - Radius listings: 14-day TTL, shared by coordinates, radius, and ZIP/FMR context
  */
 
 import fs from 'fs';
 import path from 'path';
-import { pool } from './db';
+import type { PoolClient } from 'pg';
+import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
 
 const API_KEY  = process.env.RENTCAST_API_KEY || '';
 const BASE_URL = 'https://api.rentcast.io/v1';
 
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 // ---------- Types ----------
 
@@ -54,6 +54,8 @@ export interface QualityTier {
 }
 
 export interface RentcastMarketData {
+  isStale?: boolean;
+  refreshError?: string;
   zipCode: string;
   lastUpdated: string;
   overall: {
@@ -73,6 +75,8 @@ export interface RentcastMarketData {
 }
 
 export interface RadiusRentData {
+  isStale?: boolean;
+  refreshError?: string;
   lat: number;
   lng: number;
   radiusMiles: number;
@@ -92,29 +96,30 @@ export interface RadiusRentData {
 // ---------- DB cache ----------
 
 async function getCached<T extends { fetchedAt: number }>(
-  cacheType: string, key: string
+  cacheType: string, key: string, client: PoolClient, allowStale = false
 ): Promise<T | null> {
   try {
-    const result = await pool.query(
+    const result = await client.query(
       'SELECT data, fetched_at FROM rentcast_cache WHERE cache_key = $1 AND cache_type = $2 LIMIT 1',
       [key, cacheType]
     );
     const row = result.rows[0];
     if (!row) return null;
     const fetchedAt = Number(row.fetched_at);
-    if (Date.now() - fetchedAt > CACHE_TTL_MS) return null;
+    if (!Number.isFinite(fetchedAt) || fetchedAt <= 0 || fetchedAt > Date.now()) return null;
+    if (!allowStale && !rentalCacheIsFresh(cacheType, fetchedAt)) return null;
     const data = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
     return { ...data, fetchedAt } as T;
   } catch (err: any) {
     console.warn('[RENTCAST CACHE] DB read error:', err.message);
-    return null;
+    throw err; // Do not spend provider credits when the shared cache cannot be read.
   }
 }
 
-async function setCached<T>(cacheType: string, key: string, value: T & { fetchedAt: number }): Promise<void> {
+async function setCached<T>(cacheType: string, key: string, value: T & { fetchedAt: number }, client: PoolClient): Promise<void> {
   try {
     const { fetchedAt, ...data } = value as any;
-    await pool.query(
+    await client.query(
       `INSERT INTO rentcast_cache (cache_key, cache_type, data, fetched_at)
        VALUES ($1, $2, $3::jsonb, $4)
        ON CONFLICT (cache_key) DO UPDATE
@@ -123,6 +128,7 @@ async function setCached<T>(cacheType: string, key: string, value: T & { fetched
     );
   } catch (err: any) {
     console.warn('[RENTCAST CACHE] DB write error:', err.message);
+    throw err;
   }
 }
 
@@ -208,14 +214,20 @@ function computeStats(prices: number[], doms: number[]) {
 // ---------- ZIP-level market data ----------
 
 export async function getRentcastMarket(zipCode: string): Promise<RentcastMarketData | null> {
-  if (!API_KEY) { console.warn('[RENTCAST] No API key'); return null; }
+  return withRentalCacheLock(`market:${zipCode}`, client => getRentcastMarketLocked(zipCode, client));
+}
 
-  const cached = await getCached<RentcastMarketData>('market', zipCode);
+async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Promise<RentcastMarketData | null> {
+  const cached = await getCached<RentcastMarketData>('market', zipCode, client);
   if (cached) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
     console.log(`[RENTCAST] DB cache hit for ${zipCode} (${ageDays}d old)`);
     return cached;
   }
+  const stale = await getCached<RentcastMarketData>('market', zipCode, client, true);
+  const fallback = stale ? { ...stale, isStale: true, refreshError: 'ZIP rental market refresh is unavailable; showing the last retrieved data.' } : null;
+  if (!API_KEY) return fallback;
+  if (!(await allowRentalProviderAttempt(client, `market:${zipCode}`))) return fallback;
 
   try {
     console.log(`[RENTCAST] Fetching market data for ZIP ${zipCode}`);
@@ -224,12 +236,12 @@ export async function getRentcastMarket(zipCode: string): Promise<RentcastMarket
       signal: AbortSignal.timeout(15000),
     });
 
-    if (res.status === 429) { console.warn('[RENTCAST] Rate limit hit'); return null; }
-    if (!res.ok) { console.warn(`[RENTCAST] Error ${res.status} for ${zipCode}`); return null; }
+    if (res.status === 429) { console.warn('[RENTCAST] Rate limit hit'); return fallback; }
+    if (!res.ok) { console.warn(`[RENTCAST] Error ${res.status} for ${zipCode}`); return fallback; }
 
     const raw = await res.json();
     const rd = raw.rentalData;
-    if (!rd) return null;
+    if (!rd) return fallback;
 
     const fmr = getFmrForZip(zipCode);
 
@@ -288,24 +300,23 @@ export async function getRentcastMarket(zipCode: string): Promise<RentcastMarket
       fetchedAt: Date.now(),
     };
 
-    await setCached('market', zipCode, result);
+    await setCached('market', zipCode, result, client);
     console.log(`[RENTCAST] Saved to DB cache for ${zipCode}: ${byBedroom.length} bedroom tiers`);
     return result;
 
   } catch (err: any) {
     console.error('[RENTCAST] Fetch error:', err.message);
-    return null;
+    return fallback;
   }
 }
 
 // ---------- Radius-based rental listings ----------
 
-/**
- * Cache key: lat/lng rounded to 2 decimal places (~1.1km grid cell).
- * Properties within the same ~1km block share one cached API call.
+/** Match the actual search and its FMR context, not a different property's
+ * one-kilometre grid cell. Equivalent geocodes still share cached results.
  */
-function radiusCacheKey(lat: number, lng: number): string {
-  return `${lat.toFixed(2)},${lng.toFixed(2)}`;
+export function radiusCacheKey(lat: number, lng: number, radiusMiles = 0.75, zipCode = ''): string {
+  return `radius:v2:${lat.toFixed(4)},${lng.toFixed(4)}:${radiusMiles.toFixed(3)}:${zipCode.trim()}`;
 }
 
 export async function getRentcastRadius(
@@ -314,15 +325,23 @@ export async function getRentcastRadius(
   zipCode?: string,
   radiusMiles = 0.75,
 ): Promise<RadiusRentData | null> {
-  if (!API_KEY) return null;
+  const key = radiusCacheKey(lat, lng, radiusMiles, zipCode);
+  return withRentalCacheLock(key, client => getRentcastRadiusLocked(lat, lng, zipCode, radiusMiles, key, client));
+}
 
-  const key = radiusCacheKey(lat, lng);
-  const cached = await getCached<RadiusRentData>('radius', key);
+async function getRentcastRadiusLocked(
+  lat: number, lng: number, zipCode: string | undefined, radiusMiles: number, key: string, client: PoolClient,
+): Promise<RadiusRentData | null> {
+  const cached = await getCached<RadiusRentData>('radius', key, client);
   if (cached) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
     console.log(`[RENTCAST RADIUS] DB cache hit for ${key} (${ageDays}d old)`);
     return cached;
   }
+  const stale = await getCached<RadiusRentData>('radius', key, client, true);
+  const fallback = stale ? { ...stale, isStale: true, refreshError: 'Nearby rental refresh is unavailable; showing the last retrieved listings.' } : null;
+  if (!API_KEY) return fallback;
+  if (!(await allowRentalProviderAttempt(client, key))) return fallback;
 
   try {
     console.log(`[RENTCAST RADIUS] Fetching listings within ${radiusMiles}mi of ${lat},${lng} (key: ${key})`);
@@ -332,15 +351,16 @@ export async function getRentcastRadius(
       signal: AbortSignal.timeout(20000),
     });
 
-    if (res.status === 429) { console.warn('[RENTCAST RADIUS] Rate limit'); return null; }
-    if (!res.ok) { console.warn(`[RENTCAST RADIUS] Error ${res.status}`); return null; }
+    if (res.status === 429) { console.warn('[RENTCAST RADIUS] Rate limit'); return fallback; }
+    if (!res.ok) { console.warn(`[RENTCAST RADIUS] Error ${res.status}`); return fallback; }
 
     const listings: any[] = await res.json();
-    if (!Array.isArray(listings) || !listings.length) return null;
+    if (!Array.isArray(listings) || !listings.length) return fallback;
 
     const valid = listings.filter(l =>
       typeof l.price === 'number' && l.price >= 400 && l.price <= 15000
     );
+    if (!valid.length) return fallback;
 
     const fmr = zipCode ? getFmrForZip(zipCode) : null;
 
@@ -403,12 +423,12 @@ export async function getRentcastRadius(
       fetchedAt: Date.now(),
     };
 
-    await setCached('radius', key, result);
+    await setCached('radius', key, result, client);
     console.log(`[RENTCAST RADIUS] Saved to DB cache for ${key}: ${valid.length} listings, ${byBedroom.length} bedroom groups`);
     return result;
 
   } catch (err: any) {
     console.error('[RENTCAST RADIUS] Error:', err.message);
-    return null;
+    return fallback;
   }
 }

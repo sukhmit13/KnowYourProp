@@ -138,7 +138,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
   let peerspace: any = null;
   if (geo?.zipCode) {
     try {
-      const c = readCachedCrexi(geo.zipCode);
+      const c = await readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon));
       if (c && c.status === "complete") crexi = c;
     } catch (e: any) {
       failures.push(`loopnet_cache: ${e?.message || e}`);
@@ -630,7 +630,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
           avgPricePerSqFtYear: crexi.avgPricePerSqFtYear,
           medianSqFt: crexi.medianSqFt,
         },
-        display_value: `${crexi.count} commercial for-lease listing(s) in ZIP ${geo?.zipCode}${
+        display_value: `${crexi.count} priced commercial listing(s) in the cached ${crexi.radiusMilesUsed}-mile sample for ZIP ${geo?.zipCode} as of ${String(crexi.fetchedAt).slice(0, 10)}; not live availability or a complete count${
           crexi.avgPricePerSqFtYear ? `, avg $${crexi.avgPricePerSqFtYear}/SF/yr` : ""
         }`,
         fact_type: "confirmed_fact",

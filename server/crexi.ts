@@ -5,24 +5,26 @@
  * Architecture: fire-and-forget
  *   1. First request for a ZIP → start actor run, return status:'pending' immediately (~2s)
  *   2. Actor runs on Apify (~130s) in the background
- *   3. Frontend polls every 25s; when run completes, data is cached and returned
+ *   3. Frontend polls every 25s; when run completes, raw ZIP data is saved in PostgreSQL
  *
  * Filtering / ranking:
  *   - Listings without a price are discarded
  *   - Same-corridor (street name match) listings ranked first
- *   - Expanding radius: start 0.5 mi, +0.25 mi until ≥5 listings or 3 mi limit
- *   - Cap: 25 listings returned
- *   - Cache: 7-day TTL for completed results
+ *   - Expanding radius: start 0.5 mi, +0.25 mi until ≥5 listings or 0.75 mi limit
+ *   - Cap: 10 listings returned
+ *   - Cache: 14-day TTL; derive property-specific distance/corridor results on each read
  */
 
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
+import { pool } from './db';
+import { rentalCacheIsFresh, withRentalCacheLock, readRentalSource, writeRentalSource } from './rentalCache';
 
 const CACHE_DIR = path.join(process.cwd(), 'server/cache');
 const CACHE_FILE = path.join(CACHE_DIR, 'crexi.json');
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_PENDING_TTL_MS = 3 * 60 * 60 * 1000;
+const FAILURE_RETRY_MS = 5 * 60 * 1000;
 
 const ACTOR_ID = 'memo23~apify-loopnet-search-cheerio';
 const APIFY_BASE = 'https://api.apify.com/v2';
@@ -57,12 +59,19 @@ export interface CrexiResult {
   proxyUsed: 'residential' | 'direct' | null;
   /** 'pending' = actor still running, poll again; 'complete' = final answer */
   status: 'pending' | 'complete';
+  isStale?: boolean;
+  refreshPending?: boolean;
+  error?: string;
 }
 
 interface CacheEntry {
   result?: CrexiResult;
+  items?: any[];
   pendingRunId?: string;
   pendingDatasetId?: string;
+  pendingStartedAt?: number;
+  retryAfter?: number;
+  error?: string;
   ts: number;
 }
 
@@ -75,13 +84,6 @@ function loadCache(): Record<string, CacheEntry> {
   } catch {
     return {};
   }
-}
-
-function saveCache(cache: Record<string, CacheEntry>) {
-  try {
-    if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2));
-  } catch {}
 }
 
 function cacheKey(zipCode: string): string {
@@ -169,7 +171,7 @@ function isForLease(listingType: string | null | undefined): boolean {
 
 // --- Build result from raw actor items ---
 
-function buildResult(
+export function buildResult(
   items: any[],
   fetchedAt: string,
   targetLat: number,
@@ -238,13 +240,13 @@ function buildResult(
 
   // 3. Expanding radius: start 0.5 mi, grow by 0.25 mi until ≥5 listings
   const hasDistances = ranked.some(r => r.distanceMiles !== null);
-  let selected = ranked;
+  let selected = ranked.filter(r => r.distanceMiles !== null && r.distanceMiles <= MAX_RADIUS_MI);
   let radiusMilesUsed = MAX_RADIUS_MI;
 
   if (hasDistances) {
     let radius = INITIAL_RADIUS_MI;
     while (radius <= MAX_RADIUS_MI) {
-      const inRadius = ranked.filter(r => r.distanceMiles === null || r.distanceMiles <= radius);
+      const inRadius = ranked.filter(r => r.distanceMiles !== null && r.distanceMiles <= radius);
       if (inRadius.length >= MIN_LISTINGS_TARGET) {
         selected = inRadius;
         radiusMilesUsed = radius;
@@ -252,14 +254,9 @@ function buildResult(
       }
       radius = Math.round((radius + RADIUS_STEP_MI) * 100) / 100;
     }
-    if (selected === ranked) {
-      // Couldn't reach 5 within max radius — use everything we have
-      selected = ranked;
-      radiusMilesUsed = MAX_RADIUS_MI;
-    }
   }
 
-  // 4. Cap at 25
+  // 4. Cap the displayed sample
   const listings = selected.slice(0, MAX_LISTINGS).map(r => r.listing);
   const corridorListingCount = listings.filter(l => l.onCorridor).length;
 
@@ -337,12 +334,27 @@ async function fetchDataset(datasetId: string, apiToken: string): Promise<any[]>
 // NEVER triggers an Apify actor run. Returns the cached completed result at
 // any age (stale market data is still useful evidence — fetchedAt is included),
 // or null if nothing has been cached for this ZIP.
-export function readCachedCrexi(zipCode: string): CrexiResult | null {
+export async function readCachedCrexi(zipCode: string, lat: number, lon: number): Promise<CrexiResult | null> {
   const zip = (zipCode || '').trim();
-  if (!zip) return null;
-  const cached = loadCache()[cacheKey(zip)];
-  if (!cached?.result || cached.result.status !== 'complete') return null;
-  return cached.result;
+  if (!zip || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  // Read only: never initialize storage, launch an actor, or reuse a legacy
+  // property-filtered result for a different address.
+  try {
+    const rows = await pool.query(
+      "SELECT data FROM rentcast_cache WHERE cache_key = $1 AND cache_type = 'commercial-loopnet'",
+      [`${cacheKey(zip)}:raw:v1`],
+    );
+    const data = rows.rows[0]?.data;
+    const cached: CacheEntry | undefined = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!cached?.items || !Number.isFinite(cached.ts) || cached.ts <= 0 || cached.ts > Date.now()) return null;
+    return {
+      ...buildResult(cached.items, new Date(cached.ts).toISOString(), lat, lon, ''),
+      isStale: !rentalCacheIsFresh('commercial', cached.ts),
+    };
+  } catch (error: any) {
+    if (error?.code === '42P01') return null;
+    throw error;
+  }
 }
 
 // --- Main exported function ---
@@ -354,82 +366,77 @@ export async function fetchCrexiData(
   address?: string,
 ): Promise<CrexiResult> {
   const zip = zipCode || '';
-  const fetchedAt = new Date().toISOString();
   const targetAddress = address || '';
 
   const emptyResult: CrexiResult = {
     listings: [], count: 0, avgPricePerSqFtYear: null,
     medianSqFt: null, minSqFt: null, maxSqFt: null,
     radiusMilesUsed: 0, corridorListingCount: 0,
-    fetchedAt, proxyUsed: null, status: 'pending',
+    fetchedAt: '', proxyUsed: null, status: 'pending',
   };
 
   if (!zip) return { ...emptyResult, status: 'complete' as const };
 
-  const apiToken = process.env.APIFY_API_TOKEN;
-  if (!apiToken) {
-    console.log('[LOOPNET] No APIFY_API_TOKEN — returning empty');
-    return { ...emptyResult, status: 'complete' as const };
-  }
-
-  const cache = loadCache();
-  const key = cacheKey(zip);
-  const cached = cache[key];
-
-  // 1. Completed cache entry — serve if fresh
-  if (cached?.result) {
-    const age = Date.now() - cached.ts;
-    const ttl = cached.result.count === 0 ? 2 * 60 * 60 * 1000 : CACHE_TTL_MS;
-    if (age < ttl) {
-      console.log(`[LOOPNET] Cache hit for ${key} (${cached.result.count} listings)`);
-      return cached.result;
+  const key = `${cacheKey(zip)}:raw:v1`;
+  return withRentalCacheLock(key, async client => {
+    let cached = await readRentalSource<CacheEntry>(client, key, 'commercial-loopnet');
+    // Resume a previously-started actor instead of paying to start a second one.
+    // Old final results cannot safely be reused: they were filtered for another address.
+    if (!cached) {
+      const legacy = loadCache()[cacheKey(zip)];
+      if (legacy?.pendingRunId) cached = { ...legacy, result: undefined, pendingStartedAt: legacy.ts };
     }
-    console.log(`[LOOPNET] Cache stale for ${key}`);
-  }
+    const previous = cached?.items
+      ? buildResult(cached.items, new Date(cached.ts).toISOString(), lat, lon, targetAddress)
+      : null;
+    if (previous && rentalCacheIsFresh('commercial', cached!.ts)) return previous;
 
-  // 2. Pending run — check if done
-  if (cached?.pendingRunId) {
-    const age = Date.now() - cached.ts;
-    if (age < CACHE_PENDING_TTL_MS) {
+    const unavailable = (message: string): CrexiResult => previous
+      ? { ...previous, isStale: true, error: message }
+      : { ...emptyResult, status: 'complete', error: message };
+    const pending = (): CrexiResult => previous
+      ? { ...previous, isStale: true, refreshPending: true }
+      : emptyResult;
+    if ((cached?.retryAfter || 0) > Date.now()) return unavailable(cached?.error || 'Commercial listings could not be refreshed.');
+    const apiToken = process.env.APIFY_API_TOKEN;
+    if (!apiToken) return unavailable('Commercial listing retrieval is not configured.');
+
+    if (cached?.pendingRunId && Date.now() - (cached.pendingStartedAt || cached.ts) < CACHE_PENDING_TTL_MS) {
       try {
         const { status, datasetId } = await checkRunStatus(cached.pendingRunId, apiToken);
         if (status === 'SUCCEEDED' || status === 'FINISHED') {
-          const dsId = cached.pendingDatasetId || datasetId;
-          const items = await fetchDataset(dsId, apiToken);
-          const result = buildResult(items, fetchedAt, lat, lon, targetAddress);
-          cache[key] = { result, ts: Date.now() };
-          saveCache(cache);
-          return result;
+          const items = await fetchDataset(cached.pendingDatasetId || datasetId, apiToken);
+          if (!Array.isArray(items)) throw new Error('Invalid commercial dataset');
+          const completed = { items, ts: Date.now() };
+          await writeRentalSource(client, key, 'commercial-loopnet', completed);
+          return buildResult(items, new Date(completed.ts).toISOString(), lat, lon, targetAddress);
         }
-        if (status === 'FAILED' || status === 'ABORTED' || status === 'TIMED-OUT') {
-          console.log(`[LOOPNET] Run ${cached.pendingRunId} ${status} — clearing pending`);
-          delete cache[key];
-          saveCache(cache);
-          // Fall through to start fresh
-        } else {
-          // Still running
-          return emptyResult;
+        if (['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status)) {
+          const message = 'Commercial listing retrieval failed; a later request can retry.';
+          await writeRentalSource(client, key, 'commercial-loopnet', {
+            items: cached.items, ts: cached.ts, retryAfter: Date.now() + FAILURE_RETRY_MS, error: message,
+          });
+          return unavailable(message);
         }
-      } catch (err: any) {
-        console.log(`[LOOPNET] Pending run check error: ${err.message}`);
-        return emptyResult;
+        return pending();
+      } catch {
+        return unavailable('Commercial listing refresh is temporarily unavailable.');
       }
-    } else {
-      console.log(`[LOOPNET] Pending entry expired — starting fresh`);
-      delete cache[key];
     }
-  }
 
-  // 3. No cache — fire actor and return empty immediately
-  try {
-    const { runId, datasetId } = await startActorRun(zip, apiToken);
-    console.log(`[LOOPNET] Started run ${runId} for ZIP ${zip}`);
-    cache[key] = { pendingRunId: runId, pendingDatasetId: datasetId, ts: Date.now() };
-    saveCache(cache);
-  } catch (err: any) {
-    console.log(`[LOOPNET] Failed to start actor: ${err.message}`);
-    return { ...emptyResult, status: 'complete' as const };
-  }
-
-  return emptyResult;
+    try {
+      const { runId, datasetId } = await startActorRun(zip, apiToken);
+      await writeRentalSource(client, key, 'commercial-loopnet', {
+        items: cached?.items, ts: cached?.ts || 0,
+        pendingRunId: runId, pendingDatasetId: datasetId, pendingStartedAt: Date.now(),
+      });
+      return pending();
+    } catch {
+      const message = 'Commercial listing retrieval could not be started.';
+      await writeRentalSource(client, key, 'commercial-loopnet', {
+        items: cached?.items, ts: cached?.ts || 0, retryAfter: Date.now() + FAILURE_RETRY_MS, error: message,
+      });
+      return unavailable(message);
+    }
+  });
 }
