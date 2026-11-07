@@ -1740,8 +1740,10 @@ export function useRefreshLienSearch() {
     onSuccess: (data, { pin }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/lien-search', pin] });
       toast({
-        title: 'Lien data refreshed',
-        description: `Found ${data.documents?.length ?? 0} recorded document(s).`,
+        title: data.detailsPending ? 'Recorder lookup started' : 'Lien data refreshed',
+        description: data.detailsPending
+          ? 'Owner & Title will update as Recorder records are retrieved.'
+          : `Found ${data.documents?.length ?? 0} recorded document(s).`,
       });
     },
     onError: (err: Error) => {

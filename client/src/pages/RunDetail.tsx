@@ -2442,9 +2442,9 @@ export default function RunDetail() {
   // and stores it in lienData.ownerName, which we prefer for display and owner lien searches.
   const saleHistoryBuyerName = pinLookupData?.saleHistory?.[0]?.buyerName || null;
   const { data: lienData, isLoading: isLoadingLiens, isFetching: isFetchingLiens } = useLienSearch(submittedPin, saleHistoryBuyerName, facts?.city);
-  const isCheckingTitle = (isLoadingFacts || isLoadingPinLookup || isLoadingLiens || isFetchingLiens
+  const isCheckingTitle = ((isLoadingFacts || isLoadingPinLookup || isLoadingLiens || isFetchingLiens
     || (!submittedPin && !!pinLookupData?.pin))
-    && (!lienData || !!lienData.searchFailed);
+    && (!lienData || !!lienData.searchFailed)) || !!lienData?.detailsPending;
   // Prefer the recorder-determined owner name (deed grantee); fall back to sale history
   const derivedOwnerName = lienData?.ownerName || saleHistoryBuyerName;
   // Distress resolution — a GENUINE sale (Sales section, quit-claims excluded)
@@ -2487,7 +2487,7 @@ export default function RunDetail() {
     const normalizedPin = (submittedPin ?? '').replace(/\D/g, '');
     if (normalizedPin.length !== 14 || facts?.city === 'philadelphia') return;
     if (!debtSnapFetched || buildDebtSnap.isPending) return;
-    if (!lienData || !(lienData.documents?.length > 0)) return;   // recorder index first
+    if (!lienData || lienData.detailsPending || !(lienData.documents?.length > 0)) return;
     // Rebuild when no snapshot exists yet OR the recorder index has been
     // re-scraped since the snapshot was built (new docs → new hash → the server
     // regenerates; unchanged docs → cheap cache hit, no LLM call).

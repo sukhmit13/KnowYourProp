@@ -5,7 +5,9 @@
 // Uses ResultByPin directly; blocked or redirected pages are search failures.
 // Table columns: [0: empty, 1: "View" link, 2: Doc Number, 3: Doc Recorded, 4: Doc Executed, 5: Doc Type]
 
-import { openRecorderBrowser } from './recorderBrowser.mjs';
+import { openRecorderBrowser, loadRecorderResults } from './recorderBrowser.mjs';
+import { runRecorderDetailQueue } from './recorderDetailQueue.mjs';
+import { emitRetrievalAttempt } from './retrievalAttempt.mjs';
 
 const pin = process.argv[2];
 if (!pin) {
@@ -41,6 +43,7 @@ let session;
 
 try {
   session = await openRecorderBrowser(chromium, {
+    sessionTtlSeconds: 240,
     url: directUrl, pin: normalizedPin,
     log: message => process.stderr.write(`[recorder] ${message}\n`),
   });
@@ -121,7 +124,11 @@ try {
   process.stderr.write(`[recorder] Parsed ${documents.length} documents\n`);
   if (documents.length === 0) throw new Error('Recorder results table contained no recognized documents');
 
-  const enriched = documents.map(doc => {
+  const seenDocuments = new Set();
+  const enriched = documents.filter(doc => {
+    if (!doc.documentNumber || seenDocuments.has(doc.documentNumber)) return false;
+    seenDocuments.add(doc.documentNumber); return true;
+  }).map(doc => {
     const amt = doc.amountText ? parseFloat(doc.amountText.replace(/[$,\s]/g, '')) : 0;
     return {
       documentNumber: doc.documentNumber,
@@ -132,8 +139,22 @@ try {
       amount: isNaN(amt) ? 0 : amt,
       category: categorizeDocType(doc.documentType),
       viewLink: doc.viewLink || '',
+      detailStatus: ['deed', 'release', 'mortgage'].includes(categorizeDocType(doc.documentType)) ? 'pending' : 'complete',
     };
   });
+
+  let legalDescriptionPins = [];
+  let deedGrantor = null;
+  let deedGrantee = null;
+  let ownerName = null;
+  const scrapedAt = new Date().toISOString();
+  function checkpoint() {
+    process.stdout.write(JSON.stringify({ success: true, searchVerified: true,
+      documents: enriched, ownerName, legalDescriptionPins, deedGrantor, deedGrantee,
+      pageUrl: directUrl, scrapedAt }) + "\n");
+  }
+  // Save the verified list BEFORE any slow detail navigation.
+  checkpoint();
 
   process.stderr.write(`[recorder] Categories: ${JSON.stringify(enriched.reduce((acc, d) => { acc[d.category] = (acc[d.category] || 0) + 1; return acc; }, {}))}\n`);
 
@@ -462,7 +483,7 @@ try {
   // Navigate the main search results page to a document's detail page by clicking its View link.
   // Document/Detail URLs use session-scoped tokens (hId) that only work when navigated via click
   // from the CCRD search results page — direct tab navigation always fails with 404.
-  async function navigateToDoc(doc) {
+  async function navigateToDoc(doc, page) {
     try {
       // Find the row containing this document number and click its first link (View)
       const rows = page.locator('table tr');
@@ -473,11 +494,10 @@ try {
         if (rowText.includes(doc.documentNumber)) {
           const link = row.locator('a').first();
           if (await link.count() > 0) {
-            await link.click();
-            await page.waitForLoadState('networkidle', { timeout: 25000 }).catch(() =>
-              page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {})
-            );
-            await page.waitForTimeout(600);
+            await Promise.all([
+              page.waitForURL(url => /\/Document\/Detail/i.test(url.pathname), { waitUntil: 'domcontentloaded', timeout: 20000 }),
+              link.click({ timeout: 20000, noWaitAfter: true }),
+            ]);
             const heading = await page.locator('h1, h2').first().innerText().catch(() => '');
             if (/error|not found|resource cannot/i.test(heading)) {
               process.stderr.write(`[recorder] Detail page error for ${doc.documentNumber}: ${heading}\n`);
@@ -497,9 +517,8 @@ try {
   }
 
   // Return to the main PIN search results page after visiting a detail page
-  async function returnToSearch() {
-    await page.goto(directUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
-    await page.waitForTimeout(800);
+  async function returnToSearch(page) {
+    await loadRecorderResults(page, { url: directUrl, pin: normalizedPin });
   }
 
   // --- Serial detail-page extraction on the main page ---
@@ -523,15 +542,11 @@ try {
   process.stderr.write(`[recorder] Deed date: ${deedDoc?.recordedDate || 'none'} (${deedDate}), Mortgage date: ${mortgageDocForOwner?.recordedDate || 'none'} (${mortgageDate}), deedIsNewer: ${deedIsNewer}\n`);
 
   // --- Deeds ---
-  let legalDescriptionPins = [];
-  let deedGrantor = null;
-  let deedGrantee = null;
   const deedDocuments = enriched.filter(d => d.category === 'deed');
-  for (let i = 0; i < deedDocuments.length; i++) {
-    const doc = deedDocuments[i];
-    const ok = await navigateToDoc(doc);
+  async function enrichDeed(doc, page) {
+    const ok = await navigateToDoc(doc, page);
     if (ok) {
-      if (i === 0) {
+      if (doc === deedDocuments[0]) {
         // Most recent deed: consideration + legal desc PINs + party names
         const [amount, legalDescPins, grantor, grantee] = await Promise.all([
           extractConsiderationFromPage(page),
@@ -550,14 +565,14 @@ try {
         const amount = await extractConsiderationFromPage(page);
         if (amount > 0) { doc.amount = amount; process.stderr.write(`[recorder] Deed ${doc.documentNumber} consideration: $${amount.toLocaleString()}\n`); }
       }
-      await returnToSearch();
     }
+    return ok;
   }
 
   // --- Releases ---
   const releaseDocuments = enriched.filter(d => d.category === 'release');
-  for (const doc of releaseDocuments) {
-    const ok = await navigateToDoc(doc);
+  async function enrichRelease(doc, page) {
+    const ok = await navigateToDoc(doc, page);
     if (ok) {
       const priorNums = await extractPriorDocsFromPage(page);
       if (priorNums && priorNums.__debug_headings) {
@@ -569,14 +584,14 @@ try {
       } else {
         process.stderr.write(`[recorder] Release ${doc.documentNumber}: no prior docs found\n`);
       }
-      await returnToSearch();
     }
+    return ok;
   }
 
   // --- Mortgages ---
   const mortgageDocuments = enriched.filter(d => d.category === 'mortgage');
-  for (const doc of mortgageDocuments) {
-    const ok = await navigateToDoc(doc);
+  async function enrichMortgage(doc, page) {
+    const ok = await navigateToDoc(doc, page);
     if (ok) {
       const [maturityDate, lenderName, borrowerName, amount] = await Promise.all([
         extractMaturityDateFromPage(page),
@@ -602,13 +617,42 @@ try {
         doc.amount = amount;
         process.stderr.write(`[recorder] Mortgage ${doc.documentNumber} amount: $${amount.toLocaleString()}\n`);
       }
-      await returnToSearch();
     }
+    return ok;
   }
+
+  const detailStarted = Date.now();
+  const detailDeadline = Math.min(detailStarted + 180000, session.expiresAt || Infinity);
+  const workerPages = [page];
+  const tasks = [deedDocuments[0], mortgageDocuments[0], ...deedDocuments.slice(1),
+    ...releaseDocuments, ...mortgageDocuments.slice(1)].filter(Boolean);
+  const completed = new Set();
+  await runRecorderDetailQueue(tasks, async (doc, slot) => {
+    if (completed.has(doc.documentNumber)) return;
+    completed.add(doc.documentNumber);
+    let workerPage = workerPages[slot];
+    try {
+      if (!workerPage) {
+        workerPage = await page.context().newPage();
+        workerPages[slot] = workerPage;
+      }
+      // Each tab obtains its own valid search links before clicking Detail.
+      if (!/\/Search\/ResultByPin/i.test(new URL(workerPage.url()).pathname)) await returnToSearch(workerPage);
+      const ok = doc.category === 'deed' ? await enrichDeed(doc, workerPage)
+        : doc.category === 'release' ? await enrichRelease(doc, workerPage)
+        : await enrichMortgage(doc, workerPage);
+      doc.detailStatus = ok ? 'complete' : 'unavailable';
+    } catch {
+      doc.detailStatus = 'unavailable';
+    }
+    ownerName = deedIsNewer ? deedGrantee || mortgageDocuments[0]?.grantor || null
+      : mortgageDocuments[0]?.grantor || deedGrantee || null;
+    checkpoint();
+  }, { concurrency: 3, deadline: detailDeadline });
+  for (const doc of enriched) if (doc.detailStatus === 'pending') doc.detailStatus = 'unavailable';
 
   // --- Owner name ---
   // Derived from the deed/mortgage detail pages we already visited above.
-  let ownerName = null;
   if (deedIsNewer) {
     ownerName = deedGrantee || mortgageDocuments[0]?.grantor || null;
   } else {
@@ -616,26 +660,24 @@ try {
   }
   // Fore/lit fallback
   if (!ownerName && foreDoc) {
-    const okFore = await navigateToDoc(foreDoc);
+    foreDoc.detailStatus = 'pending';
+    checkpoint();
+    if (Date.now() < detailDeadline) await returnToSearch(page).catch(() => {});
+    const okFore = Date.now() < detailDeadline && await navigateToDoc(foreDoc, page);
     if (okFore) {
       ownerName = await extractNameFromPage(page, 'grantor');
-      await returnToSearch();
     }
+    foreDoc.detailStatus = okFore ? 'complete' : 'unavailable';
   }
   if (ownerName) process.stderr.write(`[recorder] Owner name: ${ownerName}\n`);
   else process.stderr.write(`[recorder] Could not determine owner name from any document\n`);
 
-  process.stdout.write(JSON.stringify({
-    success: true,
-    searchVerified: true,
-    documents: enriched,
-    ownerName,
-    legalDescriptionPins,
-    deedGrantor,
-    deedGrantee,
-    pageUrl: directUrl,
-    scrapedAt: new Date().toISOString(),
-  }));
+  const incomplete = enriched.some(doc => doc.detailStatus === 'unavailable');
+  emitRetrievalAttempt({ source: 'recorder', scope: 'parcel-details',
+    method: session.remote ? 'firecrawl' : 'direct', outcome: incomplete ? 'failure' : 'success',
+    elapsedMs: Date.now() - detailStarted,
+    ...(incomplete ? { reason: Date.now() >= detailDeadline ? 'timeout' : 'connection_or_source_error' } : {}) });
+  checkpoint();
 } catch (err) {
   process.stderr.write(`[recorder] Error: ${err.message}\n${err.stack}\n`);
   process.stdout.write(JSON.stringify({ error: err.message }));

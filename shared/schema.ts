@@ -466,6 +466,7 @@ export interface LienDocument {
   maturityDate?: string;
   // Direct URL to the Cook County Recorder document detail page
   viewLink?: string;
+  detailStatus?: "pending" | "complete" | "unavailable";
 }
 
 export interface OwnerLienDocument extends LienDocument {
@@ -475,6 +476,8 @@ export interface OwnerLienDocument extends LienDocument {
 export interface LienResult {
   pin: string;
   isStale: boolean;
+  detailsPending?: boolean;
+  detailsUnavailable?: boolean;
   scrapedAt: string | null;
   fetchedAt: string;
   recorderUrl: string;

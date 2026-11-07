@@ -389,6 +389,9 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   const { classifyIngest, indexOnlyStub } = await import("./debtReadWindow");
   const normalizedPin = pin.replace(/\D/g, "");
   const lienData = await getLienData(normalizedPin);
+  if (!lienData.documents.length && (lienData.detailsPending || lienData.searchFailed)) {
+    throw new Error("Recorder index is still loading or unavailable; no empty debt snapshot was created. Retry after the lookup completes.");
+  }
   const seen = new Set<string>();
   const rows = (lienData.documents || []).filter(d => {
     if (!d.documentNumber || seen.has(d.documentNumber)) return false;

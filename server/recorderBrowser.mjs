@@ -47,7 +47,7 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
   const source = "recorder";
   const scope = options.scope || (options.ownerName ? "owner-search" : "parcel-search");
   const observe = dependencies.observe || options.observe || emitRetrievalAttempt;
-  const ttl = 120;
+  const ttl = Math.max(120, Math.min(240, Number(options.sessionTtlSeconds) || 120));
   const label = "Recorder";
   const load = dependencies.load || loadRecorderResults;
   let browser;
@@ -117,7 +117,7 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
     const page = await context.newPage();
     const validation = await load(page, options);
     observe({ source, scope, method: "firecrawl", outcome: "success", elapsedMs: Date.now() - started });
-    return { browser: remoteBrowser, page, validation, remote: true, close };
+    return { browser: remoteBrowser, page, validation, remote: true, expiresAt: Date.now() + ttl * 1000 - 15000, close };
   } catch (error) {
     observe({ source, scope, method: "firecrawl", outcome: "failure", reason: failureCategory(error), elapsedMs: Date.now() - started });
     await close();

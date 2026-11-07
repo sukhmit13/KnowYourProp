@@ -10,6 +10,7 @@ import { validateRecorderScrape } from './recorderSearchValidation.mjs';
 import { createRecorderJobBudget } from './recorderJobBudget';
 import { observeRetrievalEvents } from './retrievalHealth';
 import { resetFailedRecorderCaches, RECORDER_ACCESS_REPAIR_BEFORE } from './recorderCacheRepair';
+import { createRecorderProgressReader, settleRecorderCheckpoint } from './recorderProgress';
 
 const CACHE_DURATION_DAYS = 30;
 const recorderJobs = createRecorderJobBudget();
@@ -38,6 +39,7 @@ function buildRecorderUrl(pin: string): string {
 
 function isCacheStale(cachedData: any): boolean {
   if (!cachedData?.scrapedAt) return true;
+  if (cachedData.documentsJson?.some?.((doc: LienDocument) => doc.detailStatus === "pending")) return true;
   if (!cachedData.ownerName && new Date(cachedData.scrapedAt).getTime() < Date.parse(RECORDER_ACCESS_REPAIR_BEFORE)) return true;
   const scraped = new Date(cachedData.scrapedAt);
   const staleAfter = new Date(Date.now() - CACHE_DURATION_DAYS * 24 * 60 * 60 * 1000);
@@ -400,10 +402,15 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
   } else if (!isStale || (documents.length > 0 && !!scrapedAt)) {
     overallStatus = 'clear';
   }
+  const detailsPending = documents.some(doc => doc.detailStatus === "pending");
+  const detailsUnavailable = documents.some(doc => doc.detailStatus === "unavailable");
+  if ((detailsPending || detailsUnavailable) && overallStatus === "clear") overallStatus = "unknown";
 
   return {
     pin: normalizedPin,
-    isStale,
+    isStale: isStale || detailsPending,
+    detailsPending,
+    detailsUnavailable,
     scrapedAt,
     fetchedAt: new Date().toISOString(),
     recorderUrl,
@@ -443,20 +450,41 @@ async function runScraper(pin: string): Promise<RecorderScrape | null> {
     console.log(`[lienSearch] Spawning recorder scraper for PIN ${normalizedPin}`);
     const child = spawn('node', [scraperPath, normalizedPin], {
       env: { ...process.env, ...playwrightEnv },
-      timeout: 120000,
+      timeout: 360000,
     });
 
     let stdout = '';
     let stderr = '';
 
-    child.stdout.on('data', (d: Buffer) => { stdout += d.toString(); });
+    let lastResult: RecorderScrape | null = null;
+    let writes = Promise.resolve();
+    const saveCheckpoint = (result: RecorderScrape) => {
+      lastResult = result;
+      stdout = JSON.stringify({ success: true, searchVerified: true, noResults: result.documents.length === 0, ...result });
+      writes = writes.then(async () => {
+        if (!result.documents.length) return;
+        const [cached] = await db.select().from(lienCache).where(eq(lienCache.pin, normalizedPin)).limit(1);
+        const name = result.ownerName || cached?.ownerName || null;
+        await updateLienCache(normalizedPin, result.documents, result.scrapedAt,
+          name ? ownerSearchCacheUpdate(name, cached, null) : undefined,
+          result.legalDescriptionPins, { deedGrantor: result.deedGrantor, deedGrantee: result.deedGrantee });
+      }).catch(error => { console.error('[lienSearch] Checkpoint save failed:', error); });
+    };
+    const reader = createRecorderProgressReader(saveCheckpoint);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on('data', (d: string) => {
+      try { reader.push(d); } catch { child.kill(); }
+    });
     observeRetrievalEvents(child.stderr);
     child.stderr.on('data', (d: Buffer) => {
       stderr += d.toString();
       process.stderr.write(`[recorder-scraper] ${d.toString()}`);
     });
 
-    child.on('close', (code: number) => {
+    child.on('close', async (code: number) => {
+      reader.end();
+      if (lastResult) saveCheckpoint(settleRecorderCheckpoint(lastResult));
+      await writes;
       console.log(`[lienSearch] Scraper exited code ${code}, stdout length: ${stdout.length}`);
       try {
         const result = JSON.parse(stdout);
@@ -474,6 +502,7 @@ async function runScraper(pin: string): Promise<RecorderScrape | null> {
           grantee: d.grantee || '',
           amount: typeof d.amount === 'number' ? d.amount : 0,
           category: d.category || 'other',
+          ...(d.detailStatus ? { detailStatus: d.detailStatus } : {}),
           // Preserve release-to-prior-document links scraped from detail pages
           ...(Array.isArray(d.releasesDocNumbers) && d.releasesDocNumbers.length > 0
             ? { releasesDocNumbers: d.releasesDocNumbers }
@@ -583,6 +612,14 @@ async function updateLienCache(
     scrapedAt: new Date(scrapedAt),
     fetchedAt: now,
   };
+  const priorDocs = new Map(((existing[0]?.documentsJson as LienDocument[]) || []).map(doc => [doc.documentNumber, doc]));
+  baseFields.documentsJson = documents.map(doc => {
+    const prior = priorDocs.get(doc.documentNumber);
+    if (!prior || (doc.detailStatus !== "pending" && doc.detailStatus !== "unavailable")) return doc;
+    return { ...prior, ...doc, grantor: doc.grantor || prior.grantor, grantee: doc.grantee || prior.grantee,
+      amount: doc.amount || prior.amount, maturityDate: doc.maturityDate || prior.maturityDate,
+      releasesDocNumbers: doc.releasesDocNumbers || prior.releasesDocNumbers };
+  });
   if (ownerUpdate) {
     baseFields.ownerName = ownerUpdate.ownerName;
     baseFields.ownerLiensJson = ownerUpdate.ownerLiens as any;
@@ -665,6 +702,8 @@ function attachOwnerLiens(result: LienResult, cachedData: any): LienResult {
   const legalDescriptionPins = (cachedData?.legalDescriptionPinsJson as Array<{ pin: string; address: string }>) || result.legalDescriptionPins || [];
   return {
     ...result,
+    detailsPending: result.detailsPending || backgroundScrapes.has(result.pin),
+    isStale: result.isStale || backgroundScrapes.has(result.pin),
     ownerName: cachedData?.ownerName || null,
     ownerLiens,
     ownerLienScrapedAt,
@@ -765,7 +804,8 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
     const missingDeedParties = !cachedData.deedGrantor && !cachedData.deedGrantee && docs.some(d => d.category === 'deed');
     // Also re-scrape if any mortgage is missing lender name or amount (populated by detail-page navigation)
     const missingMortgageDetail = docs.some(d => d.category === 'mortgage' && d.documentNumber && !d.grantee && !d.amount);
-    if ((missingViewLinks || missingLegalPins || missingDeedParties || missingMortgageDetail) && !backgroundScrapes.has(normalizedPin)) {
+    const legacyDetails = docs.some(doc => ["deed", "release", "mortgage"].includes(doc.category) && !doc.detailStatus);
+    if (legacyDetails && (missingViewLinks || missingLegalPins || missingDeedParties || missingMortgageDetail) && !backgroundScrapes.has(normalizedPin)) {
       backgroundScrapes.add(normalizedPin);
       const missingReason = missingViewLinks ? 'viewLinks' : missingLegalPins ? 'legalDescPins' : missingDeedParties ? 'deedParties' : 'mortgageDetail';
       console.log(`[lienSearch] Cache missing ${missingReason} for ${normalizedPin}, background re-scrape triggered`);
@@ -776,7 +816,7 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
           if (scraped) {
             const freshOwnerName = scraped.ownerName || cachedData?.ownerName || saleHistoryName || null;
             await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt,
-              freshOwnerName ? { ownerName: freshOwnerName, ownerLiens: (cachedData?.ownerLiensJson as LienDocument[]) || [], ownerLienScrapedAt: cachedData?.ownerLienScrapedAt ? cachedData.ownerLienScrapedAt.toISOString() : new Date().toISOString() } : undefined,
+              freshOwnerName ? ownerSearchCacheUpdate(freshOwnerName, cachedData, null) : undefined,
               scraped.legalDescriptionPins, { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee }
             );
             console.log(`[lienSearch] viewLink backfill complete for ${normalizedPin}: ${scraped.documents.length} docs`);
@@ -796,9 +836,10 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
     return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerName });
   }
 
-  // No cache or force refresh → synchronous scrape (run both property + owner lien in parallel)
+  // A fresh lookup runs outside the HTTP request; polling reads saved checkpoints.
   if (!backgroundScrapes.has(normalizedPin)) {
     backgroundScrapes.add(normalizedPin);
+    setImmediate(async () => {
     try {
       // Run property scrape first to extract owner name from recorder docs
       const scraped = await retryableRecorderSearch(normalizedPin, forceRefresh);
@@ -841,9 +882,12 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
         };
         return attachOwnerLiens(baseResult, freshCachedData);
       }
+    } catch (error) {
+      console.error(`[lienSearch] Background Recorder lookup failed for ${normalizedPin}:`, error);
     } finally {
       backgroundScrapes.delete(normalizedPin);
     }
+    });
   }
 
   // Scrape failed or already in progress — return empty/stale
@@ -861,7 +905,7 @@ function maybeRunOwnerLienSearch(
   cachedData: any,
   forceRefresh: boolean
 ): void {
-  if (!ownerName) return;
+  if (!ownerName || backgroundScrapes.has(normalizedPin)) return;
   const ownerChanged = cachedData?.ownerName !== ownerName;
   const ownerStale = isOwnerLienCacheStale(cachedData);
   // Also re-scrape if cached owner liens are missing viewLinks (added after initial release)

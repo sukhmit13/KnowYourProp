@@ -26,6 +26,7 @@
 - [Listing snapshot lookup](listing-snapshot-lookup.md) — AI listing-status search: stale MLS aggregator trap, highest-MLS-wins prompt rules, Redfin blocks all our fetch routes.
 - [Maturity estimation rules](maturity-estimation.md) — recorded date always wins; LOCs never ballooned; legacy cached docs (no is_credit_line flag) suppress estimates; estimates never assert past-due.
 - [Recorder doc ingest](recorder-doc-ingest.md) — session-scoped recorder tokens, dId base64 identity check, per-page OCR heuristic, db:push blocked by legacy tables.
+- [Recorder timeout safety](recorder-timeout-safety.md) — county access and end-to-end completion are separate; preserve verified history when detail reads fail.
 - [Debt read-window ingest](debt-read-window.md) — OCR only docs ≥ saleAnchor−6mo; pre-window = index-only stubs; tax liens/no-anchor/unknown-date always read; zero-worker download fails hard.
 - [Paywall/session/cache traps](paywall-session-cache-traps.md) — subscriber-sees-paywall triage: stale bundle → session kick → /preview funnel → z-index click trap; build stamp in sidebar.
 - [Assemblage detection](assemblage-detection.md) — Companion Parcel gate = verified shared deed + adjacency, never owner-name match; hedged control + debt-scope-gated claims.

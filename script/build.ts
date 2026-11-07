@@ -61,6 +61,7 @@ async function buildAll() {
 
   console.log("copying scraper scripts...");
   await cp("server/recorder-scraper.mjs", "dist/recorder-scraper.mjs");
+  await cp("server/recorderDetailQueue.mjs", "dist/recorderDetailQueue.mjs");
   await cp("server/recorderSearchValidation.mjs", "dist/recorderSearchValidation.mjs");
   await cp("server/recorderBrowser.mjs", "dist/recorderBrowser.mjs");
   await cp("server/retrievalAttempt.mjs", "dist/retrievalAttempt.mjs");

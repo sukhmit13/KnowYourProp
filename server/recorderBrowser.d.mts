@@ -5,6 +5,7 @@ interface RecorderBrowserOptions {
   pin?: string;
   ownerName?: string;
   scope?: string;
+  sessionTtlSeconds?: number;
   observe?: (event: import("./retrievalHealthPolicy").RetrievalAttempt) => void;
   log?: (message: string) => void;
 }
@@ -14,6 +15,7 @@ export function openRecorderBrowser(browserType: typeof chromium, options: Recor
   page: Page;
   validation: { noResults: boolean };
   remote: boolean;
+  expiresAt?: number;
   close: () => Promise<void>;
 }>;
 export function fetchRecorderPdf(page: Page, url: string): Promise<Buffer>;
