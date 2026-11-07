@@ -21,6 +21,12 @@ On 2026-11-05 Chicago local time, a fresh browser session from the workspace rec
 
 **How to apply:** Verify any replacement from the running application's environment before declaring access restored. Owner-name search completion and parcel search completion need independent positive page verification; a stored timestamp alone is insufficient evidence that a name search succeeded.
 
+When diagnosing Recorder access, test a configured proxy against a neutral control URL as well as the Recorder URL. A Recorder navigation timeout alone cannot distinguish a county refusal from an unusable proxy. Validate the returned page even when an intermediary reports HTTP 200.
+
+**Why:** A Recorder proxy request timed out while the same proxy's control request returned HTTP 407; a separate reader endpoint returned HTTP 200 containing the county's Cloudflare block page. Neither route had restored record access.
+
+**How to apply:** Establish proxy health before changing Recorder parsing or navigation. Require actual county result-page evidence, not the intermediary's success status, and do not attribute a proxy authentication failure to Cook County.
+
 Empty Recorder searches are deliberately verified live rather than persisted as reusable evidence. Legacy empty caches have no trustworthy page-validation provenance.
 
 **Why:** Historical empty rows can represent blocked searches. Rechecking a genuine empty property costs another lookup, but accepting an unproven empty cache can falsely imply clear title. A new empty response must also never erase previously retrieved instruments.
