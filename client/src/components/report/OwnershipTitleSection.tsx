@@ -3,6 +3,20 @@ import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
+import { isJudgmentRecord, judgmentPresentation } from "@shared/judgmentDetails";
+
+function JudgmentFacts({ doc }: { doc: any }) {
+  const facts = judgmentPresentation(doc);
+  return (
+    <div className="xgrid" data-testid="judgment-details">
+      <div className="xf"><span className="k">Judgment concerns</span><span className="v">{facts.basis}</span></div>
+      <div className="xf"><span className="k">Judgment creditor</span><span className="v">{facts.creditor}</span></div>
+      <div className="xf"><span className="k">Judgment debtor</span><span className="v">{facts.debtor}</span></div>
+      <div className="xf"><span className="k">Court / case</span><span className="v">{facts.court} · {facts.caseNumber}</span></div>
+      <div className="xf"><span className="k">Recorded judgment amount</span><span className="v">{facts.amount == null ? "Not extracted" : formatMoney(facts.amount)} — not a confirmed unpaid balance</span></div>
+    </div>
+  );
+}
 
 // ---- Sale History derivation (spec: every flag computed in code, not an LLM) ----
 // Pure, exported helper carrying forward the proven saleVM/decoratedVM logic from the
@@ -454,7 +468,23 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     const doc = normalizedDocNumber(mortgage);
     return list.findIndex((candidate) => normalizedDocNumber(candidate) === doc) === index;
   }) : [];
-  const allPropertyLiens = lienData?.liens || [];
+  const resolvedJudgments = debtSnapshotReady ? (snap?.liens || []).filter(isJudgmentRecord) : [];
+  const judgmentFor = (lien: any) => resolvedJudgments.find((doc: any) =>
+    targetToken(doc.doc_number).replace(/^0+/, "") === targetToken(normalizedDocNumber(lien)).replace(/^0+/, "")
+  );
+  const allPropertyLiens = [...(lienData?.liens || [])];
+  // Some Recorder categories are broad; retain document-identified judgments
+  // even if the coarse index did not put them in its lien list.
+  for (const doc of resolvedJudgments) {
+    if (!allPropertyLiens.some((lien: any) => judgmentFor(lien)?.doc_number === doc.doc_number)) {
+      const indexDoc = (lienData?.documents || []).find((row: any) => normalizedDocNumber(row) === doc.doc_number);
+      allPropertyLiens.push({
+        ...indexDoc, documentNumber: doc.doc_number, documentType: indexDoc?.documentType || "Judgment lien",
+        category: "judgment", recordingDate: doc.recording_date,
+        isProbablyCleared: /resolved|expired|satisfied/i.test(doc.enforceability || ""),
+      });
+    }
+  }
   const liens = allPropertyLiens.filter((l: any) => !l.isReleased && !l.isProbablyCleared);
   const historicalLiens = allPropertyLiens.filter((l: any) => l.isReleased || l.isProbablyCleared);
   const releaseDocuments = (lienData?.documents || []).filter((doc: any) =>
@@ -547,11 +577,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         ms: rawDate ? new Date(rawDate).getTime() : 0,
         date: formatRecordedDate(rawDate),
         type: historical ? "Prior claim" : "Claimed",
-        detail: lien.documentType || "Title claim",
+        detail: isJudgmentRecord(lien) || judgmentFor(lien)
+          ? `${lien.documentType || "Judgment"} — ${judgmentPresentation(judgmentFor(lien)).basis}`
+          : lien.documentType || "Title claim",
         documentNumber: normalizedDocNumber(lien) || null,
         url: recorderDocumentUrl(normalizedDocNumber(lien), lien.viewLink, recorderSearchUrl),
         targetId: `ownership-claim-${targetToken(normalizedDocNumber(lien) || rawDate)}`,
-        fullRecord: `${lien.documentType || "Title claim"} · ${lien.grantor || lien.claimant || "claimant not recorded"} · document ${normalizedDocNumber(lien) || "not recorded"}`,
+        fullRecord: `${lien.documentType || "Title claim"} · ${judgmentFor(lien) || isJudgmentRecord(lien) ? judgmentPresentation(judgmentFor(lien)).basis : lien.grantor || lien.claimant || "claimant not recorded"} · document ${normalizedDocNumber(lien) || "not recorded"}`,
       };
     }),
   ].sort((a, b) => a.ms - b.ms);
@@ -865,9 +897,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim" key={normalizedDocNumber(lien) || index}>
               <div className="xtop"><span className="xttl">{lien.documentType || "Lien or filing"}</span></div>
               <div className="xgrid">
-                <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>
+                {!isJudgmentRecord(lien) && !judgmentFor(lien) && <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>}
                 <div className="xf"><span className="k">Status</span><span className="v">No release matched</span></div>
               </div>
+              {(isJudgmentRecord(lien) || judgmentFor(lien)) && <JudgmentFacts doc={judgmentFor(lien)} />}
               <DocRef
                 documentNumber={normalizedDocNumber(lien) || null}
                 viewLink={lien.viewLink}
@@ -894,7 +927,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                       {lien.isProbablyCleared && !lien.isReleased && <span className="xtag att">No matching release — verify</span>}
                     </div>
                     <div className="xgrid">
-                      <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>
+                      {!isJudgmentRecord(lien) && !judgmentFor(lien) && <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>}
                       <div className="xf">
                         <span className="k">Resolution evidence</span>
                         <span className="v">
@@ -906,6 +939,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                         </span>
                       </div>
                     </div>
+                    {(isJudgmentRecord(lien) || judgmentFor(lien)) && <JudgmentFacts doc={judgmentFor(lien)} />}
                     <DocRef
                       documentNumber={documentNumber || null}
                       viewLink={lien.viewLink}

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SectionNumberContext } from "./AccordionSection";
 import { OwnershipTitleSection } from "./OwnershipTitleSection";
+import { DEBT_RECONCILIATION_VERSION } from "../../../../shared/debtSnapshotVersion";
 
 const subject = "17071170240000";
 const companion = "17071170250000";
@@ -19,7 +20,7 @@ const mortgage = (doc: string, pins: string[], blanket: boolean) => ({
 });
 const snap = (schema_version: number) => ({
   schema_version,
-  reconciliation_version: 1,
+  reconciliation_version: DEBT_RECONCILIATION_VERSION,
   active: [mortgage("SOLO", [subject], false), mortgage("BOTH", [subject, companion], true)],
   satisfied: [],
   cleared_by_sale: [],

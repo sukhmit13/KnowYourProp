@@ -10,7 +10,7 @@ const loan = { doc_number: "11111111", lender: "Example Bank", effective_amount:
   original_interest_rate: 3.25, original_maturity_date: "2025-05-01",
   effective_interest_rate: 4.75, effective_maturity_date: "2027-05-01", maturity_source: "recorded",
   extraction_confidence: "high", is_credit_line: false, recording_date: "2017-04-17" };
-const snap = { schema_version: 4, reconciliation_version: 1, active: [loan], satisfied: [],
+const snap = { schema_version: 4, reconciliation_version: 2, active: [loan], satisfied: [],
   cleared_by_sale: [], combined_recorded_debt: 400000 };
 const render = (props: any = {}) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}>
@@ -63,4 +63,50 @@ test("a failed update keeps saved terms visible but identifies them as older ana
   assert.match(html, /Retry debt analysis/);
   assert.match(html, /4\.75%/);
   assert.match(html, /Debt review pending/);
+});
+
+const judgment = {
+  doc_number: "44444444", doc_type: "judgment_lien", recording_date: "2025-09-01",
+  amount: 25000, extraction_confidence: "high",
+  judgment_details: { basis: "breach of contract", creditor: "Example Creditor",
+    debtor: "Example Debtor", court: "Circuit Court", case_number: "2025-L-123" },
+};
+const judgmentIndex = {
+  documentNumber: "44444444", documentType: "Memorandum of Judgment",
+  category: "judgment", recordedDate: "2025-09-01", grantor: "DO NOT ASSUME CLAIMANT",
+};
+test("judgment timeline explains the cause and full record exposes the supported facts", () => {
+  const html = render({ debtSnapRec: { snap: { ...snap, liens: [judgment] } },
+    lienData: { searchVerified: true, documents: [judgmentIndex], liens: [judgmentIndex] } });
+  assert.match(html, /Memorandum of Judgment — breach of contract/);
+  assert.match(html, /Judgment concerns/);
+  assert.match(html, /Example Creditor/);
+  assert.match(html, /Example Debtor/);
+  assert.match(html, /Circuit Court · 2025-L-123/);
+  assert.match(html, /25,000/);
+  assert.match(html, /not a confirmed unpaid balance/);
+  assert.doesNotMatch(html, /Claimant<\/span><span class="v">DO NOT ASSUME CLAIMANT/);
+});
+test("unknown judgments say the cause is unspecified instead of guessing from the index", () => {
+  const html = render({ debtSnapRec: { snap },
+    lienData: { searchVerified: true, documents: [judgmentIndex], liens: [judgmentIndex] } });
+  assert.match(html, /Memorandum of Judgment — Not specified in the available recorded document/);
+  assert.match(html, /Judgment creditor<\/span><span class="v">Not identified/);
+  assert.doesNotMatch(html, /breach of contract/);
+});
+test("historical judgments retain details and release evidence", () => {
+  const html = render({ debtSnapRec: { snap: { ...snap, liens: [judgment] } },
+    lienData: { searchVerified: true, documents: [
+      judgmentIndex, { documentNumber: "55555555", category: "release", releasesDocNumbers: ["44444444"] },
+    ], liens: [{ ...judgmentIndex, isReleased: true }] } });
+  assert.match(html, /Prior claim/);
+  assert.match(html, /Historical filings/);
+  assert.match(html, /breach of contract/);
+  assert.match(html, /Release document #55555555/);
+});
+test("document-identified judgment is retained when the coarse index omitted it from liens", () => {
+  const html = render({ debtSnapRec: { snap: { ...snap, liens: [judgment] } },
+    lienData: { searchVerified: true, documents: [judgmentIndex], liens: [] } });
+  assert.match(html, /Judgment concerns/);
+  assert.match(html, /breach of contract/);
 });

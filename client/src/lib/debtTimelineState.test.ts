@@ -16,7 +16,8 @@ test("polling is bounded and does not run before a build starts", () => {
 test("snapshots predating official release reconciliation are not current", () => {
   assert.equal(isCurrentDebtSnapshot({ schema_version: 4 }), false);
   assert.equal(isCurrentDebtSnapshot({ schema_version: 3, reconciliation_version: 1 }), false);
-  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 1 }), true);
+  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 1 }), false);
+  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 2 }), true);
 });
 test("a refreshed Recorder index allows new reconciliation without repeated attempts for unchanged history", () => {
   assert.equal(debtTimelineAttemptKey("17-071170240000", "2026-11-07"), debtTimelineAttemptKey("17071170240000", "2026-11-07"));

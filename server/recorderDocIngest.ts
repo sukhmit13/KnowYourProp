@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { getLienData } from "./lienSearch";
 import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./recorderBrowser.mjs";
 import { recordRetrievalAttempt } from "./retrievalHealth";
+import { groundedJudgmentDetails, needsJudgmentDetails, type JudgmentDetails } from "@shared/judgmentDetails";
 
 const EXTRACT_MODEL = "claude-haiku-4-5";
 const OCR_MODEL = "mistral-ocr-latest";
@@ -40,6 +41,8 @@ export interface ExtractedRecorderDoc {
   } | null;
   references_docs: string[];
   debtor_name: string | null;
+  /** Absent on legacy extractions; null fields mean read but not stated. */
+  judgment_details?: JudgmentDetails | null;
   is_partial: boolean;
   is_blanket: boolean;
   /** Revolving/open-end instrument (HELOC, business LOC). Optional — older
@@ -181,6 +184,7 @@ export async function getDocText(bytes: Buffer): Promise<{ text: string; source:
 
 // ─── Grounded extraction (prompt must stay as-is; null when absent) ─────────
 const EXTRACTION_PROMPT = `You read ONE recorded real-estate instrument and output a JSON object. Ground EVERY field in the document text; if a field is not stated, use null — never guess an amount, party, rate, maturity, or date. Copy identifiers (doc numbers, PINs, amounts, dates, names) verbatim. CAPTURE EVERY REFERENCED DOC NUMBER (a release names the mortgage it satisfies; an assignment/modification names the mortgage it acts on). For a judgment/tax lien, extract debtor_name.
+For a judgment, also include judgment_details: { "basis": string|null, "creditor": string|null, "debtor": string|null, "court": string|null, "case_number": string|null }. Each non-null value must be a SHORT VERBATIM phrase from the document. basis must identify what the judgment concerns (e.g. the explicitly stated claim, obligation, or type of relief); the mere word "judgment" or "memorandum of judgment" is not a basis. If the underlying cause is not stated, use null. Do not guess from party names or index categories. The grantor/grantee are not automatically the creditor/debtor. For judgments, amount is the judgment amount explicitly stated in the body, never index consideration or a current unpaid balance. For all other document types, judgment_details is null.
 Output ONLY this JSON:
 { "doc_number": string, "doc_type": "mortgage|release|satisfaction|assignment|modification|subordination|deed|lis_pendens|foreclosure|notice_default|judgment_lien|tax_lien|mechanics_lien|ucc|other",
   "recording_date": "YYYY-MM-DD|null", "execution_date": "YYYY-MM-DD|null", "pins": [string],
@@ -188,9 +192,10 @@ Output ONLY this JSON:
   "amount": number|null, "index_consideration_amount": number|null, "interest_rate": number|null, "maturity_date": "YYYY-MM-DD|null",
   "modifies": { "references_doc": string|null, "new_amount": number|null, "new_maturity_date": "YYYY-MM-DD|null", "new_interest_rate": number|null, "summary": string|null } | null,
   "references_docs": [string], "debtor_name": string|null,
+  "judgment_details": { "basis": string|null, "creditor": string|null, "debtor": string|null, "court": string|null, "case_number": string|null } | null,
   "is_partial": boolean, "is_blanket": boolean, "is_credit_line": boolean, "extraction_confidence": "high|medium|low" }
 Rules:
-- "amount" is the LOAN principal stated in the document BODY (e.g. "secures a note in the principal amount of ..."), NOT the consideration/transfer-tax figure from the recording stamp or index. If the document restates a consideration or transfer figure that differs from the loan principal, put that figure in "index_consideration_amount". Never report a consideration amount as the loan amount.
+- For mortgages, "amount" is the LOAN principal stated in the document BODY (e.g. "secures a note in the principal amount of ..."); for judgment liens it is the stated judgment amount. It is NEVER the consideration/transfer-tax figure from the recording stamp or index. Put consideration/transfer figures in "index_consideration_amount", not "amount".
 - "interest_rate" is the annual rate as a number (e.g. 5.25 for 5.25%); null if not stated.
 - "execution_date" is the date the instrument was signed/executed (often distinct from the recording date).
 - "modifies" is null unless doc_type is modification (or an amendment acting on a prior instrument). When present: references_doc = the doc number of the instrument being modified; new_amount/new_maturity_date/new_interest_rate = the superseding terms this modification sets (null for any term it leaves unchanged); summary = one short sentence of what changed. Also include the referenced doc number(s) in references_docs.
@@ -220,7 +225,7 @@ async function extractDoc(args: { docNumber: string; indexTypeHint?: string; ind
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const msg = await anthropic.messages.create({
-    model: EXTRACT_MODEL, max_tokens: 1024, system: EXTRACTION_PROMPT,
+    model: EXTRACT_MODEL, max_tokens: 1536, system: EXTRACTION_PROMPT,
     messages: [{ role: "user", content:
       `DOC_NUMBER: ${args.docNumber}\nINDEX_TYPE_HINT: ${args.indexTypeHint ?? ""}\nINDEX_DATE_HINT: ${args.indexDateHint ?? ""}\nTEXT_SOURCE: ${args.ocrSource}\n\nDOCUMENT TEXT:\n${args.text}` }],
   });
@@ -231,6 +236,8 @@ async function extractDoc(args: { docNumber: string; indexTypeHint?: string; ind
   const obj = JSON.parse(extractFirstJsonObject(raw, args.docNumber));
   obj.text_source = args.ocrSource;
   validateExtraction(obj, args.docNumber);
+  obj.judgment_details = obj.doc_type === "judgment_lien"
+    ? groundedJudgmentDetails(obj.judgment_details, args.text) : null;
   return obj;
 }
 
@@ -244,7 +251,7 @@ export type RecorderIndexRow = Pick<LienDocument, "documentNumber" | "documentTy
  */
 export async function ingestDoc(indexRow: RecorderIndexRow, fetchBytes: () => Promise<Buffer>): Promise<ExtractedRecorderDoc> {
   const cached = await cacheGet(indexRow.documentNumber); // recorder docs are immutable — cache forever
-  if (cached) return cached;
+  if (cached && !needsJudgmentDetails(cached)) return cached;
   const bytes = await fetchBytes();
   const { text, source } = await getDocText(bytes);
   const doc = await extractDoc({
@@ -406,7 +413,10 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   const uncached: RecorderIndexRow[] = [];
   for (const row of rows) {
     const cached = await cacheGet(row.documentNumber);
-    if (cached) results.push(cached);
+    // Keep useful historical extractions outside the read window. Within the
+    // window, upgrade legacy judgments once to obtain their document details.
+    const outsideWindow = cached && classifyIngest([row], opts?.windowStart ?? null, opts?.alwaysRead).read.length === 0;
+    if (cached && (!needsJudgmentDetails(cached) || outsideWindow)) results.push(cached);
     else uncached.push(row);
   }
   // Read-window split applies only to uncached docs. Stubs are NEVER written
