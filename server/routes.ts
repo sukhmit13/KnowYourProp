@@ -6497,6 +6497,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === PIN RESOLUTION ===
 
+  app.post('/api/condo-units', async (req, res) => {
+    const address = typeof req.body?.address === "string" ? req.body.address.trim() : "";
+    if (address.length < 5 || address.length > 300) return res.status(400).json({ message: "A valid property address is required." });
+    const { detectCityFromAddress } = await import("./philly/cityDetect.js");
+    if (detectCityFromAddress(address) === "philadelphia") return res.json({ applies: false });
+    const { resolveCondoUnitIdentity } = await import("./condoUnitIdentity");
+    const result = await resolveCondoUnitIdentity(address);
+    res.json(result);
+  });
+
   app.post('/api/pins/resolve', async (req, res) => {
     try {
       const { address, lat, lon, city } = req.body;

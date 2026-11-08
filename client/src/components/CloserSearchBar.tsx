@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { preserveAddressUnit } from "@shared/addressUnit";
+import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
+import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { useLocation } from "wouter";
 import { useGeocodeLookup, useGeocodeAutocomplete, OutsideChicagoError } from "@/hooks/use-runs";
 import { Button } from "@/components/ui/button";
@@ -40,6 +42,8 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
   const inputIsUrl = isUrl(address);
   const { data: suggestions } = useGeocodeAutocomplete(inputIsUrl ? "" : address);
   const geocode = useGeocodeLookup();
+  const condoUnits = useCondoUnitSearch();
+  const searchInFlight = useRef(false);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -55,11 +59,18 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
   // addresses, then route into the preview/funnel flow.
   const handleSearch = async (e: React.FormEvent | string) => {
     if (typeof e !== "string") e.preventDefault();
-    const searchInput = (typeof e === "string" ? e : address).trim();
+    if (searchInFlight.current) return;
+    searchInFlight.current = true;
+    try {
+    let searchInput = (typeof e === "string" ? e : address).trim();
     if (!searchInput) return;
     setShowSuggestions(false);
 
     if (!isUrl(searchInput)) {
+      const selectedAddress = await condoUnits.verifyAddress(searchInput);
+      if (!selectedAddress) return;
+      searchInput = selectedAddress;
+      setAddress(selectedAddress);
       try {
         await geocode.mutateAsync({ address: searchInput });
       } catch (err) {
@@ -72,6 +83,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
     }
 
     setLocation(`/preview?address=${encodeURIComponent(searchInput)}`);
+    } finally { searchInFlight.current = false; }
   };
 
   const fieldClasses =
@@ -107,7 +119,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
         <Button
           type="submit"
           className="h-11 sm:h-12 px-5 sm:px-6 text-sm font-semibold font-body bg-[#2b3a9e] hover:bg-[#3446bd] text-white rounded-[10px] border-0 transition-colors whitespace-nowrap"
-          disabled={geocode.isPending}
+          disabled={geocode.isPending || condoUnits.isVerifying}
           data-testid={`button-closer-run-${page}`}
         >
           {geocode.isPending ? (
@@ -193,6 +205,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
           </div>
         </div>
       )}
+      <CondoUnitPicker {...condoUnits.pickerProps} />
     </div>
   );
 }

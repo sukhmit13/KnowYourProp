@@ -10,6 +10,8 @@ import { useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRu
 import { useQuery } from "@tanstack/react-query";
 import { formatStreetAddress } from "@/lib/formatAddress";
 import { preserveAddressUnit } from "@shared/addressUnit";
+import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
+import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -167,6 +169,7 @@ export function Sidebar() {
   const suppressBlurRef = useRef(false);
   const createRun = useCreateRun();
   const geocode = useGeocodeLookup();
+  const condoUnits = useCondoUnitSearch();
 
   const [showFunnel, setShowFunnel] = useState(false);
   const [funnelPendingAddress, setFunnelPendingAddress] = useState<string | null>(null);
@@ -247,9 +250,15 @@ export function Sidebar() {
     }
   };
 
-  const submitAddress = (addr: string) => {
-    const trimmed = preserveAddressUnit(addr.trim(), addressValue);
-    if (!trimmed) return;
+  const submitAddress = async (addr: string) => {
+    if (isSubmittingRef.current) return;
+    const input = preserveAddressUnit(addr.trim(), addressValue);
+    if (!input) return;
+    isSubmittingRef.current = true;
+    setShowSuggestions(false);
+    const trimmed = await condoUnits.verifyAddress(input);
+    if (!trimmed) { isSubmittingRef.current = false; return; }
+    setAddressValue(trimmed);
     // Non-subscribers (logged-out or single-report) go to preview, no run created
     if (!user || isSingleReport) {
       clearSearch();
@@ -339,7 +348,7 @@ export function Sidebar() {
             }
           }}
           placeholder="Enter address..."
-          disabled={geocode.isPending || createRun.isPending}
+          disabled={geocode.isPending || createRun.isPending || condoUnits.isVerifying}
           className="w-full h-12 pl-9 pr-8 font-body text-sm focus:outline-none"
           style={{background:'#fff', border:'1px solid var(--sb-line-2)', color:'var(--sb-ink)', borderRadius:'8px'}}
           autoComplete="off"
@@ -1014,6 +1023,7 @@ export function Sidebar() {
         </div>,
         document.body
       )}
+      <CondoUnitPicker {...condoUnits.pickerProps} />
     </div>
   );
 }

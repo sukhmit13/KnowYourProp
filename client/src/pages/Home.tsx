@@ -17,6 +17,9 @@ import { Logo } from "@/components/Logo";
 import { CloserSearchBar } from "@/components/CloserSearchBar";
 import { trackEvent } from "@/lib/analytics";
 import { preserveAddressUnit, addressFromRedfinUrl } from "@shared/addressUnit";
+import { addressUnit } from "@shared/addressUnit";
+import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
+import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 
 interface AreaSuggestion {
   type: 'zip' | 'community';
@@ -385,6 +388,8 @@ export default function Home() {
   const { data: areaSuggestions, isLoading: isLoadingAreaSuggestions } = useAreaAutocomplete(areaQuery);
   const geocode = useGeocodeLookup();
   const createRun = useCreateRun();
+  const condoUnits = useCondoUnitSearch();
+  const searchInFlight = useRef(false);
   
   interface ExtractedPropertyDetails {
     buildingSqFt?: number;
@@ -503,9 +508,12 @@ export default function Home() {
       if (isListingUrl(searchInput)) {
         try {
           const result = await extractAddress.mutateAsync(searchInput);
-          const facts = await geocode.mutateAsync({ address: result.address });
           const listingAddress = preserveAddressUnit(result.address, addressFromRedfinUrl(searchInput) || result.address);
-          const runAddress = preserveAddressUnit(facts.formattedAddress, listingAddress);
+          const selectedAddress = await condoUnits.verifyAddress(listingAddress);
+          if (!selectedAddress) return;
+          const facts = await geocode.mutateAsync({ address: selectedAddress });
+          const runAddress = preserveAddressUnit(facts.formattedAddress, selectedAddress);
+          const listingUnitMatches = addressUnit(listingAddress) === addressUnit(selectedAddress);
           const run = await createRun.mutateAsync({ 
             address: runAddress 
           });
@@ -534,7 +542,9 @@ export default function Home() {
                 });
               }
             } catch {}
-            const propertyDetails = result.propertyDetails || {};
+            // Selecting another county unit is not evidence that a listing's
+            // price, rents or physical details describe that selected condo.
+            const propertyDetails = listingUnitMatches ? result.propertyDetails || {} : {};
             const { buildingSqFt, landSqFt, stories } = propertyDetails;
             try {
               await fetch(`/api/runs/${run.id}/manual-property`, {
@@ -544,7 +554,7 @@ export default function Home() {
                   manualBuildingSqFt: buildingSqFt || null,
                   manualLandSqFt: landSqFt || null,
                   manualStories: stories || null,
-                  sourceListingUrl: searchInput
+                  sourceListingUrl: listingUnitMatches ? searchInput : null
                 }),
               });
             } catch (saveErr) {
@@ -572,8 +582,10 @@ export default function Home() {
       }
     } else {
       try {
-        const facts = await geocode.mutateAsync({ address: searchInput });
-        const runAddress = preserveAddressUnit(facts.formattedAddress, searchInput);
+        const selectedAddress = await condoUnits.verifyAddress(searchInput);
+        if (!selectedAddress) return;
+        const facts = await geocode.mutateAsync({ address: selectedAddress });
+        const runAddress = preserveAddressUnit(facts.formattedAddress, selectedAddress);
         const run = await createRun.mutateAsync({ 
           address: runAddress 
         });
@@ -616,8 +628,17 @@ export default function Home() {
 
   const handleSearch = async (e: React.FormEvent | string) => {
     if (typeof e !== 'string') e.preventDefault();
-    const searchInput = (typeof e === 'string' ? e : address).trim();
+    if (searchInFlight.current) return;
+    searchInFlight.current = true;
+    try {
+    let searchInput = (typeof e === 'string' ? e : address).trim();
     if (!searchInput) return;
+    if (!isUrl(searchInput)) {
+      const verifiedAddress = await condoUnits.verifyAddress(searchInput);
+      if (!verifiedAddress) return;
+      searchInput = verifiedAddress;
+      setAddress(verifiedAddress);
+    }
     trackEvent("report_search_started", {
       input_type: isUrl(searchInput) ? "listing_url" : "address",
       access_path: user && user.plan !== "free" ? "paid" : "preview",
@@ -645,6 +666,7 @@ export default function Home() {
     }
 
     setLocation(`/preview?address=${encodeURIComponent(searchInput)}`);
+    } finally { searchInFlight.current = false; }
   };
 
   const handleAreaSelect = (suggestion: AreaSuggestion) => {
@@ -753,7 +775,7 @@ export default function Home() {
         <Button
           type="submit"
           className="h-11 sm:h-12 px-5 sm:px-7 text-sm font-semibold font-body bg-[#2b3a9e] hover:bg-[#3446bd] text-white rounded-[10px] border-0 transition-colors"
-          disabled={geocode.isPending || createRun.isPending || extractAddress.isPending}
+          disabled={geocode.isPending || createRun.isPending || extractAddress.isPending || condoUnits.isVerifying}
           data-testid="button-analyze"
         >
           {extractAddress.isPending ? (
@@ -1409,6 +1431,7 @@ export default function Home() {
           </div>}
         </div>
       </main>
+      <CondoUnitPicker {...condoUnits.pickerProps} />
     </div>
   );
 }

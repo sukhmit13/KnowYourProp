@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { chromiumLaunchOverrides } from "../server/playwrightEnv.ts";
+
+// Browser-local fixtures only. No public QA route, auth bypass, or created reports.
+const origin = `https://${process.env.REPLIT_DEV_DOMAIN}`;
+const [shell, hooks, main] = await Promise.all([
+  fetch(origin).then(r => r.text()),
+  fetch(`${origin}/src/hooks/use-runs.ts`).then(r => r.text()),
+  fetch(`${origin}/src/main.tsx`).then(r => r.text()),
+]);
+const dep = (text, name) => text.match(new RegExp(`["'](/[^"']*node_modules/\\.vite/deps/${name}\\.js[^"']*)["']`))?.[1];
+const react = dep(hooks, "react"), query = dep(hooks, "@tanstack_react-query"), dom = dep(main, "react-dom_client");
+assert.ok(react && query && dom);
+const html = shell.replace(/<script[^>]+src="\/src\/main\.tsx[^"]*"[^>]*><\/script>/, "")
+  .replace("</body>", '<script type="module" src="/condo-picker-entry.js"></script></body>');
+const entry = `
+import React from ${JSON.stringify(react)};
+import ReactDOM from ${JSON.stringify(dom)};
+import {QueryClient,QueryClientProvider} from ${JSON.stringify(query)};
+import {useCondoUnitSearch} from "/src/hooks/useCondoUnitSearch.ts";
+import {CondoUnitPicker} from "/src/components/CondoUnitPicker.tsx";
+import {useReportCountyRecords} from "/src/hooks/use-runs.ts";
+import {formatAddress} from "/src/lib/formatAddress.ts";
+import "/src/index.css";
+const e=React.createElement;
+function Fixture(){
+ const search=useCondoUnitSearch();
+ const [address,setAddress]=React.useState(null);
+ const records=useReportCountyRecords(address);
+ const choose=async(input)=>{const selected=await search.verifyAddress(input);if(selected)setAddress(selected);};
+ return e("main",{style:{padding:24}},
+  e("button",{onClick:()=>choose("2024 W Iowa St Unit 2W, Chicago, IL 60622")},"Search unmatched unit"),
+  e("button",{onClick:()=>choose("2024 W Iowa St Unit 2B, Chicago, IL 60622")},"Search exact unit"),
+  e("h1",{"data-testid":"report-address"},formatAddress(address||"")),
+  e("div",{"data-testid":"report-pin"},records.pin||""),
+  e("div",{"data-testid":"tax-pin"},records.propertyTax.data?.pin||""),
+  e(CondoUnitPicker,search.pickerProps));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(
+ e(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false}}})},e(Fixture)));
+`;
+const options = [
+  {unit:"2B",pin:"17063230431004",address:"2024 W IOWA ST 2B"},
+  {unit:"3A",pin:"17063230431005",address:"2024 W IOWA ST 3A"},
+  {unit:"3B",pin:"17063230431006",address:"2024 W IOWA ST 3B"},
+];
+const browser = await chromium.launch({headless:true,...chromiumLaunchOverrides(chromium)});
+try {
+  for (const width of [1280,390]) {
+    const page = await browser.newPage({viewport:{width,height:900}});
+    const errors=[],taxPins=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    let fail=false;
+    await page.route("**/condo-picker-entry.js",r=>r.fulfill({contentType:"application/javascript",body:entry}));
+    await page.route("**/condo-picker-check",r=>r.fulfill({contentType:"text/html",body:html}));
+    await page.route("**/api/condo-units",r=>{
+      const exact=r.request().postDataJSON().address.includes("Unit 2B");
+      return r.fulfill({status:fail?503:200,contentType:"application/json",
+        body:JSON.stringify({applies:true,unitCandidates:options,...exact?{pin:options[0].pin,matchedUnit:"2B"}:{}})});
+    });
+    await page.route("**/api/pins/resolve",r=>{
+      assert.match(r.request().postDataJSON().address,/Unit 2B/);
+      return r.fulfill({contentType:"application/json",body:JSON.stringify({pin:options[0].pin,source:"assessor_api",confidence:"high",matchedUnit:"2B"})});
+    });
+    await page.route("**/api/property-tax",r=>{
+      taxPins.push(r.request().postDataJSON().pin);
+      return r.fulfill({contentType:"application/json",body:JSON.stringify({pin:options[0].pin,totalAnnualTaxAmount:100})});
+    });
+    await page.goto(`${origin}/condo-picker-check`);
+    await page.getByRole("button",{name:"Search unmatched unit",exact:true}).click();
+    await page.getByTestId("condo-unit-picker").waitFor();
+    assert.equal(await page.getByTestId("select-condo-unit").inputValue(),"");
+    assert.ok(await page.getByTestId("confirm-condo-unit").isDisabled());
+    assert.equal(taxPins.length,0,"no taxes before a selection");
+    assert.match(await page.getByTestId("condo-unit-picker").innerText(),/2W/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:`/tmp/condo-picker-${width}.png`});
+    await page.getByTestId("cancel-condo-unit").click();
+    assert.equal(await page.getByTestId("report-address").innerText(),"");
+    fail=true;
+    await page.getByRole("button",{name:"Search unmatched unit",exact:true}).click();
+    await page.getByTestId("retry-condo-units").waitFor();
+    fail=false;
+    await page.getByTestId("retry-condo-units").click();
+    await page.getByTestId("select-condo-unit").selectOption(options[0].pin);
+    await page.getByTestId("confirm-condo-unit").click();
+    await page.waitForFunction(()=>document.querySelector('[data-testid="tax-pin"]').textContent==="17063230431004");
+    assert.match(await page.getByTestId("report-address").innerText(),/UNIT 2B/);
+    assert.doesNotMatch(await page.getByTestId("report-address").innerText(),/2W/);
+    assert.deepEqual(taxPins,[options[0].pin]);
+    assert.deepEqual(errors,[]);
+    await page.close();
+
+    // A separate instance verifies exact-unit preselection instead of first-option guessing.
+    const exactPage=await browser.newPage({viewport:{width,height:900}});
+    await exactPage.route("**/condo-picker-entry.js",r=>r.fulfill({contentType:"application/javascript",body:entry}));
+    await exactPage.route("**/condo-picker-check",r=>r.fulfill({contentType:"text/html",body:html}));
+    await exactPage.route("**/api/condo-units",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({applies:true,unitCandidates:options,pin:options[0].pin,matchedUnit:"2B"})}));
+    await exactPage.goto(`${origin}/condo-picker-check`);
+    await exactPage.getByRole("button",{name:"Search exact unit",exact:true}).click();
+    await exactPage.getByTestId("condo-unit-picker").waitFor();
+    assert.equal(await exactPage.getByTestId("select-condo-unit").inputValue(),options[0].pin);
+    assert.ok(await exactPage.getByTestId("confirm-condo-unit").isEnabled());
+    await exactPage.keyboard.press("Escape");
+    await exactPage.close();
+  }
+
+  // Real public homepage: selecting a building now opens units before entering the funnel.
+  for (const condo of [true,false]) {
+    const page=await browser.newPage();
+    await page.route("**/api/geocoding/autocomplete?*",r=>r.fulfill({contentType:"application/json",body:JSON.stringify([{address:"2024 W Iowa St, Chicago, IL 60622"}])}));
+    await page.route("**/api/geocoding/lookup",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({formattedAddress:"2024 W Iowa St, Chicago, IL 60622",city:"chicago",lat:41.89,lon:-87.67})}));
+    await page.route("**/api/condo-units",r=>r.fulfill({contentType:"application/json",body:JSON.stringify(condo?{applies:true,unitCandidates:options}:{applies:false})}));
+    await page.goto(origin);
+    await page.getByTestId("input-address").fill("2024 W Iowa St Unit 2W, Chicago, IL 60622");
+    await page.getByText("2024 W Iowa St, Chicago, IL 60622",{exact:true}).first().click();
+    if(condo){
+      await page.getByTestId("condo-unit-picker").waitFor();
+      await page.getByTestId("select-condo-unit").selectOption(options[0].pin);
+      await page.getByTestId("confirm-condo-unit").click();
+    }
+    await page.waitForURL("**/preview?address=**");
+    assert.match(new URL(page.url()).searchParams.get("address"),condo?/Unit 2B/:/Unit 2W/);
+    if(!condo)assert.equal(await page.getByTestId("condo-unit-picker").count(),0);
+    await page.close();
+  }
+  console.log("Condo unit selection: desktop/mobile, exact preselection, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
+} finally { await browser.close(); }

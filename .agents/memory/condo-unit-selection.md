@@ -14,3 +14,9 @@ Listing/marketing unit labels can differ from county property-unit labels. Do no
 **Why:** A listing explicitly identified a unit while the official parcel-address feed returned different unit labels. The user requires the report's records to belong to the requested unit, not another condo or the rest of the building.
 
 **How to apply:** Require property-specific PIN evidence to establish an alias. Preserve listing units through geocoding and same-building autocomplete; when no exact or verified alias match exists, leave the parcel unresolved rather than substituting one.
+
+Choosing a different county-listed unit is a change of search property, not verification of a marketing-unit alias. Do not carry the original listing's physical details or source association onto that different unit.
+
+**Why:** User selection establishes which county parcel to search, but does not establish that another unit's listing data belongs to it.
+
+**How to apply:** Keep listing-derived details only when the explicit listing unit matches the confirmed county unit, or independent property-specific evidence verifies the alias.
