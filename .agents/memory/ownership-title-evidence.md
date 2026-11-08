@@ -9,6 +9,12 @@ Debt facts in Ownership & Title must come from the reconciled debt snapshot, nev
 
 **How to apply:** Preserve original-recorded-principal wording (never balance), maximum-indebtedness wording for revolving lines, confidence gates for rate/maturity, and explicit verification caveats for inferred refinance or probable-clearance states. Keep released/probably-cleared filings visible as muted history with the best available release evidence.
 
+The ownership and debt timeline primarily shows amounts and timing across sales and financing changes, including refinances without a sale.
+
+**Why:** The user explained that this financial history helps understand value between sales; the timeline is not primarily a list of legal filings.
+
+**How to apply:** Prioritize sale prices, recorded borrowing amounts, financing dates and supported refinancing relationships. Keep claim detail secondary. A larger loan is a financing observation, not proof of appreciation or an appraisal; any inferred property value needs a separate, explicit basis.
+
 Liens and judgments in both the debt timeline and historical filings must identify the type and underlying claim when supported, not merely repeat “Lien” or “Judgment.”
 
 **Why:** The user explicitly requested distinguishing foreclosure, contractor liens and other judgments/claims, including historical generic filings.
