@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { preserveAddressUnit } from "@shared/addressUnit";
 import { useLocation } from "wouter";
 import { useGeocodeLookup, useGeocodeAutocomplete, OutsideChicagoError } from "@/hooks/use-runs";
 import { Button } from "@/components/ui/button";
@@ -31,8 +32,9 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
     if (suggestionPickedRef.current) return;
     suggestionPickedRef.current = true;
     setTimeout(() => { suggestionPickedRef.current = false; }, 800);
-    setAddress(addr);
-    handleSearch(addr);
+    const selectedAddress = preserveAddressUnit(addr, address);
+    setAddress(selectedAddress);
+    handleSearch(selectedAddress);
   };
 
   const inputIsUrl = isUrl(address);

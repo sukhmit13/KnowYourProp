@@ -518,6 +518,8 @@ export interface LienResult {
 
 // PIN Lookup Result
 export interface PinLookupResult {
+  matchedUnit?: string;
+  unitCandidates?: Array<{ unit: string; pin: string; address: string }>;
   pin: string | null;
   source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'geo_fallback' | 'cache' | 'none';
   confidence: 'high' | 'medium' | 'low' | 'none';

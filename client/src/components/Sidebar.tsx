@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRun, useGeocodeLookup } from "@/hooks/use-runs";
 import { useQuery } from "@tanstack/react-query";
 import { formatStreetAddress } from "@/lib/formatAddress";
+import { preserveAddressUnit } from "@shared/addressUnit";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -212,12 +213,7 @@ export function Sidebar() {
     setSuggestions([]);
     try {
       const facts = await geocode.mutateAsync({ address: trimmed });
-      const unitMatch = addressValue.match(/\s+(?:Unit|Apt|Ste|Suite|#)\b\s*(\S+)/i);
-      let runAddress = facts.formattedAddress;
-      if (unitMatch) {
-        const unitNum = unitMatch[1].replace(/[,;]+$/, '').toUpperCase();
-        runAddress = facts.formattedAddress.replace(/,/, ` Unit ${unitNum},`);
-      }
+      const runAddress = preserveAddressUnit(facts.formattedAddress, trimmed);
       const run = await createRun.mutateAsync({ address: runAddress });
       try {
         const funnelRaw = sessionStorage.getItem('funnelAnswers');
@@ -252,7 +248,7 @@ export function Sidebar() {
   };
 
   const submitAddress = (addr: string) => {
-    const trimmed = addr.trim();
+    const trimmed = preserveAddressUnit(addr.trim(), addressValue);
     if (!trimmed) return;
     // Non-subscribers (logged-out or single-report) go to preview, no run created
     if (!user || isSingleReport) {
@@ -363,7 +359,7 @@ export function Sidebar() {
                 type="button"
                 onMouseDown={() => { suppressBlurRef.current = true; }}
                 onClick={() => {
-                  setAddressValue(s.place_name);
+                  setAddressValue(preserveAddressUnit(s.place_name, addressValue));
                   setShowSuggestions(false);
                   setSuggestions([]);
                   setHighlightedIdx(-1);

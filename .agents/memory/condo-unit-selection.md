@@ -8,3 +8,9 @@ Offer unit autocomplete only for condos with separately identified unit PINs, no
 **Why:** The user explicitly limited unit autocomplete to condos and explained that other multifamily properties have one PIN associated with the address.
 
 **How to apply:** Require supported condo/unit-parcel evidence before presenting a unit-PIN selector. Do not turn apartment numbers in a single-PIN building into separate properties. Preserve an explicitly entered unit in the search identity without treating it as proof of a separate parcel.
+
+Listing/marketing unit labels can differ from county property-unit labels. Do not equate them through partial string matches, nearest coordinates, or a tax mailing address.
+
+**Why:** A listing explicitly identified a unit while the official parcel-address feed returned different unit labels. The user requires the report's records to belong to the requested unit, not another condo or the rest of the building.
+
+**How to apply:** Require property-specific PIN evidence to establish an alias. Preserve listing units through geocoding and same-building autocomplete; when no exact or verified alias match exists, leave the parcel unresolved rather than substituting one.

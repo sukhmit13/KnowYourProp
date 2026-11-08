@@ -59,6 +59,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
+import { savedReportAddress } from "@shared/addressUnit";
+import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
@@ -1637,8 +1639,13 @@ export default function RunDetail() {
 
   const { data: regularRun, isLoading: isRegularRunLoading } = useRun(isStandaloneReport ? null : id);
   const { data: publicRun, isLoading: isPublicRunLoading } = usePublicRun(isStandaloneReport ? id : null);
-  const run = isStandaloneReport ? publicRun : regularRun;
-  const pinRunKey = `${run?.id ?? ""}:${run?.address ?? ""}`;
+  const storedRun = isStandaloneReport ? publicRun : regularRun;
+  // Restore only an explicitly encoded unit from the saved, same-building listing.
+  // The corrected address is used consistently by the heading and all lookups.
+  const run = useMemo(() => storedRun ? {
+    ...storedRun, address: savedReportAddress(storedRun.address, storedRun.sourceListingUrl),
+  } : storedRun, [storedRun]);
+  const pinRunKey = `unit-identity-v1:${run?.id ?? ""}:${run?.address ?? ""}`;
   const submittedPin = pinSubmission?.runKey === pinRunKey ? pinSubmission.pin : null;
   const setSubmittedPin = useCallback((pin: string | null) => {
     setPinSubmission({ runKey: pinRunKey, pin });
@@ -5199,6 +5206,14 @@ export default function RunDetail() {
           ) : null}
 
           {/* Step 5 — Shape-your-report setup zone (3 optional steps) + accordion top bar */}
+          {run && <CondoUnitNotice
+            address={run.address}
+            pin={countyRecords.pin || undefined}
+            matchedUnit={pinLookupData?.matchedUnit}
+            error={submittedPin ? undefined : pinLookupData?.error}
+            unitCandidates={pinLookupData?.unitCandidates}
+            isLoading={isLoadingPinLookup}
+          />}
           {isReportUnlocked && run?.id && (() => {
             const useType = selectedProjectType || (run as any)?.lastProjectType || null;
             const s1 = !!useType;

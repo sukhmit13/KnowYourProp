@@ -16,6 +16,7 @@ import { LandingHeader } from "@/components/LandingHeader";
 import { Logo } from "@/components/Logo";
 import { CloserSearchBar } from "@/components/CloserSearchBar";
 import { trackEvent } from "@/lib/analytics";
+import { preserveAddressUnit, addressFromRedfinUrl } from "@shared/addressUnit";
 
 interface AreaSuggestion {
   type: 'zip' | 'community';
@@ -365,8 +366,9 @@ export default function Home() {
     if (suggestionPickedRef.current) return;
     suggestionPickedRef.current = true;
     setTimeout(() => { suggestionPickedRef.current = false; }, 800);
-    setAddress(addr);
-    handleSearch(addr);
+    const selectedAddress = preserveAddressUnit(addr, address);
+    setAddress(selectedAddress);
+    handleSearch(selectedAddress);
   };
   const areaSuggestionsRef = useRef<HTMLDivElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -502,15 +504,8 @@ export default function Home() {
         try {
           const result = await extractAddress.mutateAsync(searchInput);
           const facts = await geocode.mutateAsync({ address: result.address });
-          const unitMatch = result.address.match(/\s+(?:Unit|Apt|Ste|Suite|#)\b\s*(\S+)/i);
-          const unitNum = unitMatch ? unitMatch[1].replace(/[,;]+$/, '').toUpperCase() : null;
-          // Accept unit numbers that contain a digit (e.g. "1", "2A", "12C") OR are a single
-          // letter (e.g. "A", "B" for condo units). Reject 2+ letter codes like "ED" which are
-          // Census TIGER feature-class artifacts, not real unit designations.
-          const isRealUnit = !!unitNum && (/\d/.test(unitNum) || /^[A-Z]$/.test(unitNum));
-          const runAddress = isRealUnit
-            ? facts.formattedAddress.replace(/,/, ` Unit ${unitNum},`)
-            : facts.formattedAddress;
+          const listingAddress = preserveAddressUnit(result.address, addressFromRedfinUrl(searchInput) || result.address);
+          const runAddress = preserveAddressUnit(facts.formattedAddress, listingAddress);
           const run = await createRun.mutateAsync({ 
             address: runAddress 
           });
@@ -578,16 +573,7 @@ export default function Home() {
     } else {
       try {
         const facts = await geocode.mutateAsync({ address: searchInput });
-        const unitMatch = searchInput.match(/\s+(?:Unit|Apt|Ste|Suite|#)\b\s*(\S+)/i);
-        let runAddress = facts.formattedAddress;
-        if (unitMatch) {
-          const unitNum = unitMatch[1].replace(/[,;]+$/, '').toUpperCase();
-          // Accept digits (e.g. "1", "2A") or single letter (e.g. "A" for condo).
-          // Reject 2+ letter codes like "ED" — Census TIGER artifacts, not real units.
-          if (/\d/.test(unitNum) || /^[A-Z]$/.test(unitNum)) {
-            runAddress = facts.formattedAddress.replace(/,/, ` Unit ${unitNum},`);
-          }
-        }
+        const runAddress = preserveAddressUnit(facts.formattedAddress, searchInput);
         const run = await createRun.mutateAsync({ 
           address: runAddress 
         });

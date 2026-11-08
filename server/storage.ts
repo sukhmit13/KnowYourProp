@@ -1,4 +1,5 @@
 import { manualPropertyColumns } from "./manualPropertyPatch";
+import { savedReportAddress } from "../shared/addressUnit";
 
 import { db } from "./db";
 import {
@@ -130,7 +131,8 @@ export class DatabaseStorage implements IStorage {
   async getRuns(userId: string): Promise<Run[]> {
     // Case-insensitive: runs.user_id stores emails whose casing can differ
     // from the logged-in account's email (legacy duplicate accounts).
-    return await db.select().from(runs).where(sql`LOWER(${runs.userId}) = ${userId.toLowerCase()}`).orderBy(desc(runs.createdAt));
+    const rows = await db.select().from(runs).where(sql`LOWER(${runs.userId}) = ${userId.toLowerCase()}`).orderBy(desc(runs.createdAt));
+    return rows.map(run => ({ ...run, address: savedReportAddress(run.address, run.sourceListingUrl) }));
   }
 
   async getRun(id: number): Promise<RunWithScenarios | undefined> {
@@ -139,7 +141,7 @@ export class DatabaseStorage implements IStorage {
 
     const runScenarios = await db.select().from(scenarios).where(eq(scenarios.runId, id)).orderBy(desc(scenarios.createdAt));
 
-    return { ...run[0], scenarios: runScenarios };
+    return { ...run[0], address: savedReportAddress(run[0].address, run[0].sourceListingUrl), scenarios: runScenarios };
   }
 
   async createRun(runData: CreateRunRequest & { userId?: string }): Promise<Run> {

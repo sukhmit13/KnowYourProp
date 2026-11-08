@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm';
 import { matchAddress } from './addressMatcher';
 import { parseExemptionHistory } from './exemptionHistory';
 import type { ExemptionRecord } from '../shared/exemptions';
+import { resolveCondoUnitIdentity } from "./condoUnitIdentity";
+import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
 
 const CACHE_DURATION_DAYS = 30;
 const ASSESSOR_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
@@ -66,7 +68,7 @@ function normalizeAddress(address: string): {
 }
 
 function createCacheKey(address: string): string {
-  const normalized = address.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const normalized = "unit_identity_v1_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return normalized;
 }
 
@@ -118,15 +120,7 @@ async function queryAssessorByName(
       console.log(`[ASSESSOR] Matched unit ${normalizedUnit} to PIN: ${pin}`);
       return { pin, confidence: 'high' };
     }
-    const partialMatch = data.find((r: any) => {
-      const apt = (r.property_apt_no || '').trim().toUpperCase();
-      return apt.includes(normalizedUnit) || normalizedUnit.includes(apt);
-    });
-    if (partialMatch) {
-      const pin = partialMatch.pin || partialMatch.pin14 || null;
-      console.log(`[ASSESSOR] Partial unit match ${normalizedUnit} to PIN: ${pin}`);
-      return { pin, confidence: 'medium' };
-    }
+    return { pin: null, confidence: 'low' };
   }
   
   if (data.length === 1) {
@@ -1221,10 +1215,16 @@ export async function resolvePinFromAddress(
   lat?: number,
   lon?: number
 ): Promise<PinLookupResult> {
+  // Resolve unit identity BEFORE accepting any cached PIN or location fallback.
+  const identity = await resolveCondoUnitIdentity(address);
+  if (identity.applies && !identity.pin) return {
+    pin: null, source: "assessor_api", confidence: "none",
+    error: identity.error, unitCandidates: identity.unitCandidates,
+  };
   const cacheKey = createCacheKey(address);
   
   const cached = await getCachedPin(cacheKey);
-  if (cached) {
+  if (cached && (!identity.pin || cached.pin === identity.pin)) {
     if (cached.isNegativeCache) {
       // If we now have coordinates, bypass the negative cache and try the geo fallback —
       // the original lookup likely ran before coordinates were available.
@@ -1282,13 +1282,13 @@ export async function resolvePinFromAddress(
       appealHistory: appealHistory || undefined,
       assessedValues: assessedValues || undefined,
       exemptionHistory: exemptionHistory || undefined,
+      matchedUnit: identity.matchedUnit,
     };
   }
   }
   
-  const unitMatch = address.match(/\s+(?:Unit|Apt|Ste|Suite|#|FL|Floor)\s*(\S+)/i);
-  const unitNumber = unitMatch ? unitMatch[1].replace(/[,;]+$/, '').toUpperCase() : undefined;
-  const addressForLookup = address.replace(/\s+(?:Unit|Apt|Ste|Suite|#|FL|Floor)\s*\S+/gi, '').replace(/\s+/g, ' ').trim();
+  const unitNumber = addressUnit(address) || undefined;
+  const addressForLookup = withoutAddressUnit(address);
   const { houseNumber, streetDirection, streetName } = normalizeAddress(addressForLookup);
   
   if (!houseNumber || !streetName) {
@@ -1300,12 +1300,15 @@ export async function resolvePinFromAddress(
     };
   }
   
-  const result = await lookupPinFromAssessor(houseNumber, streetDirection, streetName, lat, lon, unitNumber);
+  const result = identity.pin ? { pin: identity.pin, confidence: "high" as const }
+    : await lookupPinFromAssessor(houseNumber, streetDirection, streetName, lat, lon, unitNumber);
   
   // Always try to get commercial data for additional property info (building SF, NOI, etc.)
   // Commercial properties often have no building characteristics in the residential API
   console.log('[PIN RESOLVER] Checking commercial dataset for additional property data...');
-  const commercialResult = await lookupPinFromCommercial(houseNumber, streetDirection, streetName);
+  const commercialResult: CommercialLookupResult = identity.pin
+    ? { pin: null, confidence: "low", propertyType: "Condominium unit" }
+    : await lookupPinFromCommercial(houseNumber, streetDirection, streetName);
   
   if (result.pin) {
     // PIN found from assessor API - enrich with commercial data, characteristics, sale history, appeal history, assessed values, and exemptions
@@ -1326,6 +1329,7 @@ export async function resolvePinFromAddress(
     });
     return {
       pin: result.pin,
+      matchedUnit: identity.matchedUnit,
       source: commercialResult.commercialData ? 'assessor_api+commercial' : 'assessor_api',
       confidence: result.confidence,
       propertyType: commercialResult.propertyType,
