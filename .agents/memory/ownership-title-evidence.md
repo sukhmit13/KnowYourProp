@@ -9,6 +9,12 @@ Other-parcel display should be tied to the specific mortgage that includes those
 
 **How to apply:** Preserve the existing companion-address identification approach while separating it from instrument coverage. For each sale, establish its own supported parcel scope; when a multi-parcel transaction has no stated allocation, label the price as combined consideration with the subject-PIN allocation unknown. Never assume equal allocation or comparable scope across sales.
 
+The financial timeline should distinguish individual-parcel mortgages from multi-parcel/portfolio financing and prominently flag portfolio events with an asterisk and an explanation.
+
+**Why:** The user emphasized that entry into portfolio financing changes how the property's debt and value history can be interpreted; the total loan ordinarily has no known allocation to the searched address.
+
+**How to apply:** Attach the scope warning to each supported portfolio event, not just a general footnote. Do not call unknown scope single-parcel, infer property appreciation from portfolio totals, or claim a transition/refinance relationship without supporting evidence.
+
 Debt facts in Ownership & Title must come from the reconciled debt snapshot, never directly from raw recorder mortgage rows. A missing snapshot is an explicit unresolved state, not permission to infer active debt. Failed title searches also remain unknown rather than becoming clear title.
 
 **Why:** Raw mortgage rows do not apply releases, sale-based clearing, lien position, or extraction confidence. Presenting them as active debt can turn historical instruments into apparent current obligations.
