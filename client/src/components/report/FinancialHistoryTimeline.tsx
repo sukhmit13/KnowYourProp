@@ -44,7 +44,7 @@ export function FinancialHistoryTimeline({ events }: FinancialHistoryTimelinePro
                   className={`kyp-fht__event${isForeclosure ? " kyp-fht__event--context" : ""}`}
                   onClick={() => jumpToRecord(event.targetId)}
                   title={`${event.fullRecord}. Jump to the full record.`}
-                  aria-label={`${event.fullRecord}. Jump to the full record.`}
+                  aria-label={`${event.fullRecord}.${event.scopeLabel ? ` Scope: ${event.scopeLabel}.` : ""}${event.scopeWarning ? ` ${event.scopeWarning}` : ""} Jump to the full record.`}
                 >
                   <span className="kyp-fht__event-head">
                     <span className="kyp-fht__event-copy">
@@ -60,6 +60,19 @@ export function FinancialHistoryTimeline({ events }: FinancialHistoryTimelinePro
                       </span>
                     )}
                   </span>
+
+                  {(event.scopeLabel || event.scopeWarning || event.portfolio) && (
+                    <span className={`kyp-fht__scope${event.portfolio ? " kyp-fht__scope--portfolio" : ""}`}>
+                      {(event.scopeLabel || event.portfolio) && (
+                        <span className="kyp-fht__scope-main">
+                          {event.portfolio && <strong className="kyp-fht__scope-asterisk" aria-hidden="true">*</strong>}
+                          {event.scopeLabel && <span className="kyp-fht__scope-label">{event.scopeLabel}</span>}
+                          {event.portfolio && <span className="kyp-fht__portfolio-tag">Portfolio scope</span>}
+                        </span>
+                      )}
+                      {event.scopeWarning && <span className="kyp-fht__scope-warning">{event.scopeWarning}</span>}
+                    </span>
+                  )}
 
                   {event.description && <span className="kyp-fht__description">{event.description}</span>}
 

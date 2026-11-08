@@ -13,12 +13,32 @@ export interface FinancialTimelineEvent {
   status: string;
   targetId: string;
   fullRecord: string;
+  scopeLabel?: string;
+  scopeWarning?: string;
+  portfolio?: boolean;
 }
 
 export interface TimelineSale {
   key: string; ms: number; date: string; price: number; targetId: string;
   description: string; fullRecord: string;
   isTransfer?: boolean; status?: string;
+  sharedDeed?: boolean;
+}
+
+export function mortgageParcelScope(loan: any): { scopeLabel: string; scopeWarning: string; portfolio: boolean } {
+  const pins = Array.isArray(loan.documented_pins)
+    ? [...new Set<string>(loan.documented_pins.filter((pin: unknown): pin is string => typeof pin === "string" && /^\d{14}$/.test(pin)))] : [];
+  if (loan.blanket === true && pins.length > 1) return {
+    scopeLabel: "Portfolio / multi-parcel mortgage*",
+    scopeWarning: "* Covers multiple parcels. This address’s share of the total financing is not stated. Do not compare this amount directly with single-parcel borrowing or sale prices.",
+    portfolio: true,
+  };
+  if (loan.blanket === false && pins.length === 1) return {
+    scopeLabel: "Single-parcel mortgage — one PIN identified",
+    scopeWarning: "Only one PIN is identified in the available records; this does not establish that no other collateral exists.",
+    portfolio: false,
+  };
+  return { scopeLabel: "Parcel scope unconfirmed", scopeWarning: "", portfolio: false };
 }
 
 const token = (value: unknown) => String(value || "record").replace(/[^A-Za-z0-9_-]/g, "-");
@@ -54,6 +74,8 @@ export function buildOwnershipFinancialTimeline(input: {
   const events: FinancialTimelineEvent[] = input.sales.map(sale => ({
     ...sale, kind: "sale", label: sale.isTransfer ? "Transfer recorded" : "Sale recorded", amount: number(sale.price),
     amountLabel: sale.isTransfer ? "Declared transfer amount" : "Declared sale price", terms: [], status: sale.status || "",
+    scopeLabel: sale.sharedDeed ? "Multi-parcel transfer*" : undefined,
+    scopeWarning: sale.sharedDeed ? "* Combined transaction consideration. This address’s price allocation is not stated; prices for different parcel groups are not directly comparable." : undefined,
   }));
   const seen = new Set<string>();
   for (const loan of input.mortgages) {
@@ -75,10 +97,12 @@ export function buildOwnershipFinancialTimeline(input: {
       : loan.cashOutSuspect ? "Possible refinance" : "Mortgage recorded";
     const lender = loan.lender || loan.display_lender || "Lender not identified";
     const targetId = `ownership-debt-${token(doc)}`;
+    const scope = mortgageParcelScope(loan);
     events.push({
       key: `loan-${doc}`, kind: "financing", ...dateInfo(loan.recording_date || loan.recordingDate),
       label, amount, amountLabel: revolving ? "Maximum indebtedness" : "Original recorded principal",
       description: lender, terms: terms(rate, maturity, loan), status, targetId,
+      ...scope,
       fullRecord: `${label} · ${amount == null ? "amount not extracted" : money(amount)} · ${lender} · document ${doc}`,
     });
     for (const mod of loan.modifications || []) {
@@ -93,6 +117,9 @@ export function buildOwnershipFinancialTimeline(input: {
           ...loan, extraction_confidence: mod.extraction_confidence,
         }),
         status: "Existing loan amended — do not add to its original principal", targetId,
+        scopeLabel: "Modification — parcel scope not re-established",
+        portfolio: scope.portfolio,
+        scopeWarning: scope.portfolio ? "* The original mortgage covers multiple parcels. This address’s allocation and any collateral changes in this modification are not established." : undefined,
         fullRecord: `Modification #${modDoc} of mortgage #${doc}`,
       });
     }
@@ -102,6 +129,9 @@ export function buildOwnershipFinancialTimeline(input: {
       label: "Mortgage released", amount: null, amountLabel: "",
       description: `Mortgage #${doc} · ${lender}`, terms: [],
       status: `Release #${release.documentNumber} — payoff amount not published`, targetId,
+      scopeLabel: scope.portfolio ? "Release of portfolio / multi-parcel mortgage*" : undefined,
+      portfolio: scope.portfolio,
+      scopeWarning: scope.portfolio ? "* Historical multi-parcel instrument. This event does not establish a property-specific payoff amount." : undefined,
       fullRecord: `Release #${release.documentNumber} of mortgage #${doc}`,
     });
   }

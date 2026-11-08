@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOwnershipFinancialTimeline } from "./ownershipFinancialTimeline";
+import { buildOwnershipFinancialTimeline, mortgageParcelScope } from "./ownershipFinancialTimeline";
 
 const loan = {
   doc_number: "11111111", recording_date: "2017-04-17", lender: "Example Bank",
@@ -14,6 +14,39 @@ const loan = {
 };
 const build = (overrides: any = {}) => buildOwnershipFinancialTimeline({
   sales: [], mortgages: [], released: [], claims: [], releaseDocuments: [], ...overrides,
+});
+test("portfolio scope is instrument-specific; unknown and contradictory evidence are not single-parcel", () => {
+  const pins = ["17071170240000", "17071170250000"];
+  assert.equal(mortgageParcelScope({ documented_pins: pins, blanket: true }).portfolio, true);
+  assert.match(mortgageParcelScope({ documented_pins: [pins[0]], blanket: false }).scopeLabel, /Single-parcel/);
+  for (const evidence of [{}, { blanket: false }, { documented_pins: pins, blanket: false },
+    { documented_pins: [pins[0], "bad-pin"], blanket: true }]) {
+    assert.equal(mortgageParcelScope(evidence).scopeLabel, "Parcel scope unconfirmed");
+  }
+  const events = build({ mortgages: [
+    { ...loan, modifications: [], documented_pins: [pins[0]], blanket: false },
+    { ...loan, doc_number: "PORTFOLIO", modifications: [], recording_date: "2020-01-01", documented_pins: pins, blanket: true },
+  ] });
+  assert.equal(events[0].portfolio, false);
+  assert.equal(events[1].portfolio, true);
+  assert.match(events[1].scopeWarning!, /share.*not stated.*Do not compare/);
+  assert.equal(events[1].amount, 240000, "total retained without allocating it to the subject");
+});
+test("portfolio modifications and releases qualify scope without asserting new collateral or payoff allocations", () => {
+  const portfolio = { ...loan, documented_pins: ["17071170240000", "17071170250000"], blanket: true,
+    satisfied_by: "RELEASE", satisfy_match: "doc-ref" };
+  const events = build({ mortgages: [portfolio], released: [portfolio],
+    releaseDocuments: [{ documentNumber: "RELEASE", recordedDate: "2024-01-01" }] });
+  assert.match(events[1].scopeWarning!, /collateral changes.*not established/);
+  assert.match(events[2].scopeWarning!, /does not establish a property-specific payoff/);
+});
+test("multi-parcel sale warnings apply only to that transaction, never neighboring dates", () => {
+  const sale = { ms: Date.parse("2010-01-01"), date: "2010", price: 500000, description: "",
+    targetId: "sale", fullRecord: "Sale" };
+  const events = build({ sales: [{ ...sale, key: "earlier" },
+    { ...sale, key: "later", ms: Date.parse("2020-01-01"), sharedDeed: true }] });
+  assert.equal(events[0].scopeWarning, undefined);
+  assert.match(events[1].scopeWarning!, /allocation is not stated/);
 });
 test("financing remains visible without a sale; modifications use their own dates and are not additive debt", () => {
   const events = build({ mortgages: [loan] });

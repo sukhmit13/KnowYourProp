@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SectionNumberContext } from "./AccordionSection";
-import { OwnershipTitleSection } from "./OwnershipTitleSection";
+import { OwnershipTitleSection, deriveSaleHistory } from "./OwnershipTitleSection";
 import { DEBT_RECONCILIATION_VERSION } from "../../../../shared/debtSnapshotVersion";
 
 const subject = "17071170240000";
@@ -56,6 +56,23 @@ assert.ok(!html.includes("Co-parcel title context"), "old explanatory banner is 
 assert.match(html, /Co-parcel detected/);
 assert.match(html, /ownership-loan-scope-SOLO[^]*?17-07-117-024[^]*?only this PIN identified for this loan/);
 assert.match(html, /ownership-loan-scope-BOTH[^]*?17-07-117-024 · 17-07-117-025[^]*?multiple parcels/);
+assert.ok(!html.includes("kyp-coverage-rows"), "mortgage PIN wall is removed from ownership details");
+assert.match(html, /Portfolio \/ multi-parcel mortgage/);
+assert.match(html, /<details class="kyp-recorder-details"><summary>View 2 recorded PINs for this mortgage/);
+const derived = deriveSaleHistory({
+  pinLookupData: { saleHistory: [
+    { docNo: "LATER", saleDate: "2020-02-02", salePrice: 700000 },
+    { docNo: "EARLIER", saleDate: "2010-02-02", salePrice: 300000 },
+  ] },
+  relatedParcels: [{ saleHistory: [{ docNo: "LATER" }], matchReason: "Same deed" }],
+});
+assert.equal(derived.decoratedVM[0].sharedDeed, true);
+assert.equal(derived.decoratedVM[1].sharedDeed, false);
+const unrelatedRecorderSale = deriveSaleHistory({
+  lienData: { deeds: [{ amount: 800000, recordedDate: "2025-02-02", documentNumber: "DIFFERENT" }] },
+  relatedParcels: [{ saleHistory: [{ docNo: "LATER" }], matchReason: "Same deed" }],
+});
+assert.equal(unrelatedRecorderSale.decoratedVM[0].sharedDeed, false, "another shared deed never qualifies a later Recorder sale");
 assert.ok(html.indexOf("Other Recorder instruments") < html.indexOf("Owner liens"), "owner liens follows the existing title subsections");
 assert.match(html, /<span class="n">07\.7<\/span><span class="lbl">Owner liens<\/span>/, "owner liens receives the next subsection number");
 assert.match(html, /button-owner-lien-search/);

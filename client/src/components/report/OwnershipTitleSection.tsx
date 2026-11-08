@@ -4,7 +4,7 @@ import { buildSubsectionNumbers, KypSubhead } from "@/components/report/Accordio
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { filingPresentation, mergePropertyClaims } from "@shared/recorderFilingDetails";
-import { buildOwnershipFinancialTimeline } from "@/lib/ownershipFinancialTimeline";
+import { buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
 import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
 function FilingFacts({ filing }: { filing: any }) {
@@ -144,7 +144,8 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
       return Math.abs(sYear - recYear) === 0; // same year fallback
     }) || null;
   })();
-  const coParcelDocNos = new Set((relatedParcels ?? []).flatMap(rp => (rp.saleHistory ?? []).map(s => s.docNo).filter((d): d is string => !!d)));
+  const docKey = (value: unknown) => String(value ?? "").replace(/[^A-Za-z0-9]/g, "").replace(/^0+/, "");
+  const coParcelDocNos = new Set((relatedParcels ?? []).flatMap(rp => (rp.saleHistory ?? []).map(s => docKey(s.docNo)).filter(Boolean)));
 
   const fmtFull$ = (v: number) => `$${v.toLocaleString('en-US')}`;
   const isTrustName = (n?: string | null) => !!n && /(\bTRUST\b|AS TRUSTEE|LAND TRUST|BANK\s*(&|AND)\s*TRUST)/i.test(n);
@@ -178,7 +179,7 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
         docNo: s.docNo || null,
         docUrl: pinSearchUrl,
         isRecorder: false,
-        sharedDeed: !!(s.docNo && coParcelDocNos.has(s.docNo)),
+        sharedDeed: !!(s.docNo && coParcelDocNos.has(docKey(s.docNo))),
         priceNote: null as string | null,
         trust: false,
         naflag: null as string | null,
@@ -206,7 +207,7 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
       docNo: recorderDeed.documentNumber != null ? String(recorderDeed.documentNumber) : null,
       docUrl: recorderDeed.viewLink || pinSearchUrl,
       isRecorder: true,
-      sharedDeed: (relatedParcels ?? []).some(rp => rp.matchReason?.startsWith('Same deed')),
+      sharedDeed: !!(recorderDeed.documentNumber && coParcelDocNos.has(docKey(recorderDeed.documentNumber))),
       priceNote: correctedSale ? `corrected — public record shows ${fmtFull$(recorderDeed.amount)}` : (isPriceSuspect ? 'amount likely incomplete — verify with the Recorder of Deeds' : null),
       trust: false,
       naflag: null,
@@ -537,6 +538,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       ms: sale.ms,
       date: sale.dateLabel,
       price: sale.price,
+      sharedDeed: sale.sharedDeed,
       isTransfer: sale.trust || sale.price <= 1000,
       status: [sale.naflag, sale.priceNote].filter(Boolean).join(" · "),
       description: `${sale.grantor || "Grantor not recorded"} to ${sale.grantee || "grantee not recorded"}`,
@@ -548,16 +550,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   });
   const financialEventsCount = timelineEvents.filter(event => event.kind !== "foreclosure").length;
   const foreclosureEventsCount = timelineEvents.length - financialEventsCount;
-  const coverageLoans = [...active, ...released].filter((mortgage: any) => mortgage.blanket && mortgage.blanket_pins?.length > 0);
-  const coverageByPin = new Map<string, string[]>();
-  coverageLoans.forEach((mortgage: any) => {
-    const documentNumber = normalizedDocNumber(mortgage);
-    const namedPins: string[] = Array.isArray(mortgage.documented_pins) ? mortgage.documented_pins : [];
-    namedPins.forEach((pin) => {
-      coverageByPin.set(pin, [...(coverageByPin.get(pin) || []), documentNumber]);
-    });
-  });
-  const coverageRows = Array.from(coverageByPin.entries());
+  const hasPortfolioDebt = active.some((mortgage: any) => mortgageParcelScope(mortgage).portfolio);
   const showTimeline = timelineEvents.length > 0 || scopeChanges.length > 0;
   const showHistoricalFilings = titleKnown && historicalLiens.length > 0;
   const subsections = buildSubsectionNumbers([
@@ -576,14 +569,16 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       <div className="kyp-blocks">
         <div className="kyp-block ind">
           <span className="kyp-mt paid">Paid</span>
-          <span className="bv">{latest ? formatMoney(latest.price) : "—"}</span>
-          <span className="bl">Most recent declared sale</span>
+          <span className="bv">{latest ? `${formatMoney(latest.price)}${latest.sharedDeed ? "*" : ""}` : "—"}</span>
+          <span className="bl">Most recent declared sale{latest?.sharedDeed ? " · multi-parcel*" : ""}</span>
           <span className="bd">{latest ? latest.dateLabel : "No qualifying recorded sale"}</span>
+          {latest?.sharedDeed && <span className="bd">* Combined consideration; this address’s allocation is unknown.</span>}
         </div>
         <div className="kyp-block debt">
           <span className="kyp-mt borrowed">Borrowed</span>
-          <span className="bv">{recordedPrincipal != null ? formatMoney(recordedPrincipal) : "—"}</span>
+          <span className="bv">{recordedPrincipal != null ? `${formatMoney(recordedPrincipal)}${hasPortfolioDebt ? "*" : ""}` : "—"}</span>
           <span className="bl">Original recorded principal</span>
+          {hasPortfolioDebt && <span className="bd">* Includes multi-parcel financing; not debt allocated to this address.</span>}
           <span className="bd">
             {!debtSnapshotReady
               ? (isBuildingDebtSnapshot || !isDebtSnapshotFetched ? "Reconciling recorder debt" : "Debt analysis not completed")
@@ -627,7 +622,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       {titleKnown && lienData?.isStale && (
         <div className="kyp-status-empty">Previously retrieved Recorder history is shown while a refresh is pending or unavailable. Check the Recorder directly for recent changes.</div>
       )}
-      {(relatedParcels.length > 0 || coverageRows.length > 0) && (
+      {relatedParcels.length > 0 && (
         <div className="kyp-ownership-coverage" id={relatedParcels.length > 0 ? "asmb-double-lot" : undefined} data-testid="ownership-parcel-coverage">
           <span className="coverage-label">Parcel coverage</span>
           {relatedParcels.length > 0 && (
@@ -635,16 +630,6 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               <b>Co-parcel detected</b>
               {relatedParcels.map((parcel: any) => parcel.formattedAddress || (parcel.pin ? `PIN ${formatPin(String(parcel.pin))}` : null)).filter(Boolean).map((label: string) => ` · ${label}`).join("")}
             </p>
-          )}
-          {coverageRows.length > 0 && (
-            <div className="kyp-coverage-rows">
-              {coverageRows.map(([pin, documentNumbers]) => (
-                <p className="coverage-row" key={`coverage-${pin}`}>
-                  <b>PIN {formatPin(pin)}</b>
-                  <span>{documentNumbers.length === 1 ? "Loan" : "Loans"} {documentNumbers.map(doc => `#${doc}`).join(", ")}</span>
-                </p>
-              ))}
-            </div>
           )}
         </div>
       )}
@@ -687,13 +672,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         <div id={`ownership-sale-${targetToken(sale.docNo || sale.ms)}`} className="kyp-xact" key={`${sale.docNo || sale.ms}-${index}`} data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
           <div className="xtop">
             <span className="xttl">{sale.grantee ? `Transferred to ${sale.grantee}` : "Recorded transfer"}</span>
-            <span className="xamt">{formatMoney(sale.price)}</span>
+            <span className="xamt">{formatMoney(sale.price)}{sale.sharedDeed ? "*" : ""}</span>
           </div>
           <div className="xtags">
             <span className="xtag">{sale.deedType || "Deed"}</span>
             <span className="xtag">{sale.isRecorder ? "Recorder" : "Assessor"}</span>
             {index === 0 && <span className="xtag ok">Most recent</span>}
-            {sale.sharedDeed && <span className="xtag">Shared deed</span>}
+            {sale.sharedDeed && <span className="xtag att">Multi-parcel transfer*</span>}
             {sale.naflag && <span className="xtag att">{sale.naflag}</span>}
           </div>
           <div className="xgrid">
@@ -701,6 +686,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             <div className="xf"><span className="k">To</span><span className="v">{sale.grantee || "Not recorded"}</span></div>
           </div>
           {sale.priceNote && <div className="kyp-otlnote">{sale.priceNote}</div>}
+          {sale.sharedDeed && <div className="kyp-otlnote">* Combined transaction consideration. This address’s price allocation is not stated; prices for different parcel groups are not directly comparable.</div>}
           <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} recordedDate={sale.dateLabel} dateIsApprox={sale.approx} />
         </div>
       ))}
@@ -779,9 +765,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               <div><span className="tk">Position</span><span className="tv sm">{mortgage.position ? `${mortgage.position}` : isCleared ? "Historical" : "Not resolved"}</span></div>
             </div>
             <div className="kyp-loan-scope" data-testid={`ownership-loan-scope-${normalizedDocNumber(mortgage)}`}>
-              <span>Recorder PINs</span>
+              <span>{mortgageParcelScope(mortgage).scopeLabel}</span>
+              {mortgageParcelScope(mortgage).scopeWarning && <p>{mortgageParcelScope(mortgage).scopeWarning}</p>}
               {mortgage.documented_pins?.length > 0
-                ? <b>{mortgage.documented_pins.map(formatPin).join(" · ")}{mortgage.documented_pins.length === 1 ? " · only this PIN identified for this loan" : " · multiple parcels"}</b>
+                ? <details className="kyp-recorder-details">
+                    <summary>View {mortgage.documented_pins.length} recorded PIN{mortgage.documented_pins.length === 1 ? "" : "s"} for this mortgage</summary>
+                    <div className="kyp-recorder-content"><b>{mortgage.documented_pins.map(formatPin).join(" · ")}{mortgage.documented_pins.length === 1 ? " · only this PIN identified for this loan" : " · multiple parcels"}</b></div>
+                  </details>
                 : <b>Not confirmed in the available document or index</b>}
             </div>
             {runway && (
