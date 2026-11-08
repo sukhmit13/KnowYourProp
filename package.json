@@ -4,6 +4,8 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "test:condo-units": "tsx --test shared/addressUnit.test.ts server/condoUnitIdentity.test.ts client/src/lib/countyLookupState.test.tsx",
+    "test:condo-units:browser": "tsx scripts/test-condo-unit-picker.mjs",
     "dev": "NODE_ENV=development tsx server/index.ts",
     "build": "tsx script/build.ts",
     "start": "NODE_ENV=production node dist/index.cjs",

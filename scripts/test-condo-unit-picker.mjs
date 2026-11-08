@@ -47,6 +47,7 @@ const options = [
 ];
 const browser = await chromium.launch({headless:true,...chromiumLaunchOverrides(chromium)});
 try {
+  if (!process.env.CONDO_ENTRY_POINT) {
   for (const width of [1280,390]) {
     const page = await browser.newPage({viewport:{width,height:900}});
     const errors=[],taxPins=[];
@@ -154,6 +155,62 @@ try {
   await winchester.waitForURL("**/preview?address=**");
   assert.equal(new URL(winchester.url()).searchParams.get("address"),"856 N Winchester Ave Unit 2, Chicago, IL 60622");
   await winchester.close();
-  console.log("Condo unit selection: desktop/mobile, exact preselection, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
-  console.log("Live county Winchester regression: Unit 2 preselected, all three units selectable, normalized address retained after mobile touch confirmation.");
+  }
+  for (const entryPoint of ["home","closer","sidebar"]) {
+    if (process.env.CONDO_ENTRY_POINT && process.env.CONDO_ENTRY_POINT!==entryPoint) continue;
+    for (const unit of ["2","02","2W","A","PH","PH-2"]) {
+      console.log(`Checking ${entryPoint} unit ${unit}`);
+      const page=await browser.newPage({viewport:{width:1280,height:900}});
+      const baseAddress="851 N Test Cir, Chicago, IL 60622";
+      const selectedAddress=`851 N Test Cir Unit ${unit}, Chicago, IL 60622`;
+      const pin="17064330459001";
+      await page.route("**/api/auth/me",r=>r.fulfill({status:401,contentType:"application/json",body:"{}"}));
+      await page.route("**/api/runs",r=>r.fulfill({contentType:"application/json",body:"[]"}));
+      await page.route("**/api/compare-history",r=>r.fulfill({contentType:"application/json",body:"[]"}));
+      await page.route("**/api/geocoding/autocomplete?*",r=>r.fulfill({contentType:"application/json",body:JSON.stringify([{address:baseAddress}])}));
+      await page.route("**/api/geocoding/lookup",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({formattedAddress:baseAddress,city:"chicago",lat:41.897,lon:-87.675})}));
+      await page.route("**/api/condo-units",r=>{
+        assert.equal(r.request().postDataJSON().address,selectedAddress);
+        return r.fulfill({contentType:"application/json",body:JSON.stringify({applies:true,pin,matchedUnit:unit,unitCandidates:[{unit,pin,address:`851 N TEST CIR ${unit}`}]})});
+      });
+      await page.goto(entryPoint==="sidebar"?`${origin}/preview?address=${encodeURIComponent(baseAddress)}`:origin);
+      let input;
+      if(entryPoint==="home") input=page.getByTestId("input-address");
+      else if(entryPoint==="closer") input=page.getByTestId("input-closer-address-home-bottom");
+      else {
+        await page.getByTestId("button-new-analysis").click();
+        input=page.getByTestId("input-address-search");
+      }
+      // Mix explicit, bare, lettered and after-city formats through the actual UI.
+      const marker=entryPoint==="home"?`Apt #${unit}`:entryPoint==="closer"?unit:`Unit ${unit}`;
+      await input.fill(`851 N Test Cir ${marker} Chicago, IL 60622`);
+      await input.press("Enter");
+      await page.getByTestId("condo-unit-picker").waitFor().catch(async error=>{
+        await page.screenshot({path:`/tmp/condo-${entryPoint}-failure.png`});
+        throw new Error(`${entryPoint} unit ${unit}: ${error.message}; current URL ${page.url()}`);
+      });
+      assert.equal(await page.getByTestId("select-condo-unit").inputValue(),pin,`${entryPoint} ${unit}`);
+      await page.getByTestId("confirm-condo-unit").click();
+      await page.waitForURL(url=>url.pathname==="/preview"&&url.searchParams.get("address")===selectedAddress);
+      await page.close();
+    }
+  }
+  const ambiguous=await browser.newPage();
+  await ambiguous.route("**/condo-picker-entry.js",r=>r.fulfill({contentType:"application/javascript",body:entry}));
+  await ambiguous.route("**/condo-picker-check",r=>r.fulfill({contentType:"text/html",body:html}));
+  await ambiguous.route("**/api/condo-units",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({
+    applies:true,unitCandidates:[options[0],{...options[0],pin:"17063230431999"},options[1]],
+  })}));
+  await ambiguous.goto(`${origin}/condo-picker-check`);
+  await ambiguous.getByRole("button",{name:"Search exact unit",exact:true}).click();
+  await ambiguous.getByTestId("condo-unit-picker").waitFor();
+  assert.ok(await ambiguous.locator(`option[value="${options[0].pin}"]`).isDisabled());
+  assert.ok(await ambiguous.getByTestId("confirm-condo-unit").isDisabled());
+  assert.ok(await ambiguous.locator(`option[value="${options[1].pin}"]`).isEnabled());
+  await ambiguous.close();
+  if (!process.env.CONDO_ENTRY_POINT) {
+    console.log("Condo unit selection: desktop/mobile, exact preselection, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
+    console.log("Live county Winchester regression: Unit 2 preselected, all three units selectable, normalized address retained after mobile touch confirmation.");
+  }
+  console.log(`${process.env.CONDO_ENTRY_POINT || "All three"} search entry points retain numeric, leading-zero, lettered and hyphenated units; ambiguous county labels cannot be selected.`);
 } finally { await browser.close(); }

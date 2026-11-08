@@ -44,6 +44,47 @@ test("county candidates use current property addresses, not historical labels or
   }
   assert.equal(selectCondoUnit([...candidates, { ...candidates[0], pin: "17063230431009" }], "2B").pin, undefined);
 });
+test("numeric, alphabetic, hyphenated and leading-zero county units all require exact unique matches", () => {
+  const units = ["1", "12", "02", "2W", "12C", "A", "PH", "G", "A-1", "PH-2"];
+  for (const suffix of ["ST", "AVE", "BLVD", "RD", "DR", "CT", "PL", "LN", "TER", "PKWY", "CIR", "HWY", "WAY"]) {
+    const countyRows = units.map((unit, index) => ({
+      pin: `1706433045${String(index + 1).padStart(4, "0")}`, year: "2026",
+      prop_address_full: `851 N TEST ${suffix} ${unit}`,
+    }));
+    const candidates = countyUnitCandidates(countyRows, `851 North Test ${suffix} Chicago, IL`);
+    assert.equal(candidates.length, units.length);
+    for (const [index, unit] of units.entries()) {
+      assert.equal(selectCondoUnit(candidates, unit).pin, countyRows[index].pin, `${suffix} ${unit}`);
+      const fragment = unit.slice(0, -1) || "unknown";
+      if (!units.includes(fragment)) assert.equal(selectCondoUnit(candidates, fragment).pin, undefined);
+    }
+    assert.equal(selectCondoUnit(candidates, "2").pin, undefined);
+    assert.equal(selectCondoUnit(candidates, "PH2").pin, undefined);
+  }
+});
+test("full directions, repeated whitespace and suffix aliases normalize before a county query", async () => {
+  const original = globalThis.fetch;
+  let queries = 0;
+  try {
+    globalThis.fetch = (async (input: any) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes("3723-97qp")) {
+        queries++;
+        assert.equal(url.searchParams.get("$where"), "upper(prop_address_full) like '851 N TEST%' AND prop_address_city_name='CHICAGO'");
+        return new Response(JSON.stringify([{pin:"17064330459001",year:"2026",prop_address_full:"851 N TEST CIR PH"}]));
+      }
+      return new Response(JSON.stringify([{pin:"17064330459001"}]));
+    }) as typeof fetch;
+    for (const input of ["851   North Test Circle Chicago Unit PH, IL", "851 N. Test Cir. Apt #PH, Chicago, IL", "851 N Test Cir PH, Chicago, IL"]) {
+      assert.equal((await resolveCondoUnitIdentity(input)).pin, "17064330459001");
+    }
+    assert.equal(queries, 1);
+    const conflict = await resolveCondoUnitIdentity("851 N Test Cir Unit PH Unit A, Chicago, IL");
+    assert.equal(conflict.pin, undefined);
+    assert.match(conflict.error!, /conflicting/);
+    assert.equal(queries, 1);
+  } finally { globalThis.fetch = original; }
+});
 test("unit identity fails closed on mismatch, and only classified condo units are suggested", async () => {
   const original = globalThis.fetch;
   try {

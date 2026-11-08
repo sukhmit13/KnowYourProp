@@ -11,9 +11,8 @@ export function formatAddress(address: string): string {
   // Remove ", UNITED STATES" suffix if present
   formatted = formatted.replace(/,?\s*UNITED STATES$/i, '');
 
-  // Strip Census geocoder unit codes that are letters-only (e.g. "UNIT ED", "UNIT A")
-  // Real unit numbers contain digits (e.g. "UNIT 3B", "UNIT 12C") and are preserved
-  formatted = formatted.replace(/,?\s+UNIT\s+[A-Z]{1,4}(?![A-Z0-9])/g, '');
+  // Letter-only condo labels (A, PH, G, etc.) are legitimate identities.
+  // Geocoder artifacts are handled at ingestion, never inferred by this formatter.
   
   // Map of abbreviations that should have periods
   const abbreviations: Record<string, string> = {

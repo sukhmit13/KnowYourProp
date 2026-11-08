@@ -549,6 +549,7 @@ export function Sidebar() {
           </div>,
           document.body
         )}
+        <CondoUnitPicker {...condoUnits.pickerProps} />
       </div>
     );
   }

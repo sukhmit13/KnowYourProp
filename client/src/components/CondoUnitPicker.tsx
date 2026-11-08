@@ -61,7 +61,9 @@ export function CondoUnitPicker({
     ? options.some((option) => normalizeUnit(option.unit) === normalizeUnit(requested))
     : true;
   const hasSelectedOption = options.some((option) => option.pin === selectedPin);
-  const canConfirm = !isLoading && Boolean(selectedPin) && hasSelectedOption;
+  const selectedOption = options.find(option => option.pin === selectedPin);
+  const uniquelyIdentified = selectedOption && options.filter(option => option.unit === selectedOption.unit).length === 1;
+  const canConfirm = !isLoading && Boolean(selectedPin) && hasSelectedOption && Boolean(uniquelyIdentified);
 
   return (
     <Dialog
@@ -124,7 +126,7 @@ export function CondoUnitPicker({
             >
               <option value="">Choose a unit</option>
               {options.map((option) => (
-                <option key={option.pin} value={option.pin}>
+                <option key={`${option.pin}-${option.unit}`} value={option.pin} disabled={options.filter(candidate => candidate.unit === option.unit).length !== 1}>
                   Unit {option.unit} · PIN {formatPin(option.pin)}
                   {option.address.trim() && option.address.trim() !== address.trim()
                     ? ` · ${option.address}`

@@ -86,6 +86,7 @@ export function useCondoUnitSearch() {
     onConfirm: () => {
       const option = state.options.find(candidate => candidate.pin === state.selectedPin);
       if (!option || state.isLoading) return;
+      if (state.options.filter(candidate => candidate.unit === option.unit).length !== 1) return;
       const address = withAddressUnit(state.address, option.unit);
       confirmed.current.add(address);
       setState(previous => ({ ...previous, open: false }));

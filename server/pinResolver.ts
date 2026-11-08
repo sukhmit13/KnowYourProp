@@ -68,7 +68,7 @@ function normalizeAddress(address: string): {
 }
 
 function createCacheKey(address: string): string {
-  const normalized = "unit_identity_v1_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const normalized = "unit_identity_v2_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return normalized;
 }
 

@@ -26,3 +26,9 @@ Upstream search addresses can omit the comma before Chicago and place the unit a
 **Why:** A real condo search returned an address in that shape despite the county publishing an exact unit and PIN. Equivalent address strings share cache identities, so an incorrectly formed query can also contaminate a correctly punctuated lookup.
 
 **How to apply:** Normalize the street/locality boundary before both querying and caching. Preserve Chicago when it is the street name. An unavailable unit list must be described as unverified, not as proof of a missing unit or multiple condo records.
+
+Unit identity is not restricted to numbers: preserve alphabetic labels, hyphens and leading zeros exactly. Unit choices must come from condo evidence, not broad address-autocomplete matches.
+
+**Why:** The prior geocoder-artifact workaround assumed real units contain digits, which is not a valid domain constraint. Partial matching also risks substituting a different property.
+
+**How to apply:** Keep geocoder cleanup separate from user/county unit identity. Require exact unique county matches; ambiguous labels stay unselectable rather than silently choosing a PIN.

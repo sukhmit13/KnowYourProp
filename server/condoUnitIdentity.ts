@@ -1,4 +1,4 @@
-import { addressUnit, buildingAddressKey, propertyStreetAddress, withoutAddressUnit } from "../shared/addressUnit";
+import { addressUnit, buildingAddressKey, normalizedStreetAddress, withoutAddressUnit } from "../shared/addressUnit";
 
 export interface UnitCandidate { unit: string; pin: string; address: string }
 export interface UnitIdentity {
@@ -20,11 +20,8 @@ export function countyUnitCandidates(rows: Row[], building: string): UnitCandida
   }
   return Array.from(latest.values()).flatMap(row => {
     const raw = row.prop_address_full.toUpperCase().trim();
-    const explicit = addressUnit(raw);
-    // County parcel-address rows often omit the literal "UNIT".
-    const suffix = raw.match(/\s(?:ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|CT|COURT|PL|PLACE|LN|LANE|TER|TERRACE|PKWY|PARKWAY)\.?\s+([A-Z0-9-]+)$/);
-    const unit = explicit || suffix?.[1];
-    const base = explicit ? withoutAddressUnit(raw) : suffix ? raw.slice(0, raw.lastIndexOf(unit!)).trim() : raw;
+    const unit = addressUnit(raw);
+    const base = withoutAddressUnit(raw);
     return unit && buildingAddressKey(base) === buildingAddressKey(building)
       ? [{ unit, pin: row.pin, address: raw }] : [];
   }).sort((a, b) => a.unit.localeCompare(b.unit, undefined, { numeric: true }));
@@ -46,14 +43,17 @@ const pending = new Map<string, Promise<UnitIdentity>>();
 
 export async function resolveCondoUnitIdentity(address: string): Promise<UnitIdentity> {
   const unit = addressUnit(address);
-  const base = propertyStreetAddress(address).toUpperCase().replace(/\./g, "").trim();
+  if (!unit && /(?:\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b|#)/i.test(address)) {
+    return { applies: true, error: "The unit designation is incomplete or conflicting. Check the address before selecting a parcel." };
+  }
+  const base = normalizedStreetAddress(address);
   const key = `${buildingAddressKey(base)}:${unit || ""}`;
   const saved = cache.get(key);
   if (saved && saved.expires > Date.now()) return saved.value;
   if (pending.has(key)) return pending.get(key)!;
   const work = (async (): Promise<UnitIdentity> => {
     try {
-      const street = base.match(/^(\d+)\s+(?:(N|S|E|W)\s+)?(.+?)(?:\s+(?:ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|CT|COURT|PL|PLACE|LN|LANE|TER|TERRACE|PKWY|PARKWAY))?$/);
+      const street = base.match(/^(\d+)\s+(?:(N|S|E|W)\s+)?(.+?)(?:\s+(?:ST|AVE|BLVD|RD|DR|CT|PL|LN|TER|PKWY|HWY|CIR|WAY))?$/);
       if (!street) return unit ? { applies: true, error: "The unit address could not be verified. No parcel was selected." } : { applies: false };
       const prefix = `${street[1]} ${street[2] ? street[2] + " " : ""}${street[3]}`.replace(/'/g, "''");
       const params = new URLSearchParams({

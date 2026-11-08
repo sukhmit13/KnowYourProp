@@ -6,6 +6,7 @@ import { getOfficialCCAP } from "./ccapRefresh";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Run } from "@shared/schema";
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
+import { preserveAddressUnit, withoutAddressUnit } from "../shared/addressUnit";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api, errorSchemas } from "@shared/routes";
@@ -3667,10 +3668,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json(suggestions);
       }
 
-      const unitPattern = /\s+(Unit|Apt|Ste|Suite|#|FL|Floor)\s*([A-Za-z0-9-]+)/i;
-      const unitMatch = q.match(unitPattern);
-      const typedUnit = unitMatch ? unitMatch[2].toUpperCase() : '';
-      const queryForGeocoder = unitMatch ? q.slice(0, unitMatch.index) + q.slice(unitMatch.index! + unitMatch[0].length) : q;
+      const queryForGeocoder = withoutAddressUnit(q);
 
       const encodedQ = encodeURIComponent(`${queryForGeocoder}, Chicago, IL`);
       const url = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodedQ}&benchmark=Public_AR_Current&format=json`;
@@ -3692,69 +3690,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       for (const m of matches) {
         const baseAddress = stripCensusUnitArtifact(m.matchedAddress as string);
-        const commaIdx = baseAddress.indexOf(',');
-        const streetPart = commaIdx !== -1 ? baseAddress.slice(0, commaIdx).trimEnd() : baseAddress;
-        const cityPart = commaIdx !== -1 ? baseAddress.slice(commaIdx) : '';
-
-        try {
-          const streetMatch = streetPart.match(/^(\d+\s+(?:[NSEW]\.?\s+)?[A-Z]+)/i);
-          const searchPrefix = streetMatch ? streetMatch[1].replace(/'/g, "''") : streetPart.replace(/'/g, "''");
-          const whereClause = `property_address like '${searchPrefix}%'`;
-          const assessorUrl = `https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json?$limit=200&$select=property_apt_no&$where=${encodeURIComponent(whereClause)}`;
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 4000);
-          const assessorRes = await fetch(assessorUrl, { signal: controller.signal });
-          clearTimeout(timeout);
-          
-          if (assessorRes.ok) {
-            const units: any[] = await assessorRes.json();
-            const unitNumbers = Array.from(new Set(
-              units
-                .map((u: any) => (u.property_apt_no || '').trim().toUpperCase())
-                .filter((u: string) => u.length > 0)
-            )).sort((a: string, b: string) => {
-              const aNum = parseInt(a), bNum = parseInt(b);
-              if (!isNaN(aNum) && !isNaN(bNum)) return aNum - bNum;
-              return a.localeCompare(b, undefined, { numeric: true });
-            });
-            
-            if (unitNumbers.length > 1) {
-              if (typedUnit) {
-                const filtered = unitNumbers.filter(u => u.startsWith(typedUnit) || u === typedUnit);
-                const unitsToShow = filtered.length > 0 ? filtered : unitNumbers.filter(u => u.includes(typedUnit));
-                for (const unit of unitsToShow.slice(0, 15)) {
-                  allSuggestions.push({ address: `${streetPart} Unit ${unit}${cityPart}` });
-                }
-                if (unitsToShow.length === 0) {
-                  allSuggestions.push({ address: `${streetPart} Unit ${typedUnit}${cityPart}` });
-                }
-              } else {
-                allSuggestions.push({ address: baseAddress });
-                for (const unit of unitNumbers.slice(0, 10)) {
-                  allSuggestions.push({ address: `${streetPart} Unit ${unit}${cityPart}` });
-                }
-              }
-            } else {
-              if (typedUnit) {
-                allSuggestions.push({ address: `${streetPart} Unit ${typedUnit}${cityPart}` });
-              } else {
-                allSuggestions.push({ address: baseAddress });
-              }
-            }
-          } else {
-            if (typedUnit) {
-              allSuggestions.push({ address: `${streetPart} Unit ${typedUnit}${cityPart}` });
-            } else {
-              allSuggestions.push({ address: baseAddress });
-            }
-          }
-        } catch (assessorErr) {
-          if (typedUnit) {
-            allSuggestions.push({ address: `${streetPart} Unit ${typedUnit}${cityPart}` });
-          } else {
-            allSuggestions.push({ address: baseAddress });
-          }
-        }
+        // Address suggestions are not condo evidence. Preserve the requested
+        // identity; offer unit choices only in the county-verified condo picker.
+        allSuggestions.push({ address: preserveAddressUnit(baseAddress, q) });
       }
 
       console.log(`Found ${allSuggestions.length} suggestions for "${q}"`);
@@ -3833,7 +3771,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const { address } = api.geocoding.lookup.input.parse(req.body);
 
       // Strip unit/apt/suite numbers for consistent caching and lookups
-      const stripUnit = (addr: string) => addr.replace(/\s+(APT|UNIT|STE|SUITE|#|FL|FLOOR)\s*\S+/gi, '').replace(/\s+/g, ' ').trim();
+      const stripUnit = withoutAddressUnit;
 
       // Normalize long-form addresses (Apple Maps autofill, Google Maps copy-paste, etc.)
       const normalizeAddressInput = (addr: string) => addr
@@ -3928,9 +3866,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           aduZoneLimitations: cachedCity === 'philadelphia' ? null : (aduResult?.limitations || null),
           neighborhood: cachedCity === 'philadelphia' ? null : neighborhood,
           formattedAddress: (() => {
-            const userSpecifiedUnit = /\b(unit|apt\.?|#|ste\.?|suite)\s*[a-z0-9\-]+/i.test(address);
-            const raw = cached.address.toUpperCase().replace(/,\s*(\d{5})/, ', $1');
-            return userSpecifiedUnit ? raw : raw.replace(/,?\s+UNIT\s+[A-Z0-9\-]+/i, '');
+            const raw = withoutAddressUnit(cached.address.toUpperCase()).replace(/,\s*(\d{5})/, ', $1');
+            return preserveAddressUnit(raw, address);
           })(),
           city: cachedCity,
         });
@@ -3946,7 +3883,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         }
         
         // Cache using Census formatted address (clean, no unit numbers)
-        const cacheAddress = result.formattedAddress ? result.formattedAddress.toLowerCase().trim() : strippedAddress;
+        const cacheAddress = result.formattedAddress ? withoutAddressUnit(result.formattedAddress).toLowerCase().trim() : strippedAddress;
         const zoningValid = result.zoning && !result.zoning.toLowerCase().includes('unavailable');
         await storage.cacheGeocode({
           address: cacheAddress,
@@ -3961,7 +3898,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         });
 
         const liveNeighborhood = lookupNeighborhoodByCoordinates(result.lat, result.lon);
-        res.json({ ...result, neighborhood: liveNeighborhood });
+        res.json({
+          ...result, neighborhood: liveNeighborhood,
+          formattedAddress: preserveAddressUnit(withoutAddressUnit(result.formattedAddress), address),
+        });
       } catch (err: any) {
         console.error("Geocoding error:", err.message);
         res.status(400).json({ message: err.message || "Failed to geocode address" });

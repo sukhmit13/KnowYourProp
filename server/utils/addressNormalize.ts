@@ -1,3 +1,5 @@
+import { addressUnit } from "../../shared/addressUnit";
+
 /**
  * Canonical address normalization utilities.
  *
@@ -11,20 +13,19 @@
  * Critically, the keyword match uses \b on BOTH sides so "United States" is
  * never mistaken for a unit designation (the historical root-cause bug).
  *
- * Only unit codes that contain at least one digit are considered "user-specified"
- * because real Chicago unit numbers always include a digit.
+ * Letter-only and hyphenated condo labels are also valid user-specified units.
  */
 export function hasUserSpecifiedUnit(address: string): boolean {
-  return /\b(?:unit|apt\.?|ste\.?|suite|#)\b\s*[a-z0-9]*\d[a-z0-9]*/i.test(address);
+  return addressUnit(address) !== null;
 }
 
 /**
  * Strips letter-only UNIT codes injected by the Census TIGER geocoder
  * (e.g. "UNIT ED", "UNIT FL") from a matched address string.
  *
- * Real unit numbers always contain at least one digit ("Unit 2", "Unit 12C")
- * and are left untouched.  Single-letter condo designations ("Unit A") are
- * preserved because they ARE legitimate unit identifiers.
+ * Use only on raw geocoder output when no unit was supplied by the user,
+ * never on user input or county property addresses: PH and other letters
+ * can also be legitimate unit identifiers.
  *
  * The negative lookahead (?![A-Z0-9]) ensures we only remove codes that are
  * entirely letters — two or more uppercase letters with no trailing digit.

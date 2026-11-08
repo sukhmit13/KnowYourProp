@@ -1,17 +1,40 @@
-/** Unit identity is user input, not a geocoder inference. */
+const STREET_SUFFIXES: Record<string, string> = {
+  ST: "ST", STREET: "ST", AVE: "AVE", AVENUE: "AVE", BLVD: "BLVD", BOULEVARD: "BLVD",
+  RD: "RD", ROAD: "RD", DR: "DR", DRIVE: "DR", CT: "CT", COURT: "CT",
+  PL: "PL", PLACE: "PL", LN: "LN", LANE: "LN", TER: "TER", TERRACE: "TER",
+  PKWY: "PKWY", PARKWAY: "PKWY", HWY: "HWY", HIGHWAY: "HWY",
+  CIR: "CIR", CIRCLE: "CIR", WAY: "WAY",
+};
+const STREET_SUFFIX_PATTERN = Object.keys(STREET_SUFFIXES).sort((a, b) => b.length - a.length).join("|");
+const EXPLICIT_UNIT = /(?:\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b\.?\s*(?:#\s*)?|#\s*)([A-Z0-9]+(?:-[A-Z0-9]+)*)(?=\s|,|;|$)/gi;
+const BARE_UNIT = new RegExp(`\\b(?:${STREET_SUFFIX_PATTERN})\\.?\\s+([A-Z0-9]+(?:-[A-Z0-9]+)*)$`, "i");
+
+/** Unit identity is user input, not a geocoder inference. No partial/alias matches. */
 export function addressUnit(address: string): string | null {
-  const match = address.match(/(?:\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b\.?\s*|#\s*)([A-Z0-9][A-Z0-9-]*)(?=\s|,|;|$)/i);
-  return match ? match[1].toUpperCase() : null;
+  const explicit = Array.from(address.matchAll(new RegExp(EXPLICIT_UNIT))).map(match => match[1].toUpperCase());
+  // Conflicting designators must not silently pick the first unit.
+  if (explicit.length) return new Set(explicit).size === 1 ? explicit[0] : null;
+  const street = normalizeLocality(address).split(",")[0].trim();
+  return street.match(BARE_UNIT)?.[1].toUpperCase() || null;
 }
 
 export function withoutAddressUnit(address: string): string {
-  return address.replace(/(?:\s*,?\s*\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b\.?\s*|\s*#\s*)[A-Z0-9][A-Z0-9-]*(?=\s|,|;|$)/gi, "").trim();
+  const explicit = Array.from(address.matchAll(new RegExp(EXPLICIT_UNIT)));
+  if (explicit.length) {
+    return address.replace(new RegExp(EXPLICIT_UNIT), "").replace(/\s+,/g, ",")
+      .replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim();
+  }
+  const normalized = normalizeLocality(address);
+  const comma = normalized.indexOf(",");
+  const street = (comma < 0 ? normalized : normalized.slice(0, comma)).trim();
+  const bare = street.match(BARE_UNIT);
+  return bare ? street.slice(0, street.length - bare[1].length).trim() + (comma < 0 ? "" : normalized.slice(comma)) : address.trim();
 }
 
 /** Some listing/geocoder addresses omit the separator before the city. */
 function normalizeLocality(address: string): string {
   return address.replace(
-    /(\b(?:ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|CT|COURT|PL|PLACE|LN|LANE|TER|TERRACE|PKWY|PARKWAY)\.?)\s+CHICAGO\b(?:\s*,\s*|\s+|$)/i,
+    new RegExp(`(\\b(?:${STREET_SUFFIX_PATTERN})\\.?(?:\\s+[A-Z0-9]+(?:-[A-Z0-9]+)*)?)\\s+CHICAGO\\b(?:\\s*,\\s*|\\s+(?=IL\\b|ILLINOIS\\b|\\d{5}\\b)|$)`, "i"),
     "$1, Chicago, ",
   ).replace(/,\s*$/, "").trim();
 }
@@ -20,15 +43,17 @@ export function propertyStreetAddress(address: string): string {
   return normalizeLocality(withoutAddressUnit(address)).split(",")[0].trim();
 }
 
+/** A query and its cache key must use the same direction/suffix normalization. */
+export function normalizedStreetAddress(address: string): string {
+  return propertyStreetAddress(address).toUpperCase().replace(/\./g, "")
+    .replace(/\b(NORTH|SOUTH|EAST|WEST)\b/g, word => word[0])
+    .replace(new RegExp(`\\b(${STREET_SUFFIX_PATTERN})$`), word => STREET_SUFFIXES[word])
+    .replace(/\s+/g, " ").trim();
+}
+
 /** Match a building without conflating neighboring house numbers or streets. */
 export function buildingAddressKey(address: string): string {
-  return propertyStreetAddress(address).toUpperCase()
-    .replace(/\b(NORTH|SOUTH|EAST|WEST)\b/g, word => word[0])
-    .replace(/\b(STREET|AVENUE|BOULEVARD|ROAD|DRIVE|COURT|PLACE|LANE|TERRACE|PARKWAY)\b/g, word => ({
-      STREET: "ST", AVENUE: "AVE", BOULEVARD: "BLVD", ROAD: "RD", DRIVE: "DR",
-      COURT: "CT", PLACE: "PL", LANE: "LN", TERRACE: "TER", PARKWAY: "PKWY",
-    }[word]!))
-    .replace(/[^A-Z0-9]/g, "");
+  return normalizedStreetAddress(address).replace(/[^A-Z0-9]/g, "");
 }
 
 export function withAddressUnit(address: string, unit: string): string {

@@ -1904,7 +1904,7 @@ interface PinLookupResult {
 
 export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number) {
   return useQuery<PinLookupResult | null>({
-    queryKey: ['/api/pins/resolve', 'unit-identity-v1', address, lat ?? null, lon ?? null],
+    queryKey: ['/api/pins/resolve', 'unit-identity-v2', address, lat ?? null, lon ?? null],
     enabled: !!address && address.length > 5,
     retry: 1,
     queryFn: async () => {
