@@ -9,11 +9,11 @@ Debt facts in Ownership & Title must come from the reconciled debt snapshot, nev
 
 **How to apply:** Preserve original-recorded-principal wording (never balance), maximum-indebtedness wording for revolving lines, confidence gates for rate/maturity, and explicit verification caveats for inferred refinance or probable-clearance states. Keep released/probably-cleared filings visible as muted history with the best available release evidence.
 
-Judgments in the debt timeline must explain what the judgment concerns when the recorded document states it, not merely repeat “Judgment.”
+Liens and judgments in both the debt timeline and historical filings must identify the type and underlying claim when supported, not merely repeat “Lien” or “Judgment.”
 
-**Why:** The user explicitly requested that judgments be identified by what they are for.
+**Why:** The user explicitly requested distinguishing foreclosure, contractor liens and other judgments/claims, including historical generic filings.
 
-**How to apply:** Use document-supported cause, creditor/debtor, court/case and recorded amount; never assume grantor/grantee roles or infer the cause from names. An unstated cause stays explicitly unspecified. Recorded amounts are not confirmed unpaid balances, and historical/released filings retain their qualifications.
+**How to apply:** Use document-supported type/cause, creditor/debtor, court/case and recorded amount; never assume grantor/grantee roles or infer the cause from names. Unidentified types and unstated causes stay explicitly unspecified. Include proceedings as distinct timeline events, not mortgage borrowing or confirmed debt. Keep release evidence and historical qualifications visible, and owner-name results separate.
 
 Verified Recorder “Prior Documents” links must supplement PDF-extracted release references during reconciliation.
 

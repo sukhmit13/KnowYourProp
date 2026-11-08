@@ -10,7 +10,7 @@ const loan = { doc_number: "11111111", lender: "Example Bank", effective_amount:
   original_interest_rate: 3.25, original_maturity_date: "2025-05-01",
   effective_interest_rate: 4.75, effective_maturity_date: "2027-05-01", maturity_source: "recorded",
   extraction_confidence: "high", is_credit_line: false, recording_date: "2017-04-17" };
-const snap = { schema_version: 4, reconciliation_version: 2, active: [loan], satisfied: [],
+const snap = { schema_version: 4, reconciliation_version: 3, active: [loan], satisfied: [],
   cleared_by_sale: [], combined_recorded_debt: 400000 };
 const render = (props: any = {}) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}>
@@ -70,6 +70,8 @@ const judgment = {
   amount: 25000, extraction_confidence: "high",
   judgment_details: { basis: "breach of contract", creditor: "Example Creditor",
     debtor: "Example Debtor", court: "Circuit Court", case_number: "2025-L-123" },
+  filing_details: { document_title: "Memorandum of Judgment", basis: "breach of contract", creditor: "Example Creditor",
+    debtor: "Example Debtor", court: "Circuit Court", case_number: "2025-L-123" },
 };
 const judgmentIndex = {
   documentNumber: "44444444", documentType: "Memorandum of Judgment",
@@ -78,8 +80,8 @@ const judgmentIndex = {
 test("judgment timeline explains the cause and full record exposes the supported facts", () => {
   const html = render({ debtSnapRec: { snap: { ...snap, liens: [judgment] } },
     lienData: { searchVerified: true, documents: [judgmentIndex], liens: [judgmentIndex] } });
-  assert.match(html, /Memorandum of Judgment — breach of contract/);
-  assert.match(html, /Judgment concerns/);
+  assert.match(html, /Judgment lien — breach of contract/);
+  assert.match(html, /What this filing concerns/);
   assert.match(html, /Example Creditor/);
   assert.match(html, /Example Debtor/);
   assert.match(html, /Circuit Court · 2025-L-123/);
@@ -90,7 +92,7 @@ test("judgment timeline explains the cause and full record exposes the supported
 test("unknown judgments say the cause is unspecified instead of guessing from the index", () => {
   const html = render({ debtSnapRec: { snap },
     lienData: { searchVerified: true, documents: [judgmentIndex], liens: [judgmentIndex] } });
-  assert.match(html, /Memorandum of Judgment — Not specified in the available recorded document/);
+  assert.match(html, /Judgment lien — underlying claim not specified/);
   assert.match(html, /Judgment creditor<\/span><span class="v">Not identified/);
   assert.doesNotMatch(html, /breach of contract/);
 });
@@ -107,6 +109,32 @@ test("historical judgments retain details and release evidence", () => {
 test("document-identified judgment is retained when the coarse index omitted it from liens", () => {
   const html = render({ debtSnapRec: { snap: { ...snap, liens: [judgment] } },
     lienData: { searchVerified: true, documents: [judgmentIndex], liens: [] } });
-  assert.match(html, /Judgment concerns/);
+  assert.match(html, /What this filing concerns/);
   assert.match(html, /breach of contract/);
+});
+
+test("historical generic liens show contractor identity and cause without losing their release", () => {
+  const claim = { ...judgment, doc_type: "mechanics_lien",
+    filing_details: { document_title: "Mechanics Lien", basis: "labor and materials",
+      creditor: "Example Construction", debtor: "Example Owner", court: null, case_number: null } };
+  const html = render({ debtSnapRec: { snap: { ...snap, claim_documents: [claim], liens: [claim] } },
+    lienData: { searchVerified: true, documents: [
+      { ...judgmentIndex, documentType: "LIEN", category: "lien" },
+      { documentNumber: "55555555", category: "release", releasesDocNumbers: ["44444444"] },
+    ], liens: [] } });
+  assert.match(html, /Contractor \/ mechanic’s lien — labor and materials/);
+  assert.match(html, /Example Construction/);
+  assert.match(html, /Release document #55555555/);
+  assert.match(html, /Historical filings/);
+  assert.match(html, /Prior claim/);
+});
+test("foreclosure and litigation filings appear as proceedings and click through to full records", () => {
+  const foreclosure = { ...judgment, doc_type: "foreclosure",
+    filing_details: { ...judgment.filing_details, document_title: "Complaint to Foreclose Mortgage", basis: "default under the mortgage" } };
+  const html = render({ debtSnapRec: { snap: { ...snap, claim_documents: [foreclosure], distress: [foreclosure] } },
+    lienData: { searchVerified: true, documents: [{ ...judgmentIndex, documentType: "FORECLOSURE", category: "foreclosure" }], liens: [] } });
+  assert.match(html, /Proceeding/);
+  assert.match(html, /Foreclosure proceeding — default under the mortgage/);
+  assert.match(html, /ownership-claim-44444444/);
+  assert.match(html, /not mortgage borrowing or confirmed unpaid balances/);
 });

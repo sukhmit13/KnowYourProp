@@ -3,17 +3,19 @@ import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
-import { isJudgmentRecord, judgmentPresentation } from "@shared/judgmentDetails";
+import { filingPresentation, mergePropertyClaims } from "@shared/recorderFilingDetails";
 
-function JudgmentFacts({ doc }: { doc: any }) {
-  const facts = judgmentPresentation(doc);
+function FilingFacts({ filing }: { filing: any }) {
+  const facts = filingPresentation(filing, filing.extracted);
+  const judgment = /judgment/i.test(facts.title);
   return (
-    <div className="xgrid" data-testid="judgment-details">
-      <div className="xf"><span className="k">Judgment concerns</span><span className="v">{facts.basis}</span></div>
-      <div className="xf"><span className="k">Judgment creditor</span><span className="v">{facts.creditor}</span></div>
-      <div className="xf"><span className="k">Judgment debtor</span><span className="v">{facts.debtor}</span></div>
+    <div className="xgrid" data-testid="filing-details">
+      <div className="xf"><span className="k">What this filing concerns</span><span className="v">{facts.basis}</span></div>
+      <div className="xf"><span className="k">{judgment ? "Judgment creditor" : "Claimant / plaintiff"}</span><span className="v">{facts.claimant}</span></div>
+      <div className="xf"><span className="k">{judgment ? "Judgment debtor" : "Named debtor / defendant"}</span><span className="v">{facts.debtor}</span></div>
       <div className="xf"><span className="k">Court / case</span><span className="v">{facts.court} · {facts.caseNumber}</span></div>
-      <div className="xf"><span className="k">Recorded judgment amount</span><span className="v">{facts.amount == null ? "Not extracted" : formatMoney(facts.amount)} — not a confirmed unpaid balance</span></div>
+      <div className="xf"><span className="k">{judgment ? "Recorded judgment amount" : "Stated claim amount"}</span><span className="v">{facts.amount == null ? "Not extracted" : formatMoney(facts.amount)} — not a confirmed unpaid balance</span></div>
+      <div className="xf"><span className="k">Recorder label / document title</span><span className="v">{facts.rawTitle}{facts.documentTitle && facts.documentTitle !== facts.rawTitle ? ` · ${facts.documentTitle}` : ""}</span></div>
     </div>
   );
 }
@@ -468,23 +470,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     const doc = normalizedDocNumber(mortgage);
     return list.findIndex((candidate) => normalizedDocNumber(candidate) === doc) === index;
   }) : [];
-  const resolvedJudgments = debtSnapshotReady ? (snap?.liens || []).filter(isJudgmentRecord) : [];
-  const judgmentFor = (lien: any) => resolvedJudgments.find((doc: any) =>
-    targetToken(doc.doc_number).replace(/^0+/, "") === targetToken(normalizedDocNumber(lien)).replace(/^0+/, "")
-  );
-  const allPropertyLiens = [...(lienData?.liens || [])];
-  // Some Recorder categories are broad; retain document-identified judgments
-  // even if the coarse index did not put them in its lien list.
-  for (const doc of resolvedJudgments) {
-    if (!allPropertyLiens.some((lien: any) => judgmentFor(lien)?.doc_number === doc.doc_number)) {
-      const indexDoc = (lienData?.documents || []).find((row: any) => normalizedDocNumber(row) === doc.doc_number);
-      allPropertyLiens.push({
-        ...indexDoc, documentNumber: doc.doc_number, documentType: indexDoc?.documentType || "Judgment lien",
-        category: "judgment", recordingDate: doc.recording_date,
-        isProbablyCleared: /resolved|expired|satisfied/i.test(doc.enforceability || ""),
-      });
-    }
-  }
+  const allPropertyLiens = mergePropertyClaims(lienData, debtSnapshotReady ? snap : null);
   const liens = allPropertyLiens.filter((l: any) => !l.isReleased && !l.isProbablyCleared);
   const historicalLiens = allPropertyLiens.filter((l: any) => l.isReleased || l.isProbablyCleared);
   const releaseDocuments = (lienData?.documents || []).filter((doc: any) =>
@@ -500,7 +486,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   const entity = /LLC|L\.L\.C|TRUST|INC|LP\b/i.test(owner);
   const titleKnown = hasVerifiedRecorderSearch(lienData);
   const activeLienCount = titleKnown
-    ? Math.max(Number(lienData?.activeLienCount ?? 0), liens.length)
+    ? Math.max(Number(lienData?.activeLienCount ?? 0), liens.filter(lien => !filingPresentation(lien, lien.extracted).isProceeding).length)
     : null;
   const hasForeclosure = !!lienDistress?.hasForeclosureActive || !!snap?.foreclosure_active;
   const activeLisPendensCount = Number(lienDistress?.lis?.activeCount ?? 0);
@@ -572,18 +558,19 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     ...allPropertyLiens.map((lien: any) => {
       const rawDate = lien.recordingDate ?? lien.recordedDate ?? null;
       const historical = lien.isReleased || lien.isProbablyCleared;
+      const facts = filingPresentation(lien, lien.extracted);
+      const explanation = facts.basis.startsWith("Underlying claim not specified")
+        ? "underlying claim not specified" : facts.basis;
       return {
         key: `claim-${normalizedDocNumber(lien)}`,
         ms: rawDate ? new Date(rawDate).getTime() : 0,
         date: formatRecordedDate(rawDate),
-        type: historical ? "Prior claim" : "Claimed",
-        detail: isJudgmentRecord(lien) || judgmentFor(lien)
-          ? `${lien.documentType || "Judgment"} — ${judgmentPresentation(judgmentFor(lien)).basis}`
-          : lien.documentType || "Title claim",
+        type: historical ? "Prior claim" : facts.isProceeding ? "Proceeding" : "Claimed",
+        detail: `${facts.title} — ${explanation}`,
         documentNumber: normalizedDocNumber(lien) || null,
         url: recorderDocumentUrl(normalizedDocNumber(lien), lien.viewLink, recorderSearchUrl),
         targetId: `ownership-claim-${targetToken(normalizedDocNumber(lien) || rawDate)}`,
-        fullRecord: `${lien.documentType || "Title claim"} · ${judgmentFor(lien) || isJudgmentRecord(lien) ? judgmentPresentation(judgmentFor(lien)).basis : lien.grantor || lien.claimant || "claimant not recorded"} · document ${normalizedDocNumber(lien) || "not recorded"}`,
+        fullRecord: `${facts.title} · ${facts.basis} · ${facts.claimant} · document ${normalizedDocNumber(lien) || "not recorded"}`,
       };
     }),
   ].sort((a, b) => a.ms - b.ms);
@@ -692,6 +679,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       {showTimeline && (
         <div className="kyp-otl" data-testid="ownership-timeline">
           <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; debt timeline</span><span className="ct">{timelineEvents.length > 12 ? `Latest 12 of ${timelineEvents.length} events · complete instrument index below` : `${timelineEvents.length} recorded event${timelineEvents.length === 1 ? "" : "s"}`}</span><span className="rule" /></KypSubhead>
+          <p>Liens, judgments and proceedings are shown as separate recorded events, not mortgage borrowing or confirmed unpaid balances. Click an event for its details and status.</p>
           <div>
           <div className="kyp-otlplot">
             <div className="kyp-timeline-line" />
@@ -895,12 +883,11 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
           {activeLisPendensCount > 0 && <div className="kyp-title-alert bad"><b>{activeLisPendensCount} active lis pendens filing{activeLisPendensCount === 1 ? "" : "s"}.</b> Litigation may cloud title until dismissed or released.</div>}
           {liens.map((lien: any, index: number) => (
             <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim" key={normalizedDocNumber(lien) || index}>
-              <div className="xtop"><span className="xttl">{lien.documentType || "Lien or filing"}</span></div>
+              <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
               <div className="xgrid">
-                {!isJudgmentRecord(lien) && !judgmentFor(lien) && <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>}
-                <div className="xf"><span className="k">Status</span><span className="v">No release matched</span></div>
+                <div className="xf"><span className="k">Status</span><span className="v">No release or dismissal matched — current enforceability not confirmed</span></div>
               </div>
-              {(isJudgmentRecord(lien) || judgmentFor(lien)) && <JudgmentFacts doc={judgmentFor(lien)} />}
+              <FilingFacts filing={lien} />
               <DocRef
                 documentNumber={normalizedDocNumber(lien) || null}
                 viewLink={lien.viewLink}
@@ -921,13 +908,12 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                 const release = releaseFor(documentNumber);
                 return (
                   <div id={`ownership-claim-${targetToken(documentNumber || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim cleared" key={`historical-${documentNumber || index}`}>
-                    <div className="xtop"><span className="xttl">{lien.documentType || "Historical lien or filing"}</span></div>
+                    <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
                     <div className="xtags">
                       <span className="kyp-mt cleared">{lien.isReleased ? "Released" : "Probably cleared"}</span>
                       {lien.isProbablyCleared && !lien.isReleased && <span className="xtag att">No matching release — verify</span>}
                     </div>
                     <div className="xgrid">
-                      {!isJudgmentRecord(lien) && !judgmentFor(lien) && <div className="xf"><span className="k">Claimant</span><span className="v">{lien.grantor || lien.claimant || "Not recorded"}</span></div>}
                       <div className="xf">
                         <span className="k">Resolution evidence</span>
                         <span className="v">
@@ -935,11 +921,11 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                             ? `Release document #${release.documentNumber}`
                             : lien.isReleased
                               ? "Recorder result marks this filing released"
-                              : "Age-based probable-clearance flag only"}
+                              : lien.resolutionNote || "Probable-clearance heuristic only — no matched release"}
                         </span>
                       </div>
                     </div>
-                    {(isJudgmentRecord(lien) || judgmentFor(lien)) && <JudgmentFacts doc={judgmentFor(lien)} />}
+                    <FilingFacts filing={lien} />
                     <DocRef
                       documentNumber={documentNumber || null}
                       viewLink={lien.viewLink}
@@ -952,7 +938,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               })}
             </>
           )}
-          {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && (
+          {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && liens.length === 0 && (
             <div className="kyp-status-empty clear">
               <b>No active foreclosure, lis pendens, or property lien was found in the indexed records.</b>{" "}
               {!debtSnapshotReady && "Mortgage reconciliation is still required. "}

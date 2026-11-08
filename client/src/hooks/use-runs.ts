@@ -4398,6 +4398,7 @@ export interface DebtSnapshotRecord {
     current_owner: string | null; ownership_acquired: string | null; acquired_via: string;
     active: any[]; satisfied?: any[]; cleared_by_sale: any[]; distress: any[]; foreclosure_active: boolean;
     liens: any[]; flags: string[]; docs_total: number;
+    claim_documents?: any[];
     scopeChanges?: any[];
     combined_recorded_debt?: number | null;
   };

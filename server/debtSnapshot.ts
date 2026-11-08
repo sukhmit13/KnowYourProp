@@ -16,6 +16,7 @@ import { ingestParcel, type ExtractedRecorderDoc } from "./recorderDocIngest";
 import { debtReadWindowStart } from "./debtReadWindow";
 import { withRecorderReleaseEvidence } from "./debtIndexEvidence";
 import { DEBT_RECONCILIATION_VERSION } from "@shared/debtSnapshotVersion";
+import { isClaimRecord } from "@shared/recorderFilingDetails";
 import { reconcile } from "./debtReconcile";
 import { applyMaturityEstimates } from "./debtMaturityEstimate";
 import { resolveState, type ResolvedState, type SalesSectionRef } from "./debtResolveState";
@@ -28,6 +29,7 @@ import { sanitizeRowHtml } from "./takeaway";
 export interface DebtSnap extends ResolvedState {
   schema_version: 4;
   reconciliation_version?: number;
+  claim_documents?: ExtractedRecorderDoc[];
   docs_total: number;                       // all indexed recorder docs for the PIN
   report_estimated_value?: number | null;   // whitelisted cross-reference
   subject_is_commercial?: boolean | null;   // whitelisted cross-reference
@@ -206,6 +208,8 @@ export async function buildDebtSnap(
   });
   return {
     ...resolved,
+    claim_documents: docs.filter(doc => isClaimRecord(doc)
+      || lienData.documents.some(row => row.documentNumber === doc.doc_number && isClaimRecord(row))),
     schema_version: 4,
     reconciliation_version: DEBT_RECONCILIATION_VERSION,
     docs_total: lienData.documents?.length ?? docs.length,
