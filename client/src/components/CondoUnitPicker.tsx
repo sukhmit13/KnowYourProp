@@ -84,10 +84,12 @@ export function CondoUnitPicker({
                 Property match
               </p>
               <DialogTitle className="font-serif text-[25px] font-normal leading-tight tracking-[-0.025em] text-[#252720] sm:text-[28px]">
-                Which condo unit?
+                {options.length ? "Which condo unit?" : "Verify property unit"}
               </DialogTitle>
               <DialogDescription className="max-w-[410px] text-[13px] leading-[1.65] text-[#686a64]">
-                We found multiple county records at this address. Select the unit that matches the property you want to review.
+                {options.length
+                  ? "County records identify separately assessed condo units at this address. Confirm the unit that matches the property you want to review."
+                  : "We couldn't verify the unit list for this address. Retry the lookup or check the address before continuing."}
               </DialogDescription>
             </div>
           </DialogHeader>
@@ -135,7 +137,7 @@ export function CondoUnitPicker({
             </p>
           </div>
 
-          {requested && !requestedFound && !isLoading && (
+          {requested && !requestedFound && options.length > 0 && !error && !isLoading && (
             <div className="mt-4 flex gap-2.5 rounded-lg border border-[#ead9b6] bg-[#fbf6ea] px-3.5 py-3 text-[#625338]" role="status">
               <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#9b7735]" />
               <div>

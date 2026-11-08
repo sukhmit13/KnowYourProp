@@ -8,9 +8,21 @@ export function withoutAddressUnit(address: string): string {
   return address.replace(/(?:\s*,?\s*\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b\.?\s*|\s*#\s*)[A-Z0-9][A-Z0-9-]*(?=\s|,|;|$)/gi, "").trim();
 }
 
+/** Some listing/geocoder addresses omit the separator before the city. */
+function normalizeLocality(address: string): string {
+  return address.replace(
+    /(\b(?:ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|CT|COURT|PL|PLACE|LN|LANE|TER|TERRACE|PKWY|PARKWAY)\.?)\s+CHICAGO\b(?:\s*,\s*|\s+|$)/i,
+    "$1, Chicago, ",
+  ).replace(/,\s*$/, "").trim();
+}
+
+export function propertyStreetAddress(address: string): string {
+  return normalizeLocality(withoutAddressUnit(address)).split(",")[0].trim();
+}
+
 /** Match a building without conflating neighboring house numbers or streets. */
 export function buildingAddressKey(address: string): string {
-  return withoutAddressUnit(address).split(",")[0].toUpperCase().replace(/\s+CHICAGO\b.*$/, "")
+  return propertyStreetAddress(address).toUpperCase()
     .replace(/\b(NORTH|SOUTH|EAST|WEST)\b/g, word => word[0])
     .replace(/\b(STREET|AVENUE|BOULEVARD|ROAD|DRIVE|COURT|PLACE|LANE|TERRACE|PARKWAY)\b/g, word => ({
       STREET: "ST", AVENUE: "AVE", BOULEVARD: "BLVD", ROAD: "RD", DRIVE: "DR",
@@ -20,7 +32,7 @@ export function buildingAddressKey(address: string): string {
 }
 
 export function withAddressUnit(address: string, unit: string): string {
-  const base = withoutAddressUnit(address);
+  const base = normalizeLocality(withoutAddressUnit(address));
   return base.includes(",") ? base.replace(",", ` Unit ${unit},`) : `${base} Unit ${unit}`;
 }
 

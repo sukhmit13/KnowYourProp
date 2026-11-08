@@ -81,6 +81,8 @@ try {
     fail=true;
     await page.getByRole("button",{name:"Search unmatched unit",exact:true}).click();
     await page.getByTestId("retry-condo-units").waitFor();
+    assert.doesNotMatch(await page.getByTestId("condo-unit-picker").innerText(),/was not found in county records/);
+    assert.doesNotMatch(await page.getByTestId("condo-unit-picker").innerText(),/found multiple county records/);
     fail=false;
     await page.getByTestId("retry-condo-units").click();
     await page.getByTestId("select-condo-unit").selectOption(options[0].pin);
@@ -125,5 +127,33 @@ try {
     if(!condo)assert.equal(await page.getByTestId("condo-unit-picker").count(),0);
     await page.close();
   }
+  // The reported Winchester case uses the live county identity endpoint, not
+  // canned unit choices. Only geocoding is intercepted to reproduce its address shape.
+  const winchester=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  const unitRequests=[];
+  winchester.on("request",request=>{
+    if(new URL(request.url()).pathname==="/api/condo-units")unitRequests.push(request.postDataJSON().address);
+  });
+  await winchester.route("**/api/geocoding/autocomplete?*",r=>r.fulfill({contentType:"application/json",body:JSON.stringify([{address:"856 N Winchester Ave Chicago, IL 60622"}])}));
+  await winchester.route("**/api/geocoding/lookup",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({formattedAddress:"856 N Winchester Ave Chicago, IL 60622",city:"chicago",lat:41.897,lon:-87.675})}));
+  await winchester.goto(origin);
+  await winchester.getByTestId("input-address").fill("856 N Winchester Ave Chicago Unit 2, IL 60622");
+  await winchester.getByText("856 N Winchester Ave Chicago, IL 60622",{exact:true}).first().tap();
+  await winchester.getByTestId("condo-unit-picker").waitFor({timeout:45000});
+  assert.equal(await winchester.getByTestId("select-condo-unit").inputValue(),"17064330451002");
+  assert.ok(await winchester.getByTestId("select-condo-unit").isEnabled());
+  assert.ok(await winchester.getByTestId("confirm-condo-unit").isEnabled());
+  assert.match(await winchester.getByTestId("condo-unit-picker").innerText(),/856 N Winchester Ave Unit 2, Chicago, IL 60622/);
+  assert.doesNotMatch(await winchester.getByTestId("condo-unit-picker").innerText(),/was not found/);
+  assert.equal(await winchester.getByTestId("select-condo-unit").locator("option").count(),4);
+  assert.deepEqual(unitRequests,["856 N Winchester Ave Unit 2, Chicago, IL 60622"]);
+  await winchester.screenshot({path:"/tmp/condo-picker-winchester-mobile.png"});
+  await winchester.getByTestId("select-condo-unit").selectOption("17064330451003");
+  await winchester.getByTestId("select-condo-unit").selectOption("17064330451002");
+  await winchester.getByTestId("confirm-condo-unit").tap();
+  await winchester.waitForURL("**/preview?address=**");
+  assert.equal(new URL(winchester.url()).searchParams.get("address"),"856 N Winchester Ave Unit 2, Chicago, IL 60622");
+  await winchester.close();
   console.log("Condo unit selection: desktop/mobile, exact preselection, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
+  console.log("Live county Winchester regression: Unit 2 preselected, all three units selectable, normalized address retained after mobile touch confirmation.");
 } finally { await browser.close(); }

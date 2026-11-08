@@ -60,7 +60,8 @@ export function useCondoUnitSearch() {
   };
 
   const verifyAddress = (address: string): Promise<string | null> => {
-    const input = address.trim();
+    const unit = addressUnit(address);
+    const input = unit ? withAddressUnit(address, unit) : address.trim();
     if (confirmed.current.has(input)) return Promise.resolve(input);
     if (activeAddress.current === input && activeSearch.current) return activeSearch.current;
     pending.current?.(null);

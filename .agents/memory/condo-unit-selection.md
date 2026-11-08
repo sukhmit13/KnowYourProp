@@ -20,3 +20,9 @@ Choosing a different county-listed unit is a change of search property, not veri
 **Why:** User selection establishes which county parcel to search, but does not establish that another unit's listing data belongs to it.
 
 **How to apply:** Keep listing-derived details only when the explicit listing unit matches the confirmed county unit, or independent property-specific evidence verifies the alias.
+
+Upstream search addresses can omit the comma before Chicago and place the unit after the city. Such formatting is not evidence that the unit is absent.
+
+**Why:** A real condo search returned an address in that shape despite the county publishing an exact unit and PIN. Equivalent address strings share cache identities, so an incorrectly formed query can also contaminate a correctly punctuated lookup.
+
+**How to apply:** Normalize the street/locality boundary before both querying and caching. Preserve Chicago when it is the street name. An unavailable unit list must be described as unverified, not as proof of a missing unit or multiple condo records.

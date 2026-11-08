@@ -1,4 +1,4 @@
-import { addressUnit, buildingAddressKey, withoutAddressUnit } from "../shared/addressUnit";
+import { addressUnit, buildingAddressKey, propertyStreetAddress, withoutAddressUnit } from "../shared/addressUnit";
 
 export interface UnitCandidate { unit: string; pin: string; address: string }
 export interface UnitIdentity {
@@ -46,7 +46,7 @@ const pending = new Map<string, Promise<UnitIdentity>>();
 
 export async function resolveCondoUnitIdentity(address: string): Promise<UnitIdentity> {
   const unit = addressUnit(address);
-  const base = withoutAddressUnit(address).split(",")[0].toUpperCase().replace(/\./g, "").trim();
+  const base = propertyStreetAddress(address).toUpperCase().replace(/\./g, "").trim();
   const key = `${buildingAddressKey(base)}:${unit || ""}`;
   const saved = cache.get(key);
   if (saved && saved.expires > Date.now()) return saved.value;

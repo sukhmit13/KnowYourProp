@@ -9,6 +9,30 @@ const rows = [
   { pin: "17063230431006", year: "2026", prop_address_full: "2024 W IOWA ST UNIT 3B" },
   { pin: "17063230431003", year: "2026", prop_address_full: "2026 W IOWA ST 2A" },
 ];
+test("the screenshot's comma-less city address resolves Unit 2 and does not poison the canonical address cache", async () => {
+  const original = globalThis.fetch;
+  let addressRequests = 0;
+  try {
+    globalThis.fetch = (async (input: any) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes("3723-97qp")) {
+        addressRequests++;
+        assert.equal(url.searchParams.get("$where"), "upper(prop_address_full) like '856 N WINCHESTER%' AND prop_address_city_name='CHICAGO'");
+        return new Response(JSON.stringify([1, 2, 3].map(unit => ({
+          pin: `1706433045100${unit}`, year: "2026", prop_address_full: `856 N WINCHESTER AVE ${unit}`,
+        }))));
+      }
+      return new Response(JSON.stringify([1, 2, 3].map(unit => ({ pin: `1706433045100${unit}` }))));
+    }) as typeof fetch;
+    const malformed = await resolveCondoUnitIdentity("856 N Winchester Ave Chicago Unit 2, IL 60622");
+    assert.equal(malformed.pin, "17064330451002");
+    assert.equal(malformed.matchedUnit, "2");
+    assert.deepEqual(malformed.unitCandidates?.map(row => row.unit), ["1", "2", "3"]);
+    const canonical = await resolveCondoUnitIdentity("856 N Winchester Ave Unit 2, Chicago, IL 60622");
+    assert.deepEqual(canonical, malformed);
+    assert.equal(addressRequests, 1);
+  } finally { globalThis.fetch = original; }
+});
 test("county candidates use current property addresses, not historical labels or neighboring buildings", () => {
   const candidates = countyUnitCandidates(rows, "2024 W Iowa St, Chicago, IL 60622");
   assert.deepEqual(candidates.map(row => row.unit), ["2B", "3A", "3B"]);
