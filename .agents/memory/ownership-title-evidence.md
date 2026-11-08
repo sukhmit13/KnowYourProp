@@ -3,6 +3,12 @@ name: Ownership & Title evidence
 description: Evidence and wording rules for the unified ownership, sale, debt, and title-status report section.
 ---
 
+Other-parcel display should be tied to the specific mortgage that includes those parcels. Sale coverage must be evaluated separately for each transaction, never carried backward or forward from another sale or mortgage.
+
+**Why:** The user wants other parcels shown when they are part of the mortgage and emphasized that parcels may join a later sale without participating in earlier sales. A combined transaction price cannot be attributed to the searched PIN/address without a documented allocation.
+
+**How to apply:** Preserve the existing companion-address identification approach while separating it from instrument coverage. For each sale, establish its own supported parcel scope; when a multi-parcel transaction has no stated allocation, label the price as combined consideration with the subject-PIN allocation unknown. Never assume equal allocation or comparable scope across sales.
+
 Debt facts in Ownership & Title must come from the reconciled debt snapshot, never directly from raw recorder mortgage rows. A missing snapshot is an explicit unresolved state, not permission to infer active debt. Failed title searches also remain unknown rather than becoming clear title.
 
 **Why:** Raw mortgage rows do not apply releases, sale-based clearing, lien position, or extraction confidence. Presenting them as active debt can turn historical instruments into apparent current obligations.
