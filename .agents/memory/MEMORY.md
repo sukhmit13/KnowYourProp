@@ -37,6 +37,7 @@
 - [Project-use zoning evidence](project-use-zoning-evidence.md) — a use category is not a by-right verdict; PD matrix results are not ordinance-specific approvals.
 - [JSX comment placement](jsx-comment-placement.md) — a {/* comment */} directly inside a .map() arrow parenthesized return breaks the Babel build; put comments above the map call.
 - [Ownership & Title evidence](ownership-title-evidence.md) — debt is resolved-snapshot-only; failed recorder searches stay unknown; historical releases remain visible and hedged.
+- [Condo unit selection](condo-unit-selection.md) — unit autocomplete is condo-only with separate unit PINs; ordinary single-PIN multifamily apartments are not separate parcels.
 - [Treasurer cache safety](treasurer-cache-safety.md) — empty Treasurer refreshes must never erase a previously verified bill or payment history.
 - [Tax mailing evidence](tax-mailing-evidence.md) — bill recipients and mailing addresses belong under Taxes; never treat them as proof of ownership or occupancy.
 - [County lookup evidence](county-lookup-evidence.md) — a cached PIN does not prove browser delivery; Assessor fields do not prove Treasurer bill retrieval.
