@@ -20,6 +20,7 @@ const MATURITY_NOW_WINDOW_DAYS = 90;   // "at maturity" if within this of today
 
 export interface MortgageModification {
   doc_number: string;
+  extraction_confidence?: string;
   recording_date: string | null;
   new_amount: number | null;
   new_maturity_date: string | null;
@@ -170,6 +171,7 @@ export function reconcile(docs: ExtractedRecorderDoc[], todayISO?: string): Lien
     m.modified = true;
     m.modifications.push({
       doc_number: mod.doc_number, recording_date: mod.recording_date,
+      extraction_confidence: mod.extraction_confidence,
       new_amount: chg.new_amount ?? null, new_maturity_date: chg.new_maturity_date ?? null,
       new_interest_rate: chg.new_interest_rate ?? null, summary: chg.summary ?? null,
     });

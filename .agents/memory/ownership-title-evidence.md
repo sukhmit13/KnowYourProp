@@ -13,13 +13,13 @@ The ownership and debt timeline primarily shows amounts and timing across sales 
 
 **Why:** The user explained that this financial history helps understand value between sales; the timeline is not primarily a list of legal filings.
 
-**How to apply:** Prioritize sale prices, recorded borrowing amounts, financing dates and supported refinancing relationships. Keep claim detail secondary. A larger loan is a financing observation, not proof of appreciation or an appraisal; any inferred property value needs a separate, explicit basis.
+**How to apply:** Prioritize sale prices, recorded borrowing amounts, financing dates and supported refinancing relationships. The user approved keeping foreclosure-related filings as secondary date-specific context, especially around a substantially lower sale. Ordinary contractor/tax liens and generic judgments remain in detailed filing records rather than crowding the financial timeline. Do not infer that foreclosure caused a lower sale price from chronology alone. A larger loan is a financing observation, not proof of appreciation or an appraisal; any inferred property value needs a separate, explicit basis.
 
 Liens and judgments in both the debt timeline and historical filings must identify the type and underlying claim when supported, not merely repeat “Lien” or “Judgment.”
 
 **Why:** The user explicitly requested distinguishing foreclosure, contractor liens and other judgments/claims, including historical generic filings.
 
-**How to apply:** Use document-supported type/cause, creditor/debtor, court/case and recorded amount; never assume grantor/grantee roles or infer the cause from names. Unidentified types and unstated causes stay explicitly unspecified. Include proceedings as distinct timeline events, not mortgage borrowing or confirmed debt. Keep release evidence and historical qualifications visible, and owner-name results separate.
+**How to apply:** Use document-supported type/cause, creditor/debtor, court/case and recorded amount; never assume grantor/grantee roles or infer the cause from names. Unidentified types and unstated causes stay explicitly unspecified. Only foreclosure-related proceedings accompany the main financial timeline; other claims remain fully described in the detailed filing records. Keep release evidence and historical qualifications visible, and owner-name results separate.
 
 Verified Recorder “Prior Documents” links must supplement PDF-extracted release references during reconciliation.
 

@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildOwnershipFinancialTimeline } from "./ownershipFinancialTimeline";
+
+const loan = {
+  doc_number: "11111111", recording_date: "2017-04-17", lender: "Example Bank",
+  original_amount: 240000, effective_amount: 500000, modified: true,
+  original_interest_rate: 3.25, original_maturity_date: "2027-04-17",
+  effective_interest_rate: 5.5, effective_maturity_date: "2032-04-17",
+  extraction_confidence: "high", is_credit_line: false,
+  modifications: [{ doc_number: "22222222", recording_date: "2022-04-17",
+    extraction_confidence: "high",
+    new_amount: 500000, new_interest_rate: 5.5, new_maturity_date: "2032-04-17" }],
+};
+const build = (overrides: any = {}) => buildOwnershipFinancialTimeline({
+  sales: [], mortgages: [], released: [], claims: [], releaseDocuments: [], ...overrides,
+});
+test("financing remains visible without a sale; modifications use their own dates and are not additive debt", () => {
+  const events = build({ mortgages: [loan] });
+  assert.equal(events.length, 2);
+  assert.equal(events[0].amount, 240000);
+  assert.equal(events[0].ms, Date.parse("2017-04-17"));
+  assert.match(events[0].terms.join(" "), /3\.25%/);
+  assert.doesNotMatch(events[0].terms.join(" "), /5\.5%|2032/);
+  assert.equal(events[1].amount, 500000);
+  assert.equal(events[1].label, "Loan modified");
+  assert.match(events[1].terms.join(" "), /5\.5%/);
+  assert.match(events[1].status, /do not add to its original principal/);
+});
+test("ordinary loans do not become confirmed refinances or imply value growth", () => {
+  const events = build({ mortgages: [{ ...loan, modified: false, modifications: [] },
+    { ...loan, doc_number: "33333333", recording_date: "2024-01-01", original_amount: 750000,
+      modified: false, modifications: [], cashOutSuspect: true }] });
+  assert.equal(events[0].label, "Mortgage recorded");
+  assert.equal(events[1].label, "Possible refinance");
+  assert.doesNotMatch(JSON.stringify(events), /appreciat|cash taken out|property is worth/i);
+});
+test("unknown original terms are not retroactively filled from a modification", () => {
+  const events = build({ mortgages: [{ ...loan, original_amount: null, original_interest_rate: null,
+    original_maturity_date: null }] });
+  assert.equal(events[0].amount, null);
+  assert.deepEqual(events[0].terms, []);
+});
+test("a modification's terms require its own extraction confidence, not the mortgage's confidence", () => {
+  const event = build({ mortgages: [{ ...loan, modifications: [{
+    ...loan.modifications[0], extraction_confidence: "low",
+  }] }] })[1];
+  assert.deepEqual(event.terms, []);
+});
+test("credit lines and low-confidence extractions do not invent balloons, rates or appraisals", () => {
+  const event = build({ mortgages: [{ ...loan, is_credit_line: true, modifications: [],
+    extraction_confidence: "low" }] })[0];
+  assert.equal(event.amountLabel, "Maximum indebtedness");
+  assert.deepEqual(event.terms, ["Revolving line of credit"]);
+  const estimated = build({ mortgages: [{ doc_number: "44444444", effective_amount: 200000,
+    effective_maturity_date: "2030-01-01", maturity_source: "estimated", extraction_confidence: "high" }] })[0];
+  assert.deepEqual(estimated.terms, []);
+});
+test("a supported mortgage release has a real date but never a zero balance or payoff assertion", () => {
+  const released = { ...loan, modifications: [], satisfied_by: "55555555", satisfy_match: "doc-ref" };
+  const events = build({ mortgages: [released], released: [released],
+    releaseDocuments: [{ documentNumber: "55555555", recordedDate: "2023-06-01" }] });
+  assert.equal(events.length, 2);
+  assert.equal(events[1].label, "Mortgage released");
+  assert.equal(events[1].amount, null);
+  assert.match(events[1].status, /payoff amount not published/);
+});
+test("only explicit foreclosure context accompanies financial history, not generic liens or litigation", () => {
+  const events = build({ mortgages: [{ ...loan, modifications: [] }], claims: [
+    { documentNumber: "66666666", documentType: "MECHANICS LIEN", recordedDate: "2018-01-01" },
+    { documentNumber: "77777777", documentType: "JUDGMENT", recordedDate: "2019-01-01" },
+    { documentNumber: "88888888", documentType: "LIS PENDENS", recordedDate: "2020-01-01" },
+    { documentNumber: "99999999", documentType: "FORECLOSURE", recordedDate: "2021-01-01", isProbablyCleared: true },
+  ] });
+  assert.equal(events.length, 2);
+  assert.equal(events[1].kind, "foreclosure");
+  assert.equal(events[1].amount, null);
+  assert.match(events[1].status, /Historical.*verification/);
+  assert.equal(events[1].targetId, "ownership-claim-99999999");
+});
+test("foreclosure-linked lis pendens requires supported document text, not an assumed connection", () => {
+  const claim = { documentNumber: "99999999", documentType: "LIS PENDENS", extracted: {
+    extraction_confidence: "high", filing_details: { basis: "complaint to foreclose the mortgage" },
+  } };
+  assert.equal(build({ claims: [claim] }).length, 1);
+  assert.equal(build({ claims: [{ ...claim, extracted: { ...claim.extracted, extraction_confidence: "low" } }] }).length, 0);
+});
+test("all financial history remains visible instead of being displaced by claims or truncated at twelve", () => {
+  const events = build({ mortgages: Array.from({ length: 15 }, (_, index) => ({
+    ...loan, doc_number: `LOAN-${index}`, modifications: [], recording_date: `${2000 + index}-01-01`,
+  })) });
+  assert.equal(events.length, 15);
+  assert.equal(events[0].date, "Jan 1, 2000");
+  assert.equal(events[14].date, "Jan 1, 2014");
+});
+test("nominal/trust transfers retain their qualification and are not market sale evidence", () => {
+  const event = build({ sales: [{ key: "sale-nominal", ms: Date.parse("2016-01-01"), date: "2016",
+    price: 1, isTransfer: true, status: "Into a land trust — likely a title transfer, not a sale",
+    description: "Owner to trust", targetId: "ownership-sale-nominal", fullRecord: "Quit claim" }] })[0];
+  assert.equal(event.label, "Transfer recorded");
+  assert.equal(event.amountLabel, "Declared transfer amount");
+  assert.match(event.status, /not a sale/);
+});

@@ -4,6 +4,8 @@ import { buildSubsectionNumbers, KypSubhead } from "@/components/report/Accordio
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { filingPresentation, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { buildOwnershipFinancialTimeline } from "@/lib/ownershipFinancialTimeline";
+import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
 function FilingFacts({ filing }: { filing: any }) {
   const facts = filingPresentation(filing, filing.extracted);
@@ -529,51 +531,23 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   const deedInstruments = recorderInstruments.filter(isDeedInstrument);
   const otherInstruments = recorderInstruments.filter((doc: any) => !isDeedInstrument(doc));
 
-  const timelineEvents = [
-    ...sales.map((sale: DerivedSale) => ({
+  const timelineEvents = buildOwnershipFinancialTimeline({
+    sales: sales.map((sale: DerivedSale) => ({
       key: `sale-${sale.docNo || sale.ms}`,
       ms: sale.ms,
       date: sale.dateLabel,
-      type: "Paid",
-      detail: `${formatMoney(sale.price)} sale`,
-      documentNumber: sale.docNo,
-      url: recorderDocumentUrl(sale.docNo, sale.docUrl, recorderSearchUrl),
+      price: sale.price,
+      isTransfer: sale.trust || sale.price <= 1000,
+      status: [sale.naflag, sale.priceNote].filter(Boolean).join(" · "),
+      description: `${sale.grantor || "Grantor not recorded"} to ${sale.grantee || "grantee not recorded"}`,
       targetId: `ownership-sale-${targetToken(sale.docNo || sale.ms)}`,
       fullRecord: `${sale.deedType || "Deed"} · ${sale.grantor || "grantor not recorded"} to ${sale.grantee || "grantee not recorded"} · ${formatMoney(sale.price)}`,
     })),
-    ...[...active, ...released].map((mortgage: any) => {
-      const rawDate = mortgageDate(mortgage);
-      return {
-        key: `loan-${normalizedDocNumber(mortgage)}`,
-        ms: rawDate ? new Date(rawDate).getTime() : 0,
-        date: formatRecordedDate(rawDate),
-        type: mortgage.resolved_by_sale || released.includes(mortgage) ? "Prior debt" : "Borrowed",
-        detail: mortgageAmount(mortgage) != null ? `${formatMoney(mortgageAmount(mortgage)!)} recorded` : "Amount not extracted",
-        documentNumber: normalizedDocNumber(mortgage) || null,
-        url: recorderDocumentUrl(normalizedDocNumber(mortgage), mortgageLink(mortgage), recorderSearchUrl),
-        targetId: `ownership-debt-${targetToken(normalizedDocNumber(mortgage) || rawDate)}`,
-        fullRecord: `${mortgage.display_lender || mortgage.lender || "Mortgage"} · ${mortgageAmount(mortgage) != null ? formatMoney(mortgageAmount(mortgage)!) : "amount not extracted"} · document ${normalizedDocNumber(mortgage) || "not recorded"}`,
-      };
-    }),
-    ...allPropertyLiens.map((lien: any) => {
-      const rawDate = lien.recordingDate ?? lien.recordedDate ?? null;
-      const historical = lien.isReleased || lien.isProbablyCleared;
-      const facts = filingPresentation(lien, lien.extracted);
-      const explanation = facts.basis.startsWith("Underlying claim not specified")
-        ? "underlying claim not specified" : facts.basis;
-      return {
-        key: `claim-${normalizedDocNumber(lien)}`,
-        ms: rawDate ? new Date(rawDate).getTime() : 0,
-        date: formatRecordedDate(rawDate),
-        type: historical ? "Prior claim" : facts.isProceeding ? "Proceeding" : "Claimed",
-        detail: `${facts.title} — ${explanation}`,
-        documentNumber: normalizedDocNumber(lien) || null,
-        url: recorderDocumentUrl(normalizedDocNumber(lien), lien.viewLink, recorderSearchUrl),
-        targetId: `ownership-claim-${targetToken(normalizedDocNumber(lien) || rawDate)}`,
-        fullRecord: `${facts.title} · ${facts.basis} · ${facts.claimant} · document ${normalizedDocNumber(lien) || "not recorded"}`,
-      };
-    }),
-  ].sort((a, b) => a.ms - b.ms);
+    mortgages: [...active, ...released],
+    released, claims: allPropertyLiens, releaseDocuments,
+  });
+  const financialEventsCount = timelineEvents.filter(event => event.kind !== "foreclosure").length;
+  const foreclosureEventsCount = timelineEvents.length - financialEventsCount;
   const coverageLoans = [...active, ...released].filter((mortgage: any) => mortgage.blanket && mortgage.blanket_pins?.length > 0);
   const coverageByPin = new Map<string, string[]>();
   coverageLoans.forEach((mortgage: any) => {
@@ -678,40 +652,9 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
 
       {showTimeline && (
         <div className="kyp-otl" data-testid="ownership-timeline">
-          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; debt timeline</span><span className="ct">{timelineEvents.length > 12 ? `Latest 12 of ${timelineEvents.length} events · complete instrument index below` : `${timelineEvents.length} recorded event${timelineEvents.length === 1 ? "" : "s"}`}</span><span className="rule" /></KypSubhead>
-          <p>Liens, judgments and proceedings are shown as separate recorded events, not mortgage borrowing or confirmed unpaid balances. Click an event for its details and status.</p>
+          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; debt timeline</span><span className="ct">{financialEventsCount} sale &amp; financing event{financialEventsCount === 1 ? "" : "s"}{foreclosureEventsCount > 0 ? ` · ${foreclosureEventsCount} foreclosure context event${foreclosureEventsCount === 1 ? "" : "s"}` : ""}</span><span className="rule" /></KypSubhead>
           <div>
-          <div className="kyp-otlplot">
-            <div className="kyp-timeline-line" />
-            <div className="kyp-timeline-events">
-              {timelineEvents.slice(-12).map((event) => {
-                const content = (
-                  <>
-                  <b>{event.date}</b>
-                  <small><strong>{event.type}</strong> · {event.detail}</small>
-                  </>
-                );
-                return (
-                  <button
-                    type="button"
-                    key={event.key}
-                    className={`kyp-timeline-event ${event.type.toLowerCase().replace(/\s/g, "-")}`}
-                    onClick={() => {
-                      const target = document.getElementById(event.targetId);
-                      if (!target) return;
-                      target.scrollIntoView({ behavior: "smooth", block: "center" });
-                      target.classList.add("kyp-target-flash");
-                      window.setTimeout(() => target.classList.remove("kyp-target-flash"), 1400);
-                    }}
-                    title={`${event.fullRecord}. Jump to the full record below.`}
-                    aria-label={`${event.fullRecord}. Jump to the full record below.`}
-                  >
-                    {content}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <FinancialHistoryTimeline events={timelineEvents} />
           {scopeChanges.map((change: any, index: number) => (
             <div className="kyp-scope-change" key={`${change.atDocNumber}-${index}`}>
               <b>Parcel scope changed at document #{change.atDocNumber}.</b>{" "}

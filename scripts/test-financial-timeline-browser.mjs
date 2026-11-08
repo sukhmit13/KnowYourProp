@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { chromiumLaunchOverrides } from "../server/playwrightEnv.ts";
+
+// Browser-local component fixture; no public QA endpoint or authentication bypass.
+const base = `https://${process.env.REPLIT_DEV_DOMAIN}`;
+const [shell, accordion, main] = await Promise.all([
+  fetch(base).then(response => response.text()),
+  fetch(`${base}/src/components/report/AccordionSection.tsx`).then(response => response.text()),
+  fetch(`${base}/src/main.tsx`).then(response => response.text()),
+]);
+const react = accordion.match(/["'](\/[^"']*node_modules\/\.vite\/deps\/react\.js[^"']*)["']/)?.[1];
+const dom = main.match(/["'](\/[^"']*node_modules\/\.vite\/deps\/react-dom_client\.js[^"']*)["']/)?.[1];
+assert.ok(react && dom, "Vite dependencies must be available");
+const html = shell.replace(/<script[^>]+src="\/src\/main\.tsx[^"]*"[^>]*><\/script>/, "")
+  .replace("</body>", '<script type="module" src="/financial-timeline-qa-entry.js"></script></body>');
+const entry = `
+import React from ${JSON.stringify(react)};
+import ReactDOM from ${JSON.stringify(dom)};
+import { FinancialHistoryTimeline } from "/src/components/report/FinancialHistoryTimeline.tsx";
+import { buildOwnershipFinancialTimeline } from "/src/lib/ownershipFinancialTimeline.ts";
+import "/src/index.css";
+import "/src/kyp-base.css";
+import "/src/components/report/FinancialHistoryTimeline.css";
+const loan = { doc_number:"11111111", recording_date:"2017-04-17", lender:"Example Bank",
+  original_amount:240000, effective_amount:500000, original_interest_rate:3.25,
+  original_maturity_date:"2027-04-17", effective_interest_rate:5.5, effective_maturity_date:"2032-04-17",
+  extraction_confidence:"high", modified:true, is_credit_line:false,
+  modifications:[{doc_number:"22222222", recording_date:"2022-04-17", new_amount:500000,
+    extraction_confidence:"high",
+    new_interest_rate:5.5, new_maturity_date:"2032-04-17"}] };
+const events=buildOwnershipFinancialTimeline({
+  sales:[{key:"sale-example",ms:Date.parse("2017-04-01"),date:"Apr 1, 2017",price:300000,
+    targetId:"ownership-sale-example",description:"Example Seller to Example Owner",fullRecord:"Declared sale"}],
+  mortgages:[loan],released:[],releaseDocuments:[],
+  claims:[{documentNumber:"33333333",documentType:"FORECLOSURE",recordedDate:"2023-04-01"}]
+});
+const targets=[...new Set(events.map(event=>event.targetId))];
+ReactDOM.createRoot(document.getElementById("root")).render(
+  React.createElement("main",{className:"kyp-report subsection-text",style:{padding:20,maxWidth:1000,margin:"0 auto"}},
+    React.createElement("section",{className:"kyp-ownership"},
+      React.createElement("h2",null,"Ownership & debt timeline"),
+      React.createElement(FinancialHistoryTimeline,{events}),
+      React.createElement("div",{style:{height:700}}),
+      ...targets.map(target=>React.createElement("div",{id:target,key:target,style:{padding:20}},target)))));
+`;
+const browser = await chromium.launch({ headless: true, ...chromiumLaunchOverrides(chromium) });
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/financial-timeline-qa-entry.js", route => route.fulfill({ contentType: "application/javascript", body: entry }));
+  await page.route("**/financial-timeline-qa", route => route.fulfill({ contentType: "text/html", body: html }));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${base}/financial-timeline-qa`);
+    await page.locator(".kyp-fht__event").first().waitFor();
+    assert.equal(await page.locator(".kyp-fht__item").count(), 4);
+    assert.equal(await page.locator(".kyp-fht__item--foreclosure").count(), 1);
+    assert.equal(await page.locator(".kyp-fht__item--foreclosure .kyp-fht__amount").count(), 0);
+    assert.ok(await page.getByText("$240,000", { exact: true }).isVisible());
+    assert.ok(await page.getByText("$500,000", { exact: true }).isVisible());
+    assert.ok(await page.getByText("3.25% recorded rate", { exact: true }).isVisible());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `overflow at ${width}`);
+    assert.equal(await page.locator(".kyp-fht__event").first().evaluate(el => getComputedStyle(el).display), "flex");
+    await page.screenshot({ path: `/tmp/financial-timeline-${width}.png` });
+    await page.emulateMedia({ media: "print" });
+    assert.ok(await page.getByText("$500,000", { exact: true }).isVisible());
+    assert.equal(await page.locator(".kyp-fht__record-cue").first().evaluate(el => getComputedStyle(el).display), "none");
+    await page.emulateMedia({ media: "screen", reducedMotion: "reduce" });
+    const mortgageButton = page.locator('[data-event-key="loan-11111111"] button');
+    await mortgageButton.click();
+    await page.locator("#ownership-debt-11111111.kyp-target-flash").waitFor();
+    assert.ok(await page.locator("#ownership-debt-11111111").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top < innerHeight && rect.bottom > 0;
+    }));
+  }
+  assert.deepEqual(errors, []);
+  console.log("Financial timeline: desktop/mobile, amounts and original terms, secondary foreclosure, print, no overflow and full-record navigation passed.");
+} finally {
+  await browser.close();
+}
