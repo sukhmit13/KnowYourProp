@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
+import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,7 @@ interface IncentiveProgram {
   tractLookupFile?: string;
   grantType?: string;
   applicationDates?: string;
+  applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
   learnMoreUrl?: string;
   detailColumns?: Array<{ head: string; items: string[] }>;
@@ -71,6 +73,7 @@ export interface CheckResult {
   awaitingProjectType?: boolean;
   grantType?: string;
   applicationDates?: string;
+  applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
   learnMoreUrl?: string;
   detailColumns?: Array<{ head: string; items: string[] }>;
@@ -217,6 +220,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
   const hasZoning = zoningUpper.length > 0;
 
   for (const program of cfg.programs) {
+    if (!isVisibleIncentive(program)) continue;
     const purpose = incentivePurposeAdjustment(program.key, input);
     if (purpose) {
       results.push({
@@ -568,15 +572,6 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
         automatic: program.automatic, actionRequired: false, priority: program.priority,
       });
 
-    // ── Discontinued federal program ──────────────────────────────────────────
-    } else if (program.implement === 'discontinued') {
-      results.push({
-        key: program.key, name: program.name, category: program.category,
-        status: 'manual_check',
-        statement: program.resultPhrasing.discontinued ?? `${program.name} was discontinued — manual check required.`,
-        automatic: false, actionRequired: true, priority: program.priority,
-      });
-
     // ── Tract lookup (local JSON set) ─────────────────────────────────────────
     } else if (program.method === 'tract_lookup' && program.implement === 'now') {
       const tractFile = program.tractLookupFile;
@@ -704,6 +699,15 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       if (prog.grantType) result.grantType = prog.grantType;
       if (prog.applicationDates) result.applicationDates = prog.applicationDates;
       if (prog.nextRoundNote) result.nextRoundNote = prog.nextRoundNote;
+      if (prog.applicationAvailability && ["in_area", "potentially_eligible", "manual_check"].includes(result.status)) {
+        result.applicationAvailability = prog.applicationAvailability;
+        const relevance = result.status === "in_area" || result.status === "potentially_eligible"
+          ? "Likely relevant to your project, but not currently accepting new applications. "
+          : "";
+        result.statement = `${relevance}${prog.applicationAvailability.notice} ${result.statement}`;
+        result.automatic = false;
+        result.actionRequired = false;
+      }
       if (prog.learnMoreUrl) result.learnMoreUrl = prog.learnMoreUrl;
       if (prog.additionalLinks) result.additionalLinks = prog.additionalLinks;
       if (prog.method === "official_homegrown_zone") {

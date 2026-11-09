@@ -1,5 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { IncentiveCard, type IncentiveState } from "@/components/IncentiveCard";
+import { visibleIncentives, type ApplicationAvailability } from "@shared/incentiveLifecycle";
 
 export interface CheckResult {
   key: string;
@@ -15,6 +16,7 @@ export interface CheckResult {
   awaitingProjectType?: boolean;
   grantType?: string;
   applicationDates?: string;
+  applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
   learnMoreUrl?: string;
   detailColumns?: Array<{ head: string; items: string[] }>;
@@ -55,7 +57,7 @@ function grantTypeLabel(gt: string) {
 }
 
 function ProgramCard({ result, order, id, className, variant = "current" }: { result: CheckResult; order: number; id: string; className?: string; variant?: "current" | "hybrid" }) {
-  const state: IncentiveState = result.status === "in_area" || result.status === "potentially_eligible" ? "good" : result.status === "manual_check" || result.status === "data_pending" ? "caution" : "na";
+  const state: IncentiveState = result.applicationAvailability ? "caution" : result.status === "in_area" || result.status === "potentially_eligible" ? "good" : result.status === "manual_check" || result.status === "data_pending" ? "caution" : "na";
   const columns = [
     ...(result.detailColumns || []),
     ...(result.lenders?.length ? [{ head: "Participating lenders", items: result.lenders.map(l => `${l.name} · ${l.contact} · ${l.phone}`) }] : []),
@@ -92,6 +94,9 @@ export function checkerTypeGroup(category: string): 1 | 2 | 3 | 4 | 5 {
 }
 
 function checkerBadge(r: CheckResult): string {
+  if (r.applicationAvailability?.state === "closed") return "Not Accepting Applications";
+  if (r.applicationAvailability?.state === "funding_exhausted") return "Funds Allotted";
+  if (r.applicationAvailability?.state === "renewals_only") return "Renewals Only";
   if (r.awaitingProjectType) return 'Awaiting Project Use';
   if (r.isRequirement) return 'Requirement';
   if (r.status === 'in_area') return 'In Area';
@@ -105,11 +110,12 @@ export function IncentiveCheckerCards({ results, isLoading, naOpen, likelyOpen =
   if (isLoading) {
     return <Skeleton className="h-12 w-full rounded-[10px]" style={{ order: 1050 }} />;
   }
-  if (!results || results.length === 0) return null;
+  const currentResults = visibleIncentives(results);
+  if (currentResults.length === 0) return null;
   // display:contents wrappers keep the parent flex ordering intact so these cards interleave with the hand-built ones
   return (
     <>
-      {results.map((r, i) => {
+      {currentResults.map((r, i) => {
         const s = checkerAvail(r);
         const t = checkerTypeGroup(r.category);
         // Within Likely Relevant / Needs Confirmation: location-confirmed programs (in-area,

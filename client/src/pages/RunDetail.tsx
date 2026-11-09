@@ -22,6 +22,7 @@ import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoo
 import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
+import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
 import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
@@ -2634,7 +2635,7 @@ export default function RunDetail() {
       'invest-sw': { state: investSwEligible ? 0 : 3, type: 3, idx: 4, badge: investSwEligible ? (locationIncentivesData?.investSouthWest?.communityArea ?? 'Eligible Area') : 'Not in Area', show: true },
       'cdg': { state: cdgEligible ? 1 : 3, type: 3, idx: 5, badge: cdgEligible ? 'Potentially Eligible' : 'Not Eligible', show: true },
       'tod': { state: todData?.inTOD ? 0 : 3, type: 4, idx: 1, badge: todData?.inTOD ? 'TOD Eligible' : 'Not in TOD', show: true },
-      'mmrp': { state: mmrpData?.inMmrpZone ? 0 : 3, type: 4, idx: 2, badge: mmrpData?.inMmrpZone ? 'In MMRP Zone' : 'Not in Zone', show: true },
+      'mmrp': { state: mmrpData?.inMmrpZone ? 0 : 3, type: 4, idx: 2, badge: mmrpData?.inMmrpZone ? 'Relevant · NHS Intake Closed' : 'Not in Zone', show: true },
       'cha-opportunity': { state: chaOpportunityData?.isOpportunityArea ? 0 : 3, type: 4, idx: 3, badge: chaOpportunityData?.isOpportunityArea ? 'Opportunity Area' : 'Not Designated', show: true },
       'adu': {
         state: facts?.aduZone === 'Zoning-Eligible' ? 0 : facts?.aduZone ? 1 : 3,
@@ -2648,16 +2649,18 @@ export default function RunDetail() {
     });
     for (const [id, item] of Object.entries(m)) {
       const adjustment = purposeFor(id);
-      if (adjustment) { item.state = adjustment.state; item.badge = adjustment.badge; }
+      if (adjustment && (adjustment.state === 3 || item.state !== 3)) { item.state = adjustment.state; item.badge = adjustment.badge; }
     }
     const shown = Object.values(m).filter(p => p.show);
-    // Config-driven checker programs (Class 7c/8/9, AHSAP, LIHTC, J40, Solar for All, …) share the same hierarchy
-    const checkerShown = (incentivesData?.results ?? []).map(r => ({ state: checkerAvail(r) as IncState, type: checkerTypeGroup(r.category) }));
+    // Config-driven checker programs share one lifecycle-filtered hierarchy.
+    const checkerShown = visibleIncentives(incentivesData?.results).map(r => ({ state: checkerAvail(r) as IncState, type: checkerTypeGroup(r.category) }));
     const all = [...shown.map(p => ({ state: p.state, type: p.type as number })), ...checkerShown];
     const stateBase = (s: IncState) => (s === 0 ? 1000 : s === 1 ? 2000 : 3000);
     return {
       m,
-      purposeNote: (id: string) => purposeFor(id)?.note,
+      purposeNote: (id: string) => id === "mmrp" && mmrpData?.inMmrpZone
+        ? [purposeFor(id)?.note, MMRP_INTAKE_NOTICE].filter(Boolean).join(" ")
+        : purposeFor(id)?.note,
       counts: {
         likely: all.filter(p => p.state === 0).length,
         confirm: all.filter(p => p.state === 1).length,
@@ -7411,12 +7414,12 @@ export default function RunDetail() {
                       <div id="print-section-mmrp" className={incMeta.hiddenCls('mmrp', naIncOpen)} style={{ order: incMeta.order('mmrp') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : mmrpData ? (
                       <IncentiveCard applicabilityNote={incMeta.purposeNote('mmrp')} variant={"hybrid"} id="print-section-mmrp" className={incMeta.hiddenCls('mmrp', naIncOpen)} style={{ order: incMeta.order('mmrp') }}
-                        state={incMeta.state('mmrp') === 0 ? "good" : incMeta.state('mmrp') === 1 ? "caution" : "na"}
+                        state={incMeta.state('mmrp') === 3 ? "na" : "caution"}
                         name="Micro-Market Recovery Program (MMRP)" type="Grant" pill_label={incMeta.badge('mmrp')}
                         verdict={<span data-testid="text-mmrp-status">{mmrpData.inMmrpZone
                           ? <>Within MMRP Zone: <em>{mmrpData.zoneName}</em>{mmrpData.zoneType && <> ({mmrpData.zoneType})</>}</>
                           : 'Not in MMRP Zone'}</span>}
-                        verdict_sub="A coordinated effort to improve conditions, strengthen property values, and create environments supportive of private investment in targeted markets."
+                        verdict_sub={MMRP_INTAKE_NOTICE}
                         columns={[
                           { head: 'Who can apply', items: [
                             'Property owners in designated MMRP micro-markets',
@@ -7431,7 +7434,10 @@ export default function RunDetail() {
                           ] },
                         ]}
                         note={{ icon: 'clock', text: 'MMRP strategically deploys public and private capital in well-defined micro-markets.' }}
-                        links={mmrpData.learnMoreUrl ? [{ label: 'MMRP Program Details', href: mmrpData.learnMoreUrl }] : []}
+                        links={[
+                          ...(mmrpData.learnMoreUrl ? [{ label: 'MMRP Program Details', href: mmrpData.learnMoreUrl }] : []),
+                          { label: 'NHS intake status', href: 'https://nhschicago.org/mmrp-purchase-assistance-grant/' },
+                        ]}
                         source={mmrpData.source} />
                     ) : (
                       <p className={`text-sm text-muted-foreground ${incMeta.hiddenCls('mmrp', naIncOpen)}`} style={{ order: incMeta.order('mmrp') }}>

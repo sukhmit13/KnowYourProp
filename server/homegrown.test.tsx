@@ -51,6 +51,12 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.match(html, /\$36,000/);
     assert.match(html, /Can I rent\?/);
     assert.match(html, /What happens to my down payment assistance/);
+    assert.match(html, /cannot exceed 25% of the purchase price/);
+    assert.match(html, /first-come, first-served/);
+    assert.match(html, /Only a complete application/);
+    assert.match(html, /may be waitlisted if funds run out/);
+    assert.match(html, /90 days from approval/);
+    assert.match(html, /One 30-day extension may be granted, but is not guaranteed/);
     assert.match(html, /City Zone Lookup/);
     const zoneB = await find(42);
     assert.match(zoneB.statement, /150% AMI/);
@@ -59,6 +65,9 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.match(zoneB.detailColumns![1].items.join(" "), /150% limit means 1.5 times/);
     assert.match(zoneB.detailColumns![1].items.join(" "), /50% above 100% AMI/);
     assert.match(zoneB.detailColumns![1].items.join(" "), /150% cap is \$182,250/);
+    const zoneBFaq = zoneB.detailColumns!.find(column => column.head === "Common questions")!.items.join(" ");
+    assert.match(zoneBFaq, /first-come, first-served/);
+    assert.match(zoneBFaq, /90 days from approval/);
     assert.ok(!zoneB.detailColumns!.flatMap(column => column.items).some(text => text.includes("$102,120")));
     assert.equal((await find(40)).status, "data_pending");
     assert.equal((await find(40)).detailColumns, undefined);

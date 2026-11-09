@@ -175,7 +175,7 @@
         "notApplicable": "Not applicable — affordable residential project use required for LIHTC.",
         "notApplicableZoningCap": "Not applicable as-is — LIHTC requires meaningful project scale (7+ affordable rental units), but {zoning} zoning typically allows a maximum of {zoningMax} unit(s). A zoning change, or an existing legal nonconforming building with 7+ units, could still qualify — verify the actual unit count."
       },
-      "learnMoreUrl": "https://www.ihda.org/developers/rental-housing/low-income-housing-tax-credits/"
+      "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/low-income-tax-credit/"
     },
     {
       "key": "aro",
@@ -273,7 +273,7 @@
         "potentiallyEligible": "Potentially eligible — Illinois offers a 25% state credit for certified rehabilitation of historic structures, stackable with the 20% federal credit. Requires IL SHPO certification and is subject to an annual statewide cap. Confirm current availability with IL DNR/SHPO.",
         "notApplicable": "Not applicable — requires a certified historic structure undergoing rehabilitation. No landmark designation detected."
       },
-      "learnMoreUrl": "https://www.illinoishistory.gov/historic-preservation/tax-credit-program/"
+      "learnMoreUrl": "https://dnrhistoric.illinois.gov/preserve/statecredit.html"
     },
     {
       "key": "dda",
@@ -300,18 +300,6 @@
       "learnMoreUrl": "https://www.huduser.gov/portal/datasets/qct.html"
     },
     {
-      "key": "cejst",
-      "name": "J40 Disadvantaged Community (CEJST — Discontinued)",
-      "category": "Context / Clean Energy",
-      "method": "federal_tract",
-      "implement": "discontinued",
-      "automatic": false,
-      "priority": "MED",
-      "resultPhrasing": {
-        "discontinued": "The federal CEJST / Justice40 program was discontinued by the Trump administration in early 2025 and the official CEQ tool was taken down. The underlying tract-level data is preserved by the Environmental Data & Governance Initiative — use the community archive (public-environmental-data-partners.github.io/j40-cejst-2) to check whether this census tract was identified as disadvantaged. Illinois state programs (Illinois Solar for All, ILPA equity provisions) may still use J40-equivalent criteria; check with the program administrator."
-      }
-    },
-    {
       "key": "nob",
       "name": "Neighborhood Opportunity Bonus (NOB) / Downtown",
       "category": "Density / Zoning",
@@ -330,10 +318,15 @@
         "notApplicable": "The NOB program applies only to Chicago's Downtown 'D' zoning districts (DC, DX, DS, DR). This property is zoned {zoning} and is not in a NOB-eligible area.",
         "manual": "NOB eligibility requires a Downtown 'D' district zoning designation (DC, DX, DS, DR). Zoning data is unavailable for this property — confirm with DPD or check chicago.gov/dcd."
       },
-      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/supp_info/neighborhood-opportunity-fund.html"
+      "learnMoreUrl": "https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html"
     },
     {
       "key": "adopt_landmark",
+      "applicationAvailability": {
+        "state": "closed",
+        "notice": "The published 2026 Adopt-A-Landmark round closed August 10, 2026. A new application round has not been verified; confirm with DPD before relying on funding.",
+        "verifiedOn": "2026-11-09"
+      },
       "name": "Adopt-a-Landmark Grant",
       "category": "Grant",
       "method": "conditional",
@@ -345,7 +338,7 @@
         "potentiallyEligible": "This property is a designated Chicago Landmark and may be eligible for the Adopt-a-Landmark Grant. These NOB-funded grants support rehabilitation of designated landmarks. Contact DPD Landmarks Division to confirm current funding cycles and application requirements.",
         "notApplicable": "Adopt-a-Landmark grants are available only for officially designated Chicago Landmarks. This property does not appear in the City's designated landmarks database (uct4-hrvh). If you believe this is a designated landmark, contact DPD Landmarks Division to verify."
       },
-      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/supp_info/landmarks_grants.html"
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/provdrs/hist/svcs/citywide-adopt-a-landmark-fund.html"
     },
     {
       "key": "r3",
@@ -483,7 +476,7 @@
         "notInArea": "This property is not in an IRS-designated targeted area. TaxSmart MCC is still available to first-time homebuyers meeting standard limits: income $119,900 (1–2 person) / $137,885 (3+), purchase price $544,232. The MCC provides a federal income-tax credit of up to 25% of annual mortgage interest. Apply before closing through a 2026 participating lender listed below.",
         "manual": "TaxSmart MCC census tract could not be determined — check eligibility at chicago.gov/doh or contact a 2026 participating lender listed below."
       },
-      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/supp_info/taxsmart-mortgage-credit-certificate-program.html"
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/taxsmart.html"
     },
     {
       "key": "solar_for_all",
@@ -500,7 +493,12 @@
     },
     {
       "key": "idhs_smart_start",
-      "name": "IDHS Smart Start Illinois",
+      "name": "Smart Start Illinois Workforce Grants",
+      "applicationAvailability": {
+        "state": "renewals_only",
+        "notice": "FY27 Round 3 accepts renewals only; no new programs can apply. Existing recipients must complete renewal requirements by November 13, 2026. A new-applicant round has not been verified.",
+        "verifiedOn": "2026-11-09"
+      },
       "category": "State Operating Grant",
       "method": "project_type_check",
       "implement": "now",
@@ -508,14 +506,14 @@
         "Day Care Center"
       ],
       "grantType": "grant",
-      "applicationDates": "FY26 active — annual cycle; apply through IDHS Illinois Gateways (ilgateways.com)",
+      "applicationDates": "FY27 Round 3: renewals only; renewal deadline November 13, 2026",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IDHS Smart Start Illinois provides operational grants to licensed DCFS child care providers covering workforce wages, staff benefits, and classroom resources. Providers must be licensed by DCFS and enrolled through the Illinois Gateways portal (ilgateways.com). FY26 active; annual funding cycle.",
+        "potentiallyEligible": "Smart Start Workforce Grants support eligible licensed child care providers' workforce costs. The FY27 program is funded by the Illinois Department of Early Childhood and administered by INCCRRA through Gateways; operator eligibility alone does not establish access to a current funding round.",
         "notApplicable": "Not applicable — IDHS Smart Start Illinois is for licensed Day Care Center operators only."
       },
-      "learnMoreUrl": "https://www.dhs.state.il.us/page.aspx?item=30275"
+      "learnMoreUrl": "https://www.ilgateways.com/smart-start/smart-start-workforce-grants"
     },
     {
       "key": "idhs_esg",
@@ -569,17 +567,22 @@
         "Residential Support Services"
       ],
       "grantType": "grant",
-      "nextRoundNote": "Round XII ($50M, 142 units) completed; Round XIII RFA expected mid-to-late 2026 — monitor ihda.org",
+      "nextRoundNote": "IHDA announces Round XIII will open November 18, 2026; confirm the application timeline and requirements with IHDA.",
       "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IHDA PSH provides loans and forgivable grants for permanent supportive housing serving people with disabilities, experiencing homelessness, or at risk of housing instability. For-profit and nonprofit developers both eligible. Round XII recently completed; Round XIII RFA expected mid-to-late 2026. Monitor ihda.org for announcement.",
+        "potentiallyEligible": "Potentially eligible — IHDA PSH provides loans and forgivable grants for permanent supportive housing serving people with disabilities, experiencing homelessness, or at risk of housing instability. For-profit and nonprofit developers may be eligible. IHDA announces Round XIII will open November 18, 2026; verify the application requirements and dates before relying on funding.",
         "notApplicable": "Not applicable — IHDA PSH funds permanent supportive housing developments (shelter, DV housing, interim housing, residential support services)."
       },
-      "learnMoreUrl": "https://www.ihda.org/developers/rental-housing/permanent-supportive-housing/"
+      "learnMoreUrl": "https://www.ihda.org/developers/supportive-housing/"
     },
     {
       "key": "iaca_gos",
+      "applicationAvailability": {
+        "state": "closed",
+        "notice": "The FY27 General Operating Support application deadline was March 18, 2026. That round is closed; verify the next application window with the Illinois Arts Council.",
+        "verifiedOn": "2026-11-09"
+      },
       "name": "IL Arts Council — General Operating Support (GOS)",
       "category": "State Grant",
       "method": "project_type_check",
@@ -590,17 +593,22 @@
         "Performing Arts Venue / Live Theater"
       ],
       "grantType": "grant",
-      "applicationDates": "Annual cycle — FY27 deadline passed Mar 18, 2026; FY28 application opens ~Feb 2027 at arts.illinois.gov",
+      "applicationDates": "FY27 round closed March 18, 2026; verify the next application window with IAC",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IACA GOS provides formula-based operating support to 501(c)(3) arts nonprofits and government arts organizations with ongoing programming. Applicants must have a primary arts mission and meet prior-year activity requirements. FY28 application expected ~Feb 2027. Apply at arts.illinois.gov.",
+        "potentiallyEligible": "IAC GOS provides operating support to eligible arts nonprofits and government arts organizations with ongoing programming. Applicants must have a primary arts mission and meet activity requirements. Eligibility does not mean an application round is currently open.",
         "notApplicable": "Not applicable — IACA GOS is for cultural venues, performing arts organizations, libraries, and arts nonprofits only."
       },
-      "learnMoreUrl": "https://arts.illinois.gov/grants/general-operating-support"
+      "learnMoreUrl": "https://arts.illinois.gov/granting-opportunities/grants-programs/general-operating-support.html"
     },
     {
       "key": "iaca_cpg",
+      "applicationAvailability": {
+        "state": "funding_exhausted",
+        "notice": "IAC reports FY27 Creative Projects funds were fully expended in all regions as of August 7, 2026. Do not rely on a new award from that funding round; confirm any future opportunity with IAC.",
+        "verifiedOn": "2026-11-09"
+      },
       "name": "IL Arts Council — Creative Project Grant (CPG)",
       "category": "State Grant",
       "method": "project_type_check",
@@ -611,14 +619,14 @@
         "Performing Arts Venue / Live Theater"
       ],
       "grantType": "grant",
-      "nextRoundNote": "Chicago Metro FY27 funds exhausted July 15, 2026; FY28 cycle opens ~late 2026 at arts.illinois.gov",
+      "nextRoundNote": "FY27 funds exhausted statewide August 7, 2026; no next Creative Projects application window verified",
       "automatic": false,
       "priority": "LOW",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IACA Creative Project Grants (up to $12,000) support arts projects by Illinois nonprofits, municipalities, artists, and colleges. Note: Chicago Metro FY27 funds were fully expended July 15, 2026. FY28 cycle expected late 2026/early 2027. Watch arts.illinois.gov for announcement.",
+        "potentiallyEligible": "IAC Creative Projects Grants support eligible Illinois arts projects. FY27 funding is exhausted statewide; program eligibility is not an indication that new funding is available.",
         "notApplicable": "Not applicable — IACA Creative Project Grants are for arts and cultural programming projects."
       },
-      "learnMoreUrl": "https://arts.illinois.gov/grants/creative-project-grant"
+      "learnMoreUrl": "https://arts.illinois.gov/granting-opportunities/grants-programs/creative-projects-grant.html"
     },
     {
       "key": "ifa_irb",
@@ -706,7 +714,7 @@
       "name": "DCEO OE3 Small Business Capital Grant",
       "category": "State Grant",
       "method": "use_based",
-      "implement": "now",
+      "implement": "discontinued",
       "requiresCategoryPrefix": [
         "Commercial",
         "Vehicular"
@@ -719,7 +727,7 @@
       ],
       "zoningFallback": true,
       "grantType": "grant",
-      "nextRoundNote": "2025 cycle closed; 2026 cycle not yet announced — watch dceo.illinois.gov/oe3",
+      "nextRoundNote": "DCEO states applications closed in April 2025 and there are no plans for future funding. Retained as a retired record only, excluded from current incentive results.",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
@@ -727,7 +735,7 @@
         "zoningInferred": "Commercial zoning ({zoning}) suggests DCEO OE3 Small Business Capital Grant may apply for SEDI-owned or very small businesses. Confirm by selecting a project use.",
         "notApplicable": "Not applicable — OE3 Small Business Capital Grant is for commercial project uses with SEDI-owned or very small businesses (≤25 employees)."
       },
-      "learnMoreUrl": "https://dceo.illinois.gov/aboutdceo/grantopportunities/oe3.html"
+      "learnMoreUrl": "https://dceo.illinois.gov/oe3/small-business-capital-and-infrastructure-grant-program.html"
     },
     {
       "key": "dceo_baps",
@@ -785,7 +793,7 @@
         "notApplicable": "Not applicable — IAHTC is for nonprofit affordable housing sponsors developing or rehabbing residential properties (7+ units).",
         "notApplicableZoningCap": "Not applicable as-is — IAHTC targets meaningful affordable housing scale (7+ units), but {zoning} zoning typically allows a maximum of {zoningMax} unit(s). A zoning change, or an existing legal nonconforming building with 7+ units, could still qualify — verify the actual unit count."
       },
-      "learnMoreUrl": "https://www.ihda.org/developers/rental-housing/illinois-affordable-housing-tax-credit/"
+      "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/illinois-affordable-housing-tax-credit/"
     }
   ]
 }
