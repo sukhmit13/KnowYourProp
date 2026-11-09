@@ -376,14 +376,54 @@
       "automatic": true,
       "priority": "HIGH",
       "resultPhrasing": {
-        "inAreaHighNeed": "This property is in a HomeGrown Zone B tract — eligible for up to $50,000 toward down payment and closing costs (max 25% of purchase price). Income limit: 150% AMI. Zone B tracts are low-income census tracts where 70%+ of families earn below 80% of the Illinois statewide median family income. For owner-occupant buyers of 1–2 unit homes only; 5-year primary residence required. Cannot be combined with TaxSmart MCC. Apply through NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown).",
-        "inArea": "This property is in a HomeGrown Zone A area — eligible for up to $70,000 toward down payment and closing costs (max 25% of purchase price). Income limit: 120% AMI. For owner-occupant buyers of 1–2 unit homes only; 5-year primary residence required. Cannot be combined with TaxSmart MCC. Apply through NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown).",
+        "inAreaHighNeed": "This property is in a HomeGrown Zone B tract. Assistance ranges from $10,000 to $50,000 based on household income (max 25% of purchase price); income limit: 150% AMI. Zone B tracts are low-income census tracts where 70%+ of families earn below 80% of the Illinois statewide median family income. For owner-occupant buyers of 1–2 unit homes only; 5-year primary residence required. Cannot be combined with TaxSmart MCC or IHDA bond-funded subsidies. Apply through NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown). NLS or TRP makes the final zone, income and grant determination; funding is subject to availability.",
+        "inArea": "This property is in a HomeGrown Zone A area. Assistance ranges from $40,000 to $70,000 based on household income (max 25% of purchase price); income limit: 120% AMI. For owner-occupant buyers of 1–2 unit homes only; 5-year primary residence required. Cannot be combined with TaxSmart MCC or IHDA bond-funded subsidies. Apply through NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown). NLS or TRP makes the final zone, income and grant determination; funding is subject to availability.",
         "notInArea": "This property does not appear to be in a HomeGrown eligible area. HomeGrown grants are available for Chicago properties — confirm at chicago.gov/homegrown.",
         "manual": "Census tract unavailable — check zone eligibility at chicago.gov/homegrown using the Zone Lookup Tool.",
         "notApplicable": "HomeGrown grants are for residential 1–2 unit homebuyers only (SFH, condo, townhome, 2-flat). Commercial and industrial properties are not eligible.",
         "notApplicableUnits": "HomeGrown grants are limited to 1–2 unit properties. This property has {unitCount} units and does not qualify."
       },
-      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/supp_info/homegrown.html"
+      "detailColumns": [
+        {
+          "head": "2026 Zone A income caps · 120% AMI",
+          "items": [
+            "1 person: $102,120",
+            "2 persons: $116,640",
+            "3 persons: $131,280",
+            "4 persons: $145,800",
+            "5 persons: $157,560",
+            "6 persons: $169,200",
+            "7 persons: $180,840",
+            "8 persons: $192,480"
+          ]
+        },
+        {
+          "head": "Income and grant rules",
+          "items": [
+            "Total gross annual household income includes all household members age 18 and over.",
+            "Effective May 1, 2026, until superseded. Chicago-area limits, not ZIP-specific limits.",
+            "Zone A grants: up to 80% AMI — $70,000; 81–90% — $60,000; 91–100% — $50,000; 101–120% — $40,000.",
+            "Meeting an income cap alone does not establish buyer or property eligibility."
+          ]
+        }
+      ],
+      "detailColumnsHighNeed": [
+        {
+          "head": "Zone B income and grant rules",
+          "items": [
+            "Zone B allows up to 150% AMI. The Zone A 120% AMI caps are not the Zone B maximum.",
+            "Zone B grants: up to 80% AMI — $50,000; 81–90% — $40,000; 91–100% — $30,000; 101–120% — $20,000; 121–150% — $10,000.",
+            "Total gross annual household income includes all household members age 18 and over. Confirm the applicable household-size limit with NLS or TRP."
+          ]
+        }
+      ],
+      "additionalLinks": [
+        {
+          "label": "2026 income limits",
+          "href": "https://www.chicago.gov/city/en/depts/doh/provdrs/renters/svcs/ami_chart.html"
+        }
+      ],
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/HomeGrown.html"
     },
     {
       "key": "taxsmart_mcc",

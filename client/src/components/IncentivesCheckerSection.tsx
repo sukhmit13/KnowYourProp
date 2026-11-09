@@ -17,6 +17,8 @@ export interface CheckResult {
   applicationDates?: string;
   nextRoundNote?: string;
   learnMoreUrl?: string;
+  detailColumns?: Array<{ head: string; items: string[] }>;
+  additionalLinks?: Array<{ label: string; href: string }>;
   lenders?: Array<{ name: string; contact: string; phone: string }>;
 }
 export type IncAvail = 0 | 1 | 3;
@@ -54,13 +56,16 @@ function grantTypeLabel(gt: string) {
 
 function ProgramCard({ result, order, id, className, variant = "current" }: { result: CheckResult; order: number; id: string; className?: string; variant?: "current" | "hybrid" }) {
   const state: IncentiveState = result.status === "in_area" || result.status === "potentially_eligible" ? "good" : result.status === "manual_check" || result.status === "data_pending" ? "caution" : "na";
-  const columns = result.lenders?.length ? [{ head: "Participating lenders", items: result.lenders.map(l => `${l.name} · ${l.contact} · ${l.phone}`) }] : undefined;
+  const columns = [
+    ...(result.detailColumns || []),
+    ...(result.lenders?.length ? [{ head: "Participating lenders", items: result.lenders.map(l => `${l.name} · ${l.contact} · ${l.phone}`) }] : []),
+  ];
   const datesText = (result.status === 'potentially_eligible' || result.status === 'in_area')
     ? [result.applicationDates, result.nextRoundNote].filter(Boolean).join(" — ")
     : "";
   const noteText = [datesText || null, result.actionRequired ? "Requires application / approval — not automatic." : null].filter(Boolean).join(" · ");
   return (
-    <IncentiveCard id={id} order={order} className={className} variant={variant} name={result.name} type={grantTypeLabel(result.grantType || result.category)} state={state} pill_label={checkerBadge(result)} verdict={result.statement} verdict_sub={state === "na" ? "The available location data does not establish eligibility for this program." : undefined} columns={columns} note={noteText ? { icon: datesText ? "calendar" : "clock", text: noteText } : undefined} links={result.learnMoreUrl ? [{ label: "Program info", href: result.learnMoreUrl }] : []} />
+    <IncentiveCard id={id} order={order} className={className} variant={variant} name={result.name} type={grantTypeLabel(result.grantType || result.category)} state={state} pill_label={checkerBadge(result)} verdict={result.statement} verdict_sub={state === "na" ? "The available location data does not establish eligibility for this program." : undefined} columns={columns} note={noteText ? { icon: datesText ? "calendar" : "clock", text: noteText } : undefined} links={[...(result.learnMoreUrl ? [{ label: "Program info", href: result.learnMoreUrl }] : []), ...(result.additionalLinks || [])]} />
   );
 }
 

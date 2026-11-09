@@ -32,6 +32,9 @@ interface IncentiveProgram {
   applicationDates?: string;
   nextRoundNote?: string;
   learnMoreUrl?: string;
+  detailColumns?: Array<{ head: string; items: string[] }>;
+  detailColumnsHighNeed?: Array<{ head: string; items: string[] }>;
+  additionalLinks?: Array<{ label: string; href: string }>;
   lenders?: Array<{ name: string; contact: string; phone: string }>;
   resultPhrasing: {
     inArea?: string;
@@ -68,6 +71,8 @@ export interface CheckResult {
   applicationDates?: string;
   nextRoundNote?: string;
   learnMoreUrl?: string;
+  detailColumns?: Array<{ head: string; items: string[] }>;
+  additionalLinks?: Array<{ label: string; href: string }>;
   lenders?: Array<{ name: string; contact: string; phone: string }>;
 }
 
@@ -571,6 +576,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
         results.push({
           key: program.key, name: program.name, category: program.category,
           status: 'in_area', statement: stmt,
+          detailColumns: isHighNeed ? program.detailColumnsHighNeed : program.detailColumns,
           automatic: program.automatic, actionRequired: !program.automatic, priority: program.priority,
           ...(lenders ? { lenders } : {}),
         });
@@ -665,6 +671,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       if (prog.applicationDates) result.applicationDates = prog.applicationDates;
       if (prog.nextRoundNote) result.nextRoundNote = prog.nextRoundNote;
       if (prog.learnMoreUrl) result.learnMoreUrl = prog.learnMoreUrl;
+      if (prog.additionalLinks) result.additionalLinks = prog.additionalLinks;
     }
   }
 
