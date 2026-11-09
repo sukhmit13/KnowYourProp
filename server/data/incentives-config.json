@@ -399,7 +399,8 @@
         {
           "head": "Income and grant rules",
           "items": [
-            "AMI means Area Median Income. Compare total gross annual household income before taxes, not take-home pay or just one person's salary. Include all household members age 18 and over and other income required by the administrator.",
+            "AMI means Area Median Income: a local income benchmark adjusted for household size. Zone A's 120% limit means 1.2 times that benchmark, or 20% above 100% AMI. Zone B instead allows 150%: 1.5 times the benchmark, or 50% above it. These percentages set the income ceiling; they are not the percentage of your purchase price paid by the grant.",
+            "For example, the 2026 four-person 100% AMI benchmark is $121,500. Zone A's 120% cap is $145,800. Compare total gross annual household income before taxes, not take-home pay or just one person's salary. Include all household members age 18 and over and other income required by the administrator.",
             "Effective May 1, 2026, until superseded. Chicago-area limits, not ZIP-specific limits.",
             "Zone A grants: up to 80% AMI — $70,000; 81–90% — $60,000; 91–100% — $50,000; 101–120% — $40,000.",
             "Meeting an income cap alone does not establish buyer or property eligibility."
@@ -410,7 +411,8 @@
         {
           "head": "Zone B income and grant rules",
           "items": [
-            "AMI means Area Median Income. Zone B allows up to 150% AMI. Dollar caps above are calculated as 1.5 × the City's published 2026 100% AMI figures; confirm the administrator's applied limits.",
+            "AMI means Area Median Income: a local income benchmark adjusted for household size. Zone B's 150% limit means 1.5 times that benchmark, or 50% above 100% AMI. Zone A instead allows 120%: 1.2 times the benchmark, or 20% above it. These percentages set the income ceiling; they are not the percentage of your purchase price paid by the grant.",
+            "For example, the 2026 four-person 100% AMI benchmark is $121,500. Zone B's 150% cap is $182,250. Dollar caps above are calculated as 1.5 × the City's published 2026 100% AMI figures; confirm the administrator's applied limits.",
             "Zone B grants: up to 80% AMI — $50,000; 81–90% — $40,000; 91–100% — $30,000; 101–120% — $20,000; 121–150% — $10,000.",
             "Compare total gross annual household income before taxes, not take-home pay or just one person's salary. Include all household members age 18 and over and other income required by the administrator.",
             "Effective May 1, 2026, until superseded. Household size determines the cap; meeting it alone does not establish eligibility. Confirm household composition, income and grant tier with NLS or TRP."

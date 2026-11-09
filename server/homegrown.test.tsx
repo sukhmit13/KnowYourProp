@@ -39,6 +39,9 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.match(items, /May 1, 2026/);
     assert.match(items, /not ZIP-specific/);
     assert.match(items, /age 18 and over/);
+    assert.match(items, /120% limit means 1.2 times/);
+    assert.match(items, /20% above 100% AMI/);
+    assert.match(items, /four-person 100% AMI benchmark is \$121,500/);
     const html = renderToStaticMarkup(<IncentiveCheckerCards results={[result]} isLoading={false} naOpen={false} variant="hybrid" />);
     assert.match(html, /2026 Zone A household income caps/);
     assert.match(html, /\$102,120/);
@@ -53,6 +56,9 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.match(zoneB.statement, /150% AMI/);
     assert.match(zoneB.detailColumns![0].items.join(" "), /1 person: \$127,650/);
     assert.match(zoneB.detailColumns![1].items.join(" "), /calculated as 1.5/);
+    assert.match(zoneB.detailColumns![1].items.join(" "), /150% limit means 1.5 times/);
+    assert.match(zoneB.detailColumns![1].items.join(" "), /50% above 100% AMI/);
+    assert.match(zoneB.detailColumns![1].items.join(" "), /150% cap is \$182,250/);
     assert.ok(!zoneB.detailColumns!.flatMap(column => column.items).some(text => text.includes("$102,120")));
     assert.equal((await find(40)).status, "data_pending");
     assert.equal((await find(40)).detailColumns, undefined);
