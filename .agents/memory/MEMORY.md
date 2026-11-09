@@ -1,7 +1,8 @@
 - [Data refresh scheduler](data-refresh-scheduler.md) — unified scheduler for all static datasets; singleton guards, 6h check interval, callbacks for cache-clear.
 - [Socrata SoQL quirks](socrata-soql-quirks.md) — field names and query pitfalls for Chicago Data Portal datasets used in this project.
 - [SBA CSV URL auto-detection](sba-url-detection.md) — sba_config.json holds live URLs; sbaLoans.ts reads them; dataRefresh.ts queries CKAN API weekly.
-- [HomeGrown program](homegrown-program.md) — Chicago DOH grant up to $70K; Zone A/B via FFIEC tracts; needs zone_b_tracts.json before implementation; cannot stack with TaxSmart MCC.
+- [HomeGrown program](homegrown-program.md) — City-mapped zones, not Census proxies; treat household income and five-year grant recapture separately from geography.
+- [Incentive purchase purpose](incentive-purchase-purpose.md) — primary-residence condos may become rentals later; keep CHA context, but do not imply LIHTC eligibility.
 - [Property context guardrails](property-context-guardrails.md) — extraction must stay cache-only (hidden live-fetch traps); derived metrics need verified:true; coverage field owned by saveContext; lock is in-process only.
 - [Insight report evidence](insight-report-evidence.md) — geo-null silently drops zoning/transit/demo/childcare blocks with no markers; prod→dev run replication needs 4 tables; DIAG measures fullContext only.
 - [Owner intel & IL SOS access](owner-intel-sos-access.md) — ilsos.gov 403s datacenter IPs; SOS scraping must use ScrapingBee (quota resets monthly); fail loudly to manual link.

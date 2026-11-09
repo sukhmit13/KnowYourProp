@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
 import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
+import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
@@ -2565,7 +2566,10 @@ export default function RunDetail() {
     landmarkData?.isLandmark ?? false,
     facts?.tractGeoid, facts?.zipCode,
     facts?.zoning ?? null,
-    parcelUnitCount
+    parcelUnitCount,
+    run?.lastRole,
+    run?.lastTransactionType,
+    (pinLookupData?.characteristicsData as any)?.isCondo === true
   );
 
   // ── Location incentives: single availability→type hierarchy (rebuild) ──
@@ -2639,6 +2643,13 @@ export default function RunDetail() {
         show: true,
       },
     };
+    const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
+      role: run?.lastRole, transactionType: run?.lastTransactionType,
+    });
+    for (const [id, item] of Object.entries(m)) {
+      const adjustment = purposeFor(id);
+      if (adjustment) { item.state = adjustment.state; item.badge = adjustment.badge; }
+    }
     const shown = Object.values(m).filter(p => p.show);
     // Config-driven checker programs (Class 7c/8/9, AHSAP, LIHTC, J40, Solar for All, …) share the same hierarchy
     const checkerShown = (incentivesData?.results ?? []).map(r => ({ state: checkerAvail(r) as IncState, type: checkerTypeGroup(r.category) }));
@@ -2646,6 +2657,7 @@ export default function RunDetail() {
     const stateBase = (s: IncState) => (s === 0 ? 1000 : s === 1 ? 2000 : 3000);
     return {
       m,
+      purposeNote: (id: string) => purposeFor(id)?.note,
       counts: {
         likely: all.filter(p => p.state === 0).length,
         confirm: all.filter(p => p.state === 1).length,
@@ -7081,7 +7093,7 @@ export default function RunDetail() {
                     )}
 
                     {/* TIF District card (moved out of the old takeaway list) */}
-                    <IncentiveCard variant={"hybrid"} id="print-section-tif" className={incMeta.hiddenCls('tif', naIncOpen)} style={{ order: incMeta.order('tif') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('tif')} variant={"hybrid"} id="print-section-tif" className={incMeta.hiddenCls('tif', naIncOpen)} style={{ order: incMeta.order('tif') }}
                         state={incMeta.state('tif') === 0 ? "good" : incMeta.state('tif') === 1 ? "caution" : "na"}
                         name="TIF District (Tax Increment Financing)" type="Zoning" pill_label={incMeta.badge('tif')}
                         verdict={tifDistrictName ? <>This parcel is inside the <em>{tifDistrictName}</em> TIF district.</> : 'This parcel is not inside a TIF district.'}
@@ -7091,7 +7103,7 @@ export default function RunDetail() {
                         source="Chicago DPD" />
 
                     {/* Opportunity Zone card (moved out of the old takeaway list) */}
-                    <IncentiveCard variant={"hybrid"} id="print-section-opportunity-zone" className={incMeta.hiddenCls('opportunity-zone', naIncOpen)} style={{ order: incMeta.order('opportunity-zone') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('opportunity-zone')} variant={"hybrid"} id="print-section-opportunity-zone" className={incMeta.hiddenCls('opportunity-zone', naIncOpen)} style={{ order: incMeta.order('opportunity-zone') }}
                         state={incMeta.state('opportunity-zone') === 0 ? "good" : incMeta.state('opportunity-zone') === 1 ? "caution" : "na"}
                         name="Federal Opportunity Zone" type="Tax Credit" pill_label={incMeta.badge('opportunity-zone')}
                         verdict={facts?.opportunityZone ? 'This parcel is inside a federal Opportunity Zone.' : 'This parcel is not inside a federal Opportunity Zone.'}
@@ -7108,7 +7120,7 @@ export default function RunDetail() {
                     {isLoadingTOD ? (
                       <div id="print-section-tod" className={incMeta.hiddenCls('tod', naIncOpen)} style={{ order: incMeta.order('tod') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : todData ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-tod" className={incMeta.hiddenCls('tod', naIncOpen)} style={{ order: incMeta.order('tod') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('tod')} variant={"hybrid"} id="print-section-tod" className={incMeta.hiddenCls('tod', naIncOpen)} style={{ order: incMeta.order('tod') }}
                         state={incMeta.state('tod') === 0 ? "good" : incMeta.state('tod') === 1 ? "caution" : "na"}
                         name="Transit-Oriented Development (TOD)" type="Zoning" pill_label={incMeta.badge('tod')}
                         verdict={<span data-testid="text-tod-status">{todData.inTOD ? <>Within TOD Area (<em>{todData.todType}</em>)</> : 'Not in TOD Area'}</span>}
@@ -7265,7 +7277,7 @@ export default function RunDetail() {
                     {isLoadingSbif ? (
                       <div id="print-section-sbif" className={incMeta.hiddenCls('sbif', naIncOpen)} style={{ order: incMeta.order('sbif') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : sbifData ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-sbif" className={incMeta.hiddenCls('sbif', naIncOpen)} style={{ order: incMeta.order('sbif') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('sbif')} variant={"hybrid"} id="print-section-sbif" className={incMeta.hiddenCls('sbif', naIncOpen)} style={{ order: incMeta.order('sbif') }}
                         state={incMeta.state('sbif') === 0 ? "good" : incMeta.state('sbif') === 1 ? "caution" : "na"}
                         name="SBIF — Small Business Improvement Fund" type="Grant" pill_label={incMeta.badge('sbif')}
                         verdict={sbifIneligibleUse ? <>Business type not eligible for SBIF</>
@@ -7309,7 +7321,7 @@ export default function RunDetail() {
                     {isLoadingNmtc ? (
                       <div id="print-section-nmtc" className={incMeta.hiddenCls('nmtc', naIncOpen)} style={{ order: incMeta.order('nmtc') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : nmtcData ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-nmtc" className={incMeta.hiddenCls('nmtc', naIncOpen)} style={{ order: incMeta.order('nmtc') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('nmtc')} variant={"hybrid"} id="print-section-nmtc" className={incMeta.hiddenCls('nmtc', naIncOpen)} style={{ order: incMeta.order('nmtc') }}
                         state={incMeta.state('nmtc') === 0 ? "good" : incMeta.state('nmtc') === 1 ? "caution" : "na"}
                         name="New Markets Tax Credit (NMTC)" type="Financing" pill_label={incMeta.badge('nmtc')}
                         verdict={<>
@@ -7398,7 +7410,7 @@ export default function RunDetail() {
                     {isLoadingMmrp ? (
                       <div id="print-section-mmrp" className={incMeta.hiddenCls('mmrp', naIncOpen)} style={{ order: incMeta.order('mmrp') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : mmrpData ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-mmrp" className={incMeta.hiddenCls('mmrp', naIncOpen)} style={{ order: incMeta.order('mmrp') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('mmrp')} variant={"hybrid"} id="print-section-mmrp" className={incMeta.hiddenCls('mmrp', naIncOpen)} style={{ order: incMeta.order('mmrp') }}
                         state={incMeta.state('mmrp') === 0 ? "good" : incMeta.state('mmrp') === 1 ? "caution" : "na"}
                         name="Micro-Market Recovery Program (MMRP)" type="Grant" pill_label={incMeta.badge('mmrp')}
                         verdict={<span data-testid="text-mmrp-status">{mmrpData.inMmrpZone
@@ -7431,7 +7443,7 @@ export default function RunDetail() {
                     {isLoadingLocationIncentives ? (
                       <div id="print-section-enterprise-zone" className={incMeta.hiddenCls('enterprise-zone', naIncOpen)} style={{ order: incMeta.order('enterprise-zone') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
                     ) : locationIncentivesData ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-enterprise-zone" className={incMeta.hiddenCls('enterprise-zone', naIncOpen)} style={{ order: incMeta.order('enterprise-zone') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('enterprise-zone')} variant={"hybrid"} id="print-section-enterprise-zone" className={incMeta.hiddenCls('enterprise-zone', naIncOpen)} style={{ order: incMeta.order('enterprise-zone') }}
                         state={incMeta.state('enterprise-zone') === 0 ? "good" : incMeta.state('enterprise-zone') === 1 ? "caution" : "na"}
                         name="Illinois Enterprise Zone" type="Property Tax" pill_label={incMeta.badge('enterprise-zone')}
                         verdict={<span data-testid="text-enterprise-zone-status">{locationIncentivesData.enterpriseZone.inZone
@@ -7463,7 +7475,7 @@ export default function RunDetail() {
 
                     {/* Neighborhood Opportunity Fund (NOF) */}
                     {facts?.communityArea ? (
-                      <IncentiveCard variant={"hybrid"} id="print-section-nof" className={incMeta.hiddenCls('nof', naIncOpen)} style={{ order: incMeta.order('nof') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('nof')} variant={"hybrid"} id="print-section-nof" className={incMeta.hiddenCls('nof', naIncOpen)} style={{ order: incMeta.order('nof') }}
                         state={incMeta.state('nof') === 0 ? "good" : incMeta.state('nof') === 1 ? "caution" : "na"}
                         name="Neighborhood Opportunity Fund (NOF)" type="Grant" pill_label={incMeta.badge('nof')}
                         verdict={<span data-testid="text-nof-status">{nofEligible
@@ -7512,7 +7524,7 @@ export default function RunDetail() {
                     )}
 
                     {/* Invest South/West */}
-                    <IncentiveCard variant={"hybrid"} id="print-section-invest-sw" className={incMeta.hiddenCls('invest-sw', naIncOpen)} style={{ order: incMeta.order('invest-sw') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('invest-sw')} variant={"hybrid"} id="print-section-invest-sw" className={incMeta.hiddenCls('invest-sw', naIncOpen)} style={{ order: incMeta.order('invest-sw') }}
                       state={incMeta.state('invest-sw') === 0 ? "good" : incMeta.state('invest-sw') === 1 ? "caution" : "na"}
                       name="Invest South/West" type="Grant" pill_label={incMeta.badge('invest-sw')}
                       verdict={investSwEligible
@@ -7557,7 +7569,7 @@ export default function RunDetail() {
 
                     {/* SBA HUBZone */}
                     {isCommercialProjectType && (
-                    <IncentiveCard variant={"hybrid"} id="print-section-hubzone" className={incMeta.hiddenCls('hubzone', naIncOpen)} style={{ order: incMeta.order('hubzone') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('hubzone')} variant={"hybrid"} id="print-section-hubzone" className={incMeta.hiddenCls('hubzone', naIncOpen)} style={{ order: incMeta.order('hubzone') }}
                       state={incMeta.state('hubzone') === 0 ? "good" : incMeta.state('hubzone') === 1 ? "caution" : "na"}
                       name="SBA HUBZone" type="Program" pill_label={incMeta.badge('hubzone')}
                       verdict={<span data-testid="text-hubzone-status">{isLoadingHubzone ? 'Checking HUBZone status…' : hubzoneData?.eligible ? 'This property is in an SBA HUBZone' : 'This property is not in an SBA HUBZone'}</span>}
@@ -7591,7 +7603,7 @@ export default function RunDetail() {
 
                     {/* HUD Qualified Census Tract (QCT) */}
                     {!isCommercialProjectType && (
-                    <IncentiveCard variant={"hybrid"} id="print-section-qct" className={incMeta.hiddenCls('qct', naIncOpen)} style={{ order: incMeta.order('qct') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('qct')} variant={"hybrid"} id="print-section-qct" className={incMeta.hiddenCls('qct', naIncOpen)} style={{ order: incMeta.order('qct') }}
                       state={incMeta.state('qct') === 0 ? "good" : incMeta.state('qct') === 1 ? "caution" : "na"}
                       name="LIHTC Qualified Census Tract (QCT)" type="Tax Credit" pill_label={incMeta.badge('qct')}
                       verdict={<span data-testid="text-qct-status">{isLoadingQct ? 'Checking QCT status…' : qctData?.eligible ? 'This property is in a Qualified Census Tract' : 'This property is not in a Qualified Census Tract'}</span>}
@@ -7626,10 +7638,10 @@ export default function RunDetail() {
                       state={incMeta.state('cha-opportunity') === 0 ? "good" : incMeta.state('cha-opportunity') === 1 ? "caution" : "na"}
                       name="CHA Opportunity Area" type="Program" pill_label={incMeta.badge('cha-opportunity')}
                       verdict={<span data-testid="text-cha-opportunity-status">{isLoadingChaOpportunity ? 'Checking CHA Opportunity Area status…' : chaOpportunityData?.isOpportunityArea ? 'This census tract is a CHA Opportunity Area' : 'This census tract is not a CHA Opportunity Area'}</span>}
-                      verdict_sub={chaOpportunityData?.povertyRate != null ? <>
+                      verdict_sub={<>{chaOpportunityData?.povertyRate != null && <>
                         Tract poverty rate: <span className="font-jbmono font-bold">{chaOpportunityData.povertyRate.toFixed(1)}%</span>
                         {chaOpportunityData.isOpportunityArea ? ' (below 20% threshold)' : ' (at or above 20% threshold)'}
-                      </> : undefined}
+                      </>}<div>Potentially relevant if you later lease the condo to a Housing Choice Voucher household. This is rental-market context, not an owner-occupant purchase subsidy; CHA approval, inspections, rent approval and any grant occupancy restrictions still apply.</div></>}
                       keyfacts={chaOpportunityData?.isOpportunityArea ? [
                         { label: 'Housing Choice Vouchers', value: <span style={{ fontSize: 16 }}>Attractive</span>, detail: 'enhanced mobility counseling support draws HCV tenants' },
                         { label: 'Mobility counseling', value: <span style={{ fontSize: 16 }}>Prioritized</span>, detail: 'clients steered toward Opportunity Area moves' },
@@ -7659,7 +7671,7 @@ export default function RunDetail() {
                       const zoningUp = facts?.zoning?.toUpperCase() ?? '';
                       const class6bEligible = zoningUp.startsWith('M') || zoningUp.startsWith('PMD');
                       return (
-                      <IncentiveCard variant={"hybrid"} id="print-section-class6b" className={incMeta.hiddenCls('class6b', naIncOpen)} style={{ order: incMeta.order('class6b') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('class6b')} variant={"hybrid"} id="print-section-class6b" className={incMeta.hiddenCls('class6b', naIncOpen)} style={{ order: incMeta.order('class6b') }}
                         state={incMeta.state('class6b') === 0 ? "good" : incMeta.state('class6b') === 1 ? "caution" : "na"}
                         name="Class 6(b) Industrial Tax Incentive" type="Property Tax" pill_label={incMeta.badge('class6b')}
                         verdict={<span data-testid="text-class6b-status">{class6bEligible
@@ -7704,7 +7716,7 @@ export default function RunDetail() {
                       if (inTif) qualifyingZones.push(`TIF: ${tifDistrictName}`);
                       if (inEnterpriseZone) qualifyingZones.push('Enterprise Zone');
                       return (
-                      <IncentiveCard variant={"hybrid"} id="print-section-class7" className={incMeta.hiddenCls('class7', naIncOpen)} style={{ order: incMeta.order('class7') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('class7')} variant={"hybrid"} id="print-section-class7" className={incMeta.hiddenCls('class7', naIncOpen)} style={{ order: incMeta.order('class7') }}
                         state={incMeta.state('class7') === 0 ? "good" : incMeta.state('class7') === 1 ? "caution" : "na"}
                         name="Class 7(a)/(b) Commercial Tax Incentive" type="Property Tax" pill_label={incMeta.badge('class7')}
                         verdict={<span data-testid="text-class7-status">{class7Eligible
@@ -7831,7 +7843,7 @@ export default function RunDetail() {
                       ];
 
                       return (
-                      <IncentiveCard variant={"hybrid"} id="print-section-cdg" className={incMeta.hiddenCls('cdg', naIncOpen)} style={{ order: incMeta.order('cdg') }}
+                      <IncentiveCard applicabilityNote={incMeta.purposeNote('cdg')} variant={"hybrid"} id="print-section-cdg" className={incMeta.hiddenCls('cdg', naIncOpen)} style={{ order: incMeta.order('cdg') }}
                         state={incMeta.state('cdg') === 0 ? "good" : incMeta.state('cdg') === 1 ? "caution" : "na"}
                         name="Community Development Grant (CDG)" type="Grant" pill_label={incMeta.badge('cdg')}
                         verdict={<span data-testid="text-cdg-status">{cdgEligible
@@ -7929,7 +7941,7 @@ export default function RunDetail() {
                     />
 
                     {/* ADU (Accessory Dwelling Unit) Eligibility */}
-                    <IncentiveCard variant={"hybrid"} id="print-section-adu" className={incMeta.hiddenCls('adu', naIncOpen)} style={{ order: incMeta.order('adu') }}
+                    <IncentiveCard applicabilityNote={incMeta.purposeNote('adu')} variant={"hybrid"} id="print-section-adu" className={incMeta.hiddenCls('adu', naIncOpen)} style={{ order: incMeta.order('adu') }}
                       state={incMeta.state('adu') === 0 ? "good" : incMeta.state('adu') === 1 ? "caution" : "na"}
                       name="Accessory Dwelling Unit (ADU) Eligibility" type="Zoning" pill_label={incMeta.badge('adu')}
                       verdict={<span data-testid="text-adu-status">{facts?.aduZone === 'Zoning-Eligible'

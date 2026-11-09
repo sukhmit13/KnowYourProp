@@ -882,6 +882,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         : null;
       const official = await checkOfficialLandmarkFlag(glat, glon);
       const screenResults = await checkIncentives({
+        role: run.lastRole,
+        transactionType: run.lastTransactionType,
         lat: glat,
         lon: glon,
         projectCategory,
@@ -10588,7 +10590,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // POST /api/incentives — config-driven eligibility checker
   app.post('/api/incentives', async (req: Request, res: Response) => {
     try {
-      const { lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount } = req.body;
+      const { lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo } = req.body;
       if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) {
         return res.status(400).json({ error: 'lat and lon are required numeric values' });
       }
@@ -10602,6 +10604,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const results = await checkIncentives({
+        role: typeof role === "string" ? role : null,
+        transactionType: typeof transactionType === "string" ? transactionType : null,
+        isCondo: isCondo === true,
         lat: Number(lat),
         lon: Number(lon),
         projectCategory: projectCategory ?? null,

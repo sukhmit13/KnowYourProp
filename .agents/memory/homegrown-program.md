@@ -1,6 +1,6 @@
 ---
 name: HomeGrown Purchase Assistance Program
-description: Chicago DOH down payment/closing cost grant — implementation notes for when user is ready to add it
+description: HomeGrown source authority, geographic classification and eligibility interpretation
 ---
 
 # HomeGrown Purchase Assistance Program
@@ -17,8 +17,8 @@ description: Chicago DOH down payment/closing cost grant — implementation note
 
 | Zone | Definition | Max Grant | Income Limit |
 |------|-----------|-----------|--------------|
-| Zone B | FFIEC low-income tracts (70%+ families below 80% statewide MFI) | $50,000 | 150% AMI |
-| Zone A | All other Chicago tracts | $70,000 | 120% AMI |
+| Zone B | City-mapped Zone B (70%+ families below 80% statewide MFI) | $50,000 | 150% AMI |
+| Zone A | City-mapped Zone A, not a default for every other tract | $70,000 | 120% AMI |
 
 - Grant cannot exceed 25% of purchase price
 - Buyer must contribute at least 1% from own funds
@@ -34,15 +34,16 @@ description: Chicago DOH down payment/closing cost grant — implementation note
 ## Stacking Rules
 
 - **CANNOT stack** with IHDA subsidy programs OR TaxSmart MCC (both bond-funded — HomeGrown is also bond-funded).
-- **CAN stack** with Cook County assistance — up to ~$165K combined in some neighborhoods (e.g., Humboldt Park).
-- CAN combine with other DPA programs as long as HomeGrown Recapture Agreement stays in second lien position.
+- Other assistance requires administrator confirmation; do not promise a combined maximum based only on geography.
+- NHS permits the recapture agreement in second lien position, or third if both a first and second mortgage exist; not fourth or lower.
 
-## Zone Detection Implementation Plan
+## Geographic source authority
 
-- **Zone B** = FFIEC geocoded low-income census tracts. Need Zone B tract list from FFIEC (https://ffiec.cfpb.gov/census/flat/2024/FFIEC_Census_Flat_2024.zip or similar). Field: `Low_Income_Area_Flag` or equivalent.
-- **Zone A** = any Chicago tract NOT in Zone B (default for all Chicago tracts).
-- Suggested `method`: `tract_lookup` with a `zone_b_tracts.json` file; result phrasing has two in-area variants: `inAreaZoneB` ($50K) and `inArea` ($70K).
-- Property type check (1–2 units): can use `minUnits`/`maxUnits` gate already in config OR add a `maxUnits: 2` field.
+Use the official zone map linked from the City HomeGrown page. Do not approximate it from FFIEC labels, ACS household distributions or “all other Cook County tracts = Zone A.”
+
+**Why:** The earlier local approximation treated all Cook County tracts as targeted and inferred zones from Census estimates. The actual City tool has an explicit A/B target-area layer; its tract-identification fields also contain blanks, so a tract-label join is not a reliable substitute for spatial matching.
+
+**How to apply:** Match the property's location against the City-designated polygons. Missing, ambiguous or failed responses remain unverified; never default them to A or claim income qualification from location alone.
 
 ## Administrators / Contacts
 
@@ -51,31 +52,10 @@ description: Chicago DOH down payment/closing cost grant — implementation note
 - **DOH**: see official DOH contact page
 - Homebuyers must pick ONE agency (cannot apply to both)
 
-## Config Entry Sketch (for when ready)
+## Repayment source
 
-```json
-{
-  "key": "homegrown",
-  "name": "HomeGrown Purchase Assistance Program",
-  "category": "Grant",
-  "method": "tract_lookup",
-  "implement": "now",
-  "tractLookupFile": "homegrown_zone_b_tracts.json",
-  "automatic": true,
-  "priority": "HIGH",
-  "maxUnits": 2,
-  "resultPhrasing": {
-    "inAreaHighNeed": "This property is in a HomeGrown Zone B tract — eligible for up to $50,000 in grant funds for down payment and closing costs (max 25% of purchase price). Income limit: 150% AMI. Administered by NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown). Cannot be combined with TaxSmart MCC.",
-    "inArea": "This property is in a HomeGrown Zone A area — eligible for up to $70,000 in grant funds for down payment and closing costs (max 25% of purchase price). Income limit: 120% AMI. Administered by NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown). Cannot be combined with TaxSmart MCC.",
-    "notInArea": "This property does not appear to be in a designated HomeGrown zone. HomeGrown grants are available throughout Chicago — confirm at chicago.gov/homegrown.",
-    "manual": "Census tract unavailable — check zone eligibility at chicago.gov/homegrown using the Zone Lookup Tool."
-  }
-}
-```
+NHS Chicago's HomeGrown FAQ explicitly says each compliant month forgives 1/60 of the original grant over 60 months. Sale, move-out/leasing, ownership transfer and cash-out refinancing trigger repayment of the remaining balance; HELOCs are also listed among restricted transactions. The signed agreement controls.
 
-Note: Zone A = all Chicago tracts, Zone B = low-income FFIEC tracts. So `targeted_geoids` = all Chicago tracts (or could flip logic), `high_need_geoids` = Zone B tracts. The existing `inAreaHighNeed` / `inArea` distinction in the tract_lookup handler maps perfectly onto Zone B / Zone A.
+**Why:** A five-year occupancy requirement alone does not explain whether an early sale or relocation means repaying the full grant.
 
-## Data Needed Before Implementation
-
-1. **Zone B census tract list** — from FFIEC Census flat file (2024). Filter for Illinois (state FIPS 17), Cook County (county FIPS 031), where `MSA_MD_Low_Inc_Flag = 1` or equivalent FFIEC low-income area designation.
-2. Alternatively, City may publish a Zone B tract list directly at chicago.gov/homegrown — check that page when ready.
+**How to apply:** Say “remaining prorated balance,” never automatically “full original grant.” For two-unit properties, do not confuse renting a separate unit with leasing the unit the buyer must occupy.

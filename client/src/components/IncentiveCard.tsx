@@ -14,6 +14,7 @@ export interface IncentiveCardProps {
   pill_label: ReactNode;
   verdict: ReactNode;
   verdict_sub?: ReactNode;
+  applicabilityNote?: string;
   keyfacts?: IncentiveFact[];
   columns?: IncentiveColumn[];
   note?: IncentiveNote;
@@ -45,8 +46,14 @@ function NoteIcon({ icon }: { icon: IncentiveNote["icon"] }) {
   return <Clock3 />;
 }
 
-export function IncentiveCard({ name, type, state, pill_label, verdict, verdict_sub, keyfacts, columns, note, links, source, style, order, id, className, children, defaultOpen = false, variant = "current" }: IncentiveCardProps) {
+export function IncentiveCard({ name, type, state, pill_label, verdict, verdict_sub, applicabilityNote, keyfacts, columns, note, links, source, style, order, id, className, children, defaultOpen = false, variant = "current" }: IncentiveCardProps) {
   const [open, setOpen] = useState(defaultOpen);
+  if (applicabilityNote) {
+    verdict = applicabilityNote;
+    verdict_sub = undefined;
+    keyfacts = undefined;
+    note = undefined;
+  }
   if (variant === "hybrid") {
     return (
       <article id={id} className={`kyp-inccard ${state}${open ? " open" : ""}${className ? ` ${className}` : ""}`}

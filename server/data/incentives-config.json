@@ -368,12 +368,11 @@
       "key": "homegrown",
       "name": "HomeGrown Purchase Assistance Program",
       "category": "Grant",
-      "method": "tract_lookup",
+      "method": "official_homegrown_zone",
       "implement": "now",
-      "tractLookupFile": "homegrown_zone_b_tracts.json",
       "residentialOnly": true,
       "maxUnits": 2,
-      "automatic": true,
+      "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
         "inAreaHighNeed": "This property is in a HomeGrown Zone B tract. Assistance ranges from $10,000 to $50,000 based on household income (max 25% of purchase price); income limit: 150% AMI. Zone B tracts are low-income census tracts where 70%+ of families earn below 80% of the Illinois statewide median family income. For owner-occupant buyers of 1–2 unit homes only; 5-year primary residence required. Cannot be combined with TaxSmart MCC or IHDA bond-funded subsidies. Apply through NLS (nhschicago.org/homegrown) or TRP Lending (resurrectionproject.org/homegrown). NLS or TRP makes the final zone, income and grant determination; funding is subject to availability.",
@@ -400,7 +399,7 @@
         {
           "head": "Income and grant rules",
           "items": [
-            "Total gross annual household income includes all household members age 18 and over.",
+            "AMI means Area Median Income. Compare total gross annual household income before taxes, not take-home pay or just one person's salary. Include all household members age 18 and over and other income required by the administrator.",
             "Effective May 1, 2026, until superseded. Chicago-area limits, not ZIP-specific limits.",
             "Zone A grants: up to 80% AMI — $70,000; 81–90% — $60,000; 91–100% — $50,000; 101–120% — $40,000.",
             "Meeting an income cap alone does not establish buyer or property eligibility."
@@ -411,9 +410,10 @@
         {
           "head": "Zone B income and grant rules",
           "items": [
-            "Zone B allows up to 150% AMI. The Zone A 120% AMI caps are not the Zone B maximum.",
+            "AMI means Area Median Income. Zone B allows up to 150% AMI. Dollar caps above are calculated as 1.5 × the City's published 2026 100% AMI figures; confirm the administrator's applied limits.",
             "Zone B grants: up to 80% AMI — $50,000; 81–90% — $40,000; 91–100% — $30,000; 101–120% — $20,000; 121–150% — $10,000.",
-            "Total gross annual household income includes all household members age 18 and over. Confirm the applicable household-size limit with NLS or TRP."
+            "Compare total gross annual household income before taxes, not take-home pay or just one person's salary. Include all household members age 18 and over and other income required by the administrator.",
+            "Effective May 1, 2026, until superseded. Household size determines the cap; meeting it alone does not establish eligibility. Confirm household composition, income and grant tier with NLS or TRP."
           ]
         }
       ],
@@ -421,6 +421,10 @@
         {
           "label": "2026 income limits",
           "href": "https://www.chicago.gov/city/en/depts/doh/provdrs/renters/svcs/ami_chart.html"
+        },
+        {
+          "label": "Grant repayment rules",
+          "href": "https://nhschicago.org/homegrown/#item-grant-repayment-recapture"
         }
       ],
       "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/HomeGrown.html"

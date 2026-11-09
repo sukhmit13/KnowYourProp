@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
+import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
+import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -9,7 +11,7 @@ interface IncentiveProgram {
   key: string;
   name: string;
   category: string;
-  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check';
+  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone';
   implement: 'now' | 'needs_data' | 'stub' | 'discontinued';
   geojsonEndpoint?: string;
   featureNameProp?: string[];
@@ -77,6 +79,9 @@ export interface CheckResult {
 }
 
 export interface IncentivesCheckInput {
+  role?: string | null;
+  transactionType?: string | null;
+  isCondo?: boolean;
   isOfficialLandmark?: boolean | null;
   isLandmarkDistrict?: boolean | null;
   landmarkDistrictName?: string | null;
@@ -212,11 +217,21 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
   const hasZoning = zoningUpper.length > 0;
 
   for (const program of cfg.programs) {
+    const purpose = incentivePurposeAdjustment(program.key, input);
+    if (purpose) {
+      results.push({
+        key: program.key, name: program.name, category: program.category,
+        status: purpose.state === 3 ? "not_applicable" : "manual_check",
+        statement: purpose.note, automatic: false, actionRequired: purpose.state === 1,
+        priority: program.priority, isRequirement: program.isRequirement,
+      });
+      continue;
+    }
 
     // ── Universal gate: residential-only programs ──────────────────────────────
     // Suppress for clearly non-residential zoning (B, C, M, DC, DX, DS).
     // If zoning is unknown we let the program through and rely on result phrasing.
-    if (program.residentialOnly && hasZoning) {
+    if (program.residentialOnly && hasZoning && !input.isCondo) {
       const isNonResidential = (
         zoningUpper.startsWith('B') ||
         zoningUpper.startsWith('C') ||
@@ -239,11 +254,12 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     // ── Universal gate: max-units cap ─────────────────────────────────────────
     // If a program is limited to a maximum unit count and we know the actual
     // unit count exceeds that cap, suppress as not applicable.
-    if (program.maxUnits != null && input.unitCount != null && !isNaN(input.unitCount)) {
-      if (input.unitCount > program.maxUnits) {
+    const screenedUnitCount = input.isCondo ? 1 : input.unitCount;
+    if (program.maxUnits != null && screenedUnitCount != null && !isNaN(screenedUnitCount)) {
+      if (screenedUnitCount > program.maxUnits) {
         const stmt = (program.resultPhrasing.notApplicableUnits ?? `${program.name} is available for properties with up to {maxUnits} unit(s). This property has {unitCount} unit(s).`)
           .replace('{maxUnits}', String(program.maxUnits))
-          .replace('{unitCount}', String(input.unitCount));
+          .replace('{unitCount}', String(screenedUnitCount));
         results.push({
           key: program.key, name: program.name, category: program.category,
           status: 'not_applicable', statement: stmt,
@@ -254,7 +270,25 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     }
 
     // ── Geographic polygon check ──────────────────────────────────────────────
-    if (program.method === 'chicago_polygon' && program.implement === 'now') {
+    if (program.method === 'official_homegrown_zone' && program.implement === 'now') {
+      const match = await lookupHomegrownZone(input.lat, input.lon);
+      const zone = match.status === "matched" ? match.zone : null;
+      results.push({
+        key: program.key, name: program.name, category: program.category,
+        status: zone ? "in_area" : match.status === "outside" ? "not_in_area" : "data_pending",
+        statement: zone
+          ? (zone === "B" ? program.resultPhrasing.inAreaHighNeed! : program.resultPhrasing.inArea!)
+          : match.status === "outside"
+            ? "The property location does not intersect a HomeGrown Zone A or B on the City's official map. Confirm the address and eligibility with NLS or TRP."
+            : "HomeGrown zone could not be verified against the City's official map. No zone or income cap has been assumed; use the City Zone Lookup or confirm with NLS or TRP.",
+        detailColumns: zone ? [
+          homegrownIncomeColumn(zone),
+          ...(zone === "B" ? program.detailColumnsHighNeed ?? [] : (program.detailColumns ?? []).slice(1)),
+          homegrownRecaptureColumn,
+        ] : undefined,
+        automatic: false, actionRequired: true, priority: program.priority,
+      });
+    } else if (program.method === 'chicago_polygon' && program.implement === 'now') {
       let geojson: any;
       try {
         geojson = await fetchAndCacheGeoJSON(program.key, program.geojsonEndpoint!);
@@ -302,7 +336,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     // ── Use-based check (project use + zoning inference + unit count) ──────────
     } else if (program.method === 'use_based' && program.implement === 'now') {
 
-      const knownUnitCount = (input.unitCount != null && !isNaN(input.unitCount)) ? input.unitCount : null;
+      const knownUnitCount = (screenedUnitCount != null && !isNaN(screenedUnitCount)) ? screenedUnitCount : null;
       const minUnits = program.minUnits ?? null;
       // Programs can downgrade their positive result (e.g. Class 8 is geographically
       // limited to five south-suburban townships — in Chicago it needs manual confirmation).
@@ -672,6 +706,9 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       if (prog.nextRoundNote) result.nextRoundNote = prog.nextRoundNote;
       if (prog.learnMoreUrl) result.learnMoreUrl = prog.learnMoreUrl;
       if (prog.additionalLinks) result.additionalLinks = prog.additionalLinks;
+      if (prog.method === "official_homegrown_zone") {
+        result.additionalLinks = [...(result.additionalLinks ?? []), { label: "City Zone Lookup", href: HOMEGROWN_ZONE_MAP }];
+      }
     }
   }
 
