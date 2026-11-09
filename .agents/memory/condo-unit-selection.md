@@ -32,3 +32,9 @@ Unit identity is not restricted to numbers: preserve alphabetic labels, hyphens 
 **Why:** The prior geocoder-artifact workaround assumed real units contain digits, which is not a valid domain constraint. Partial matching also risks substituting a different property.
 
 **How to apply:** Keep geocoder cleanup separate from user/county unit identity. Require exact unique county matches; ambiguous labels stay unselectable rather than silently choosing a PIN.
+
+Web searches should show verified condo units directly in address autocomplete, without a separate confirmation step for an exact unit.
+
+**Why:** The user said, “We're trying to limit steps and make it easier for the user. That's always a guiding principle.”
+
+**How to apply:** Minimize steps throughout this project. Let selecting a verified unit continue directly; request extra input only when needed to resolve missing, ambiguous, or unavailable property identity.

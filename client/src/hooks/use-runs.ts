@@ -372,9 +372,10 @@ export function useGeocodeAutocomplete(q: string) {
   return useQuery({
     queryKey: [api.geocoding.autocomplete.path, q],
     enabled: q.length >= 3,
-    queryFn: async () => {
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
       const url = `${api.geocoding.autocomplete.path}?q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetch(url, { credentials: "include", signal });
       if (!res.ok) return [];
       return api.geocoding.autocomplete.responses[200].parse(await res.json());
     },

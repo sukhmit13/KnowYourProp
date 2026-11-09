@@ -80,6 +80,8 @@ try {
     await page.getByTestId("cancel-condo-unit").click();
     assert.equal(await page.getByTestId("report-address").innerText(),"");
     fail=true;
+     // A new page session avoids the intentionally shared verified-building cache.
+     await page.reload();
     await page.getByRole("button",{name:"Search unmatched unit",exact:true}).click();
     await page.getByTestId("retry-condo-units").waitFor();
     assert.doesNotMatch(await page.getByTestId("condo-unit-picker").innerText(),/was not found in county records/);
@@ -95,17 +97,17 @@ try {
     assert.deepEqual(errors,[]);
     await page.close();
 
-    // A separate instance verifies exact-unit preselection instead of first-option guessing.
+   // Exact verified units now continue directly, without redundant confirmation.
     const exactPage=await browser.newPage({viewport:{width,height:900}});
     await exactPage.route("**/condo-picker-entry.js",r=>r.fulfill({contentType:"application/javascript",body:entry}));
     await exactPage.route("**/condo-picker-check",r=>r.fulfill({contentType:"text/html",body:html}));
     await exactPage.route("**/api/condo-units",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({applies:true,unitCandidates:options,pin:options[0].pin,matchedUnit:"2B"})}));
+   await exactPage.route("**/api/pins/resolve",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({pin:options[0].pin,source:"assessor_api",confidence:"high",matchedUnit:"2B"})}));
+   await exactPage.route("**/api/property-tax",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({pin:options[0].pin,totalAnnualTaxAmount:100})}));
     await exactPage.goto(`${origin}/condo-picker-check`);
     await exactPage.getByRole("button",{name:"Search exact unit",exact:true}).click();
-    await exactPage.getByTestId("condo-unit-picker").waitFor();
-    assert.equal(await exactPage.getByTestId("select-condo-unit").inputValue(),options[0].pin);
-    assert.ok(await exactPage.getByTestId("confirm-condo-unit").isEnabled());
-    await exactPage.keyboard.press("Escape");
+   await exactPage.waitForFunction(()=>document.querySelector('[data-testid="report-address"]').textContent.includes("UNIT 2B"));
+   assert.equal(await exactPage.getByTestId("condo-unit-picker").count(),0);
     await exactPage.close();
   }
 
@@ -117,12 +119,9 @@ try {
     await page.route("**/api/condo-units",r=>r.fulfill({contentType:"application/json",body:JSON.stringify(condo?{applies:true,unitCandidates:options}:{applies:false})}));
     await page.goto(origin);
     await page.getByTestId("input-address").fill("2024 W Iowa St Unit 2W, Chicago, IL 60622");
-    await page.getByText("2024 W Iowa St, Chicago, IL 60622",{exact:true}).first().click();
     if(condo){
-      await page.getByTestId("condo-unit-picker").waitFor();
-      await page.getByTestId("select-condo-unit").selectOption(options[0].pin);
-      await page.getByTestId("confirm-condo-unit").click();
-    }
+       await page.getByRole("button").filter({hasText:/2024 W Iowa St Unit 2B/i}).first().click();
+     } else await page.getByText("2024 W Iowa St, Chicago, IL 60622",{exact:true}).first().click();
     await page.waitForURL("**/preview?address=**");
     assert.match(new URL(page.url()).searchParams.get("address"),condo?/Unit 2B/:/Unit 2W/);
     if(!condo)assert.equal(await page.getByTestId("condo-unit-picker").count(),0);
@@ -139,20 +138,11 @@ try {
   await winchester.route("**/api/geocoding/lookup",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({formattedAddress:"856 N Winchester Ave Chicago, IL 60622",city:"chicago",lat:41.897,lon:-87.675})}));
   await winchester.goto(origin);
   await winchester.getByTestId("input-address").fill("856 N Winchester Ave Chicago Unit 2, IL 60622");
-  await winchester.getByText("856 N Winchester Ave Chicago, IL 60622",{exact:true}).first().tap();
-  await winchester.getByTestId("condo-unit-picker").waitFor({timeout:45000});
-  assert.equal(await winchester.getByTestId("select-condo-unit").inputValue(),"17064330451002");
-  assert.ok(await winchester.getByTestId("select-condo-unit").isEnabled());
-  assert.ok(await winchester.getByTestId("confirm-condo-unit").isEnabled());
-  assert.match(await winchester.getByTestId("condo-unit-picker").innerText(),/856 N Winchester Ave Unit 2, Chicago, IL 60622/);
-  assert.doesNotMatch(await winchester.getByTestId("condo-unit-picker").innerText(),/was not found/);
-  assert.equal(await winchester.getByTestId("select-condo-unit").locator("option").count(),4);
-  assert.deepEqual(unitRequests,["856 N Winchester Ave Unit 2, Chicago, IL 60622"]);
+   await winchester.getByRole("button").filter({hasText:/856 N Winchester Ave Unit 2, Chicago, IL 60622/i}).first().tap();
+   await winchester.waitForURL("**/preview?address=**");
+   assert.equal(await winchester.getByTestId("condo-unit-picker").count(),0);
+   assert.ok(unitRequests.every(address=>!address.includes("Unit")));
   await winchester.screenshot({path:"/tmp/condo-picker-winchester-mobile.png"});
-  await winchester.getByTestId("select-condo-unit").selectOption("17064330451003");
-  await winchester.getByTestId("select-condo-unit").selectOption("17064330451002");
-  await winchester.getByTestId("confirm-condo-unit").tap();
-  await winchester.waitForURL("**/preview?address=**");
   assert.equal(new URL(winchester.url()).searchParams.get("address"),"856 N Winchester Ave Unit 2, Chicago, IL 60622");
   await winchester.close();
   }
@@ -170,7 +160,7 @@ try {
       await page.route("**/api/geocoding/autocomplete?*",r=>r.fulfill({contentType:"application/json",body:JSON.stringify([{address:baseAddress}])}));
       await page.route("**/api/geocoding/lookup",r=>r.fulfill({contentType:"application/json",body:JSON.stringify({formattedAddress:baseAddress,city:"chicago",lat:41.897,lon:-87.675})}));
       await page.route("**/api/condo-units",r=>{
-        assert.equal(r.request().postDataJSON().address,selectedAddress);
+        assert.equal(r.request().postDataJSON().address,baseAddress);
         return r.fulfill({contentType:"application/json",body:JSON.stringify({applies:true,pin,matchedUnit:unit,unitCandidates:[{unit,pin,address:`851 N TEST CIR ${unit}`}]})});
       });
       await page.goto(entryPoint==="sidebar"?`${origin}/preview?address=${encodeURIComponent(baseAddress)}`:origin);
@@ -185,13 +175,8 @@ try {
       const marker=entryPoint==="home"?`Apt #${unit}`:entryPoint==="closer"?unit:`Unit ${unit}`;
       await input.fill(`851 N Test Cir ${marker} Chicago, IL 60622`);
       await input.press("Enter");
-      await page.getByTestId("condo-unit-picker").waitFor().catch(async error=>{
-        await page.screenshot({path:`/tmp/condo-${entryPoint}-failure.png`});
-        throw new Error(`${entryPoint} unit ${unit}: ${error.message}; current URL ${page.url()}`);
-      });
-      assert.equal(await page.getByTestId("select-condo-unit").inputValue(),pin,`${entryPoint} ${unit}`);
-      await page.getByTestId("confirm-condo-unit").click();
       await page.waitForURL(url=>url.pathname==="/preview"&&url.searchParams.get("address")===selectedAddress);
+       assert.equal(await page.getByTestId("condo-unit-picker").count(),0);
       await page.close();
     }
   }
@@ -209,8 +194,8 @@ try {
   assert.ok(await ambiguous.locator(`option[value="${options[1].pin}"]`).isEnabled());
   await ambiguous.close();
   if (!process.env.CONDO_ENTRY_POINT) {
-    console.log("Condo unit selection: desktop/mobile, exact preselection, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
-    console.log("Live county Winchester regression: Unit 2 preselected, all three units selectable, normalized address retained after mobile touch confirmation.");
+     console.log("Condo unit selection: desktop/mobile, exact-unit continuation, mismatch, cancel, retry, report heading and tax PIN, homepage continuation, and non-condo bypass passed.");
+     console.log("Live county Winchester regression: inline Unit 2 selected without confirmation; normalized address retained after mobile touch selection.");
   }
   console.log(`${process.env.CONDO_ENTRY_POINT || "All three"} search entry points retain numeric, leading-zero, lettered and hyphenated units; ambiguous county labels cannot be selected.`);
 } finally { await browser.close(); }

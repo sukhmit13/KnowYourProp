@@ -3,7 +3,8 @@ import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { useLocation } from "wouter";
-import { useGeocodeLookup, useGeocodeAutocomplete, OutsideChicagoError } from "@/hooks/use-runs";
+import { useGeocodeLookup, OutsideChicagoError } from "@/hooks/use-runs";
+import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
 import { Button } from "@/components/ui/button";
 import { MapPin, Loader2, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -30,17 +31,19 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
   const containerRef = useRef<HTMLDivElement>(null);
   // Guards against double-firing when both mousedown and click handlers run.
   const suggestionPickedRef = useRef(false);
-  const pickSuggestion = (addr: string) => {
+  const pickSuggestion = (suggestion: PropertySuggestion) => {
     if (suggestionPickedRef.current) return;
     suggestionPickedRef.current = true;
     setTimeout(() => { suggestionPickedRef.current = false; }, 800);
-    const selectedAddress = preserveAddressUnit(addr, address);
+    const selectedAddress = suggestion.kind === "unit"
+      ? suggestion.address
+      : preserveAddressUnit(suggestion.address, address);
     setAddress(selectedAddress);
     handleSearch(selectedAddress);
   };
 
   const inputIsUrl = isUrl(address);
-  const { data: suggestions } = useGeocodeAutocomplete(inputIsUrl ? "" : address);
+  const { suggestions } = usePropertyAutocomplete(address, !inputIsUrl);
   const geocode = useGeocodeLookup();
   const condoUnits = useCondoUnitSearch();
   const searchInFlight = useRef(false);
@@ -140,7 +143,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
       )}
 
       <AnimatePresence>
-        {showSuggestions && suggestions && suggestions.length > 0 && (
+        {showSuggestions && suggestions.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -150,17 +153,19 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
             <div className="max-h-[300px] overflow-y-auto">
               {suggestions.map((suggestion, index) => (
                 <button
-                  key={index}
+                  key={`${suggestion.kind}-${suggestion.address}-${index}`}
                   type="button"
-                  className="w-full text-left px-5 py-3.5 hover:bg-[#faf9f6] transition-colors flex items-center gap-3 border-b [border-color:#eae8e2] last:border-0 font-body"
+                  disabled={!suggestion.selectable}
+                  aria-disabled={!suggestion.selectable}
+                  className={`w-full text-left px-5 py-3.5 transition-colors flex items-center gap-3 border-b [border-color:#eae8e2] last:border-0 font-body ${suggestion.selectable ? "hover:bg-[#faf9f6]" : "opacity-50 cursor-not-allowed"}`}
                   onMouseDown={(e) => {
                     // Select on mousedown (not click) so a mid-click dropdown
                     // re-render or blur can't swallow the selection.
                     e.preventDefault();
-                    pickSuggestion(suggestion.address);
+                    if (suggestion.selectable) pickSuggestion(suggestion);
                   }}
-                  onTouchStart={() => pickSuggestion(suggestion.address)}
-                  onClick={() => pickSuggestion(suggestion.address)}
+                  onTouchStart={() => { if (suggestion.selectable) pickSuggestion(suggestion); }}
+                  onClick={() => { if (suggestion.selectable) pickSuggestion(suggestion); }}
                   data-testid={`suggestion-closer-${page}-${index}`}
                 >
                   <MapPin className="h-4 w-4 text-[#8b8a84] shrink-0" />

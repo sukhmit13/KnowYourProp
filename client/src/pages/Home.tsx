@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { useGeocodeLookup, useCreateRun, useGeocodeAutocomplete, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
+import { useGeocodeLookup, useCreateRun, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { preserveAddressUnit, addressFromRedfinUrl } from "@shared/addressUnit";
 import { addressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
+import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
 
 interface AreaSuggestion {
   type: 'zip' | 'community';
@@ -365,11 +366,13 @@ export default function Home() {
   const suggestionsRef = useRef<HTMLDivElement>(null);
   // Guards against double-firing when both mousedown and click handlers run.
   const suggestionPickedRef = useRef(false);
-  const pickSuggestion = (addr: string) => {
+  const pickSuggestion = (suggestion: PropertySuggestion) => {
     if (suggestionPickedRef.current) return;
     suggestionPickedRef.current = true;
     setTimeout(() => { suggestionPickedRef.current = false; }, 800);
-    const selectedAddress = preserveAddressUnit(addr, address);
+    const selectedAddress = suggestion.kind === "unit"
+      ? suggestion.address
+      : preserveAddressUnit(suggestion.address, address);
     setAddress(selectedAddress);
     handleSearch(selectedAddress);
   };
@@ -382,9 +385,7 @@ export default function Home() {
   const inputIsSupportedUrl = isListingUrl(address);
   const listingSource = inputIsSupportedUrl ? getListingSource(address) : null;
   
-  const { data: suggestions, isLoading: isLoadingSuggestions } = useGeocodeAutocomplete(
-    inputIsUrl ? '' : address
-  );
+  const { suggestions } = usePropertyAutocomplete(address, !inputIsUrl);
   const { data: areaSuggestions, isLoading: isLoadingAreaSuggestions } = useAreaAutocomplete(areaQuery);
   const geocode = useGeocodeLookup();
   const createRun = useCreateRun();
@@ -809,17 +810,19 @@ export default function Home() {
             <div className="max-h-[300px] overflow-y-auto">
               {suggestions.map((suggestion, index) => (
                 <button
-                  key={index}
-                  className="w-full text-left px-5 py-3.5 hover:bg-[#faf9f6] transition-colors flex items-center gap-3 border-b [border-color:#eae8e2] last:border-0 font-body"
+                  key={`${suggestion.kind}-${suggestion.address}-${index}`}
                   type="button"
+                  disabled={!suggestion.selectable}
                   onMouseDown={(e) => {
                     // Select on mousedown (not click) so a mid-click dropdown
                     // re-render or blur can't swallow the selection.
                     e.preventDefault();
-                    pickSuggestion(suggestion.address);
+                    if (suggestion.selectable) pickSuggestion(suggestion);
                   }}
-                  onTouchStart={() => pickSuggestion(suggestion.address)}
-                  onClick={() => pickSuggestion(suggestion.address)}
+                  onTouchStart={() => { if (suggestion.selectable) pickSuggestion(suggestion); }}
+                  onClick={() => { if (suggestion.selectable) pickSuggestion(suggestion); }}
+                  aria-disabled={!suggestion.selectable}
+                  className={`w-full text-left px-5 py-3.5 transition-colors flex items-center gap-3 border-b [border-color:#eae8e2] last:border-0 font-body ${suggestion.selectable ? "hover:bg-[#faf9f6]" : "opacity-50 cursor-not-allowed"}`}
                   data-testid={`suggestion-${index}`}
                 >
                   <MapPin className="h-4 w-4 text-[#8b8a84] shrink-0" />

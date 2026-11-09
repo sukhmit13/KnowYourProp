@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { addressUnit, withAddressUnit } from "@shared/addressUnit";
 import type { CondoUnitOption, CondoUnitPickerProps } from "@/components/CondoUnitPicker";
-
-interface IdentityResponse {
-  applies: boolean;
-  pin?: string;
-  matchedUnit?: string;
-  unitCandidates?: CondoUnitOption[];
-  error?: string;
-}
+import { fetchCondoIdentity, normalizeCountyUnit, uniquelyVerifiedUnit } from "@/hooks/condoUnitVerification";
 
 /** All search entry points await the same county-backed selection gate. */
 export function useCondoUnitSearch() {
+  const queryClient = useQueryClient();
   const [state, setState] = useState({
     open: false, address: "", options: [] as CondoUnitOption[], selectedPin: "",
     isLoading: false, error: undefined as string | undefined,
@@ -28,14 +23,9 @@ export function useCondoUnitSearch() {
     pending.current = null;
   }, []);
 
-  const load = async (address: string, version: number) => {
+  const load = async (address: string, version: number, force = false) => {
     try {
-      const response = await fetch("/api/condo-units", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        credentials: "include", body: JSON.stringify({ address }),
-      });
-      if (!response.ok) throw new Error("County unit verification could not be completed. Please retry.");
-      const data = await response.json() as IdentityResponse;
+      const data = await fetchCondoIdentity(queryClient, address, force);
       if (version !== requestVersion.current) return;
       if (!data.applies) {
         confirmed.current.add(address);
@@ -45,10 +35,19 @@ export function useCondoUnitSearch() {
         return;
       }
       const options = data.unitCandidates || [];
-      const exact = options.filter(option => option.unit === addressUnit(address));
+      const exact = uniquelyVerifiedUnit(options, addressUnit(address), data.pin);
+      if (exact) {
+        const verifiedAddress = withAddressUnit(address, exact.unit);
+        confirmed.current.add(verifiedAddress);
+        setState(previous => ({ ...previous, open: false, isLoading: false }));
+        pending.current?.(verifiedAddress);
+        pending.current = null;
+        return;
+      }
+      const matching = options.filter(option => option.unit === addressUnit(address));
       setState({
         open: true, address, options,
-        selectedPin: data.pin && exact.length === 1 && exact[0].pin === data.pin ? data.pin : "",
+        selectedPin: data.pin && matching.length === 1 && matching[0].pin === data.pin ? data.pin : "",
         isLoading: false,
         error: options.length ? undefined : data.error || "No county condo units could be verified. Retry or check the address.",
       });
@@ -84,9 +83,10 @@ export function useCondoUnitSearch() {
     ...state, requestedUnit: addressUnit(state.address),
     onSelectionChange: selectedPin => setState(previous => ({ ...previous, selectedPin })),
     onConfirm: () => {
-      const option = state.options.find(candidate => candidate.pin === state.selectedPin);
+      const matchingPins = state.options.filter(candidate => candidate.pin === state.selectedPin);
+      const option = matchingPins.length === 1 ? matchingPins[0] : undefined;
       if (!option || state.isLoading) return;
-      if (state.options.filter(candidate => candidate.unit === option.unit).length !== 1) return;
+      if (state.options.filter(candidate => normalizeCountyUnit(candidate.unit) === normalizeCountyUnit(option.unit)).length !== 1) return;
       const address = withAddressUnit(state.address, option.unit);
       confirmed.current.add(address);
       setState(previous => ({ ...previous, open: false }));
@@ -104,7 +104,7 @@ export function useCondoUnitSearch() {
     onRetry: () => {
       const version = ++requestVersion.current;
       setState(previous => ({ ...previous, isLoading: true, error: undefined }));
-      void load(state.address, version);
+      void load(state.address, version, true);
     },
   };
   return { verifyAddress, pickerProps, isVerifying: state.isLoading || state.open };

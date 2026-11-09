@@ -7,11 +7,11 @@ import { FunnelModal, type FunnelAnswers } from "@/components/FunnelModal";
 import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 import { useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRun, useGeocodeLookup } from "@/hooks/use-runs";
-import { useQuery } from "@tanstack/react-query";
 import { formatStreetAddress } from "@/lib/formatAddress";
 import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
+import { usePropertyAutocomplete } from "@/hooks/usePropertyAutocomplete";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -161,7 +161,6 @@ export function Sidebar() {
 
   const [isSearching, setIsSearching] = useState(false);
   const [addressValue, setAddressValue] = useState('');
-  const [suggestions, setSuggestions] = useState<Array<{ place_name: string; center: [number, number] }>>([]);
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -170,40 +169,14 @@ export function Sidebar() {
   const createRun = useCreateRun();
   const geocode = useGeocodeLookup();
   const condoUnits = useCondoUnitSearch();
+  const { suggestions } = usePropertyAutocomplete(addressValue);
 
   const [showFunnel, setShowFunnel] = useState(false);
   const [funnelPendingAddress, setFunnelPendingAddress] = useState<string | null>(null);
 
-  const { data: mapboxTokenData } = useQuery<{ token: string }>({ queryKey: ['/api/config/mapbox-token'] });
-
-  useEffect(() => {
-    if (!addressValue.trim() || addressValue.trim().length < 2) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      const token = mapboxTokenData?.token;
-      if (!token) return;
-      try {
-        const res = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(addressValue.trim())}.json?access_token=${token}&types=address&country=US&bbox=-87.9401,41.6445,-87.5241,42.0230&proximity=-87.6298,41.8781&limit=5`
-        );
-        const data = await res.json();
-        setSuggestions(data.features || []);
-        setShowSuggestions(true);
-        setHighlightedIdx(-1);
-      } catch {
-        setSuggestions([]);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [addressValue, mapboxTokenData]);
-
   const clearSearch = () => {
     setIsSearching(false);
     setAddressValue('');
-    setSuggestions([]);
     setShowSuggestions(false);
     setHighlightedIdx(-1);
   };
@@ -213,7 +186,6 @@ export function Sidebar() {
     if (!trimmed) return;
     isSubmittingRef.current = true;
     setShowSuggestions(false);
-    setSuggestions([]);
     try {
       const facts = await geocode.mutateAsync({ address: trimmed });
       const runAddress = preserveAddressUnit(facts.formattedAddress, trimmed);
@@ -250,9 +222,9 @@ export function Sidebar() {
     }
   };
 
-  const submitAddress = async (addr: string) => {
+  const submitAddress = async (addr: string, kind?: "building" | "unit") => {
     if (isSubmittingRef.current) return;
-    const input = preserveAddressUnit(addr.trim(), addressValue);
+    const input = kind === "unit" ? addr.trim() : preserveAddressUnit(addr.trim(), addressValue);
     if (!input) return;
     isSubmittingRef.current = true;
     setShowSuggestions(false);
@@ -268,7 +240,6 @@ export function Sidebar() {
     isSubmittingRef.current = true;
     setFunnelPendingAddress(trimmed);
     setShowSuggestions(false);
-    setSuggestions([]);
     setShowFunnel(true);
   };
 
@@ -290,10 +261,11 @@ export function Sidebar() {
 
   const handleAddressSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const active = highlightedIdx >= 0 && suggestions[highlightedIdx]
-      ? suggestions[highlightedIdx].place_name
+    const highlighted = highlightedIdx >= 0 ? suggestions[highlightedIdx] : undefined;
+    const active = highlighted?.selectable
+      ? highlighted.address
       : addressValue;
-    submitAddress(active);
+    submitAddress(active, highlighted?.selectable ? highlighted.kind : undefined);
   };
 
   const newAnalysisButton = (
@@ -325,7 +297,10 @@ export function Sidebar() {
           value={addressValue}
           onChange={(e) => {
             setAddressValue(e.target.value);
+            setShowSuggestions(e.target.value.trim().length >= 3);
+            setHighlightedIdx(-1);
           }}
+          onFocus={() => setShowSuggestions(addressValue.trim().length >= 3)}
           onBlur={() => {
             setTimeout(() => {
               if (!suppressBlurRef.current && !isSubmittingRef.current) {
@@ -364,15 +339,17 @@ export function Sidebar() {
           <div className="absolute top-full left-0 right-0 z-50 mt-0.5 overflow-hidden" style={{background:'#fff', border:'1px solid var(--sb-line)', borderRadius:'8px', boxShadow:'var(--shadow-m)'}}>
             {suggestions.map((s, i) => (
               <button
-                key={s.place_name}
+                key={`${s.kind}-${s.address}-${i}`}
                 type="button"
+                disabled={!s.selectable}
                 onMouseDown={() => { suppressBlurRef.current = true; }}
                 onClick={() => {
-                  setAddressValue(preserveAddressUnit(s.place_name, addressValue));
+                  if (!s.selectable) return;
+                  const selected = s.kind === "unit" ? s.address : preserveAddressUnit(s.address, addressValue);
+                  setAddressValue(selected);
                   setShowSuggestions(false);
-                  setSuggestions([]);
                   setHighlightedIdx(-1);
-                  submitAddress(s.place_name);
+                  submitAddress(s.address, s.kind);
                 }}
                 className={cn(
                   "w-full text-left px-3 py-2.5 text-xs font-body flex items-start gap-2 transition-colors",
@@ -380,11 +357,12 @@ export function Sidebar() {
                     ? "bg-[#f5f3ef]"
                     : "hover:bg-[#faf9f6]"
                 )}
-                style={{color:'var(--sb-ink-2)'}}
+                aria-disabled={!s.selectable}
+                style={{ color: s.selectable ? 'var(--sb-ink-2)' : 'var(--sb-muted)', opacity: s.selectable ? 1 : 0.5 }}
                 data-testid={`suggestion-${i}`}
               >
                 <MapPin className="w-3 h-3 mt-0.5 shrink-0" style={{color:'var(--sb-muted)'}} />
-                <span className="leading-snug">{s.place_name}</span>
+                <span className="leading-snug">{s.address}</span>
               </button>
             ))}
           </div>
