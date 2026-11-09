@@ -3,7 +3,7 @@ import { propertyTaxCache } from '@shared/schema';
 import { extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
 import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
-import { spawn } from 'child_process';
+import { retrieveTreasurerBill, runTreasurerProcess } from './treasurerProcess';
 import { existsSync } from 'fs';
 import path from 'path';
 import type { TaxBillMailing } from '../shared/taxMailing';
@@ -128,10 +128,6 @@ const TREASURER_SEARCH_URL = 'https://www.cookcountytreasurer.com/setsearchparam
 
 async function scrapeTreasurerData(pin: string): Promise<TreasurerData> {
   const formattedPin = formatPin(pin);
-
-  // Spawn Playwright scraper as a separate child process to avoid issues
-  // with Playwright's browser process when launched from within Express
-  return new Promise((resolve) => {
     const scriptPath = path.join(path.dirname(new URL(import.meta.url).pathname), 'treasurer-scraper.mjs');
 
     // Use a clean environment without tsx/loader hooks that would interfere with the
@@ -148,43 +144,17 @@ async function scrapeTreasurerData(pin: string): Promise<TreasurerData> {
     // Point Playwright to the workspace-local browser binaries installed during build
     Object.assign(cleanEnv, playwrightEnv);
 
-    console.log('Treasurer: spawning scraper process for', formattedPin);
-    const child = spawn(process.execPath, [scriptPath, formattedPin], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 240000,
-      env: cleanEnv,
-      detached: true,
-    });
-
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
-    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
-
-    child.on('close', (code: number) => {
-      if (stderr) console.log('Treasurer scraper stderr:', stderr.substring(0, 500));
-      console.log('Treasurer: scraper process exited with code', code, '| stdout length:', stdout.length);
-      try {
-        const result = JSON.parse(stdout);
-        if (result.error) {
-          console.error('Treasurer: scraper error:', result.error);
-          resolve({ totalAnnualTaxAmount: null, paymentStatus: 'unknown', taxYears: [], mailingOwnerName: null });
-        } else if (result.bodyText) {
-          resolve(parseTreasurerText(result.bodyText));
-        } else {
-          resolve({ totalAnnualTaxAmount: null, paymentStatus: 'unknown', taxYears: [], mailingOwnerName: null });
-        }
-      } catch (e: any) {
-        console.error('Treasurer: failed to parse scraper output:', e.message, stdout.substring(0, 200));
-        resolve({ totalAnnualTaxAmount: null, paymentStatus: 'unknown', taxYears: [], mailingOwnerName: null });
+    return retrieveTreasurerBill(async timeoutMs => {
+      console.log(`[TREASURER] Retrieving bill for ${normalizePin(pin)}`);
+      const result = await runTreasurerProcess(process.execPath, [scriptPath, formattedPin], cleanEnv, timeoutMs);
+      const parsed = parseTreasurerText(result.bodyText!);
+      if (hasUsableTreasurerData(parsed)) {
+        console.log(`[TREASURER] Verified bill for ${normalizePin(pin)}; parsedYears=${parsed.taxYears.length}`);
       }
+      return parsed;
+    }, hasUsableTreasurerData, (error, number) => {
+      console.warn(`[TREASURER] Attempt ${number}/2 for ${normalizePin(pin)}: ${error.message}`);
     });
-
-    child.on('error', (err: Error) => {
-      console.error('Treasurer: failed to spawn scraper:', err.message);
-      resolve({ totalAnnualTaxAmount: null, paymentStatus: 'unknown', taxYears: [], mailingOwnerName: null });
-    });
-  });
 }
 
 // Used by Market Discovery only. This deliberately bypasses the individual
@@ -625,6 +595,7 @@ export function isTreasurerCacheStale(cached: any): boolean {
 
 // Track PINs with an in-progress background scrape so we don't double-spawn
 const backgroundScrapes = new Set<string>();
+const failedTreasurerLookups = new Map<string, { at: number; message: string }>();
 // Upgrade old bill caches once, without launching a new scrape on every poll after a failure.
 const saleCheckAttempts = new Map<string, number>();
 
@@ -644,7 +615,10 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
   const needsMailingCheck = cachedData?.taxMailingJson == null
     && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
-  const needsTreasurerScrape = options.forceRefresh || isTreasurerCacheStale(cachedData) || needsSaleCheck || needsMailingCheck;
+  const priorFailure = failedTreasurerLookups.get(normalizedPin);
+  const failureCoolingDown = !!priorFailure && Date.now() - priorFailure.at < 60 * 60 * 1000;
+  const needsTreasurerScrape = options.forceRefresh || (!failureCoolingDown
+    && (isTreasurerCacheStale(cachedData) || needsSaleCheck || needsMailingCheck));
 
   // Always fetch assessor data (fast Socrata call ~500ms — building sqft, land sqft, year built, etc.)
   let assessorData = await fetchBuildingCharacteristics(normalizedPin);
@@ -689,15 +663,19 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     // Kick off background scrape if one isn't already running for this PIN
     if (!backgroundScrapes.has(normalizedPin)) {
       backgroundScrapes.add(normalizedPin);
+      failedTreasurerLookups.delete(normalizedPin);
       saleCheckAttempts.set(normalizedPin, Date.now());
       const label = cachedData ? 'stale cache' : 'first-time lookup';
       console.log(`[TREASURER] Starting background scrape (${label}) for ${normalizedPin}`);
       scrapeTreasurerData(normalizedPin)
         .then(async (fresh) => {
-          if (fresh) await updateCache(normalizedPin, assessorData, fresh);
-          console.log(`[TREASURER] Background scrape complete for ${normalizedPin}`);
+          await updateCache(normalizedPin, assessorData, fresh);
+          console.log(`[TREASURER] Background bill verified and saved for ${normalizedPin}`);
         })
-        .catch(err => console.error(`[TREASURER] Background scrape failed for ${normalizedPin}:`, err.message))
+        .catch(err => {
+          failedTreasurerLookups.set(normalizedPin, { at: Date.now(), message: err.message });
+          console.error(`[TREASURER] Background scrape failed for ${normalizedPin}:`, err.message);
+        })
         .finally(() => backgroundScrapes.delete(normalizedPin));
     }
   } else {
@@ -728,12 +706,14 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     taxYearMostRecent: assessorData.taxYear,
     treasurerBillUrl,
     fetchedAt: now.toISOString(),
-    isStale: isStaleResult,
+    isStale: isStaleResult || backgroundScrapes.has(normalizedPin),
     source: finalTreasurer ? 'cook_county_treasurer' : 'cook_county_assessor',
+    treasurerLookupStatus: backgroundScrapes.has(normalizedPin) ? 'pending'
+      : hasUsableTreasurerData(finalTreasurer) ? 'ready' : 'failed',
     assessorUrl,
     // Treasurer data
     totalAnnualTaxAmount: finalTreasurer?.totalAnnualTaxAmount ?? null,
-    paymentStatus: finalTreasurer?.paymentStatus ?? null,
+    paymentStatus: finalTreasurer?.paymentStatus ?? (backgroundScrapes.has(normalizedPin) ? null : 'unknown'),
     taxYears: finalTreasurer?.taxYears ?? [],
     soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
     treasurerScrapedAt: cachedData?.treasurerScrapedAt

@@ -128,3 +128,20 @@ test("failed unknown lookups retain the retry cooldown; verified recent bills st
     taxYearsJson: [{ year: new Date().getFullYear() - 1 }], treasurerScrapedAt: recent,
   }), false);
 });
+
+test("condo-shaped bill retrieves full annual amount from both paid installments", () => {
+  const parsed = parseTreasurerText(`Are Your Taxes Paid?
+Tax Year 2025 (billed in 2026)
+Total Amount Billed: $8,725.73
+1st INSTALLMENT - Tax Year 2025
+Original Billed Amount: $4,643.94
+Current Amount Due: $0.00
+2nd INSTALLMENT - Tax Year 2025
+Original Billed Amount: $4,081.79
+Current Amount Due: $0.00
+Total Amount Due: $0.00
+20-Year Property Tax Bill History`);
+  assert.equal(parsed.totalAnnualTaxAmount, 8725.73);
+  assert.equal(parsed.paymentStatus, "current");
+  assert.equal(parsed.taxYears[0].status, "paid");
+});

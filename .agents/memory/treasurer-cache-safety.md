@@ -38,3 +38,9 @@ The Treasurer results page can use non-breaking spaces in its tax-year headings 
 **Why:** A live county response contained several complete tax years, but literal-space year parsing returned no amounts and cached an incidental delinquency keyword as if retrieval had succeeded.
 
 **How to apply:** Test parsers with live-response-shaped whitespace and both installment lines, wait for the visible bill section before reading it, and only treat an actual amount or parsed tax year as usable. Existing status-only cache entries must be eligible for a retry instead of living for the verified-bill TTL.
+
+Subprocess completion is not successful Treasurer retrieval. Require the requested PIN and parsed bill evidence before saving verification; failed retrievals need bounded recovery and a distinct settled failure state.
+
+**Why:** A production lookup finished with no bill, while the unchanged source path later returned the actual bill. The old completion message concealed that failure, and caching its empty result suppressed recovery.
+
+**How to apply:** Keep successful source retrieval separate from process exit and Assessor delivery. Preserve verified cached bills, bound retries and browser-process lifetimes, log safe failure stages, and stop pending UI polling when the job settles.

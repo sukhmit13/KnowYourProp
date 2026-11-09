@@ -15,6 +15,8 @@ function chromiumExecutable(chromium) {
       }
     }
   }
+  const systemChromium = process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  if (systemChromium && existsSync(systemChromium)) return { executablePath: systemChromium };
   return {};
 }
 

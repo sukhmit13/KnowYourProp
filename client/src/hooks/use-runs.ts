@@ -1610,6 +1610,8 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;
+      if (data.treasurerLookupStatus === 'pending') return 8000;
+      if (data.treasurerLookupStatus === 'failed' || data.treasurerLookupStatus === 'ready') return false;
       if (data.isStale) return 15000;
       if (data.paymentStatus === null && city !== 'philadelphia') return 8000;
       return false;

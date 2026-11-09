@@ -25,7 +25,7 @@ async function solveRecaptchaV3() {
 
   let submitRes;
   try {
-    submitRes = await fetch(submitUrl);
+    submitRes = await fetch(submitUrl, { signal: AbortSignal.timeout(15000) });
   } catch (e) {
     process.stderr.write(`[scraper] 2captcha submit error: ${e.message}\n`);
     return null;
@@ -43,7 +43,6 @@ async function solveRecaptchaV3() {
   }
 
   const captchaId = submitJson.request;
-  process.stderr.write(`[scraper] 2captcha id: ${captchaId}\n`);
 
   // Poll for result (every 5s, up to 120s)
   for (let i = 0; i < 24; i++) {
@@ -51,7 +50,7 @@ async function solveRecaptchaV3() {
     const resultUrl = `https://2captcha.com/res.php?key=${TWOCAPTCHA_API_KEY}&action=get&id=${captchaId}&json=1`;
     let resultRes;
     try {
-      resultRes = await fetch(resultUrl);
+      resultRes = await fetch(resultUrl, { signal: AbortSignal.timeout(15000) });
       const resultJson = await resultRes.json();
       if (resultJson.status === 1) {
         process.stderr.write(`[scraper] 2captcha solved! token length: ${resultJson.request.length}\n`);
@@ -73,6 +72,7 @@ async function solveRecaptchaV3() {
 
 const { chromium } = await import('playwright');
 let browser;
+let stage = "search_form";
 
 try {
   process.stderr.write(`[scraper] Loading page...\n`);
@@ -83,10 +83,12 @@ try {
   process.stderr.write(`[scraper] Page loaded at: ${page.url()}\n`);
 
   // Solve captcha
+  stage = "captcha";
   const captchaToken = await solveRecaptchaV3();
   process.stderr.write(`[scraper] Captcha token: ${captchaToken ? 'obtained (' + captchaToken.length + ' chars)' : 'none'}\n`);
 
   // Fill PIN fields
+  stage = "pin_entry";
   for (let i = 0; i < 5; i++) {
     const locator = page.locator(`#ContentPlaceHolder1_ASPxPanel1_SearchByPIN1_txtPIN${i + 1}`);
     if ((await locator.count()) > 0 && pinParts[i]) {
@@ -119,6 +121,7 @@ try {
   }
 
   process.stderr.write(`[scraper] Clicking Continue...\n`);
+  stage = "form_submission";
 
   // Wait for navigation concurrently with the click so we don't miss the redirect.
   // waitForURL handles the full navigation cycle cleanly without polling.
@@ -134,17 +137,16 @@ try {
   const finalUrl = page.url();
   process.stderr.write(`[scraper] After click, URL: ${finalUrl} (nav: ${navResult.status})\n`);
 
-  if (!finalUrl.includes('yourpropertytax')) {
-    process.stderr.write(`[scraper] FAILED - did not reach results page\n`);
-    process.stdout.write(JSON.stringify({ error: 'Did not reach results page', url: finalUrl }));
-    process.exit(0);
+  if (!new URL(finalUrl).pathname.toLowerCase().includes('yourpropertytax')) {
+    throw new Error("The county did not return the bill results page.");
   }
 
-  try {
-    await page.waitForLoadState('networkidle', { timeout: 15000 });
-  } catch { }
+  stage = "bill_section";
   // Navigation completion alone does not prove the bill section has rendered.
   await page.getByText('Are Your Taxes Paid?', { exact: true }).first()
+    .waitFor({ state: 'visible', timeout: 20000 });
+  // A section heading can render before the dynamically loaded year tables.
+  await page.getByText(/Total\s+Amount\s+Billed:/).first()
     .waitFor({ state: 'visible', timeout: 20000 });
 
   // page.evaluate(innerText) gives the exact visible text the browser renders,
@@ -153,6 +155,7 @@ try {
   // intercepting WebSocket upgrades; that's now fixed with the narrower route above,
   // so innerText is safe to use again.
   let bodyText;
+  stage = "bill_text";
   try {
     bodyText = await page.evaluate(() => document.body.innerText);
   } catch (evalErr) {
@@ -171,11 +174,18 @@ try {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
+  stage = "pin_verification";
+  const returnedPin = bodyText.match(/Property\s+Index\s+Number\s*\(PIN\)\s*:\s*([\d\s-]+)/i)?.[1]?.replace(/\D/g, "");
+  if (returnedPin !== pin.replace(/\D/g, "")) {
+    throw new Error("The county results did not verify the requested property PIN.");
+  }
   process.stderr.write(`[scraper] Got body text (${bodyText.length} chars)\n`);
-  process.stdout.write(JSON.stringify({ success: true, bodyText }));
+  process.stdout.write(JSON.stringify({ success: true, bodyText, stage: "complete" }));
 } catch (err) {
-  process.stderr.write(`[scraper] Error: ${err.message}\n`);
-  process.stdout.write(JSON.stringify({ error: err.message }));
+  const errorCode = stage === "pin_verification" ? "pin_mismatch"
+    : /timeout|timed out/i.test(err.message) ? "stage_timeout" : "county_response_failed";
+  process.stderr.write(`[scraper] Failed: ${errorCode}; stage=${stage}\n`);
+  process.stdout.write(JSON.stringify({ error: "Treasurer lookup did not retrieve a verified bill.", errorCode, stage }));
 } finally {
   await browser?.close();
 }

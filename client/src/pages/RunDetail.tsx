@@ -4103,7 +4103,10 @@ export default function RunDetail() {
     : [];
   const currentOwnerAppealWins = currentOwnerAppeals.filter((appeal) => appeal.borTotalValue < appeal.assessorTotalValue).length;
   const priorWinningAppeal = successfulAppeals.find((appeal) => !currentOwnerAppeals.includes(appeal));
-  const propertyTaxStatusLabel = propertyTaxData?.paymentStatus === "current"
+  const pendingUnverifiedTaxBill = propertyTaxData?.treasurerLookupStatus === "pending"
+    && propertyTaxYears.length === 0 && propertyTaxData.totalAnnualTaxAmount == null;
+  const propertyTaxStatusLabel = pendingUnverifiedTaxBill ? "Loading bill"
+    : propertyTaxData?.paymentStatus === "current"
     ? "Taxes current"
     : propertyTaxData?.paymentStatus === "delinquent"
       ? "Delinquent balance"
@@ -4114,7 +4117,9 @@ export default function RunDetail() {
           : propertyTaxData?.paymentStatus === null && propertyTaxYears.length === 0
             ? "Loading bill"
           : null;
-  const propertyTaxTakeaway = propertyTaxData?.paymentStatus === "delinquent"
+  const propertyTaxTakeaway = pendingUnverifiedTaxBill
+    ? "Retrieving the Treasurer bill. Assessor values are available while the bill lookup completes."
+    : propertyTaxData?.paymentStatus === "delinquent"
     ? "Delinquent balance reported — verify the payoff with the Treasurer before closing."
     : propertyTaxData?.paymentStatus === "sold"
       ? "A tax sale is reported — confirm redemption status with the County Clerk."
@@ -10050,7 +10055,9 @@ export default function RunDetail() {
                       )}
                       {propertyTaxData.paymentStatus === "unknown" && (
                         <p className="kyp-note" data-testid="text-tax-status-unavailable">
-                          The Treasurer did not return a verifiable bill or payment status. Confirm the current amount and status directly with Cook County.
+                          {pendingUnverifiedTaxBill
+                            ? "Retrieving the Treasurer bill. The lookup is still running."
+                            : "The Treasurer did not return a verifiable bill or payment status. Confirm the current amount and status directly with Cook County."}
                           {countyRecords.pin && <button type="button" className="kyp-morelink no-print" disabled={refreshPropertyTax.isPending || propertyTaxData.isStale} onClick={() => refreshPropertyTax.mutate(countyRecords.pin!)}>Retry Treasurer lookup</button>}
                         </p>
                       )}

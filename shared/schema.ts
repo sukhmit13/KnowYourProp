@@ -411,6 +411,8 @@ export interface TaxYearEntry {
 }
 
 export interface PropertyTaxResult {
+  /** Bill-job state is distinct from successful delivery of Assessor fields. */
+  treasurerLookupStatus?: 'pending' | 'ready' | 'failed';
   pin: string;
   taxYearMostRecent: number | null;
   treasurerBillUrl: string;
