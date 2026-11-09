@@ -70,3 +70,4 @@
 - [NMTC source access](nmtc-source-access.md) — legacy CIMS hostname failed DNS despite indexed REST listings; verify live official mapping/data access before trusting eligibility.
 - [Shared source reuse](shared-source-reuse.md) — minimize repeated retrievals across users, including free APIs; freshness should vary by source.
 - [Report reliability alerts](report-reliability-alerts.md) — notify the operator about production retrieval failures; a working homepage is not proof of a complete report.
+- [Address-specific grants](address-specific-grants.md) — local opportunities require actual district/corridor matches; utility participation and remaining allocations stay unconfirmed.

@@ -5,6 +5,7 @@ import * as turf from '@turf/turf';
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
+import { checkAddressIncentives } from "./addressIncentives";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -690,6 +691,12 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       });
     }
   }
+
+  // Reuse the same SSA source as the general designation card. Specific local
+  // programs are emitted only after an exact official geographic match.
+  const ssaProgram = cfg.programs.find(p => p.key === "ssa");
+  results.push(...await checkAddressIncentives(input, () =>
+    fetchAndCacheGeoJSON("ssa", ssaProgram!.geojsonEndpoint!)));
 
   // Post-process: attach grantType / applicationDates / nextRoundNote from config to each result
   const programMap = new Map(cfg.programs.map(p => [p.key, p]));

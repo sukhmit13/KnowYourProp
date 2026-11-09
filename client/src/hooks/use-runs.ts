@@ -4485,7 +4485,7 @@ export function useIncentivesCheck(
   isCondo?: boolean
 ) {
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'relevance-intake-v3', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmark, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo],
+    queryKey: ['/api/incentives', 'address-grants-v4', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmark, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
