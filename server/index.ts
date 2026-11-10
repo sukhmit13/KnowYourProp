@@ -47,6 +47,13 @@ declare module "http" {
 }
 
 app.use(
+  // Report data is paged into the model through section tools, but the browser
+  // must be able to submit the full loaded snapshot without silently trimming it.
+  "/api/report-chat",
+  express.json({ limit: "12mb" }),
+);
+
+app.use(
   express.json({
     verify: (req, _res, buf) => {
       req.rawBody = buf;

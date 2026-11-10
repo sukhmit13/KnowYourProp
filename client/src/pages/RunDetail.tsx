@@ -78,6 +78,8 @@ import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseL
 import { trackEvent } from "@/lib/analytics";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
+import { activeListingMonthlyHoa } from "@shared/listingHoa";
+import { questionnaireContext, reportAssistantSections } from "@shared/reportAssistantContext";
 
 function proRoleIcon(role: string) {
   const r = (role || '').toLowerCase();
@@ -2076,6 +2078,8 @@ export default function RunDetail() {
               interestRate: valuationInterestRate ? parseFloat(valuationInterestRate) : null,
               annualTaxes: valuationAnnualTaxes ? Math.round(parseFormattedNumber(valuationAnnualTaxes)) : null,
               annualInsurance: valuationAnnualInsurance ? Math.round(parseFormattedNumber(valuationAnnualInsurance)) : null,
+              monthlyHoa: typeof inputSnapshot?.monthlyHoa === "number" ? inputSnapshot.monthlyHoa : null,
+              hoaSource: inputSnapshot?.hoaSource ?? null,
               grossIncome: valuationGrossIncome ? Math.round(parseFormattedNumber(valuationGrossIncome)) : null,
               rentalNoiOption: valuationRentalNoiOption || null,
               sbaBusinessPrice: isSbaSave && sbaBusinessPrice ? Math.round(parseFormattedNumber(sbaBusinessPrice)) : null,
@@ -2112,6 +2116,9 @@ export default function RunDetail() {
                 loanAmount: Math.round(m.loanAmount),
                 annualDebtService: Math.round(m.annualDebtService),
                 annualCashFlow: Math.round(m.annualCashFlow),
+                annualHoa: m.annualHoa,
+                monthlyHoa: m.monthlyHoa,
+                monthlyHousingCost: m.monthlyHousingCost,
                  dscr: m.annualDebtService > 0 ? round2(m.dscr) : null,
                  capRate: !isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
                  operatingYield: isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
@@ -3212,7 +3219,51 @@ export default function RunDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, nnTakeawayFetched, facts?.communityArea, isLoadingNeighborhoodNews, neighborhoodNewsData]);
 
-  // Comprehensive report snapshot — built from ALL already-loaded data so Claude never re-fetches.
+  // Read on send (not on accordion expansion): includes every loaded source and
+  // full arrays, and sees the calculator's latest unsaved inputs through its ref.
+  const getReportSections = () => reportAssistantSections({
+    "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
+    "County record and physical characteristics": { pinLookupData, propertyTaxData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
+    "Active listing — seller claims": { listingData, listingSnapshot },
+    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData },
+    "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
+    "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
+    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, dobDerived, vacantBuildingsData },
+    "Professional Record": { professionalRecord, dobEnrichment },
+    "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, zbaWardData, zbaCityData },
+    "Historic status and landmarks": { landmarkData, designatedLandmarksData },
+    "Transit access and ridership": { transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
+    "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
+    "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
+    "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
+    "Schools and attendance evidence": { schoolsData, takeaway: (run as any)?.schoolsTakeaway },
+    "Childcare access, demand and capacity": { childcareData, communityChildcareData, childcareEnhancedData, childcareEnhancedZipData, childcareCapacityData, childcareCapacityZipData, nearbyDayCaresData },
+    "Grocery access": { groceryData, communityGroceryData },
+    "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData, placesOfWorshipData },
+    "EV charging, registrations and filling stations": { evStationsData, evRegistrationsData, gasStationsData },
+    "Culture, entertainment, murals and architecture": { proximityResponse, michelinData, jbaData, muralsData, artGalleriesData },
+    "Rental market and short-term rentals": { rentcastData, rentcastRadiusData, fmrData, airbnbData, loopnetData },
+    "Comparable sales — all loaded sales": compsData,
+    "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
+    "Transactions and market trends": transactionTrendsData,
+    "SBA loans, lenders and rates": { sbaLoansData, sbaRatesData },
+    "Development pipeline and construction": { upcomingDevsData, newConstructionData, nearbyConstructionData },
+    "Business licenses, recent issuances and sidewalk cafes": { bizLicenseHistoryData, nearbyLicensesData, sidewalkCafeData },
+    "Property news": { addressNewsData, coParcelAddressNewsData, newsTakeaway },
+    "Neighborhood and corridor news": { neighborhoodNewsData, nnTakeaway, corridorNewsData },
+    "Calculator — current inputs and calculated results": (() => {
+      const current = valuationSnapshotRef.current;
+      if (!current) return null;
+      return current.calculationComplete === false
+        ? { calculationComplete: false, inputs: Object.fromEntries(Object.entries(current.inputSnapshot ?? {}).filter(([key]) =>
+            !["selectedNoi", "noiSource", "fullyNetOfPropertyExpenses", "grossIncomeForReport"].includes(key))),
+            warning: "Inputs are incomplete. Numerical calculation results are not available evidence." }
+        : current;
+    })(),
+    "Saved report inputs, questionnaire and insight report": { reportContext: run?.reportContext, insightReport: (run as any)?.insightReportContent },
+  });
+
+  // Legacy prose is retained only for older consumers; the chat uses the complete registry above.
   const reportSnapshot = useMemo(() => {
     if (!run || !facts) return null;
     const lines: string[] = [`ADDRESS: ${run.address}`];
@@ -15068,6 +15119,8 @@ export default function RunDetail() {
             onInsuranceChange={(value) => { setInsuranceEstimated(false); setValuationAnnualInsurance(value); }}
             initialPurchasePrice={valuationPurchasePrice}
             listingListPrice={listingSnapshot?.status === "active" ? listingSnapshot.listPrice ?? null : null}
+            listingMonthlyHoa={activeListingMonthlyHoa(listingSnapshot)}
+            isCondo={(pinLookupData?.characteristicsData as { isCondo?: boolean } | undefined)?.isCondo === true || /^(204|299)$/.test(String(propertyTaxData?.propertyClass ?? "").replace(/\D/g, "")) || /\bcondo(?:minium)?\b/i.test(selectedProjectType ?? "")}
             onPurchasePriceChange={(value) => setValuationPurchasePrice(formatNumberWithCommas(value))}
             onSavePrice={handleSaveAskingPrice}
             savePending={updateManualProperty.isPending}
@@ -15168,13 +15221,14 @@ export default function RunDetail() {
 
       {run && (
         <ReportChat
+          key={run?.id ?? "report-chat"}
           runIds={[run.id]}
           address={run.address}
           projectType={selectedProjectType || run.lastProjectType}
           zoning={facts?.zoning}
           tifName={facts?.tifName}
           opportunityZone={facts?.opportunityZone}
-          reportSnapshot={reportSnapshot}
+          getReportSections={getReportSections}
         />
       )}
 

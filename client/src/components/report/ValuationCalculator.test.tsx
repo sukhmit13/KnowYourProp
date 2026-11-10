@@ -87,6 +87,24 @@ test("listing-only NOI source keeps a final manual NOI fallback instead of subst
   assert.doesNotMatch(markup, /Gross rent.*listing NOI/i);
 });
 
+test("condo dues prefill in the existing calculator style and change total costs", () => {
+  const render = (listingMonthlyHoa: number | null) => load(renderToStaticMarkup(
+    <ValuationCalculator runId={1} isCondo listingMonthlyHoa={listingMonthlyHoa}
+      initialPurchasePrice="400000" taxesInput="6000" insuranceInput="1200" mortgageRate={6} />,
+  ));
+  const withHoa = render(425.5);
+  assert.equal(withHoa('input[aria-label="Monthly HOA / condo assessment"]').val(), "425.5");
+  assert.ok(withHoa('input[aria-label="Monthly HOA / condo assessment"]').hasClass("kyp-input"));
+  assert.match(withHoa.text(), /Listing claim/);
+  const zero = render(0);
+  const amount = ($: ReturnType<typeof load>) => Number($(".kyp-readout .rv").text().replace(/[^\d]/g, ""));
+  assert.ok(Math.abs((amount(withHoa) - amount(zero)) - 425.5) <= 1);
+  const unknown = render(null);
+  assert.equal(unknown('input[aria-label="Monthly HOA / condo assessment"]').val(), "");
+  assert.equal(unknown(".kyp-readout .rv").text(), "—");
+  assert.match(unknown.text(), /if dues are missing, enter the amount or 0/);
+});
+
 test("daycare leased-space Simple mode defaults to 75% with occupancy in business expenses", () => {
   const markup = renderToStaticMarkup(
     <ValuationCalculator

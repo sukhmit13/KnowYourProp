@@ -34,6 +34,7 @@ interface Props {
   hasNoi: boolean;
   noiValue: string;
   monthlyPayment: string;
+  monthlyPaymentIncludesHoa?: boolean;
   showPropertyCosts: boolean;
   annualTaxes?: string;
   annualInsurance?: string;
@@ -62,7 +63,7 @@ function Field({ label, value, onChange, prefix, suffix, locked = false, id, tag
 export function ValuationInputs({
   value, onChange, onSavePrice, savePending, hasNoi, noiValue, monthlyPayment, showPropertyCosts,
   annualTaxes = "", annualInsurance = "", onTaxesChange, onInsuranceChange,
-  taxesTag, insuranceTag, listingPricePrefill = false,
+  taxesTag, insuranceTag, listingPricePrefill = false, monthlyPaymentIncludesHoa = false,
 }: Props) {
   const sectionNumber = useContext(SectionNumberContext);
   const sectionPrefix = sectionNumber == null ? "valuation" : String(sectionNumber).padStart(2, "0");
@@ -120,7 +121,7 @@ export function ValuationInputs({
     <div className="kyp-readout">
       <span className="rl">{hasNoi ? "NOI" : "Monthly payment"}</span>
       <span className="rv">{hasNoi ? noiValue : monthlyPayment}</span>
-      <span className="rn">{hasNoi ? "per year at these inputs · " : "principal, interest, taxes and insurance · "}
+      <span className="rn">{hasNoi ? "per year at these inputs · " : monthlyPaymentIncludesHoa ? "principal, interest, taxes, insurance and HOA · " : "principal, interest, taxes and insurance · "}
         <a href={readoutTarget}>built in {sectionPrefix}.2 below</a>
       </span>
       <button type="button" className="kyp-btn ghost" onClick={onSavePrice} disabled={savePending || !onSavePrice}>

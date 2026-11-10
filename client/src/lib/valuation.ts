@@ -99,6 +99,7 @@ export interface ValuationInputs {
   selectedNoi: number;
   annualTaxesInput: string;
   annualInsuranceInput: string;
+  annualHoa?: number;
   /** True when selectedNoi already includes property taxes and insurance. */
   noiIncludesPropertyExpenses?: boolean;
 }
@@ -117,6 +118,9 @@ export interface ValuationMetrics {
   monthlyTaxes: number;
   monthlyInsurance: number;
   monthlyPITI: number;
+  annualHoa: number;
+  monthlyHoa: number;
+  monthlyHousingCost: number;
   annualCashFlow: number;
   dscr: number;
   capRate: number;
@@ -131,6 +135,7 @@ export function computeValuationMetrics(i: ValuationInputs): ValuationMetrics {
 
   const annualTaxesRaw = Math.max(0, parseFormattedNumber(i.annualTaxesInput));
   const annualInsuranceRaw = Math.max(0, parseFormattedNumber(i.annualInsuranceInput));
+  const annualHoaRaw = Math.max(0, finiteInput(i.annualHoa ?? 0, 0));
   const selectedNoi = finiteInput(i.selectedNoi, 0);
 
   let purchasePrice: number;
@@ -192,11 +197,14 @@ export function computeValuationMetrics(i: ValuationInputs): ValuationMetrics {
     : (!isSba && hasNoi) || isSbaBusinessOnly;
   const annualTaxes = noiCoversExpenses ? 0 : annualTaxesRaw;
   const annualInsurance = noiCoversExpenses ? 0 : annualInsuranceRaw;
-  const annualOperatingCosts = annualTaxes + annualInsurance;
+  const annualHoa = noiCoversExpenses ? 0 : annualHoaRaw;
+  const annualOperatingCosts = annualTaxes + annualInsurance + annualHoa;
   const monthlyPI = annualDebtService / 12;
   const monthlyTaxes = annualTaxes / 12;
   const monthlyInsurance = annualInsurance / 12;
   const monthlyPITI = monthlyPI + monthlyTaxes + monthlyInsurance;
+  const monthlyHoa = annualHoaRaw / 12;
+  const monthlyHousingCost = monthlyPITI + monthlyHoa;
 
   // Annual cash flow (after debt service, taxes, and insurance)
   const annualCashFlow = selectedNoi - annualDebtService - annualOperatingCosts;
@@ -220,6 +228,9 @@ export function computeValuationMetrics(i: ValuationInputs): ValuationMetrics {
     monthlyTaxes: finiteOutput(monthlyTaxes),
     monthlyInsurance: finiteOutput(monthlyInsurance),
     monthlyPITI: finiteOutput(monthlyPITI),
+    annualHoa: finiteOutput(annualHoaRaw),
+    monthlyHoa: finiteOutput(monthlyHoa),
+    monthlyHousingCost: finiteOutput(monthlyHousingCost),
     annualCashFlow: finiteOutput(annualCashFlow),
     dscr: finiteOutput(dscr),
     capRate: finiteOutput(capRate),
@@ -324,6 +335,7 @@ export interface NoiModelInputs {
   vacancyCommPct: number;         // default 10
   annualTaxes: number;            // from record — same value PITIA reuses
   annualInsurance: number;        // estimate — same value PITIA reuses
+  annualHoa?: number;
   managementPctOfEgi: number;     // default 6, imputed even if self-managed
   repairsAnnual: number;
   utilitiesAnnual: number;
@@ -351,6 +363,7 @@ export function computeNoiModel(i: NoiModelInputs): NoiModelResult {
   const totalExpenses =
     Math.max(0, i.annualTaxes || 0) +
     Math.max(0, i.annualInsurance || 0) +
+    Math.max(0, finiteInput(i.annualHoa ?? 0, 0)) +
     management +
     Math.max(0, i.repairsAnnual || 0) +
     Math.max(0, i.utilitiesAnnual || 0) +

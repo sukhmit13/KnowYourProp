@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import type { AssistantSection } from "@shared/reportAssistantContext";
 import { MessageSquare, X, Send, Loader2, FileText, Globe, Search, CheckCheck, ExternalLink } from "lucide-react";
 
 interface Message {
@@ -15,6 +16,7 @@ interface ReportChatProps {
   tifName?: string | null;
   opportunityZone?: boolean | null;
   reportSnapshot?: string | null;
+  getReportSections?: () => AssistantSection[];
 }
 
 /** One provenance-tagged block of an assistant answer. */
@@ -134,6 +136,7 @@ export function ReportChat({
   tifName,
   opportunityZone,
   reportSnapshot,
+  getReportSections,
 }: ReportChatProps) {
   const { user, token } = useAuth();
   const [open, setOpen] = useState(false);
@@ -186,7 +189,7 @@ export function ReportChat({
         method: "POST",
         headers,
         credentials: "include",
-        body: JSON.stringify({ runIds, messages: updatedMessages, reportSnapshot }),
+        body: JSON.stringify({ runIds, messages: updatedMessages, reportSnapshot, reportSections: getReportSections?.() }),
       });
 
       if (!res.ok) {
@@ -201,7 +204,7 @@ export function ReportChat({
     } finally {
       setLoading(false);
     }
-  }, [loading, messages, runIds, token, reportSnapshot]);
+  }, [loading, messages, runIds, token, reportSnapshot, getReportSections]);
 
   if (!user || user.plan !== "subscriber") return null;
 

@@ -39,6 +39,8 @@ export interface ReportContextData {
     interestRate: number | null;
     annualTaxes: number | null;
     annualInsurance: number | null;
+    monthlyHoa?: number | null;
+    hoaSource?: string | null;
     // Full-fidelity inputs (rental & SBA paths) — optional for backward compat
     grossIncome?: number | null;
     rentalNoiOption?: string | null;
@@ -59,6 +61,9 @@ export interface ReportContextData {
       loanAmount: number | null;
       annualDebtService: number | null;
       annualCashFlow: number | null;
+      annualHoa?: number | null;
+      monthlyHoa?: number | null;
+      monthlyHousingCost?: number | null;
       dscr: number | null;
       capRate: number | null;
       roi: number | null;

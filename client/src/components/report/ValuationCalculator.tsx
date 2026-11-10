@@ -19,6 +19,8 @@ export interface ValuationRentalSource {
 export interface ValuationCalculatorProps {
   runId: number | null;
   isDaycare?: boolean;
+  listingMonthlyHoa?: number | null;
+  isCondo?: boolean;
   buildingSqFt?: number;
   buildingAreaSource?: string;
   annualCountyTaxes?: number;
@@ -89,7 +91,7 @@ function Step({ number, title, note }: { number: number; title: string; note?: s
 }
 
 export function ValuationCalculator({
-  runId, isDaycare = false, buildingSqFt = 0, buildingAreaSource = "No site-area record",
+  runId, isDaycare = false, listingMonthlyHoa = null, isCondo = false, buildingSqFt = 0, buildingAreaSource = "No site-area record",
   annualCountyTaxes, annualInsuranceEstimate, insuranceEstimated = true,
   onTaxesChange, onInsuranceChange, taxesInput, insuranceInput, taxRecordLabel = "Cook County record",
   rentalSources = [], listingStatedNoi = null, listingRevenue = null, listingSde = null, listingEbitda = null,
@@ -162,6 +164,16 @@ export function ValuationCalculator({
   const [insuranceEdited, setInsuranceEdited] = useState(false);
   const [taxString, setTaxString] = useState(taxesInput ?? String(annualCountyTaxes ?? ""));
   const [insuranceString, setInsuranceString] = useState(insuranceInput ?? String(annualInsuranceEstimate ?? ""));
+  const validListingHoa = Number.isFinite(listingMonthlyHoa) && (listingMonthlyHoa as number) >= 0
+    ? listingMonthlyHoa as number
+    : null;
+  const [hoaString, setHoaString] = useState(validListingHoa == null ? (isCondo ? "" : "0") : formatNumberInput(String(validListingHoa)));
+  const hoaTouched = useRef(false);
+  const hoaRunId = useRef(runId);
+  const [, setHoaTouchTick] = useState(0);
+  const activeHoaString = hoaRunId.current === runId
+    ? hoaString
+    : validListingHoa == null ? (isCondo ? "" : "0") : formatNumberInput(String(validListingHoa));
   const onSnapshotRef = useRef(onSnapshot);
   const onMetricRef = useRef(onMetric);
   onSnapshotRef.current = onSnapshot;
@@ -198,6 +210,20 @@ export function ValuationCalculator({
     setInsuranceString(insuranceInput ?? String(annualInsuranceEstimate ?? ""));
   }, [runId, insuranceInput, annualInsuranceEstimate]);
   useEffect(() => {
+    const listingHoa = Number.isFinite(listingMonthlyHoa) && (listingMonthlyHoa as number) >= 0
+      ? listingMonthlyHoa as number
+      : null;
+    if (hoaRunId.current !== runId) {
+      hoaRunId.current = runId;
+      hoaTouched.current = false;
+      setHoaString(listingHoa == null ? (isCondo ? "" : "0") : formatNumberInput(String(listingHoa)));
+      return;
+    }
+    if (!hoaTouched.current) {
+      setHoaString(listingHoa == null ? (isCondo ? "" : "0") : formatNumberInput(String(listingHoa)));
+    }
+  }, [runId, listingMonthlyHoa, isCondo]);
+  useEffect(() => {
     if (sbaBusinessRate) setLoan((current) => current.businessRate === "10.25" ? { ...current, businessRate: String(sbaBusinessRate) } : current);
   }, [sbaBusinessRate]);
   useEffect(() => {
@@ -216,6 +242,12 @@ export function ValuationCalculator({
   const selectedSourceHref = selectedSource?.key.startsWith("listing_") ? "#section-listing"
     : selectedSource?.key.startsWith("rentcast_") || selectedSource?.key.startsWith("fmr_") ? "#section-rentcast" : null;
   const isSba = loan.loanType.startsWith("sba_");
+  const hoaVisible = !isSba && !isDaycare && !commercialOnly;
+  const hoaValue = enteredCost(activeHoaString) ? parse(activeHoaString) : 0;
+  const hoaSource = hoaRunId.current === runId && hoaTouched.current
+    ? (enteredCost(activeHoaString) ? "Entered" : "Unknown")
+    : validListingHoa != null ? "Listing claim" : isCondo ? "Unknown" : "Entered";
+  const hoaComplete = !hoaVisible || enteredCost(activeHoaString);
   const sbaOnly = loan.loanType === "sba_business";
   const combined = loan.loanType === "sba_biz_re";
   const isListingNoi = rentSource === "listing_noi" && listingStatedNoi != null;
@@ -245,7 +277,8 @@ export function ValuationCalculator({
     repairsAnnual: repairs === "" ? units * 1250 : parse(repairs),
     utilitiesAnnual: utilities === "" ? units * 750 : parse(utilities),
     reservesAnnual: parse(reservesPerUnit) * units,
-  }), [effectiveRent, commercialRent, commercialIncomeAllowed, commercialOnly, selectedSource?.basis, otherIncome, vacancyResidential, vacancyCommercial, taxString, insuranceString, managementPct, repairs, utilities, reservesPerUnit, units]);
+    annualHoa: hoaVisible ? hoaValue * 12 : 0,
+  }), [effectiveRent, commercialRent, commercialIncomeAllowed, commercialOnly, selectedSource?.basis, otherIncome, vacancyResidential, vacancyCommercial, taxString, insuranceString, managementPct, repairs, utilities, reservesPerUnit, units, hoaValue, hoaVisible]);
 
   const scenarios = useMemo(() => computeDaycareScenarios({ buildingSqFt, revenuePerChildMonthly: parse(daycareRevenueRate) }), [buildingSqFt, daycareRevenueRate]);
   const scenarioOrder = ["100_efficient", "75_efficient", "100_comfortable", "75_comfortable"];
@@ -305,6 +338,7 @@ export function ValuationCalculator({
     repairsAnnual: repairs === "" ? leasedUnits * 1250 : parse(repairs),
     utilitiesAnnual: utilities === "" ? leasedUnits * 750 : parse(utilities),
     reservesAnnual: parse(reservesPerUnit) * leasedUnits,
+    annualHoa: hoaVisible ? hoaValue * 12 : 0,
   });
   const sbaPropertyNoi = combined
     ? leasedPropertyModel.noi
@@ -319,8 +353,8 @@ export function ValuationCalculator({
     : isListingNoi ? listingStatedNoi != null : isOwnNoi ? entered(ownNoiOverride) : isDirect ? entered(directNoi) : isOwnRent ? enteredCost(rentalOverride) : commercialOnly ? enteredCost(commercialRent) || selectedSource?.basis === "actual" : !!selectedSource;
   const propertyCostsComplete = isDaycare
     ? daycareLeases || [taxString, insuranceString].every(enteredCost)
-    : primaryNoIncomePath ? [taxString, insuranceString].every(enteredCost)
-      : sbaOnly || isListingNoi || isOwnNoi || isDirect || [taxString, insuranceString].every(enteredCost);
+    : primaryNoIncomePath ? [taxString, insuranceString].every(enteredCost) && hoaComplete
+      : (sbaOnly || isListingNoi || isOwnNoi || isDirect || [taxString, insuranceString].every(enteredCost)) && hoaComplete;
   const financingComplete = isSba
     ? enteredPercent(loan.businessRate) && enteredPercent(loan.businessDown) && enteredCost(loan.businessTerm) && Number(loan.businessTerm) >= 1 && Number(loan.businessTerm) <= 100
       && (!combined || enteredPercent(loan.realEstateRate) && enteredPercent(loan.realEstateDown) && enteredCost(loan.realEstateTerm) && Number(loan.realEstateTerm) >= 1 && Number(loan.realEstateTerm) <= 100)
@@ -331,7 +365,7 @@ export function ValuationCalculator({
       && enteredCost(reservesPerUnit);
   const businessAssumptionsComplete = !isSba || [ownerSalary, ownerPersonal, oneTimeItems, leasedOccupancy].every(optionalCost);
   const priceComplete = isSba ? enteredCost(loan.businessPrice) && (!combined || enteredCost(loan.realEstatePrice)) : enteredCost(loan.purchasePrice);
-  const calculationComplete = incomeComplete && propertyCostsComplete && financingComplete && priceComplete && propertyAssumptionsComplete && businessAssumptionsComplete;
+  const calculationComplete = incomeComplete && propertyCostsComplete && financingComplete && priceComplete && propertyAssumptionsComplete && businessAssumptionsComplete && hoaComplete;
   const incomeStatementComplete = incomeComplete && propertyCostsComplete && propertyAssumptionsComplete && businessAssumptionsComplete;
   const metrics = computeValuationMetrics({
     loanType: loan.loanType,
@@ -343,13 +377,15 @@ export function ValuationCalculator({
     sbaBusinessDownPercent: loan.businessDown, sbaBusinessTermYears: loan.businessTerm, sbaBusinessInterestRate: loan.businessRate,
     sbaRealEstateDownPercent: loan.realEstateDown, sbaRealEstateTermYears: loan.realEstateTerm, sbaRealEstateInterestRate: loan.realEstateRate,
     selectedNoi, annualTaxesInput: taxString, annualInsuranceInput: insuranceString,
+    annualHoa: hoaVisible ? hoaValue * 12 : 0,
     noiIncludesPropertyExpenses: fullNetNoi,
   });
-  const monthlyPaymentKnown = primaryNoIncomePath && priceComplete && financingComplete &&
+  const monthlyPitiKnown = primaryNoIncomePath && priceComplete && financingComplete &&
     [taxString, insuranceString].every(enteredCost);
-  const monthlyPaymentReadout = monthlyPaymentKnown ? fmt(metrics.monthlyPITI) : "—";
-  const dscrLoanRatio = dscrLoanEligible && !isSba && !isDirect && !isListingNoi && !isOwnNoi && !!selectedSource && metrics.annualDebtService > 0
-    ? computeDscrLoanRatio(effectiveRent, metrics.annualDebtService, parse(taxString), parse(insuranceString))
+  const monthlyPaymentKnown = monthlyPitiKnown && hoaComplete;
+  const monthlyPaymentReadout = monthlyPaymentKnown ? fmt(metrics.monthlyHousingCost) : "—";
+  const dscrLoanRatio = hoaComplete && dscrLoanEligible && !isSba && !isDirect && !isListingNoi && !isOwnNoi && !!selectedSource && metrics.annualDebtService > 0
+    ? computeDscrLoanRatio(effectiveRent, metrics.annualDebtService, parse(taxString), parse(insuranceString), hoaVisible ? hoaValue * 12 : 0)
     : null;
   const noiSource = isDaycare ? `daycare_cashflow:${daycareRevenueSource}:${daycareChoice}` : isSba ? (combined ? "sba_business_and_property" : "sba_business_only") : isListingNoi ? "listing_noi" : isDirect ? "direct" : `noi_model:${rentSource}`;
   const snapshot: ValuationSnapshot = {
@@ -359,7 +395,7 @@ export function ValuationCalculator({
       inputs: {
         residentialRentAnnual: commercialOnly ? 0 : effectiveRent, commercialRentAnnual: commercialOnly && commercialRent === "" && selectedSource?.basis === "actual" ? effectiveRent : commercialIncomeAllowed ? parse(commercialRent) : 0, otherIncomeAnnual: parse(otherIncome),
         vacancyResiPct: Number(vacancyResidential) || 0, vacancyCommPct: Number(vacancyCommercial) || 0,
-        annualTaxes: parse(taxString), annualInsurance: parse(insuranceString), managementPctOfEgi: Number(managementPct) || 0,
+        annualTaxes: parse(taxString), annualInsurance: parse(insuranceString), annualHoa: hoaVisible ? hoaValue * 12 : 0, managementPctOfEgi: Number(managementPct) || 0,
         repairsAnnual: repairs === "" ? units * 1250 : parse(repairs), utilitiesAnnual: utilities === "" ? units * 750 : parse(utilities),
         reservesAnnual: parse(reservesPerUnit) * units,
       },
@@ -371,6 +407,9 @@ export function ValuationCalculator({
       calculationComplete, loan, taxString, insuranceString, taxEdited, insuranceEdited, unitCount: units, unitCountSource,
       metricDefinitions: { yield: isSba ? "Business/combined operating yield, not a real-estate cap rate" : "Real-estate NOI / purchase price", cashFlow: "Fully net NOI minus debt service, property expenses charged once" },
        rentSource, rentalOverride, directNoi: isDirect ? directNoi : null, ownNoiOverride: isOwnNoi ? ownNoiOverride : null,
+       monthlyHoaInput: hoaVisible ? activeHoaString : null,
+       monthlyHoa: hoaVisible ? (enteredCost(activeHoaString) ? hoaValue : null) : null,
+       hoaSource: hoaVisible ? hoaSource : null, isCondo: hoaVisible ? isCondo : null,
       listingStatedNoi: isListingNoi ? listingStatedNoi : null,
       rental: {
         selectedAnnualRent: effectiveRent, commercialIncomeAllowed,
@@ -379,7 +418,7 @@ export function ValuationCalculator({
         vacancyCommercial: Number(vacancyCommercial) || 0, managementPct: Number(managementPct) || 0,
         repairs: repairs === "" ? units * 1250 : parse(repairs),
         utilities: utilities === "" ? units * 750 : parse(utilities),
-        reservesPerUnit: parse(reservesPerUnit),
+         reservesPerUnit: parse(reservesPerUnit), monthlyHoa: hoaVisible ? (enteredCost(activeHoaString) ? hoaValue : null) : null,
       },
       business: {
         ...businessInputs, expensesEntered: businessExpenseKnown,
@@ -411,7 +450,17 @@ export function ValuationCalculator({
     onSnapshotRef.current?.(snapshot);
     const badge = calculationComplete && metrics.purchasePrice > 0 && metrics.annualDebtService > 0 ? `Estimate at your inputs · DSCR ${metrics.dscr.toFixed(2)}×` : undefined;
     onMetricRef.current?.(runId, badge);
-  }, [runId, selectedNoi, noiSource, metrics, rentalModel, tier, loan, daycareExpenseRatio, daycareExpense, daycareRevenueSource, daycareRevenueOverride, daycareDetail, businessDetail, businessRevenue, businessRevenueSource, ownNoiOverride, directNoi]);
+  }, [runId, selectedNoi, noiSource, metrics, rentalModel, tier, loan, daycareExpenseRatio, daycareExpense, daycareRevenueSource, daycareRevenueOverride, daycareDetail, businessDetail, businessRevenue, businessRevenueSource, ownNoiOverride, directNoi, activeHoaString, hoaSource]);
+
+  const setHoa = (value: string) => {
+    if (hoaRunId.current !== runId) hoaRunId.current = runId;
+    hoaTouched.current = true;
+    setHoaTouchTick((tick) => tick + 1);
+    setHoaString(value);
+  };
+  const hoaControl = hoaVisible && <NumberField label="Monthly HOA / condo assessment" value={activeHoaString} onChange={setHoa}
+    placeholder={isCondo ? "Enter monthly dues or 0" : "0"}
+    tag={<ValuationTag kind={hoaSource === "Listing claim" ? "assume" : hoaSource === "Unknown" ? "est" : "assume"}>{hoaSource}</ValuationTag>} />;
 
   const dominant = isSbaRealEstateDominant(parse(loan.businessPrice), sbaOnly ? 0 : parse(loan.realEstatePrice));
   const setTax = (value: string) => { setTaxEdited(true); setTaxString(value); onTaxesChange?.(value); };
@@ -511,11 +560,13 @@ export function ValuationCalculator({
       hasNoi={incomeStatementComplete && !primaryNoIncomePath}
       noiValue={incomeStatementComplete && !primaryNoIncomePath ? fmt(selectedNoi) : "—"}
       monthlyPayment={monthlyPaymentReadout}
+      monthlyPaymentIncludesHoa={hoaVisible}
       showPropertyCosts={loan.loanType === "fha_va" || primaryNoIncomePath}
       annualTaxes={taxString} annualInsurance={insuranceString} onTaxesChange={setTax} onInsuranceChange={setInsurance}
       taxesTag={<ValuationTag kind={taxEdited ? "assume" : "rec"}>{taxEdited ? "Edited" : taxRecordLabel}</ValuationTag>}
       insuranceTag={<ValuationTag kind={insuranceEdited ? "assume" : "est"}>{insuranceEdited ? "Edited" : insuranceEstimated ? "Floor-area estimate" : "Estimate"}</ValuationTag>}
       listingPricePrefill={purchasePrefilledFromListing} />
+    {hoaControl}
     <div className="kyp-src"><p>{primaryNoIncomePath
       ? "No income basis is entered, so this path shows the monthly payment instead of NOI."
       : isSba ? (sbaOnly ? "Business-only financing models one business note; property taxes and insurance are set to zero on this path." : dominant ? "Real estate is at least 51% of the combined price, so both notes use the real-estate term convention." : "Real estate is below 51% of the combined price, so the business and real-estate notes use separate term conventions.")
@@ -523,7 +574,7 @@ export function ValuationCalculator({
       <p>Rates and terms are estimates, not lender offers.{!isSba && mortgageRate != null ? ` Benchmark: Freddie Mac 30-year average ${mortgageRate}%${mortgageRateDate ? ` · ${mortgageRateDate}` : ""}.` : !isSba ? " 7.5% is an editable default without a benchmark." : ""}{loan.loanType === "fha_va" ? " FHA mortgage insurance is not included." : ""} Only the price is saved on reload.</p></div>
 
     {!isDaycare && (primaryNoIncomePath ? <>
-      <Step number={2} title="Monthly Payment" note="principal, interest, taxes, insurance" />
+      <Step number={2} title="Monthly Payment" note="principal, interest, taxes, insurance, HOA" />
       <div className="kyp-selectrow">
         <label className="kyp-field" htmlFor="primary-income-basis"><span>Income basis · optional</span>
           <select id="primary-income-basis" aria-label="Income basis" className="kyp-input kyp-select" value="direct"
@@ -541,7 +592,7 @@ export function ValuationCalculator({
       {isDirect && <NumberField label="Annual NOI · leave blank for no-income view" value={directNoi} onChange={setDirectNoi}
         tag={<ValuationTag kind="assume">{entered(directNoi) ? "Entered" : "Unknown"}</ValuationTag>} />}
       <div className="kyp-blocks three">
-        <div className="kyp-block ind"><span className="bv">{monthlyPaymentKnown ? fmt(metrics.monthlyPITI) : "—"}</span><span className="bl">Total monthly payment</span><span className="bd">principal + interest + taxes + insurance</span></div>
+        <div className="kyp-block ind"><span className="bv">{monthlyPaymentKnown ? fmt(metrics.monthlyHousingCost) : "—"}</span><span className="bl">Total monthly housing cost</span><span className="bd">PITI + separate HOA assessment</span></div>
         <div className="kyp-block slate"><span className="bv">{priceComplete && financingComplete ? fmt(metrics.monthlyPI) : "—"}</span><span className="bl">Principal &amp; interest</span><span className="bd">{loan.interestRate}% over {LOAN_PRESETS[loan.loanType].term} years</span></div>
         <div className="kyp-block slate"><span className="bv">{priceComplete ? fmt(metrics.downPayment) : "—"}</span><span className="bl">Cash at closing</span><span className="bd">{LOAN_PRESETS[loan.loanType].down}% down · before fees</span></div>
       </div>
@@ -549,15 +600,16 @@ export function ValuationCalculator({
         <LedgerRow label="Principal & interest" detail={`${priceComplete ? fmt(metrics.loanAmount) : "Unknown"} loan balance at ${loan.interestRate}%`} value={priceComplete && financingComplete ? fmt(metrics.monthlyPI) : "Unknown"} />
         <LedgerRow label="Property taxes" detail="Cook County record ÷ 12" value={enteredCost(taxString) ? fmt(parse(taxString) / 12) : "Unknown"} />
         <LedgerRow label="Building insurance" detail="Annual estimate ÷ 12" value={enteredCost(insuranceString) ? fmt(parse(insuranceString) / 12) : "Unknown"} />
-        <LedgerRow label="Total monthly payment" variant="total" value={monthlyPaymentKnown ? fmt(metrics.monthlyPITI) : "Unknown"} />
+        {hoaVisible && <LedgerRow label="HOA / condo assessment" detail={hoaSource === "Listing claim" ? "Listing claim · monthly" : "Separate monthly assessment"} tag={<ValuationTag kind={hoaSource === "Unknown" ? "est" : "assume"}>{hoaSource}</ValuationTag>} value={enteredCost(activeHoaString) ? fmt(hoaValue) : "Unknown"} />}
+        <LedgerRow label="Total monthly housing cost" variant="total" value={monthlyPaymentKnown ? fmt(metrics.monthlyHousingCost) : "Unknown"} />
       </ValuationLedger>
-      <div className="kyp-src"><p>Mortgage insurance, HOA dues and closing costs are not included.</p>
+      <div className="kyp-src"><p>HOA dues are shown separately from PITI and included in total monthly housing cost. A listing amount is a seller/listing claim, not verified; if dues are missing, enter the amount or 0. Mortgage insurance and closing costs are not included.</p>
         <p>An estimate at the inputs shown, not a loan offer or a qualification decision.</p></div>
       <Step number={3} title="How It’s Calculated" note="monthly payment receipt" />
       <div className="kyp-receipt">
-        P&amp;I = {priceComplete && financingComplete ? fmt(metrics.monthlyPI) : "Unknown"} monthly. PITI = P&amp;I + {enteredCost(taxString) ? fmt(parse(taxString) / 12) : "unknown"} monthly taxes + {enteredCost(insuranceString) ? fmt(parse(insuranceString) / 12) : "unknown"} monthly insurance = <b>{monthlyPaymentKnown ? fmt(metrics.monthlyPITI) : "Unknown"} a month.</b>
+        P&amp;I = {priceComplete && financingComplete ? fmt(metrics.monthlyPI) : "Unknown"} monthly. PITI = P&amp;I + {enteredCost(taxString) ? fmt(parse(taxString) / 12) : "unknown"} monthly taxes + {enteredCost(insuranceString) ? fmt(parse(insuranceString) / 12) : "unknown"} monthly insurance = {monthlyPitiKnown ? fmt(metrics.monthlyPITI) : "Unknown"}. Add {hoaVisible && enteredCost(activeHoaString) ? fmt(hoaValue) : "unknown"} monthly HOA separately = <b>{monthlyPaymentKnown ? fmt(metrics.monthlyHousingCost) : "Unknown"} a month.</b>
       </div>
-      <div className="kyp-src"><p>Payment components use the entered price, preset down payment and loan rate, plus county taxes and building insurance.</p></div>
+      <div className="kyp-src"><p>Payment components use the entered price, preset down payment and loan rate, plus county taxes, building insurance, and separate HOA dues.</p></div>
     </> : <>
       <Step number={2} title="Income → NOI" note="one statement, sourced lines" />
       {isSba ? <>
@@ -646,7 +698,7 @@ export function ValuationCalculator({
               <LedgerRow label="Less vacancy" value={propertyAssumptionsComplete && enteredCost(leasedSpaceRent) ? `−${fmt(leasedPropertyModel.vacancyLoss)}` : "Unknown"} tag={<ValuationTag kind="est">Assumption · {vacancyCommercial}%</ValuationTag>} />
               <LedgerRow label="Effective gross income" value={propertyAssumptionsComplete && enteredCost(leasedSpaceRent) ? fmt(leasedPropertyModel.egi) : "Unknown"} />
               <LedgerRow label="Management" value={propertyAssumptionsComplete && enteredCost(leasedSpaceRent) ? `−${fmt(leasedPropertyModel.management)}` : "Unknown"} tag={<ValuationTag kind="est">Imputed · {managementPct}%</ValuationTag>} />
-              <LedgerRow label="Other operating costs" detail="County taxes, building insurance, repairs, utilities, and replacement reserves" value={propertyCostsComplete && propertyAssumptionsComplete ? `−${fmt(leasedPropertyModel.totalExpenses - leasedPropertyModel.management)}` : "Unknown"} tag={<ValuationTag kind="est">Inputs and defaults</ValuationTag>} />
+              <LedgerRow label="Other operating costs" detail="County taxes, building insurance, HOA, repairs, utilities, and replacement reserves" value={propertyCostsComplete && propertyAssumptionsComplete ? `−${fmt(leasedPropertyModel.totalExpenses - leasedPropertyModel.management)}` : "Unknown"} tag={<ValuationTag kind="est">Inputs and defaults</ValuationTag>} />
               <LedgerRow label="Real estate NOI" variant="total" value={enteredCost(leasedSpaceRent) && propertyCostsComplete && propertyAssumptionsComplete ? fmt(sbaPropertyNoi) : "Unknown"} negative={sbaPropertyNoi < 0} />
             </ValuationLedger>}
             <div className="kyp-blocks three">
@@ -724,6 +776,7 @@ export function ValuationCalculator({
           <LedgerRow label="Effective gross income" variant="sub" value={incomeComplete && propertyAssumptionsComplete ? fmt(rentalModel.egi) : "Unknown"} />
           <LedgerRow label="Property taxes" tag={<ValuationTag kind={taxEdited ? "assume" : "rec"}>{taxEdited ? "Edited" : "County record"}</ValuationTag>} value={enteredCost(taxString) ? `−${fmt(parse(taxString))}` : "Unknown"} negative />
           <LedgerRow label="Building insurance" tag={<ValuationTag kind={insuranceEdited ? "assume" : "est"}>{insuranceEdited ? "Edited" : "Floor-area estimate"}</ValuationTag>} value={enteredCost(insuranceString) ? `−${fmt(parse(insuranceString))}` : "Unknown"} negative />
+          {hoaVisible && <LedgerRow label="HOA / condo assessment" detail="Annualized from monthly dues" tag={<ValuationTag kind={hoaSource === "Unknown" ? "est" : "assume"}>{hoaSource}</ValuationTag>} value={enteredCost(activeHoaString) ? `−${fmt(hoaValue * 12)}` : "Unknown"} negative />}
           <LedgerRow label="Management" tag={<ValuationTag kind="assume">{enteredPercent(managementPct) ? `${managementPct}% · imputed` : "Unknown"}</ValuationTag>} value={enteredPercent(managementPct) ? `−${fmt(rentalModel.management)}` : "Unknown"} negative />
           <LedgerRow label="Repairs" tag={<ValuationTag kind="assume">{repairs === "" ? "Per-unit default" : "Edited"}</ValuationTag>} value={optionalCost(repairs) ? `−${fmt(repairs === "" ? units * 1250 : parse(repairs))}` : "Unknown"} negative />
           <LedgerRow label="Utilities" tag={<ValuationTag kind="assume">{utilities === "" ? "Per-unit default" : "Edited"}</ValuationTag>} value={optionalCost(utilities) ? `−${fmt(utilities === "" ? units * 750 : parse(utilities))}` : "Unknown"} negative />
@@ -739,7 +792,7 @@ export function ValuationCalculator({
           <LedgerRow label="Repairs, utilities, reserves" tag={<ValuationTag kind="assume">{repairs === "" && utilities === "" ? "Unit-based defaults" : "Edited inputs"}</ValuationTag>} value={`${fmt(repairs === "" ? units * 1250 : parse(repairs))} · ${fmt(utilities === "" ? units * 750 : parse(utilities))} · ${fmt(parse(reservesPerUnit) * units)}`} />
         </div>}
         {directNoi && isDirect && rentalSources.length > 0 && <button type="button" className="kyp-btn" onClick={() => { setDirectNoi(""); setRentSource(rentalSources.find(source => source.key === lastBuildUpSource.current)?.key ?? rentalSources[0].key); setHasChosenRentSource(true); }}>Restore build-up</button>}
-        <div className="kyp-src"><p>County taxes come from the Cook County record, never a listing tax figure. Insurance is an estimate until replaced by a quote.</p>
+        <div className="kyp-src"><p>County taxes come from the Cook County record, never a listing tax figure. Insurance is an estimate until replaced by a quote. HOA is a separate operating expense and payment component; listing dues are a seller claim, and missing condo dues require entry or an explicit 0.</p>
           <p>Direct NOI is fully net of taxes and insurance; property income includes only space leased to others. Unit count: {unitCountSource}. Simple and Detailed share one NOI model.</p>
         </div>
       </>}
@@ -848,7 +901,7 @@ export function ValuationCalculator({
 
     <Step number={4} title="Coverage Check" note="NOI vs. debt service" />
     {calculationComplete && <ValuationCoverage metrics={metrics} selectedNoi={selectedNoi} isFha={loan.loanType === "fha_va"} />}
-    {dscrLoanRatio != null && <div className="kyp-receipt"><b>DSCR-loan ratio</b> = selected gross residential rent {fmt(effectiveRent)} ÷ PITIA {fmt(metrics.annualDebtService + parse(taxString) + parse(insuranceString))} = <b>{dscrLoanRatio.toFixed(2)}×</b>. This 1–4 unit loan convention differs from economic NOI coverage; both use the same tax and insurance inputs.</div>}
+    {dscrLoanRatio != null && <div className="kyp-receipt"><b>DSCR-loan ratio</b> = selected gross residential rent {fmt(effectiveRent)} ÷ PITIA plus HOA {fmt(metrics.annualDebtService + parse(taxString) + parse(insuranceString) + hoaValue * 12)} annually = <b>{dscrLoanRatio.toFixed(2)}×</b>. This 1–4 unit loan convention differs from economic NOI coverage; both use the same tax, insurance, and HOA inputs.</div>}
     <div className="kyp-src"><p>Coverage compares NOI with debt service at these inputs.</p>
       <p>Verify all terms with a lender; this is not financing advice.</p></div>
     <Step number={5} title="How It’s Calculated" note="formula receipt" />
@@ -860,7 +913,7 @@ export function ValuationCalculator({
     <div className="kyp-receipt">
       {!calculationComplete ? "NOI = operating income minus property expenses. Cash flow = NOI minus debt service. Enter the missing assumptions above to resolve these formulas." : <>
       <b>Annual debt service</b> = {fmt(metrics.annualDebtService)} · monthly P&amp;I = {fmt(metrics.monthlyPI)}{isSba ? ` · business note ${fmt(metrics.sbaBusinessMonthly)}${combined ? ` + real-estate note ${fmt(metrics.sbaRealEstateMonthly)}` : ""}` : ""}.
-      {" "}<b>Cash flow</b> = {fmt(selectedNoi)} NOI − {fmt(metrics.annualDebtService)} debt service{metrics.noiCoversExpenses ? " − $0 (property costs are already in NOI)" : ` − ${fmt(metrics.annualOperatingCosts)} taxes and insurance`} = {fmt(metrics.annualCashFlow)} annually ({fmt(metrics.annualCashFlow / 12)}/mo).
+      {" "}<b>Cash flow</b> = {fmt(selectedNoi)} NOI − {fmt(metrics.annualDebtService)} debt service{metrics.noiCoversExpenses ? " − $0 (property costs, including HOA where applicable, are already in NOI)" : ` − ${fmt(metrics.annualOperatingCosts)} property operating costs`} = {fmt(metrics.annualCashFlow)} annually ({fmt(metrics.annualCashFlow / 12)}/mo).
       {" "}<b>{combined ? "Blended yield" : sbaOnly ? "Business yield" : "Cap rate"}</b> = {fmt(selectedNoi)} ÷ {fmt(metrics.purchasePrice)} = {metrics.purchasePrice > 0 ? `${metrics.capRate.toFixed(2)}%` : "not applicable without a price"}. <b>Cash-on-cash</b> = {fmt(metrics.annualCashFlow)} ÷ {fmt(metrics.downPayment)} = {metrics.downPayment > 0 ? `${metrics.roi.toFixed(2)}%` : "not applicable without cash invested"}. {(combined || sbaOnly) && "SBA yield is not a real-estate cap rate; business goodwill is included in its price."}
       </>}
     </div>

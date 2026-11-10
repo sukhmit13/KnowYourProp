@@ -4002,6 +4002,7 @@ export interface ListingSnapshotData {
   sourceName: string | null;
   sourceUrl: string | null;
   listPrice: number | null;
+  hoaDues?: import("@shared/listingHoa").ListingHoaDues | null;
   daysOnMarket: number | null;
   listedDate: string | null;
   soldDate: string | null;

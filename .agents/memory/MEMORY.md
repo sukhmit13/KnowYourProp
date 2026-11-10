@@ -34,6 +34,7 @@
 - [Assemblage detection](assemblage-detection.md) — Companion Parcel gate = verified shared deed + adjacency, never owner-name match; hedged control + debt-scope-gated claims.
 - [Liens distress resolution](lien-distress-resolution.md) — genuine-sale anchor clears prior lis pendens; one shared resolver for chip/headline/KPI; impossible dates never resolve.
 - [Valuation NOI model](valuation-noi-model.md) — transparent NOI build-up; one NOI everywhere; dual DSCR (economic + rent÷PITIA); never rent−taxes−insurance.
+- [Report assistant coverage](report-assistant-coverage.md) — chat needs all report sections/subsections and questionnaire answers; page source data without silently truncating lists.
 - [mapbox-gl v3 upgrade](mapbox-gl-v3.md) — v2.15 marker occlusion timer crashes after style teardown; stay on v3, never reinstall @types/mapbox-gl.
 - [Zoning history lookup](zoning-history-lookup.md) — ordinance titles use range addresses ("520-22"); search street-only + range-aware number match; Legistar API itself can be down.
 - [Project-use zoning evidence](project-use-zoning-evidence.md) — a use category is not a by-right verdict; PD matrix results are not ordinance-specific approvals.

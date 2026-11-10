@@ -9655,9 +9655,9 @@
     }
   },
   "refresh": {
-    "lastCheckedAt": "2026-11-09T17:42:59.129Z",
-    "nextCheckAt": "2026-11-10T12:00:00.000Z",
-    "lateChecks": 10,
+    "lastCheckedAt": "2026-11-10T18:33:29.708Z",
+    "nextCheckAt": "2026-11-11T12:00:00.000Z",
+    "lateChecks": 11,
     "lastError": "EV source proxy HTTP 401 — replace the configured scraping credential"
   }
 }

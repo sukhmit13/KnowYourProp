@@ -17,7 +17,7 @@ const base: ValuationInputs = {
 
 // Recorded from the original pure calculator BEFORE the presentation rebuild.
 // These literals deliberately are not recomputed by an alternative formula.
-const fixtures: Array<{ name: string; input: Partial<ValuationInputs>; expected: ValuationMetrics }> = [
+const fixtures: Array<{ name: string; input: Partial<ValuationInputs>; expected: Omit<ValuationMetrics, "annualHoa" | "monthlyHoa" | "monthlyHousingCost"> }> = [
   { name: "primary residence", input: { purchasePriceInput: "550,000", selectedNoi: 0, noiIncludesPropertyExpenses: false },
     expected: { purchasePrice: 550000, downPayment: 110000, loanAmount: 440000,
       annualDebtService: 31656.267728065326, sbaBusinessMonthly: 0, sbaRealEstateMonthly: 0,
@@ -61,7 +61,9 @@ const fixtures: Array<{ name: string; input: Partial<ValuationInputs>; expected:
 
 for (const fixture of fixtures) {
   test(`unchanged arithmetic: ${fixture.name}`, () => {
-    assert.deepEqual(computeValuationMetrics({ ...base, ...fixture.input }), fixture.expected);
+    assert.deepEqual(computeValuationMetrics({ ...base, ...fixture.input }), {
+      ...fixture.expected, annualHoa: 0, monthlyHoa: 0, monthlyHousingCost: fixture.expected.monthlyPITI,
+    });
   });
 }
 

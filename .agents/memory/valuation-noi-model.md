@@ -34,3 +34,17 @@ Manual income drafts survive automation refreshes and source switching. Building
 **Why:** The user required that typed values never be silently discarded or overwritten, and specified “on save, not per keystroke” for shared area updates.
 
 **How to apply:** Keep derived estimates visible beside manual income, distinguish empty overrides from explicit zero, and use one persisted building-area owner with shared validation.
+
+Residential housing-cost estimates must include editable recurring HOA/condo dues.
+Prefill only explicitly published dues from the active listing for the searched
+property/unit, with a known payment frequency and a listing-claim label. Missing
+condo dues stay unknown; an explicit zero is valid. Manual edits and clears
+survive listing refreshes and must not carry to a different property.
+
+**Why:** The user identified omitted condo expenses and requested active-listing
+prefill using the existing calculator design.
+
+**How to apply:** Keep PITI distinct from total housing cost including HOA.
+Annualize dues in rental expenses and the rent-based loan coverage denominator,
+without subtracting them again from a full net-NOI override. Do not assume
+special assessments are recurring dues or infer a dues amount from property type.

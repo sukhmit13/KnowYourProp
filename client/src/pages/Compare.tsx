@@ -2702,6 +2702,7 @@ export default function Compare() {
 
       {compareItems.length > 0 && (
         <ReportChat
+          key={compareItems.map(i => i.runId).join(",")}
           runIds={compareItems.map(i => i.runId)}
           address={compareItems.map(i => i.address.split(',')[0]).join(' vs ')}
           projectType={compareItems[0]?.lastProjectType}

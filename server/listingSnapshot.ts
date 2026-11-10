@@ -3,6 +3,8 @@
 // remarks, disclosures. This is THIRD-PARTY LISTING CONTENT, not verified data — the UI
 // must label it as such. Fails loudly (throws) rather than guessing.
 
+import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
+
 const MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 
 export interface ListingSnapshot {
@@ -12,6 +14,8 @@ export interface ListingSnapshot {
   sourceName: string | null;
   sourceUrl: string | null;
   listPrice: number | null;
+  /** Explicit recurring association dues from this exact unit's current listing. */
+  hoaDues?: ListingHoaDues | null;
   daysOnMarket: number | null;
   listedDate: string | null;
   soldDate: string | null;
@@ -78,6 +82,7 @@ Then respond with ONLY a JSON object (no markdown fences, no commentary) matchin
   "sourceName": "site the info came from, e.g. 'Zillow'" | null,
   "sourceUrl": "direct URL to the listing page" | null,
   "listPrice": number | null,
+  "hoaDues": {"amount": number, "frequency": "monthly" | "quarterly" | "annually", "raw": "verbatim listing text giving the recurring amount and frequency"} | null,
   "daysOnMarket": number | null,
   "listedDate": "YYYY-MM-DD or approximate like '2026-05'" | null,
   "soldDate": string | null,
@@ -97,6 +102,7 @@ Then respond with ONLY a JSON object (no markdown fences, no commentary) matchin
 }
 
 Rules:
+- hoaDues: extract recurring HOA/condo/association dues ONLY when the SAME newest listing for this exact property/unit explicitly states BOTH the amount and payment frequency. Preserve the published amount and cadence (do not annualize it); raw must quote the supporting listing text. Explicit zero dues is valid. Missing dues is null, never zero. Do not use another unit, historical listing, neighborhood estimate, special assessment, or an ambiguous amount/frequency. Keep the fact in keyFacts too.
 - "active" = currently for sale; "pending" = under contract/contingent; "off_market" = you found a recent listing but it is sold or delisted (fill in what you found, including soldDate/soldPrice if shown); "not_found" = no listing for this address surfaced at all.
 - Once you locate the listing, OPEN AND READ the actual listing page itself (and its facts/details table) — do not answer from search-result snippets alone. If a commercial listing exists on LoopNet or Crexi, prefer it and read its full "Property Facts" / financial section.
 - keyFacts must be COMPREHENSIVE: include every concrete claim the listing makes, e.g. price per SF, cap rate, GRM, NOI or gross income, number of units and unit mix (beds/baths per unit), current rents, building sqft, lot size, year built / renovated, number of stories, stated zoning, parking, quoted taxes, HOA, occupancy/tenancy, utilities/mechanicals, and the listing brokerage/agent name. One short string per fact.
@@ -161,6 +167,7 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
     sourceName: parsed.sourceName ?? null,
     sourceUrl: typeof parsed.sourceUrl === 'string' && /^https?:\/\//i.test(parsed.sourceUrl) ? parsed.sourceUrl : null,
     listPrice: typeof parsed.listPrice === 'number' ? parsed.listPrice : null,
+    hoaDues: normalizeListingHoa(parsed.hoaDues)?.dues ?? null,
     daysOnMarket: typeof parsed.daysOnMarket === 'number' ? parsed.daysOnMarket : null,
     listedDate: parsed.listedDate ?? null,
     soldDate: parsed.soldDate ?? null,
