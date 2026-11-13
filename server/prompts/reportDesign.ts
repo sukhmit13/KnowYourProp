@@ -17,7 +17,7 @@ Render all visual values from these tokens. A runtime \`theme\` may replace any 
 \`\`\`
 THEME = {
   font: {
-    display: '"Instrument Serif", Georgia, serif',   // address, OUR TAKE headline, big metadata values
+    display: '"Instrument Serif", Georgia, serif',   // address, THE TAKEAWAY headline, big metadata values
     body:    '"Inter", -apple-system, sans-serif',   // all body copy
     mono:    '"JetBrains Mono", ui-monospace, monospace' // kickers, labels, band titles, step numbers
   },
@@ -29,7 +29,7 @@ THEME = {
     navy:   '#232d6e',   // hero block
     indigo: '#2b3a9e',   // step number chips
     band:   '#3a49bd',   // section band bars
-    gold:   '#e0a615'    // hero bottom border + OUR TAKE label
+    gold:   '#e0a615'    // hero bottom border + THE TAKEAWAY label
   },
   status: {   // traffic-light ONLY — exactly three states, NO teal or any other hue
     red:   { mark:'#b23b2e', border:'#b23b2e', bg:'#fbecea' },   // logic class "risk"
@@ -49,7 +49,7 @@ THEME = {
 - **One US-Letter portrait page**: \`.page{width:816px;height:1056px;overflow:hidden;margin:0 auto;background:#fff;padding:18px 30px 14px;display:flex;flex-direction:column}\` and \`@page { size: letter; margin: 0 }\`. Set \`-webkit-print-color-adjust:exact; print-color-adjust:exact\`.
 - Top running header line: tiny (~9px) muted flex row — "Property Insight Report — {address}" left, "Generated {date}" right.
 - All ALL-CAPS labels, kickers, band titles use \`font.mono\`, bold, letter-spaced, uppercase.
-- Address, the OUR TAKE headline, and large metadata values use \`font.display\`.
+- Address, THE TAKEAWAY headline, and large metadata values use \`font.display\`.
 - No pure-black surfaces; the only dark surfaces are the navy hero and the indigo band bars.
 
 ---
@@ -57,14 +57,14 @@ THEME = {
 ## 3. Components
 
 ### 3.1 Hero — STACKED, not side-by-side
-Navy (\`navy\`) block, white text, rounded top corners (8px), **3px solid \`gold\` bottom border**, padding ~15px 24px 14px. Order top to bottom (full width — the OUR TAKE must sit UNDER the address, never in a right-hand column):
+Navy (\`navy\`) block, white text, rounded top corners (8px), **3px solid \`gold\` bottom border**, padding ~15px 24px 14px. Order top to bottom (full width — THE TAKEAWAY must sit UNDER the address, never in a right-hand column):
 1. Mono kicker "PROPERTY INSIGHT REPORT" — ~9.5px, bold, letter-spacing .16em, color #aab0d8.
 2. **Address** in \`font.display\`, ~31px, line-height 1.
 3. One property line — ~11px, color #c9cde6 (e.g. "Irving Park · Chicago, IL 60618 · Zoned B3-1 (Community Shopping) · 6,085 SF building / 2 stories on 5,850 SF lot · Built 1915").
 4. Thin full-width divider rule: 1px solid rgba(255,255,255,.22), margin ~11px 0 9px.
-5. Mono "OUR TAKE" label in \`gold\` — same kicker styling.
-6. OUR TAKE headline in \`font.display\`, ~19px, line-height 1.1.
-7. OUR TAKE paragraph — ~10.5px, line-height 1.42, color #dcdfef.
+5. Mono "THE TAKEAWAY" label in \`gold\` — same kicker styling.
+6. THE TAKEAWAY headline in \`font.display\`, ~19px, line-height 1.1.
+7. THE TAKEAWAY paragraph — ~10.5px, line-height 1.42, color #dcdfef.
 
 ### 3.2 Metadata strip — 5 cells
 Directly under the hero, sharing its rounded footprint: \`display:grid;grid-template-columns:repeat(5,1fr);border:1px solid line;border-top:0;border-radius:0 0 8px 8px\`. Cells share 1px \`line\` borders between them (border-right on each except the last). Exactly these five cells, in order: **LAST SOLD · ZONING · PROPERTY TAXES · TITLE STATUS · LANDMARK**. No "Recorded Docs" cell.
@@ -129,14 +129,14 @@ The design layer may only set: fonts, colors, spacing, radii, borders, backgroun
 
 ## 7. QA checklist (design only)
 
-- [ ] Hero is stacked: kicker → address → property line → divider → gold OUR TAKE label → serif headline → paragraph, all full width; no right-hand column.
+- [ ] Hero is stacked: kicker → address → property line → divider → gold THE TAKEAWAY label → serif headline → paragraph, all full width; no right-hand column.
 - [ ] Navy hero with 3px gold bottom border; band bars are \`band\` indigo; no other dark surfaces.
 - [ ] Exactly 5 metadata cells (LAST SOLD · ZONING · PROPERTY TAXES · TITLE STATUS · LANDMARK); no Recorded Docs; no grey sub-lines; sold date and tax year inline and non-wrapping; "Flagged" in red.
 - [ ] Every finding card uses one of exactly three statuses (red ×, yellow !, green ✓); marker matches status color; no teal anywhere; yellow is gold-on-pale-lemon.
 - [ ] Card bodies align under titles in the content column, not under the marker.
 - [ ] Step cards have indigo rounded number chips 1/2/3.
 - [ ] Sources footer pinned to the bottom with top rule, mono SOURCES label, and the informational-only disclaimer.
-- [ ] Instrument Serif on address / OUR TAKE headline / big metadata values; Inter body; JetBrains Mono labels.
+- [ ] Instrument Serif on address / THE TAKEAWAY headline / big metadata values; Inter body; JetBrains Mono labels.
 - [ ] **Everything lands on ONE US-Letter portrait page (816×1056)** — nothing spills to a second page.
 - [ ] All figures identical to source; design changed nothing in the words.
 

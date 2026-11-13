@@ -82,7 +82,7 @@ Return exactly this JSON shape:
     // Use only facts present in the evidence; omit segments you cannot support. <= 140 characters.
 
   "our_take": {
-    "headline": string,   // the OUR TAKE verdict line (per OUR TAKE RULES)
+    "headline": string,   // THE TAKEAWAY synthesis headline (per THE TAKEAWAY RULES)
     "body": string        // 2-3 sentences, plain text, <= 380 characters
   },
 
@@ -93,7 +93,9 @@ Return exactly this JSON shape:
     "zoning":         { "value": string },                        // e.g. "B3-1"
     "property_taxes": { "value": string, "year": string | null }, // value = amount, e.g. "$16,290"; year e.g. "2024" (per the stat strip tax rules)
     "title_status":   { "value": string, "flagged": boolean },
-      // value e.g. "Flagged" or "No flags"; flagged=true only when the evidence shows a title issue (lis pendens, foreclosure, lien)
+      // value e.g. "Flagged", "No current flags", or "Not confirmed".
+      // Use "No current flags" only with sufficiently complete successful records;
+      // flagged=true only for a supported current issue, not superseded history or failed retrieval.
     "landmark":       { "value": string }                         // e.g. "Not Designated", "Orange", "District"
   },
 
@@ -113,14 +115,18 @@ Return exactly this JSON shape:
   ],
 
   "sources": string
-    // One sentence listing the public sources relied on, e.g.
+    // One sentence listing only sources actually relied on, e.g.
     // "Sources: Cook County Assessor and Treasurer records, Cook County Recorder of Deeds, City of Chicago zoning and landmark data, and Chicago permit records."
     // <= 380 characters. The application appends its own disclaimer — do not include one.
+    // Briefly attribute disputed facts in the relevant body text as well.
 }
 
 Strings are plain text (no HTML tags, no markdown). Keep card bodies tight —
 the fixed layout fits 6-8 cards on one page only when bodies stay 2-4 short
 sentences. Do NOT wrap the JSON in \`\`\` fences.
+The "our_take" JSON key is retained for saved-report compatibility; its visible
+label is THE TAKEAWAY. Complete the three-pass provenance check before emitting
+JSON; do not output internal reasoning or an invented verification certificate.
 `;
 
 /**

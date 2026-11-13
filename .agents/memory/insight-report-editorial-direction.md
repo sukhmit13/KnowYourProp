@@ -3,11 +3,19 @@ name: Insight report editorial direction
 description: User's scope and relevance rules for the one-page report, including shared analysis and requested financing help.
 ---
 
-Keep the live one-page analytical prompt unchanged while refining this direction with the user; approval to implement chat-to-calculator updates does not authorize the one-pager changes.
+The user approved the one-page editorial refinements, including source provenance,
+plain-language analysis, and a top summary labeled "The Takeaway." Hold off on
+the proposed calculation-rule refinements; leave the existing calculation rules
+unchanged until the user understands and approves that separate proposal.
 
-**Why:** The user explicitly separated immediate chat implementation from continued one-page prompt refinement.
+**Why:** The user accepted the refinements except calculation changes and explicitly
+requested double- and triple-checking that the one-pager accurately reflects report evidence.
 
-**How to apply:** Obtain agreement on the refined one-pager before implementing its proposed analytical or evidence changes.
+**How to apply:** Trace material claims, cross-check source context, and audit final
+wording. Do not describe model self-checks as independent external verification.
+County records may be outdated and listings are not legal proof; consider dated,
+property-matched City zoning certificates/determinations when available, without
+claiming automatic retrieval or treating a county/listing discrepancy as illegality.
 
 Use a shared real-estate analysis foundation for primary residences and investments, tailored to the buyer type and needs specified in the funnel's multiple-choice answers and freeform text. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
 

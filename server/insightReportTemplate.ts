@@ -153,7 +153,7 @@ export function renderInsightReport(
   .page{width:816px;height:1056px;overflow:hidden;margin:0 auto;background:#fff;padding:18px 30px 14px;display:flex;flex-direction:column;page-break-inside:avoid}
   .rhead{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-bottom:8px}
 
-  /* HERO — address on top, Our Take stacked below a divider */
+  /* HERO — address on top, The Takeaway stacked below a divider */
   .hero{background:var(--navy);border-bottom:3px solid var(--gold);border-radius:8px 8px 0 0;padding:15px 24px 14px;color:#fff;page-break-inside:avoid}
   .kicker{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.16em;color:#aab0d8;margin-bottom:5px}
   .addr{font-family:var(--disp);font-size:31px;line-height:1;margin-bottom:6px}
@@ -213,7 +213,7 @@ export function renderInsightReport(
     <div class="addr">${esc(address)}</div>
     <div class="meta1">${esc(c.property_line)}</div>
     <hr class="hrule">
-    <div class="takelbl">OUR TAKE</div>
+    <div class="takelbl">THE TAKEAWAY</div>
     <div class="takehd">${esc(c.our_take.headline)}</div>
     <div class="takebody">${esc(c.our_take.body)}</div>
   </div>
