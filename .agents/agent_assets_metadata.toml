@@ -216,3 +216,17 @@ mtime_ms = 1791601761966
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/eeb57ee8-df79-41ca-9ed3-c9da15d8aae7/0a982619-fcec-4f80-8eb7-6d07c474cc08"
 storage_version_token = "1791601789428100"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "00x0ckgSK82XOb7ZV2HL5"
+uri = "file://generated-artifacts/winchester-preview/winchester-insight-report.pdf"
+type = "pdf"
+title = "Winchester Unit 2 — generated review draft"
+description = "One-page preview generated with the updated prompt. Not approved as final: title-certainty language and ZIP-wide rental figures need correction. Your live report was not changed."
+logical_id = "fe2d9b0e-103d-4bc9-88aa-24784c0e8503"
+content_hash = "sha256:95e2fec9db9ea0f2755882cc4ed8f11a3cdf4a2f25edb05e2215fbc747601f72"
+size = 140953
+mtime_ms = 1794612964592
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/fe2d9b0e-103d-4bc9-88aa-24784c0e8503/eb889eee-50fb-47f9-9d09-cf9db27c2868"
+storage_version_token = "1794613003103095"
+content_type = "application/pdf"
