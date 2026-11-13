@@ -3,15 +3,15 @@ name: Insight report editorial direction
 description: User's scope and relevance rules for the one-page report, including shared analysis and requested financing help.
 ---
 
-Use a shared real-estate analysis foundation for primary residences and investments. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
+Use a shared real-estate analysis foundation for primary residences and investments, tailored to the buyer type and needs specified in the funnel's multiple-choice answers and freeform text. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
 
 **Why:** The user emphasized that most real-estate analysis is shared across purchase purposes and that a zoning code alone does not identify the property or proposed activity.
 
 **How to apply:** Keep transit and rental comparables/local rental analysis in scope even for primary residences and condos. Do not infer a business plan when intended use is unspecified, or assert business permission from an R district alone. Ground use permissions in district- and property-specific evidence.
 
-Anchor taxes to the most recent complete tax year and separately identify supported current-year assessed-value increases. Match permit and sale timelines to distinguish work preceding the current ownership from work during it. Explain findings in language a real-estate novice can understand.
+Anchor taxes to the most recent complete tax year and separately identify supported current-year assessed-value increases. Interpret sales and documented work as a timeline in relation to the current asking price, distinguishing work preceding current ownership from work during it. Maintain a professional real-estate consultant voice that a novice can readily understand.
 
-**Why:** The user wants incomplete current-year bills kept separate from annual cost, and wants claims about recent renovation investment tested against ownership history.
+**Why:** The user wants incomplete current-year bills kept separate from annual cost. The broker renovation claim was an illustration, not a dedicated report theme; the broader request is timeline-based interpretation of the asking price.
 
 **How to apply:** Permit dates do not prove completion, expenditure, or incremental value. Do not count prior-owner work again as new investment by the current seller. Combine related findings rather than requiring a separate card for every subject.
 
@@ -25,10 +25,22 @@ Evaluate specialist relevance against the full proposed project, not just whethe
 
 **Why:** The user's attached clarification distinguishes use permission from additions/FAR questions and treats later user-provided context as a possible extension of questionnaire answers.
 
-**How to apply:** Verify current Chicago relief procedures before asserting an administrative adjustment or variance path, or that attorney representation is required. Property-linked professionals and brief documented scopes may appear if space permits; the user explicitly left this inclusion tentative. Keep matter outcomes separate from professional performance claims.
+**How to apply:** Retrieve and analyze available Chicago relief information rather than delegating initial research to the client; identify the supported path and say "Confirm with your zoning attorney." Do not assert an administrative adjustment or variance path without evidence. Include property-linked professionals if space permits OR when requested in multiple-choice answers or freeform text; an explicit request is not merely optional space-filling. Keep matter outcomes separate from professional performance claims.
 
 Transit coverage must include supported historical ridership direction, not only proximity, across buyer types. Rental coverage should likewise explain supported rent increases or decreases over time.
 
 **Why:** The user wants homeowners and investors alike to understand changes in local transit use and rental conditions.
 
 **How to apply:** Keep population change, commute mode, and ridership as separate evidence; do not infer migration or a shift away from driving from boardings alone. Label rental trend geography and asking-rent basis, and do not substitute a ZIP-wide change for a neighborhood- or subject-property-specific growth claim.
+
+Use rental comparables within 0.75 miles of the subject for highlighted average rents, not ZIP-wide averages.
+
+**Why:** The user explicitly rejected ZIP geography as too broad and chose a three-quarter-mile radius.
+
+**How to apply:** Do not silently widen the radius or substitute ZIP averages if local comps are sparse. Distinguish local current rent evidence from any historical series with a different geography.
+
+Use address- and space-matched business-license history as evidence of commercial use, with status and dates. Reconcile historical foreclosure, litigation, and lien records against subsequent genuine sales; do not present distress from several transactions ago as a current foreclosure.
+
+**Why:** The user wants commercial-use classification supported by license records and explicitly warned against false current-distress claims based on old ownership periods.
+
+**How to apply:** License status alone does not prove present operation or zoning permission. Apply shared distress-resolution evidence, distinguish genuine sales from nominal transfers, and do not convert missing disposition evidence into a definitive legal title opinion.
