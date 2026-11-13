@@ -26,3 +26,9 @@ Evaluate specialist relevance against the full proposed project, not just whethe
 **Why:** The user's attached clarification distinguishes use permission from additions/FAR questions and treats later user-provided context as a possible extension of questionnaire answers.
 
 **How to apply:** Verify current Chicago relief procedures before asserting an administrative adjustment or variance path, or that attorney representation is required. Property-linked professionals and brief documented scopes may appear if space permits; the user explicitly left this inclusion tentative. Keep matter outcomes separate from professional performance claims.
+
+Transit coverage must include supported historical ridership direction, not only proximity, across buyer types. Rental coverage should likewise explain supported rent increases or decreases over time.
+
+**Why:** The user wants homeowners and investors alike to understand changes in local transit use and rental conditions.
+
+**How to apply:** Keep population change, commute mode, and ridership as separate evidence; do not infer migration or a shift away from driving from boardings alone. Label rental trend geography and asking-rent basis, and do not substitute a ZIP-wide change for a neighborhood- or subject-property-specific growth claim.
