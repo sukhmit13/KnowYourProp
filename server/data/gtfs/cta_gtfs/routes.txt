@@ -23,8 +23,8 @@ agency_id,route_id,route_short_name,route_long_name,route_type,route_url,route_c
 50066,24,24,Wentworth,3,http://www.transitchicago.com/bus/24/,99999C,ffffff
 50066,26,26,South Shore Express,3,http://www.transitchicago.com/bus/26/,b71234,ffffff
 50066,28,28,Stony Island,3,http://www.transitchicago.com/bus/28/,99999C,ffffff
-50066,29,29,State,3,http://www.transitchicago.com/bus/29/,99999C,ffffff
 50066,31,31,31st,3,http://www.transitchicago.com/bus/31/,99999C,ffffff
+50066,29,29,State,3,http://www.transitchicago.com/bus/29/,99999C,ffffff
 50066,30,30,South Chicago,3,http://www.transitchicago.com/bus/30/,99999C,ffffff
 50066,34,34,South Michigan,3,http://www.transitchicago.com/bus/34/,414145,ffffff
 50066,35,35,31st/35th,3,http://www.transitchicago.com/bus/35/,414145,ffffff
@@ -77,8 +77,8 @@ agency_id,route_id,route_short_name,route_long_name,route_type,route_url,route_c
 50066,81W,81W,West Lawrence,3,http://www.transitchicago.com/bus/81W/,99999C,ffffff
 50066,82,82,Kimball/Homan,3,http://www.transitchicago.com/bus/82/,414145,ffffff
 50066,84,84,Peterson,3,http://www.transitchicago.com/bus/84/,99999C,ffffff
-50066,95,95,95th,3,http://www.transitchicago.com/bus/95/,414145,ffffff
 50066,85,85,Central,3,http://www.transitchicago.com/bus/85/,414145,ffffff
+50066,95,95,95th,3,http://www.transitchicago.com/bus/95/,414145,ffffff
 50066,85A,85A,North Central,3,http://www.transitchicago.com/bus/85A/,99999C,ffffff
 50066,86,86,Narragansett/Ridgeland,3,http://www.transitchicago.com/bus/86/,99999C,ffffff
 50066,87,87,87th,3,http://www.transitchicago.com/bus/87/,99999C,ffffff
@@ -129,5 +129,5 @@ agency_id,route_id,route_short_name,route_long_name,route_type,route_url,route_c
 50066,Blue,,Blue Line,1,http://www.transitchicago.com/blueline/,00A1DE,FFFFFF
 50066,Pink,,Pink Line,1,http://www.transitchicago.com/pinkline/,E27EA6,FFFFFF
 50066,G,,Green Line,1,http://www.transitchicago.com/greenline/,009B3A,FFFFFF
-50066,Org,,Orange Line,1,http://www.transitchicago.com/orangeline/,F9461C,FFFFFF
 50066,Brn,,Brown Line,1,http://www.transitchicago.com/brownline/,62361B,FFFFFF
+50066,Org,,Orange Line,1,http://www.transitchicago.com/orangeline/,F9461C,FFFFFF
