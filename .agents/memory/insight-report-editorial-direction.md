@@ -46,6 +46,16 @@ assumptions, and expenses distinguishable. Check property-type comparability
 and actual sample coverage before asserting a rental-data shortage or adding a
 provider. This direction does not authorize changing calculator formulas.
 
+Show current-rent and estimated-market-rent coverage as distinct scenarios
+when supported, rather than replacing listing rents with a RentCast estimate.
+
+**Why:** The user noted that published rents may be below market and suggested
+an as-is DSCR versus a market-rate DSCR based on RentCast.
+
+**How to apply:** Label the income basis, preserve comparable financing and
+ratio definitions, and do not present estimated market rents as current
+collections or assume existing leases can immediately reset.
+
 Use a shared real-estate analysis foundation for primary residences and investments, tailored to the buyer type and needs specified in the funnel's multiple-choice answers and freeform text. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
 
 **Why:** The user emphasized that most real-estate analysis is shared across purchase purposes and that a zoning code alone does not identify the property or proposed activity.
