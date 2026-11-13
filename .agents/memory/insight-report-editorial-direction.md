@@ -56,6 +56,17 @@ an as-is DSCR versus a market-rate DSCR based on RentCast.
 ratio definitions, and do not present estimated market rents as current
 collections or assume existing leases can immediately reset.
 
+Use "in-place" for current-rent scenarios. Avoid a disclaimer for every
+statement; rely on clear scenario labels and mention qualifications only when
+they materially change the interpretation.
+
+**Why:** The user explicitly approved "in-place" and emphasized that some
+limitations are a given, not something to restate throughout the one-pager.
+
+**How to apply:** State the shared assumptions compactly, write direct
+analytical conclusions, and reserve caveats for consequential uncertainty.
+Do not turn source attribution into repetitive defensive prose.
+
 Use a shared real-estate analysis foundation for primary residences and investments, tailored to the buyer type and needs specified in the funnel's multiple-choice answers and freeform text. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
 
 **Why:** The user emphasized that most real-estate analysis is shared across purchase purposes and that a zoning code alone does not identify the property or proposed activity.
