@@ -33,11 +33,11 @@ Transit coverage must include supported historical ridership direction, not only
 
 **How to apply:** Keep population change, commute mode, and ridership as separate evidence; do not infer migration or a shift away from driving from boardings alone. Label rental trend geography and asking-rent basis, and do not substitute a ZIP-wide change for a neighborhood- or subject-property-specific growth claim.
 
-Use rental comparables within 0.75 miles of the subject for highlighted average rents, not ZIP-wide averages.
+Use genuinely local, comparable rentals for highlighted average rents, not ZIP-wide averages. The previously specified 0.75-mile radius is not proof of comparability: the user clarified that even that area can encompass sharply different rental markets.
 
-**Why:** The user explicitly rejected ZIP geography as too broad and chose a three-quarter-mile radius.
+**Why:** The user explicitly rejected ZIP geography as too broad, then clarified that even a three-quarter-mile circle may be too broad because nearby areas can have materially different rents.
 
-**How to apply:** Do not silently widen the radius or substitute ZIP averages if local comps are sparse. Distinguish local current rent evidence from any historical series with a different geography.
+**How to apply:** Treat 0.75 miles as the previously agreed outer boundary, not a target or automatic pool to average. A precise tighter search strategy remains to be agreed. Do not silently widen the radius or substitute ZIP averages if local comps are sparse. Distinguish local current rent evidence from any historical series with a different geography.
 
 Use address- and space-matched business-license history as evidence of commercial use, with status and dates. Reconcile historical foreclosure, litigation, and lien records against subsequent genuine sales; do not present distress from several transactions ago as a current foreclosure.
 
