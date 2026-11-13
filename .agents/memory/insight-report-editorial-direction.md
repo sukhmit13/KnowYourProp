@@ -20,3 +20,9 @@ Tailor conclusions to the funnel's actual requests, including additions/buildabi
 **Why:** The user wants actionable guidance tied to the stated project, not generic recommendations or rankings based only on lifetime volume.
 
 **How to apply:** The user chose five names with brief reasons directly on the one-pager when lender recommendations are requested. The exact ranking formula remains unsettled. Do not imply lender eligibility, approval, current availability, or fit solely from historical lending records.
+
+Evaluate specialist relevance against the full proposed project, not just whether the existing use is permitted. A permitted use does not settle an addition's dimensional relief needs. Honor explicit funnel requests for professional information. If assistant conversation adds project context, ask the user whether to update the report rather than silently changing it.
+
+**Why:** The user's attached clarification distinguishes use permission from additions/FAR questions and treats later user-provided context as a possible extension of questionnaire answers.
+
+**How to apply:** Verify current Chicago relief procedures before asserting an administrative adjustment or variance path, or that attorney representation is required. Property-linked professionals and brief documented scopes may appear if space permits; the user explicitly left this inclusion tentative. Keep matter outcomes separate from professional performance claims.
