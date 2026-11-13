@@ -29,4 +29,4 @@ When users supply values in chat that can populate the cash-flow calculator, off
 
 **Why:** The user explicitly requested that chat-provided calculator values can update the calculator, but only after asking the user first.
 
-**How to apply:** Treat extracted values as proposed user assumptions, not verified property facts. Show the fields and units to be changed, clarify ambiguous amounts or hypothetical scenarios, preserve unrelated inputs, and apply only the approved changes. This is a requested interaction design, not evidence that write-back is already implemented.
+**How to apply:** Treat extracted values as proposed user assumptions, not verified property facts. Show the fields and units to be changed, clarify ambiguous amounts or hypothetical scenarios, preserve unrelated inputs, and apply only the approved changes. Reject stale proposals rather than overwrite later manual edits. Calculator approval is separate from regenerating or saving a one-page report.

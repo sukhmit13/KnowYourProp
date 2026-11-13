@@ -7,6 +7,7 @@ import { ValuationBands, ValuationCoverage } from "./ValuationCoverage";
 import { SectionNumberContext } from "./AccordionSection";
 import { validateSiteDetails } from "./siteDetailsValidation";
 import { annualExpenseAtRatio, formatAnnualExpense, ratioForAnnualExpense } from "./daycareExpenseConversions";
+import { assertCalculatorProposalCurrent, type CalculatorChatController, type CalculatorChatState, type CalculatorChatField } from "@shared/calculatorChat";
 
 export interface ValuationRentalSource {
   key: string;
@@ -59,6 +60,7 @@ export interface ValuationCalculatorProps {
   daycareScenarioKey?: string;
   daycareRevenueRate?: string;
   onUpdateProperty?: (input: { id: number; data: Record<string, number | null> }) => Promise<unknown>;
+  onChatController?: (controller: CalculatorChatController | null) => void;
 }
 
 const fmt = (n: number) => `${n < 0 ? "−" : ""}$${Math.round(Math.abs(n)).toLocaleString()}`;
@@ -99,7 +101,7 @@ export function ValuationCalculator({
   mortgageRate, mortgageRateDate, sbaBusinessRate, sbaRealEstateRate,
   initialLoanType = "conventional", initialFinancing, initialUnitCount = 1, unitCountSource = "unit-count estimate", dscrLoanEligible = false, commercialIncomeAllowed = false, commercialOnly = false, onLoanTypeChange, onFinancingChange, onSnapshot, onMetric,
   daycareScenarioKey: liftedDaycareScenarioKey, daycareRevenueRate: liftedDaycareRevenueRate,
-  onUpdateProperty,
+  onUpdateProperty, onChatController,
 }: ValuationCalculatorProps) {
   const initialFinance = initialFinancing ?? {};
   const [loan, setLoan] = useState<ValuationInputState>({
@@ -498,6 +500,90 @@ export function ValuationCalculator({
       onPurchasePriceChange?.(saved);
     } else onPurchasePriceChange?.(updated.purchasePrice);
   };
+  const chatApplyPending = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
+  const chatNumber = (value: string): number | null => value.trim() !== "" && Number.isFinite(Number(value.replace(/,/g, ""))) ? Number(value.replace(/,/g, "")) : null;
+  const chatState: CalculatorChatState = { runId: runId ?? 0, values: {
+    ...(!sbaOnly ? { annualTaxes: chatNumber(taxString), annualInsurance: chatNumber(insuranceString) } : {}),
+    ...(isSba ? {
+      businessPrice: chatNumber(loan.businessPrice), businessDown: chatNumber(loan.businessDown),
+      businessTerm: chatNumber(loan.businessTerm), businessRate: chatNumber(loan.businessRate),
+      ...(combined ? { realEstatePrice: chatNumber(loan.realEstatePrice), realEstateDown: chatNumber(loan.realEstateDown),
+        realEstateTerm: chatNumber(loan.realEstateTerm), realEstateRate: chatNumber(loan.realEstateRate), leasedSpaceRent: chatNumber(leasedSpaceRent) } : {}),
+    } : { purchasePrice: chatNumber(loan.purchasePrice), interestRate: chatNumber(loan.interestRate) }),
+    ...(hoaVisible ? { monthlyHoa: chatNumber(activeHoaString) } : {}),
+    ...(!isDaycare && !isSba ? { annualNoi: incomeComplete ? rentalNoi : null,
+      ...(!commercialOnly ? { annualRent: isOwnRent ? chatNumber(rentalOverride) : selectedSource && !isDirect && !isListingNoi && !isOwnNoi ? effectiveRent : null } : {}),
+      ...(!isDirect && !isOwnNoi && !isListingNoi ? {
+        ...(!commercialOnly ? { vacancyResidential: chatNumber(vacancyResidential) } : {}),
+        ...(commercialIncomeAllowed ? { commercialRent: chatNumber(commercialRent), vacancyCommercial: chatNumber(vacancyCommercial) } : {}),
+        otherIncome: chatNumber(otherIncome), managementPct: chatNumber(managementPct),
+        repairs: chatNumber(repairs), utilities: chatNumber(utilities), reservesPerUnit: chatNumber(reservesPerUnit),
+      } : {}),
+    } : {}),
+    ...(isSba && !isDaycare ? { businessRevenue: chatNumber(businessRevenueInput),
+      ...(businessDetail === "simple" ? { businessExpenseRatio: chatNumber(businessExpenseRatio) } : {
+        cogs: chatNumber(cogs), payroll: chatNumber(payroll), otherBusinessExpenses: chatNumber(otherBusinessExpenses),
+        ownerSalary: chatNumber(ownerSalary), ownerPersonal: chatNumber(ownerPersonal), oneTimeItems: chatNumber(oneTimeItems),
+        managerSalary: chatNumber(managerSalary), ...(sbaOnly ? { leasedOccupancy: chatNumber(leasedOccupancy) } : {}),
+      }) } : {}),
+    ...(isDaycare ? { daycareRevenue: daycareRevenueKnown ? daycareRevenue : null, daycareExpense: daycareBusinessExpenseKnown ? daycareExpenseValue : null } : {}),
+  } };
+  // Re-register after each committed render so proposals compare against live inputs,
+  // including manual changes since the assistant generated its confirmation.
+  useEffect(() => {
+    const pending = chatApplyPending.current;
+    chatApplyPending.current = null;
+    pending?.resolve();
+    onChatController?.({
+      getState: () => chatState,
+      apply: async (proposal) => {
+        assertCalculatorProposalCurrent(chatState, proposal);
+        if (chatApplyPending.current) throw new Error("An update is already being applied.");
+        const nextLoan = { ...loan };
+        let loanChanged = false;
+        const setters: Partial<Record<CalculatorChatField, (value: string) => void>> = {
+          annualTaxes: setTax, annualInsurance: setInsurance, monthlyHoa: setHoa,
+          annualRent: value => { setRentSource("own_rent"); setHasChosenRentSource(true); setRentalOverride(value); setTier("advanced"); },
+          annualNoi: value => { setRentSource("own_noi"); setHasChosenRentSource(true); setOwnNoiOverride(value); setTier("advanced"); },
+          commercialRent: value => { setCommercialRent(value); if (commercialOnly) { setRentSource("own_rent"); setHasChosenRentSource(true); } setTier("advanced"); },
+          otherIncome: setOtherIncome, vacancyResidential: setVacancyResidential, vacancyCommercial: setVacancyCommercial,
+          managementPct: setManagementPct, repairs: setRepairs, utilities: setUtilities, reservesPerUnit: setReservesPerUnit,
+          businessRevenue: value => { setBusinessRevenueSource("own"); setBusinessRevenue(value); },
+          businessExpenseRatio: value => { setBusinessExpenseRatioEdited(true); setBusinessExpenseRatio(value); },
+          cogs: setCogs, payroll: setPayroll, otherBusinessExpenses: setOtherBusinessExpenses,
+          ownerSalary: setOwnerSalary, ownerPersonal: setOwnerPersonal, oneTimeItems: setOneTimeItems, managerSalary: setManagerSalary,
+          leasedOccupancy: setLeasedOccupancy,
+          leasedSpaceRent: setLeasedSpaceRent,
+          daycareRevenue: value => { setDaycareRevenueSource("own"); setDaycareRevenueOverride(value); },
+          daycareExpense: value => { setDaycareDetail("detailed"); setDaycareExpense(value); },
+        };
+        // Validate the whole batch before changing any input.
+        for (const change of proposal.changes) {
+          if (!(change.field in nextLoan) && !setters[change.field]) throw new Error("This input cannot be changed in the current calculator.");
+        }
+        const committed = new Promise<void>((resolve, reject) => { chatApplyPending.current = { resolve, reject }; });
+        for (const change of proposal.changes) {
+          const [whole, fraction] = String(change.value).split(".");
+          const value = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (fraction === undefined ? "" : `.${fraction}`);
+          if (change.field in nextLoan) { (nextLoan as unknown as Record<string, string>)[change.field] = value; loanChanged = true; }
+          else setters[change.field]!(value);
+        }
+        if (loanChanged) {
+          if (proposal.changes.some(c => ["purchasePrice", "businessPrice", "realEstatePrice"].includes(c.field))) purchaseTouched.current = true;
+          // Unlike switching a loan preset, chat approval preserves unrelated terms.
+          setLoan(nextLoan);
+          onFinancingChange?.(nextLoan);
+          onPurchasePriceChange?.(isSba ? String(parse(nextLoan.businessPrice) + (combined ? parse(nextLoan.realEstatePrice) : 0)) : nextLoan.purchasePrice);
+        }
+        await committed;
+      },
+    });
+  });
+  useEffect(() => () => {
+    onChatController?.(null);
+    chatApplyPending.current?.reject(new Error("The calculator was closed before the update completed."));
+    chatApplyPending.current = null;
+  }, [runId]);
   const saveBuildingArea = async () => {
     setSiteSaveError("");
     if (!runId || !onUpdateProperty) { setSiteSaveError("Site details cannot be updated for this record."); return; }

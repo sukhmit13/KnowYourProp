@@ -80,6 +80,7 @@ import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, heade
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
 import { activeListingMonthlyHoa } from "@shared/listingHoa";
 import { questionnaireContext, reportAssistantSections } from "@shared/reportAssistantContext";
+import type { CalculatorChatController } from "@shared/calculatorChat";
 
 function proRoleIcon(role: string) {
   const r = (role || '').toLowerCase();
@@ -1745,6 +1746,7 @@ export default function RunDetail() {
   // Latest computed valuation snapshot (written each render by the calculator,
   // read by handleSaveReportContext so saved report inputs match the screen)
   const valuationSnapshotRef = useRef<ValuationSnapshot | null>(null);
+  const calculatorChatRef = useRef<CalculatorChatController | null>(null);
   const [valuationMetricBadgeState, setValuationMetricBadgeState] = useState<{
     runId: number | null;
     value: string | undefined;
@@ -15106,6 +15108,7 @@ export default function RunDetail() {
           <ValuationCalculator
             key={run?.id ?? "new-run"}
             runId={id}
+            onChatController={(controller) => { calculatorChatRef.current = controller; }}
             isDaycare={isDaycare}
             buildingSqFt={run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0}
             buildingAreaSource={run?.manualBuildingSqFt != null ? "Manual site entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor building record" : pinLookupData?.commercialData?.bldgSf != null || coParcelLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : "No site-area record"}
@@ -15229,6 +15232,16 @@ export default function RunDetail() {
           tifName={facts?.tifName}
           opportunityZone={facts?.opportunityZone}
           getReportSections={getReportSections}
+          getCalculatorState={() => {
+            const controller = calculatorChatRef.current;
+            const state = controller?.getState();
+            return state?.runId === run.id ? state : undefined;
+          }}
+          onApplyCalculatorProposal={async (proposal) => {
+            const controller = calculatorChatRef.current;
+            if (!controller || controller.getState().runId !== run.id) throw new Error("Open this property's calculator before applying changes.");
+            await controller.apply(proposal);
+          }}
         />
       )}
 

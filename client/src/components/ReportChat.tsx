@@ -1,11 +1,16 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import type { AssistantSection } from "@shared/reportAssistantContext";
+import { assertCalculatorProposalCurrent, type CalculatorChatState, type CalculatorChatProposal } from "@shared/calculatorChat";
+import { CalculatorChatProposalCard } from "./CalculatorChatProposal";
 import { MessageSquare, X, Send, Loader2, FileText, Globe, Search, CheckCheck, ExternalLink } from "lucide-react";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
+  calculatorProposal?: CalculatorChatProposal;
+  proposalStatus?: "pending" | "applying" | "applied" | "declined" | "expired";
+  proposalError?: string;
 }
 
 interface ReportChatProps {
@@ -17,6 +22,8 @@ interface ReportChatProps {
   opportunityZone?: boolean | null;
   reportSnapshot?: string | null;
   getReportSections?: () => AssistantSection[];
+  getCalculatorState?: () => CalculatorChatState | undefined;
+  onApplyCalculatorProposal?: (proposal: CalculatorChatProposal) => Promise<void>;
 }
 
 /** One provenance-tagged block of an assistant answer. */
@@ -137,6 +144,8 @@ export function ReportChat({
   opportunityZone,
   reportSnapshot,
   getReportSections,
+  getCalculatorState,
+  onApplyCalculatorProposal,
 }: ReportChatProps) {
   const { user, token } = useAuth();
   const [open, setOpen] = useState(false);
@@ -147,6 +156,7 @@ export function ReportChat({
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const applyingRef = useRef(false);
 
   const primaryRunId = runIds[0];
 
@@ -174,9 +184,9 @@ export function ReportChat({
   }, [open, messages.length]);
 
   const sendMessage = useCallback(async (content: string) => {
-    if (!content.trim() || loading) return;
+    if (!content.trim() || loading || applyingRef.current) return;
     const userMsg: Message = { role: "user", content: content.trim() };
-    const updatedMessages = [...messages, userMsg];
+    const updatedMessages = [...messages.map(m => m.proposalStatus === "pending" ? { ...m, proposalStatus: "expired" as const } : m), userMsg];
     setMessages(updatedMessages);
     setInput("");
     setLoading(true);
@@ -189,7 +199,8 @@ export function ReportChat({
         method: "POST",
         headers,
         credentials: "include",
-        body: JSON.stringify({ runIds, messages: updatedMessages, reportSnapshot, reportSections: getReportSections?.() }),
+        body: JSON.stringify({ runIds, messages: updatedMessages.map(({role, content}) => ({role, content})), reportSnapshot, reportSections: getReportSections?.(),
+          calculatorState: runIds.length === 1 && onApplyCalculatorProposal ? getCalculatorState?.() : undefined }),
       });
 
       if (!res.ok) {
@@ -198,13 +209,37 @@ export function ReportChat({
       }
 
       const data = await res.json();
-      setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
+      const proposal = data.calculatorProposal as CalculatorChatProposal | undefined;
+      const state = getCalculatorState?.();
+      let valid = false;
+      if (proposal && state && runIds.length === 1 && proposal.runId === primaryRunId) {
+        try { assertCalculatorProposalCurrent(state, proposal); valid = true; } catch { /* Render as expired, never silently apply. */ }
+      }
+      setMessages((prev) => [...prev, { role: "assistant", content: data.reply,
+        ...(proposal ? { calculatorProposal: proposal, proposalStatus: valid ? "pending" as const : "expired" as const } : {}) }]);
     } catch (err: any) {
       setError(err.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [loading, messages, runIds, token, reportSnapshot, getReportSections]);
+  }, [loading, messages, runIds, token, reportSnapshot, getReportSections, getCalculatorState, onApplyCalculatorProposal, primaryRunId]);
+
+  const applyProposal = async (index: number) => {
+    const message = messages[index];
+    if (applyingRef.current || loading || message?.proposalStatus !== "pending" || !message.calculatorProposal || !onApplyCalculatorProposal) return;
+    applyingRef.current = true;
+    const update = (patch: Partial<Message>) => setMessages(previous => previous.map((m, i) => i === index ? { ...m, ...patch } : m));
+    try {
+      const state = getCalculatorState?.();
+      if (!state || runIds.length !== 1 || state.runId !== primaryRunId) throw new Error("Open this property's calculator before applying changes.");
+      assertCalculatorProposalCurrent(state, message.calculatorProposal);
+      update({ proposalStatus: "applying", proposalError: undefined });
+      await onApplyCalculatorProposal(message.calculatorProposal);
+      update({ proposalStatus: "applied" });
+    } catch (error) {
+      update({ proposalStatus: "expired", proposalError: (error as Error).message });
+    } finally { applyingRef.current = false; }
+  };
 
   if (!user || user.plan !== "subscriber") return null;
 
@@ -264,7 +299,14 @@ export function ReportChat({
                   m.role === "user" ? (
                     <div key={i} className="rc-umsg"><div className="bub">{m.content}</div></div>
                   ) : (
-                    <AssistantMessage key={i} content={m.content} />
+                    <div key={i}>
+                      <AssistantMessage content={m.content} />
+                      {m.calculatorProposal && m.proposalStatus && (
+                        <CalculatorChatProposalCard proposal={m.calculatorProposal} status={m.proposalStatus} error={m.proposalError}
+                          onApply={() => { void applyProposal(i); }}
+                          onDecline={() => setMessages(previous => previous.map((entry, index) => index === i && entry.proposalStatus === "pending" ? { ...entry, proposalStatus: "declined" } : entry))} />
+                      )}
+                    </div>
                   )
                 )}
 
