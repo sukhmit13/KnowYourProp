@@ -15,13 +15,15 @@ the factual premises and reasoning; distinguish supported inference from
 speculation. A repeated fact followed by a generic verification task is not
 sufficient analysis.
 
-The user approved the one-page editorial refinements, including source provenance,
-plain-language analysis, and a top summary labeled "The Takeaway." Hold off on
-the proposed calculation-rule refinements; leave the existing calculation rules
-unchanged until the user understands and approves that separate proposal.
+The user approved incorporating the discussed editorial and financial-scenario
+direction into the one-page Insight Report prompt, including source provenance,
+plain-language analysis, a top summary labeled "The Takeaway," and distinct
+in-place versus estimated-market-rent coverage. Keep calculator formulas unchanged.
 
-**Why:** The user accepted the refinements except calculation changes and explicitly
-requested double- and triple-checking that the one-pager accurately reflects report evidence.
+**Why:** After reviewing the financial interpretation, the user explicitly asked
+that everything agreed so far be reflected in the one-page prompt. Their earlier
+hold on calculation discussion is superseded for these agreed prompt rules,
+not authorization to rebuild the calculator or change numerical formulas.
 
 **How to apply:** Trace material claims, cross-check source context, and audit final
 wording. Do not describe model self-checks as independent external verification.

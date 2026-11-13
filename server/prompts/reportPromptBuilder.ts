@@ -103,6 +103,9 @@ Return exactly this JSON shape:
     // 6 to 8 cards, ordered by priority (most decision-relevant first).
     // Each body connects evidence to a supported interpretation and buyer consequence.
     // A factual recap or generic instruction to verify is not an insight.
+    // When material and supported, combine in-place versus estimated market-rent
+    // coverage in one financial finding; preserve the same DSCR definition.
+    // State shared assumptions compactly, not a disclaimer in every card.
     // status uses the traffic-light classes: risk -> "red", caution -> "yellow", strength -> "green".
     // HARD LENGTH LIMITS (over-length output is REJECTED and the run fails):
     // title <= 90 characters; body 2-3 short sentences and <= 250 characters.

@@ -43,6 +43,54 @@ test("both prompt paths require interpretation rather than fact-only summaries",
   }
 });
 
+test("financial scenarios preserve price and income basis in both prompt paths", () => {
+  for (const prompt of [buildPropertyInsightContentPrompt(context), buildPropertyInsightPrompt(context)]) {
+    for (const instruction of [
+      "In-place rent DSCR", "Estimated market-rent DSCR",
+      "projected listing rents are not in-place rents",
+      "Do not replace the in-place rents",
+      "Do not relabel it as the seller's asking price",
+      "never compare the residential",
+      "Market estimates below reported rents deserve attention too",
+    ]) assert.ok(prompt.includes(instruction), `Missing scenario rule: ${instruction}`);
+  }
+});
+
+test("financial guidance distinguishes rent coverage, economic DSCR, and property cap rate", () => {
+  for (const instruction of [
+    "gross monthly rent / monthly principal",
+    "Economic DSCR = annual net operating income / annual debt service",
+    "Property cap rate = annual property NOI / the relevant property purchase price",
+    "gross rent alone is",
+    "or combined operating yield as a real-estate cap rate",
+    "calculationComplete=false",
+    "Explicit zero differs from missing",
+    "without\n  subtracting taxes, insurance, dues, or debt payments twice",
+  ]) assert.ok(REPORT_LOGIC_MASTER_PROMPT.includes(instruction), instruction);
+});
+
+test("preliminary estimates remain useful without invented inputs or repeated caveats", () => {
+  for (const instruction of [
+    "Supplied insurance estimates are acceptable for preliminary analysis",
+    'Do not claim a rate is "today\'s" without dated support',
+    "Never invent an\ninsurance amount",
+    "Use the application's supplied calculator results",
+    "Do not repeat the same limitation",
+    "Qualify only uncertainty that materially changes the interpretation",
+  ]) assert.ok(REPORT_LOGIC_MASTER_PROMPT.includes(instruction), instruction);
+});
+
+test("primary-residence rent-out scenarios require whole-home comparability and clear payment scope", () => {
+  for (const instruction of [
+    "PRIMARY RESIDENCE — HYPOTHETICAL RENT-OUT COVERAGE",
+    "use comparable whole-home rentals, not apartment",
+    "fuller payment including taxes, insurance, and applicable dues",
+    "The agreed 0.75-mile rental radius is an outer boundary",
+    "Sparse or mismatched comps do not justify a precise subject-property rent",
+    "This does not change the buyer's primary-residence purpose",
+  ]) assert.ok(REPORT_LOGIC_MASTER_PROMPT.includes(instruction), instruction);
+});
+
 test("content contract preserves saved-report keys while renaming the displayed summary", () => {
   const prompt = buildPropertyInsightContentPrompt(context);
   assert.ok(prompt.includes('"our_take": {'));
