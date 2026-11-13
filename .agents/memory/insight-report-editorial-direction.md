@@ -19,4 +19,4 @@ Tailor conclusions to the funnel's actual requests, including additions/buildabi
 
 **Why:** The user wants actionable guidance tied to the stated project, not generic recommendations or rankings based only on lifetime volume.
 
-**How to apply:** Treat the exact ranking formula and space allocation as unsettled discussion points. Do not imply lender eligibility, approval, current availability, or fit solely from historical lending records.
+**How to apply:** The user chose five names with brief reasons directly on the one-pager when lender recommendations are requested. The exact ranking formula remains unsettled. Do not imply lender eligibility, approval, current availability, or fit solely from historical lending records.
