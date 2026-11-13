@@ -101,6 +101,8 @@ Return exactly this JSON shape:
 
   "findings": [
     // 6 to 8 cards, ordered by priority (most decision-relevant first).
+    // Each body connects evidence to a supported interpretation and buyer consequence.
+    // A factual recap or generic instruction to verify is not an insight.
     // status uses the traffic-light classes: risk -> "red", caution -> "yellow", strength -> "green".
     // HARD LENGTH LIMITS (over-length output is REJECTED and the run fails):
     // title <= 90 characters; body 2-3 short sentences and <= 250 characters.

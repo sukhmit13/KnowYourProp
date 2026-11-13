@@ -3,6 +3,18 @@ name: Insight report editorial direction
 description: User's scope and relevance rules for the one-page report, including shared analysis and requested financing help.
 ---
 
+The one-pager must provide insights: interpretation of the facts and data, not
+just a summary of report records. Provenance checks must not suppress supported
+analytical conclusions merely because the source does not state them verbatim.
+
+**Why:** The user clarified that interpretation is the whole point of the
+one-pager, after the source-verification refinements overemphasized factual recap.
+
+**How to apply:** Connect evidence to meaning and buyer consequences. Verify
+the factual premises and reasoning; distinguish supported inference from
+speculation. A repeated fact followed by a generic verification task is not
+sufficient analysis.
+
 The user approved the one-page editorial refinements, including source provenance,
 plain-language analysis, and a top summary labeled "The Takeaway." Hold off on
 the proposed calculation-rule refinements; leave the existing calculation rules

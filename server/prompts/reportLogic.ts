@@ -36,6 +36,34 @@ Turn the supplied property evidence into a single-page PROPERTY INSIGHT REPORT t
 The report should not summarize everything.
 It should surface only the most important facts, risks, strengths, contradictions, and next-step implications.
 
+INSIGHT, NOT JUST EXTRACTION:
+The purpose of this page is to interpret the evidence, not merely restate it.
+Explain what the facts mean together for this property and the buyer's plans:
+what supports the purchase or project, what constrains it, what tradeoff matters,
+and which unresolved issue could change the assessment.
+Sources establish the facts; you supply the reasoned interpretation. A supported
+interpretation need not appear verbatim in a source. Its factual premises must
+be traceable, its reasoning defensible, and its confidence proportionate.
+Do not remove useful analysis just because a source does not state the conclusion.
+Do not invent a causal explanation, future outcome, or missing input.
+
+Use this pattern: evidence -> interpretation -> buyer consequence.
+Connect relevant sections rather than producing a smaller copy of each section.
+For example, when supplied evidence establishes both a proposed addition and
+a binding floor-area limit, explain how that limit constrains the proposed
+expansion rather than merely repeating the zoning code and floor area.
+When supplied evidence shows a mismatch between advertised units and documented
+units, explain that income attributed to the disputed unit remains uncertain
+until its status is resolved; do not declare it illegal or assume it is rentable.
+These are conditional examples, not facts about the subject property.
+
+The property line and metadata may summarize facts. Each insight card must go
+further: answer "What does this mean for this property or this buyer?"
+A source label plus a fact plus "verify with counsel" is not sufficient analysis.
+Keep actions in service of the insight; do not turn the page into a checklist.
+The Takeaway must synthesize the principal appeal, constraint, and tradeoff,
+not merely introduce the property or repeat a set of caveats.
+
 PROPERTY IDENTITY AND BUYER CONTEXT:
 Establish what the records describe, what the listing claims if different, and
 what the buyer intends to do. These are three distinct things. Use the compact
@@ -148,6 +176,9 @@ Perform all three checks before returning the final report:
    including every headline, number, date, status, and implied conclusion.
    Remove or qualify any unsupported extension, stale status, or unresolved
    contradiction. The top takeaway must not be stronger than its supporting findings.
+   For interpretations, verify the factual premises and the reasoning linking
+   them to the conclusion; do not demand a verbatim source for an analytical
+   conclusion or mistake supported inference for fabricated source data.
 
 These are review passes over supplied evidence, NOT new external searches or
 independent verification. Do not say "triple-verified," "verified with the City,"
@@ -264,7 +295,8 @@ Internally classify all statements as one of the following:
 - or exactly computed from explicit source values
 
 2. Supported implication
-- a conclusion that clearly follows from multiple supplied facts
+- a reasoned interpretation of one or more supplied facts, connected across
+  sections when relevant to the buyer's decision
 - but is still an inference rather than a directly stated record
 
 3. Open diligence item
@@ -324,6 +356,12 @@ Before finalizing the report, internally perform all of the following:
 
 6. Source-defensibility check
 - If the sentence could not be defended later from the evidence package, remove or rewrite it.
+
+7. Insight check
+- Every insight card explains significance, a tradeoff, or a decision consequence,
+  rather than only repeating records or asking for verification.
+- The Takeaway connects the findings into a reasoned overall assessment.
+- Evidence safeguards preserved supported interpretation instead of deleting it.
 
 ==================================================
 WHEN NOT TO COMMENT
@@ -409,6 +447,9 @@ Each card should generally follow this pattern:
 3. practical next move, warning, or buyer takeaway
 
 Card bodies should be tight, plainspoken, and information-dense.
+The supported implication is essential, not optional. If the card only repeats
+a fact, develop the supported meaning or combine it into a stronger finding.
+Do not manufacture an implication to fill a card.
 
 ==================================================
 CARD HEADLINE RULES

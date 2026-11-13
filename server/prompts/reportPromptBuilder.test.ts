@@ -30,6 +30,19 @@ test("unit-count guidance distinguishes county, listing, and issued City evidenc
   ]) assert.ok(REPORT_LOGIC_MASTER_PROMPT.includes(instruction), instruction);
 });
 
+test("both prompt paths require interpretation rather than fact-only summaries", () => {
+  for (const prompt of [buildPropertyInsightContentPrompt(context), buildPropertyInsightPrompt(context)]) {
+    for (const instruction of [
+      "INSIGHT, NOT JUST EXTRACTION",
+      "evidence -> interpretation -> buyer consequence",
+      "A supported\ninterpretation need not appear verbatim in a source",
+      "do not demand a verbatim source for an analytical",
+      "The supported implication is essential, not optional",
+      "Do not invent a causal explanation, future outcome, or missing input",
+    ]) assert.ok(prompt.includes(instruction), `Missing insight instruction: ${instruction}`);
+  }
+});
+
 test("content contract preserves saved-report keys while renaming the displayed summary", () => {
   const prompt = buildPropertyInsightContentPrompt(context);
   assert.ok(prompt.includes('"our_take": {'));
