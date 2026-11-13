@@ -49,6 +49,11 @@ test("assistant proposes rather than applies, with exact user-message evidence",
   await answerReportQuestion(client, "system", [{ role: "user", content: "Rent is $3,200 per month" }], [], {
     state, latestUserMessage: "Rent is $3,200 per month", onProposal: value => { proposal = value; },
   });
+  if (!process.env.REPORT_CHAT_MODEL) {
+    assert.equal(requests[0].model, "claude-sonnet-5-5");
+    assert.deepEqual(requests[0].thinking, { type: "between_tools" });
+    assert.deepEqual(requests[0].output_config, { effort: "medium" });
+  }
   assert.equal(proposal.changes[0].value, 38400);
   assert.equal(state.values.annualRent, 36000);
   assert.match(requests[1].messages[2].content[0].content, /"applied":false/);

@@ -43,12 +43,20 @@ export async function answerReportQuestion(
     },
   };
   let proposed: CalculatorChatProposal | undefined;
+  const model = process.env.REPORT_CHAT_MODEL || "claude-sonnet-5-5";
+  // Sonnet 5.5 enables thinking by default. Between-tool thinking preserves a
+  // responsive chat and avoids spending the response budget before answering.
+  // Keep explicit overrides compatible with older models.
+  const modelSettings = model === "claude-sonnet-5-5"
+    ? { thinking: { type: "between_tools" }, output_config: { effort: "medium" } } as Record<string, unknown>
+    : {};
   // Bound model calls, not source rows. If a question needs more reading than
   // fits, fail explicitly rather than answering from an unacknowledged fragment.
   for (let round = 0; round < 12; round++) {
     const response = await client.messages.create({
-      model: process.env.REPORT_CHAT_MODEL || "claude-sonnet-4-5-20250929",
+      model,
       max_tokens: 4096,
+      ...modelSettings,
       system,
       messages: history,
       tools: calculator && Object.keys(calculator.state.values).length ? [REPORT_SECTION_TOOL, proposalTool] : [REPORT_SECTION_TOOL],
