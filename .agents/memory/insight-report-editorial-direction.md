@@ -29,6 +29,23 @@ County records may be outdated and listings are not legal proof; consider dated,
 property-matched City zoning certificates/determinations when available, without
 claiming automatic retrieval or treating a county/listing discrepancy as illegality.
 
+Financial interpretation should vary by purchase purpose. For rental investments,
+use available listing rent rolls/current rents to evaluate coverage at the
+relevant price and financing assumptions. The user accepts insurance as an
+estimated input rather than requiring a quote before any preliminary analysis.
+For a primary residence, consider an explicitly hypothetical rent-out-as-is
+coverage scenario, but do not support a single-family home's rent with apartment
+averages merely because bedroom counts match.
+
+**Why:** The user wants useful financial insight from available information and
+raised a concern, not a verified finding, that larger-unit rental coverage may
+be limited.
+
+**How to apply:** Keep seller-stated current income, market estimates, financing
+assumptions, and expenses distinguishable. Check property-type comparability
+and actual sample coverage before asserting a rental-data shortage or adding a
+provider. This direction does not authorize changing calculator formulas.
+
 Use a shared real-estate analysis foundation for primary residences and investments, tailored to the buyer type and needs specified in the funnel's multiple-choice answers and freeform text. Distinguish the actual property type, zoning district, existing use, and user's intended use; do not collapse them into one classification. Larger-scale development and operating a small business require more substantial tailoring.
 
 **Why:** The user emphasized that most real-estate analysis is shared across purchase purposes and that a zoning code alone does not identify the property or proposed activity.
