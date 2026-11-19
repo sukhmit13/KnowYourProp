@@ -232,7 +232,7 @@ function inferConstructionTypeFromPermits(allPermits: BuildingPermit[]): string 
   return null;
 }
 
-export async function fetchPermitHistory(address: string): Promise<PermitSummary> {
+export async function fetchPermitHistory(address: string, options?: { includeAllHistory?: boolean }): Promise<PermitSummary> {
   const cleaned = stripCensusUnitArtifact(address);
   const parsed = parseAddress(cleaned);
   if (!parsed) {
@@ -257,7 +257,7 @@ export async function fetchPermitHistory(address: string): Promise<PermitSummary
   }
   
   whereClause += ` AND street_name='${parsed.streetName}'`;
-  whereClause += ` AND issue_date >= '${dateFilter}'`;
+  if (!options?.includeAllHistory) whereClause += ` AND issue_date >= '${dateFilter}'`;
 
   const url = `https://data.cityofchicago.org/resource/ydr8-5enu.json?$where=${encodeURIComponent(whereClause)}&$limit=500&$order=issue_date DESC`;
 

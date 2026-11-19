@@ -230,3 +230,17 @@ mtime_ms = 1794612964592
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/fe2d9b0e-103d-4bc9-88aa-24784c0e8503/eb889eee-50fb-47f9-9d09-cf9db27c2868"
 storage_version_token = "1794613003103095"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "kSKJLu0cY4NmRcThSepht"
+uri = "file://generated-artifacts/winchester-preview/winchester-insight-report-revised.pdf"
+type = "pdf"
+title = "Winchester — reviewed primary-residence preview"
+description = "One-page PDF focused on purchase cash, HomeGrown income and affordability, matched rentals and the ZIP comparison. Development preview only; live report unchanged."
+logical_id = "3a1eccc5-e26e-4d43-a310-9dd183d9c757"
+content_hash = "sha256:2f45776b257e49a9419c3cbfd94b8eac7caba416b9a2c01c5fb50789b8995451"
+size = 152878
+mtime_ms = 1795066875464
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/3a1eccc5-e26e-4d43-a310-9dd183d9c757/d1dbf7f1-b1f3-47ba-b81f-9f3021ec7299"
+storage_version_token = "1795067079896504"
+content_type = "application/pdf"

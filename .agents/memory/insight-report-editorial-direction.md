@@ -91,7 +91,7 @@ Evaluate specialist relevance against the full proposed project, not just whethe
 
 **Why:** The user's attached clarification distinguishes use permission from additions/FAR questions and treats later user-provided context as a possible extension of questionnaire answers.
 
-**How to apply:** Retrieve and analyze available Chicago relief information rather than delegating initial research to the client; identify the supported path and say "Confirm with your zoning attorney." Do not assert an administrative adjustment or variance path without evidence. Include property-linked professionals if space permits OR when requested in multiple-choice answers or freeform text; an explicit request is not merely optional space-filling. Keep matter outcomes separate from professional performance claims.
+**How to apply:** Retrieve and analyze available Chicago relief information rather than delegating initial research to the client; identify the supported path and say "Confirm with your zoning attorney." Do not assert an administrative adjustment or variance path without evidence. Include property-linked professionals when records identify them, and honor specialist requests in multiple-choice answers or freeform text. Keep matter outcomes separate from professional performance claims.
 
 Transit coverage must include supported historical ridership direction, not only proximity, across buyer types. Rental coverage should likewise explain supported rent increases or decreases over time.
 
@@ -99,11 +99,79 @@ Transit coverage must include supported historical ridership direction, not only
 
 **How to apply:** Keep population change, commute mode, and ridership as separate evidence; do not infer migration or a shift away from driving from boardings alone. Label rental trend geography and asking-rent basis, and do not substitute a ZIP-wide change for a neighborhood- or subject-property-specific growth claim.
 
-Use genuinely local, comparable rentals for highlighted average rents, not ZIP-wide averages. The previously specified 0.75-mile radius is not proof of comparability: the user clarified that even that area can encompass sharply different rental markets.
+Use genuinely local, comparable rentals for highlighted rents. Cross-check a small nearby sample against same-bedroom ZIP averages, stating above, below, or in line. When aligned, describe expected area asking rents. The 0.75-mile radius is not itself proof of comparability.
 
-**Why:** The user explicitly rejected ZIP geography as too broad, then clarified that even a three-quarter-mile circle may be too broad because nearby areas can have materially different rents.
+**Why:** The user rejected ZIP averages as a substitute for local comps, then asked to use them as a cross-check when only four local matches are available.
 
-**How to apply:** Treat 0.75 miles as the previously agreed outer boundary, not a target or automatic pool to average. A precise tighter search strategy remains to be agreed. Do not silently widen the radius or substitute ZIP averages if local comps are sparse. Distinguish local current rent evidence from any historical series with a different geography.
+**How to apply:** Keep the local sample count visible and compare like statistics and bedrooms. Do not silently widen the radius or turn a broader ZIP benchmark into a subject-specific rent guarantee. Distinguish current asking rents from achieved rents and differently scoped historical trends.
+
+Use the same exact number of bedrooms and bathrooms for highlighted local
+rental matches when the subject counts are known.
+
+**Why:** The user explicitly checked that the four nearby condos matched the
+subject's two bedrooms and two bathrooms before accepting the analysis.
+
+**How to apply:** Do not quietly include a half-bath mismatch. Keep a
+bedroom-only ZIP cross-check distinct from the more closely matched local set.
+
+For a condo or detached home being bought as a primary residence, lead with
+buyer cash, assistance, monthly affordability and asking-price context.
+Rent-out coverage is a secondary fallback scenario, not the investment thesis.
+
+**Why:** The user explicitly accepted this numerical approach as meaningful
+primary-residence advice and reiterated that this purchase is a primary residence.
+
+**How to apply:** Preserve the buyer's purpose throughout the takeaway and
+actions rather than letting available rental statistics change it into an
+investment-property report.
+
+Title is exception-only: report a supported current problem, not routine
+clean-title/no-flags statements or a title-status tile when nothing is flagged.
+
+**Why:** The user said they assume a clean title unless a problem is called out
+and do not need the report to state that it is clean.
+
+**How to apply:** Omit all-clear filler without treating missing records as
+proof of legal clearance. Preserve material current flags.
+
+Connect 20%-down purchase scenarios to HomeGrown grant amounts, buyer-funded
+cash, household-size income limits and actual payment affordability.
+
+**Why:** The user wants numerical purchase advice, including a conditional
+single-person income example, rather than a generic assistance-program mention.
+
+**How to apply:** Verify current income bands; distinguish income eligibility
+from mortgage approval and honor the five-year occupancy/recapture requirement
+when also discussing a hypothetical rent-out alternative.
+
+For ordinary existing-condo purchases, omit FAR, lot capacity, additions and
+"flexible zoning" analysis, including missing-data cards and next steps.
+Do not waste a finding explaining that one condo is not undeveloped land.
+A known middle-floor unit in a three-unit building does not present independent
+expansion potential for an ordinary unit buyer.
+
+**Why:** The user rejected a one-pager that treated a condo purchase as a
+development opportunity and spent two of three actions on irrelevant research.
+
+**How to apply:** Use condo context to select the analysis, not as a finding in
+itself. Only reopen development analysis for an explicitly proposed project with
+supported rights. This is not a comparable-sales/appraisal service; local rental
+comparables remain required. Give a relevant HomeGrown purchase incentive its own
+card, not only a footnote or action.
+
+Include recorded property professionals when available, including tax-appeal
+attorneys. Clarify whether tax bills reflect same-year homeowner-exemption
+receipt, and do not mistake billed dollars for rates.
+
+**Why:** The user repeated that historical professionals must be included and
+asked specifically whether the tax figures include homeowner exemptions.
+
+**How to apply:** Keep unit and building involvement distinct, include named
+recorded specialists rather than generic referrals, and preserve unknown
+exemption receipt instead of assuming it. The takeaway should interpret the
+current retrieved ask versus prior purchase, dated financing conditions, taxes
+and supported rent-out carrying-cost coverage; the user's $75,000/four-year
+example illustrates the reasoning, not property facts.
 
 Use address- and space-matched business-license history as evidence of commercial use, with status and dates. Reconcile historical foreclosure, litigation, and lien records against subsequent genuine sales; do not present distress from several transactions ago as a current foreclosure.
 

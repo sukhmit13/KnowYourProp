@@ -5,6 +5,16 @@ description: HomeGrown source authority, geographic classification and eligibili
 
 # HomeGrown Purchase Assistance Program
 
+Use published income limits for each AMI band rather than multiplying the
+100%-AMI figure indiscriminately.
+
+**Why:** HUD-based published 80% limits can differ from 0.8 times the published
+100% limit; that changes the boundary for the maximum grant tier.
+
+**How to apply:** Quote the City's published household-size limits where
+available. Do not invent an intermediate band's dollar threshold; distinguish
+income-cap eligibility from the program's separate mortgage affordability test.
+
 **Source**: chicago.gov/homegrown  
 **Launched**: June 8, 2026  
 **Admin**: DOH + two CDFIs (NLS, TRP Lending)  

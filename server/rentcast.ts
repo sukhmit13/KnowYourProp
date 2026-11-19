@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
+import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
 
 const API_KEY  = process.env.RENTCAST_API_KEY || '';
 const BASE_URL = 'https://api.rentcast.io/v1';
@@ -75,6 +76,8 @@ export interface RentcastMarketData {
 }
 
 export interface RadiusRentData {
+  /** Preserve actual nearby listings; bedroom aggregates alone cannot establish comparability. */
+  listings?: LocalRentalListing[];
   isStale?: boolean;
   refreshError?: string;
   lat: number;
@@ -333,7 +336,7 @@ async function getRentcastRadiusLocked(
   lat: number, lng: number, zipCode: string | undefined, radiusMiles: number, key: string, client: PoolClient,
 ): Promise<RadiusRentData | null> {
   const cached = await getCached<RadiusRentData>('radius', key, client);
-  if (cached) {
+  if (cached && (Array.isArray(cached.listings) || !API_KEY)) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
     console.log(`[RENTCAST RADIUS] DB cache hit for ${key} (${ageDays}d old)`);
     return cached;
@@ -409,6 +412,7 @@ async function getRentcastRadiusLocked(
     }
 
     const result: RadiusRentData = {
+      listings: normalizeLocalRentals(valid, lat, lng, radiusMiles),
       lat, lng, radiusMiles,
       totalListings: valid.length,
       overall: {

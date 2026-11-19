@@ -79,7 +79,7 @@ export function validateInsightReportContent(c: any): InsightReportContent {
   if (m.last_sold.date != null) reqStr(m.last_sold.date, LIMITS.meta_small, 'metadata.last_sold.date');
   if (m.property_taxes.year != null) reqStr(m.property_taxes.year, LIMITS.meta_small, 'metadata.property_taxes.year');
   req(typeof m.title_status.flagged === 'boolean', 'metadata.title_status.flagged must be boolean');
-  req(Array.isArray(c.findings) && c.findings.length >= 6 && c.findings.length <= 8, `findings must have 6-8 cards (got ${Array.isArray(c.findings) ? c.findings.length : 'none'})`);
+  req(Array.isArray(c.findings) && c.findings.length >= 4 && c.findings.length <= 8, `findings must have 4-8 material cards (got ${Array.isArray(c.findings) ? c.findings.length : 'none'})`);
   for (const f of c.findings) {
     req(f && typeof f === 'object', 'finding is not an object');
     req(VALID_STATUSES.has(f.status), `finding status "${f?.status}" is not red/yellow/green`);
@@ -113,9 +113,9 @@ export function renderInsightReport(
     `<div class="mcell"><div class="l">LAST SOLD</div><div class="vrow"><span class="${valClass(m.last_sold.value)}">${esc(m.last_sold.value)}</span>${m.last_sold.date ? `<span class="dt">${esc(m.last_sold.date)}</span>` : ''}</div></div>`,
     `<div class="mcell"><div class="l">ZONING</div><div class="${valClass(m.zoning.value)}">${esc(m.zoning.value)}</div></div>`,
     `<div class="mcell"><div class="l">PROPERTY TAXES</div><div class="vrow"><span class="${valClass(m.property_taxes.value)}">${esc(m.property_taxes.value)}</span>${m.property_taxes.year ? `<span class="dt">${esc(m.property_taxes.year)}</span>` : ''}</div></div>`,
-    `<div class="mcell"><div class="l">TITLE STATUS</div><div class="${valClass(m.title_status.value)}${m.title_status.flagged ? ' flag' : ''}">${esc(m.title_status.value)}</div></div>`,
+    m.title_status.flagged ? `<div class="mcell"><div class="l">TITLE FLAG</div><div class="${valClass(m.title_status.value)} flag">${esc(m.title_status.value)}</div></div>` : null,
     `<div class="mcell"><div class="l">LANDMARK</div><div class="${valClass(m.landmark.value)}">${esc(m.landmark.value)}</div></div>`,
-  ].join('\n    ');
+  ].filter(Boolean).join('\n    ');
 
   const cards = c.findings
     .map(
@@ -164,7 +164,7 @@ export function renderInsightReport(
   .takebody{font-size:10.5px;line-height:1.42;color:#dcdfef}
 
   /* METADATA STRIP — label + value only */
-  .strip{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;margin-bottom:10px}
+  .strip{display:grid;grid-template-columns:repeat(${m.title_status.flagged ? 5 : 4},1fr);border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;margin-bottom:10px}
   .mcell{padding:8px 11px;border-right:1px solid var(--line)}
   .mcell:last-child{border-right:0}
   .mcell .l{font-family:var(--mono);font-size:8px;font-weight:700;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
@@ -222,7 +222,7 @@ export function renderInsightReport(
     ${metaCells}
   </div>
 
-  <div class="band"><span class="bt">WHAT THE PUBLIC RECORD SAYS ABOUT THIS ASSET</span><span class="bn">Independent of what you plan to do with it</span></div>
+  <div class="band"><span class="bt">WHAT THE NUMBERS AND RECORDS MEAN</span><span class="bn">Evidence, costs and practical implications</span></div>
 
   <div class="cards">
     ${cards}

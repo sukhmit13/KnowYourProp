@@ -58,6 +58,14 @@ export const lookupHomegrownZone = createHomegrownZoneLookup();
 // City's 2026 AMI chart, effective May 1, 2026. It publishes 100% and 120%;
 // 150% is explicitly calculated from the published 100% column, not called a published column.
 const BASE_100_AMI = [85100, 97200, 109400, 121500, 131300, 141000, 150700, 160400];
+// Published 80% figures use HUD's limits, not a naive 0.8 × 100% calculation.
+const PUBLISHED_80_AMI = [68050, 77800, 87500, 97200, 105000, 112800, 120550, 128350];
+export function homegrown2026IncomeLimits(zone: "A" | "B") {
+  return BASE_100_AMI.map((base, i) => ({
+    householdSize: i + 1, ami80Published: PUBLISHED_80_AMI[i], ami100Published: base,
+    programIncomeCap: Math.round(base * (zone === "A" ? 1.2 : 1.5)),
+  }));
+}
 export function homegrownIncomeColumn(zone: "A" | "B") {
   const percent = zone === "A" ? 120 : 150;
   return {

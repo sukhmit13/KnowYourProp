@@ -82,33 +82,40 @@ Return exactly this JSON shape:
     // Use only facts present in the evidence; omit segments you cannot support. <= 140 characters.
 
   "our_take": {
-    "headline": string,   // THE TAKEAWAY synthesis headline (per THE TAKEAWAY RULES)
+    "headline": string,   // THE TAKEAWAY synthesis headline; <= 80 characters
     "body": string        // 2-3 sentences, plain text, <= 380 characters
   },
 
   "metadata": {
-    // The five metadata cells. Short values — these render large.
+    // Metadata cells; unflagged title is hidden. Short values render large.
     "last_sold":      { "value": string, "date": string | null },
       // value = exact sale price, e.g. "$411,000"; date = short date, e.g. "4/24/2014"; null if unknown
     "zoning":         { "value": string },                        // e.g. "B3-1"
     "property_taxes": { "value": string, "year": string | null }, // value = amount, e.g. "$16,290"; year e.g. "2024" (per the stat strip tax rules)
     "title_status":   { "value": string, "flagged": boolean },
       // value e.g. "Flagged", "No current flags", or "Not confirmed".
-      // Use "No current flags" only with sufficiently complete successful records;
-      // flagged=true only for a supported current issue, not superseded history or failed retrieval.
+      // flagged=true only for a supported CURRENT issue, not superseded history or failed retrieval.
+      // Title is exception-only: flagged:false is hidden; do not spend a finding on an all-clear.
     "landmark":       { "value": string }                         // e.g. "Not Designated", "Orange", "District"
   },
 
   "findings": [
-    // 6 to 8 cards, ordered by priority (most decision-relevant first).
+    // 4 to 8 material cards, usually 6 to 8, ordered by buyer consequence.
+    // No filler cards to reach a quota. Ordinary condo-unit purchases have NO
+    // FAR/expansion/zoning-flexibility or obvious unit-versus-building cards.
+    // Include recorded professionals by name, including tax-appeal attorneys.
+    // A relevant purchase incentive such as HomeGrown gets its own finding.
     // Each body connects evidence to a supported interpretation and buyer consequence.
     // A factual recap or generic instruction to verify is not an insight.
+    // Rental figures come from property-matched listings within 0.75 miles,
+    // Cross-check a small local sample against the supplied same-bedroom ZIP
+    // average; state above/below/in-line. ZIP does not replace local comparables.
     // When material and supported, combine in-place versus estimated market-rent
     // coverage in one financial finding; preserve the same DSCR definition.
     // State shared assumptions compactly, not a disclaimer in every card.
     // status uses the traffic-light classes: risk -> "red", caution -> "yellow", strength -> "green".
     // HARD LENGTH LIMITS (over-length output is REJECTED and the run fails):
-    // title <= 90 characters; body 2-3 short sentences and <= 250 characters.
+    // title <= 80 characters; body 1-3 short sentences and <= 220 characters.
     // Cut detail before cutting cards — a clipped page is a failed report.
     { "status": "red" | "yellow" | "green", "title": string, "body": string }
   ],

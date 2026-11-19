@@ -986,7 +986,7 @@ interface AppealRecord {
   appellant: string;
 }
 
-async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
+export async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     
@@ -995,6 +995,7 @@ async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
     
     const response = await fetch(url, {
       headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(15000),
     });
     
     if (!response.ok) {
@@ -1006,7 +1007,7 @@ async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
     
     if (!Array.isArray(data) || data.length === 0) {
       console.log('[APPEAL HISTORY API] No results found for PIN:', cleanPin);
-      return null;
+      return Array.isArray(data) ? [] : null;
     }
     
     console.log(`[APPEAL HISTORY API] Found ${data.length} appeal records`);
@@ -1039,7 +1040,7 @@ async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
   }
 }
 
-async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | null> {
+export async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     const url = `https://www.cookcountyassessor.com/pin/${cleanPin}`;
@@ -1050,6 +1051,7 @@ async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | n
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml',
       },
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {

@@ -57,6 +57,11 @@ import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatSta
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
 import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
+import { condoPurchasePolicy, validateInsightEditorialPolicy } from "./insightReportPolicy";
+import { cachedInsightParcel, insightListing, insightReportSources } from "./insightReportSources";
+import { homegrownDownPaymentScenario } from "./insightReportFinancials";
+import type { ListingSnapshot } from "./listingSnapshot";
+import { getMortgageRateCached, lastMortgageRate } from "./mortgageRate";
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -212,7 +217,7 @@ async function fetchAssessorCharsForPin(pin: string): Promise<{ buildingSf: numb
 }
 
 // Builds a rich context block for a single run+geocode for use in the AI chat
-async function buildPropertyChatContext(run: any, geo: any): Promise<string> {
+async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pin: string | null; excludeDevelopmentAnalysis: boolean }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
 
   // Basic geocode fields
@@ -253,7 +258,7 @@ async function buildPropertyChatContext(run: any, geo: any): Promise<string> {
     // Try to get PIN from cache and fetch from assessor API
     // Key format must match pinResolver's createCacheKey: toUpperCase, strip non-alphanumeric
     const addressHash = run.address.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const pin = await storage.getPinForAddress(addressHash).catch(() => null);
+    const pin = reportOptions ? reportOptions.pin : await storage.getPinForAddress(addressHash).catch(() => null);
     if (pin) {
       // First try improvement characteristics API (fast, no cache)
       const chars = await fetchAssessorCharsForPin(pin);
@@ -289,7 +294,7 @@ async function buildPropertyChatContext(run: any, geo: any): Promise<string> {
   if (run.askingPrice) lines.push(`  Asking Price: $${Number(run.askingPrice).toLocaleString()}`);
 
   // Zoning details + use compatibility matrix
-  if (geo?.zoning) {
+  if (geo?.zoning && !reportOptions?.excludeDevelopmentAnalysis) {
     const zoningInfo = getZoningInfo(geo.zoning);
     if (zoningInfo) {
       lines.push(`\nZONING DETAILS:`);
@@ -356,7 +361,7 @@ async function buildPropertyChatContext(run: any, geo: any): Promise<string> {
       lines.push(`USES REQUIRING SPECIAL USE PERMIT:`);
       for (const [cat, uses] of specialEntries) lines.push(`  ${cat}: ${uses.join(', ')}`);
     }
-  } else {
+  } else if (!geo?.zoning) {
     lines.push(
       '\nZONING DETAILS: [EXTRACTION FAILED — no zoning resolved for this address, so zoning details, FAR, and permitted uses could not be read. Do not state or imply anything about them.]'
     );
@@ -591,9 +596,11 @@ const reportContextPatchSchema = z.object({
 // Assembles the full evidence package (base context + tax + lien + rental
 // market blocks) for a run WITHOUT calling the model. Used by the report
 // generator and by the dev-only evidence inspection endpoint.
-async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOnly?: boolean }): Promise<{ run: any; geo: any; pin: string | null; fullContext: string; coverage: { checked: string[]; missing: string[] } }> {
+async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOnly?: boolean; refreshListing?: boolean }) {
   const loaded = await storage.getRun(runId);
   if (!loaded) throw new Error('Run not found');
+  const listingLookup = await insightListing(loaded, !!opts?.refreshListing, (id, snapshot) => storage.updateRunListingSnapshot(id, snapshot));
+  loaded.listingSnapshot = listingLookup.snapshot;
 
   // Public-record mode ("as-is" insight report): strip every user deal input
   // BEFORE evidence assembly — buildPropertyChatContext folds funnel answers,
@@ -606,25 +613,30 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         lastRole: null,
         lastTransactionType: null,
         lastFreeformDescription: null,
+        lastReferralNeeds: [],
         reportContext: null,
       }
     : loaded;
 
   // Any-age lookup: a stale geocode row still carries valid zoning,
   // coordinates, and community area — do not treat staleness as absence here.
-  const geo = await storage.getGeocodeAnyAge(run.address.trim().toLowerCase());
+  const geo = await storage.getGeocodeAnyAge(run.address.trim().toLowerCase())
+    ?? await storage.getGeocodeAnyAge(withoutAddressUnit(run.address).trim().toLowerCase());
 
-  // Build base property context (reuse existing function)
-  const baseContext = await buildPropertyChatContext(run, geo);
-
-  // Augment with lien + tax data if a PIN is available
-  const addressHash = run.address.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const pin = await storage.getPinForAddress(addressHash).catch((e) => {
-    console.error('[EVIDENCE] PIN lookup failed:', e);
+  // Verify the unit identity using the website's current parcel resolver.
+  let parcel: any = await resolvePinFromAddress(run.address).catch((e) => {
+    console.error('[EVIDENCE] Verified parcel lookup failed:', e);
     return null;
   });
+  if (!parcel?.pin) parcel = await cachedInsightParcel(run.address, parcel?.error) ?? parcel;
+  const pin = parcel?.pin ?? null;
+  const scope = condoPurchasePolicy(run, parcel);
+  const baseContext = await buildPropertyChatContext(run, geo, { pin, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis });
 
   const extraLines: string[] = [];
+  let matchedHomegrownZone: "A" | "B" | null = null;
+  let taxEvidence: any = null;
+  let lienEvidence: any = null;
 
   if (!pin) {
     extraLines.push(
@@ -639,6 +651,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     // Property tax data
     try {
       const taxData = await getPropertyTax(pin);
+      taxEvidence = taxData;
       if (taxData) {
         extraLines.push('\nPROPERTY TAX DATA:');
         if (taxData.totalAnnualTaxAmount) {
@@ -662,6 +675,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     // Lien / Recorder of Deeds data
     try {
       const lienData = await getLienData(pin);
+      lienEvidence = lienData;
       if (lienData) {
         extraLines.push('\nRECORDER OF DEEDS / LIEN DATA:');
         if (lienData.ownerName) extraLines.push(`  Current Owner: ${lienData.ownerName}`);
@@ -746,46 +760,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     }
   }
 
-  // RentCast market data (if available in cache) — absence is always marked,
-  // never silent: no ZIP, no cached row, and read errors each emit a marker.
-  if (geo?.zipCode) {
-    try {
-      const { db: drizzleDb } = await import('./db');
-      const { sql: sqlTag } = await import('drizzle-orm');
-      const rows = await drizzleDb.execute(sqlTag`SELECT data FROM rentcast_cache WHERE cache_key = ${geo.zipCode} AND cache_type = 'market' LIMIT 1`);
-      const rcRow = (rows as any).rows?.[0] || (rows as any[])[0];
-      if (rcRow?.data) {
-        const rc = typeof rcRow.data === 'string' ? JSON.parse(rcRow.data) : rcRow.data;
-        extraLines.push(`\nRENTAL MARKET DATA (RentCast, ZIP ${geo.zipCode}):`);
-        const ov = rc.overall || {};
-        if (ov.avgRent) extraLines.push(`  Average Rent: $${Number(ov.avgRent).toLocaleString()}/month`);
-        if (ov.medianRent) extraLines.push(`  Median Rent: $${Number(ov.medianRent).toLocaleString()}/month`);
-        if (ov.avgPricePerSqft) extraLines.push(`  Avg Rent/SF: $${ov.avgPricePerSqft}/month`);
-        if (ov.minRent && ov.maxRent) extraLines.push(`  Rent Range: $${Number(ov.minRent).toLocaleString()}–$${Number(ov.maxRent).toLocaleString()}/month`);
-        if (ov.totalListings) extraLines.push(`  Listings Sampled: ${ov.totalListings}`);
-        if (Array.isArray(rc.byBedroom) && rc.byBedroom.length > 0) {
-          extraLines.push('  Rent by Bedroom (median):');
-          for (const br of rc.byBedroom) {
-            if (br?.medianRent) extraLines.push(`    ${br.label || `${br.bedrooms}BR`}: $${Number(br.medianRent).toLocaleString()}/month`);
-          }
-        }
-      } else {
-        console.error('[EVIDENCE] block missing: rentcast — no cached market row for ZIP', geo.zipCode);
-        extraLines.push(
-          `\nRENTAL MARKET DATA (RentCast, ZIP ${geo.zipCode}): [EXTRACTION FAILED — no rental market data was read for this ZIP (not cached). Do not state or imply anything about rents or the rental market.]`
-        );
-      }
-    } catch (e) {
-      console.error('[EVIDENCE] block failed: rentcast', e);
-      extraLines.push(
-        '\nRENTAL MARKET DATA (RentCast): [EXTRACTION FAILED — this data could not be read from the source. Do not state or imply anything about its contents.]'
-      );
-    }
-  } else {
-    extraLines.push(
-      '\nRENTAL MARKET DATA (RentCast): [EXTRACTION FAILED — no ZIP resolved for this address, so rental market data could not be read. Do not state or imply anything about rents or the rental market.]'
-    );
-  }
+  // Local radius rentals are supplied with the other one-page evidence below.
+  // ZIP-wide rental averages are deliberately excluded from this report.
 
   // ── Additional evidence blocks (dataset gap fill) ─────────────────────────
   const glat = geo?.lat != null ? parseFloat(String(geo.lat)) : NaN;
@@ -899,20 +875,27 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         zipCode: geo?.zipCode ?? null,
         zoningCode: geo?.zoning ?? null,
         unitCount: (run.listingData as any)?.unitCount ?? null,
+        isCondo: scope.condoUnitPurchase,
       });
       extraLines.push('\nINCENTIVE PROGRAM SCREENING (automated checker):');
       extraLines.push(`  Screened with project use: ${run.lastProjectType || 'none selected'}${projectCategory ? ` (category: ${projectCategory})` : ''}`);
-      const trunc = (s: string) => (s || '').length > 220 ? `${s.slice(0, 217)}...` : (s || '');
       const positive = screenResults.filter(r => r.status === 'in_area' || r.status === 'potentially_eligible');
       const manual = screenResults.filter(r => r.status === 'manual_check');
       const reqIssues = screenResults.filter(r => r.isRequirement && (r.status === 'not_in_area' || r.status === 'not_applicable'));
       if (positive.length) {
-        for (const r of positive) extraLines.push(`  [${r.status === 'in_area' ? 'IN AREA' : 'POTENTIALLY ELIGIBLE'}] ${r.name}: ${trunc(r.statement)}`);
+        for (const r of positive) {
+          extraLines.push(`  [${r.status === 'in_area' ? 'IN AREA' : 'POTENTIALLY ELIGIBLE'}] ${r.name}: ${r.statement}`);
+          if (r.detailColumns) extraLines.push(`  Program conditions and household income limits: ${JSON.stringify(r.detailColumns)}`);
+          if (r.key === "homegrown" && r.status === "in_area") {
+            const zone = r.statement.match(/\bZone ([AB])\b/)?.[1];
+            if (zone === "A" || zone === "B") matchedHomegrownZone = zone;
+          }
+        }
       } else {
         extraLines.push('  No location- or project-based incentive programs matched this property.');
       }
       if (manual.length) extraLines.push(`  Manual verification needed: ${manual.map(r => r.name).join('; ')}`);
-      for (const r of reqIssues) extraLines.push(`  [REQUIREMENT NOT MET] ${r.name}: ${trunc(r.statement)}`);
+      for (const r of reqIssues) extraLines.push(`  [REQUIREMENT NOT MET] ${r.name}: ${r.statement}`);
     } catch (e) {
       console.error('[EVIDENCE] block failed: incentiveScreening', e);
       extraLines.push('\nINCENTIVE PROGRAM SCREENING: [EXTRACTION FAILED — the incentive checker could not be run. Do not state or imply anything about program eligibility beyond the individual blocks above.]');
@@ -1071,6 +1054,21 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     }
   }
 
+  const supplement = await insightReportSources({
+    run, parcel, geo, tax: taxEvidence, lien: lienEvidence, listingError: listingLookup.error,
+  });
+  const editorialPolicy = {
+    ...supplement.policy,
+    homeGrownMatched: /\[IN AREA\]\s*HomeGrown/i.test(extraLines.join("\n")),
+  };
+  extraLines.push(...supplement.blocks);
+  const assistanceListing = run.listingSnapshot as ListingSnapshot | null;
+  if (matchedHomegrownZone && !listingLookup.error && assistanceListing?.sourceUrl
+    && ["active", "pending"].includes(assistanceListing.status) && !opts?.publicRecordOnly) {
+    extraLines.push("\nHOMEGROWN 20%-DOWN PURCHASE BUDGET AND HOUSEHOLD INCOME SCENARIOS:\n"
+      + JSON.stringify(homegrownDownPaymentScenario(assistanceListing.listPrice ?? 0, matchedHomegrownZone,
+        supplement.planningScenario?.monthlyCarryingCost)));
+  }
   let fullContext = baseContext + (extraLines.length ? '\n' + extraLines.join('\n') : '');
 
   // ── Deterministic coverage checklist ───────────────────────────────────────
@@ -1122,7 +1120,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy };
 }
 
 async function generateInsightReportContent(
@@ -1137,7 +1135,7 @@ async function generateInsightReportContent(
   const asIs = opts?.mode === 'as_is';
   // as-is: the evidence builder itself strips user deal inputs (see
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
-  const { run, geo, pin, fullContext } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs });
+  const { run, geo, pin, fullContext, editorialPolicy } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
   const funnelLines: string[] = [];
@@ -1146,6 +1144,7 @@ async function generateInsightReportContent(
     if (run.lastRole) funnelLines.push(`funnel.user_profile: ${run.lastRole}`);
     if (run.lastTransactionType) funnelLines.push(`funnel.intent: ${run.lastTransactionType}`);
     if (run.lastFreeformDescription) funnelLines.push(`funnel.intended_use: ${run.lastFreeformDescription}`);
+    if (run.lastReferralNeeds?.length) funnelLines.push(`funnel.requested_professionals: ${JSON.stringify(run.lastReferralNeeds)}`);
   } else {
     funnelLines.push('funnel: none — the user requested a PUBLIC-RECORD read. Do not assume any intended use, deal terms, or user plans; synthesize from the public record only.');
   }
@@ -1295,6 +1294,7 @@ async function generateInsightReportContent(
         throw new Error(`Insight report content was not valid JSON (${e?.message}) — not saving`);
       }
       const content = validateInsightReportContent(parsed);
+      validateInsightEditorialPolicy(content, editorialPolicy);
       const html = renderInsightReport(run.address, generationDate, content);
       return { html };
     } catch (err: any) {
@@ -10069,67 +10069,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // Freddie Mac PMMS 30-Year Mortgage Rate (cached weekly)
-  let cachedMortgageRate: { rate: number; date: string; fetchedAt: number } | null = null;
-  const MORTGAGE_RATE_CACHE_MS = 24 * 60 * 60 * 1000; // 24 hours
-
-  // Shared fetcher — used by the /api/mortgage-rate route and the HMDA takeaway.
-  async function getMortgageRateCached(): Promise<{ rate: number; date: string; fetchedAt: number }> {
-      if (cachedMortgageRate && (Date.now() - cachedMortgageRate.fetchedAt) < MORTGAGE_RATE_CACHE_MS) {
-        return cachedMortgageRate;
-      }
-
-      const csvUrl = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=MORTGAGE30US';
-      const response = await fetch(csvUrl, {
-        headers: { 'User-Agent': 'ChicagoEligibilityScreener/1.0' },
-        signal: AbortSignal.timeout(10000),
-      });
-
-      if (!response.ok) {
-        throw new Error(`FRED CSV fetch failed: ${response.status}`);
-      }
-
-      const csvText = await response.text();
-      const lines = csvText.trim().split('\n');
-
-      let latestRate: number | null = null;
-      let latestDate = '';
-
-      for (let i = lines.length - 1; i >= 1; i--) {
-        const parts = lines[i].split(',');
-        if (parts.length >= 2) {
-          const dateStr = parts[0].trim();
-          const rateStr = parts[1].trim();
-          if (rateStr !== '.' && rateStr !== '') {
-            const rate = parseFloat(rateStr);
-            if (!isNaN(rate) && rate > 0) {
-              latestRate = rate;
-              latestDate = dateStr;
-              break;
-            }
-          }
-        }
-      }
-
-      if (latestRate === null) {
-        throw new Error('Could not parse mortgage rate from FRED data');
-      }
-
-      cachedMortgageRate = {
-        rate: Math.round(latestRate * 100) / 100,
-        date: latestDate,
-        fetchedAt: Date.now(),
-      };
-
-      console.log(`[MORTGAGE RATE] Freddie Mac 30-year rate: ${cachedMortgageRate.rate}% as of ${latestDate}`);
-      return cachedMortgageRate;
-  }
-
   app.get('/api/mortgage-rate', async (_req, res) => {
     try {
       res.json(await getMortgageRateCached());
     } catch (err) {
       console.error('Mortgage rate fetch error:', err);
+      const cachedMortgageRate = lastMortgageRate();
       if (cachedMortgageRate) {
         return res.json({ ...cachedMortgageRate, stale: true });
       }

@@ -14,6 +14,11 @@ export interface ListingSnapshot {
   sourceName: string | null;
   sourceUrl: string | null;
   listPrice: number | null;
+  /** Exact subject-unit listing attributes, never inferred from another unit or the building. */
+  propertyType?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  squareFeet?: number | null;
   /** Explicit recurring association dues from this exact unit's current listing. */
   hoaDues?: ListingHoaDues | null;
   daysOnMarket: number | null;
@@ -57,6 +62,13 @@ export function buildListingSnapshotPrompt(address: string): string {
 ${address}
 
 Look for the property on Zillow, Redfin, Realtor.com, LoopNet, Crexi, or brokerage sites.
+For a condo, explicitly search the exact address/unit plus "HOA association fee"
+and the newest MLS number. Retrieve the recurring dues amount and cadence when
+published; do not stop at a ZIP-code search page that omits the unit's details.
+Prefer the exact subject-property listing URL as sourceUrl, not a search/category
+page. Extract this unit's property type, bedrooms, bathrooms, square footage,
+association dues, and dated improvement claims from that same marketing period.
+Do not attach another unit's attributes or a building-wide unit count to the subject.
 
 IMPORTANT — commercial buildings are often listed under an ADDRESS RANGE, not the single street number. Also search range variants of this address (e.g. for "2821 N Milwaukee Ave" also try "2821-2823 N Milwaukee Ave" and nearby ranges that include the number). A listing whose range includes this street number IS a listing for this property. The same property can have MULTIPLE listing pages over time: an old delisted page does NOT mean the property is off-market — before reporting "off_market", search specifically for a NEWER listing (including range variants) and only conclude delisted if no currently-active listing exists anywhere.
 
@@ -78,6 +90,10 @@ Then respond with ONLY a JSON object (no markdown fences, no commentary) matchin
 
 {
   "status": "active" | "pending" | "off_market" | "not_found",
+  "propertyType": "Condo" | "Apartment" | "Single Family" | "Townhouse" | "Multi-Family" | null,
+  "bedrooms": number | null,
+  "bathrooms": number | null,
+  "squareFeet": number | null,
   "statusLabel": "short human label, e.g. 'Active', 'Under Contract', 'Sold Jan 2026', 'Delisted', 'No listing found'",
   "sourceName": "site the info came from, e.g. 'Zillow'" | null,
   "sourceUrl": "direct URL to the listing page" | null,
@@ -167,6 +183,10 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
     sourceName: parsed.sourceName ?? null,
     sourceUrl: typeof parsed.sourceUrl === 'string' && /^https?:\/\//i.test(parsed.sourceUrl) ? parsed.sourceUrl : null,
     listPrice: typeof parsed.listPrice === 'number' ? parsed.listPrice : null,
+    propertyType: typeof parsed.propertyType === "string" ? parsed.propertyType : null,
+    bedrooms: typeof parsed.bedrooms === "number" && parsed.bedrooms >= 0 ? parsed.bedrooms : null,
+    bathrooms: typeof parsed.bathrooms === "number" && parsed.bathrooms >= 0 ? parsed.bathrooms : null,
+    squareFeet: typeof parsed.squareFeet === "number" && parsed.squareFeet > 0 ? parsed.squareFeet : null,
     hoaDues: normalizeListingHoa(parsed.hoaDues)?.dues ?? null,
     daysOnMarket: typeof parsed.daysOnMarket === 'number' ? parsed.daysOnMarket : null,
     listedDate: parsed.listedDate ?? null,
