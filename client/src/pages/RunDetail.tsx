@@ -77,6 +77,8 @@ import { ProjectUseAreaControl, ProjectUseBusinessList, ProjectUseCountBlocks, P
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
 import { trackEvent } from "@/lib/analytics";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
+import { hasTaxBillEvidence } from "@shared/countyRecordEvidence";
+import { ZeroTaxExemptionReview } from "@/components/report/ZeroTaxExemptionReview";
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
 import { activeListingMonthlyHoa } from "@shared/listingHoa";
 import { questionnaireContext, reportAssistantSections } from "@shared/reportAssistantContext";
@@ -4172,8 +4174,11 @@ export default function RunDetail() {
   const currentOwnerAppealWins = currentOwnerAppeals.filter((appeal) => appeal.borTotalValue < appeal.assessorTotalValue).length;
   const priorWinningAppeal = successfulAppeals.find((appeal) => !currentOwnerAppeals.includes(appeal));
   const pendingUnverifiedTaxBill = propertyTaxData?.treasurerLookupStatus === "pending"
-    && propertyTaxYears.length === 0 && propertyTaxData.totalAnnualTaxAmount == null;
+    && !hasTaxBillEvidence(propertyTaxData);
   const propertyTaxStatusLabel = pendingUnverifiedTaxBill ? "Loading bill"
+    : propertyTaxData?.zeroTaxReview?.matchedZeroAmountYears.length && !hasTaxBillEvidence(propertyTaxData)
+      ? propertyTaxData.zeroTaxReview.assessmentClass?.toUpperCase() !== "EX"
+        ? "Prior exemption recorded" : "Exemption recorded"
     : propertyTaxData?.paymentStatus === "current"
     ? "Taxes current"
     : propertyTaxData?.paymentStatus === "delinquent"
@@ -4181,7 +4186,7 @@ export default function RunDetail() {
       : propertyTaxData?.paymentStatus === "sold"
         ? "Tax sale recorded"
         : propertyTaxData?.paymentStatus === "unknown"
-          ? propertyTaxYears.length === 0 && propertyTaxData.totalAnnualTaxAmount == null ? "Treasurer unavailable" : "Status unverified"
+          ? !hasTaxBillEvidence(propertyTaxData) ? "Treasurer unavailable" : "Status unverified"
           : propertyTaxData?.paymentStatus === null && propertyTaxYears.length === 0
             ? "Loading bill"
           : null;
@@ -4406,7 +4411,7 @@ export default function RunDetail() {
     propertyTax: {
       checked: !!run?.address || !!countyRecords.pin,
       hasData: !!propertyTaxData && !propertyTaxData.error,
-      label: !propertyTaxData || propertyTaxData.error ? countyRecords.state.label : undefined,
+      label: !propertyTaxData || propertyTaxData.error ? countyRecords.billState.label : undefined,
       emptyLabel: "Status unverified",
     },
     historic: {
@@ -10091,7 +10096,7 @@ export default function RunDetail() {
               )}
 
               {(!propertyTaxData || propertyTaxData.error) && (
-                <CountyLookupStatus state={countyRecords.state} onRetry={retryCountyLookup} />
+                <CountyLookupStatus state={countyRecords.billState} onRetry={retryCountyLookup} />
               )}
 
               {propertyTaxSubsections.bill !== undefined && (
@@ -10121,6 +10126,7 @@ export default function RunDetail() {
                         {propertyTaxData.isStale && <span className="kyp-tax-muted">Refreshing the Treasurer record…</span>}
                       </div>
                       <TaxMailingDetails mailing={propertyTaxData.taxMailing} isRefreshing={propertyTaxData.isStale} />
+                      <ZeroTaxExemptionReview review={propertyTaxData.zeroTaxReview} />
                       {propertyTaxData.paymentStatus === "sold" && (
                         <p className="kyp-note kyp-tax-alert" data-testid="tax-sale-note">A tax sale is reported. Confirm redemption status with the County Clerk before relying on this record.</p>
                       )}
@@ -10433,6 +10439,7 @@ export default function RunDetail() {
                       </div>
                       {coParcelTaxData.paymentStatus === "sold" && <p className="kyp-note kyp-tax-alert">A tax sale is reported on this related parcel. Confirm redemption status with the County Clerk.</p>}
                       {coParcelTaxData.paymentStatus === "unknown" && <p className="kyp-note">The Treasurer could not verify the related parcel's current status.</p>}
+                      <ZeroTaxExemptionReview review={coParcelTaxData.zeroTaxReview} />
                       {coParcelTaxData.taxYears?.length ? (
                         <div className="overflow-x-auto">
                           <table className="kyp-dtab kyp-tax-table" data-testid="co-parcel-tax-years">

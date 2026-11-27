@@ -26,3 +26,9 @@ The Treasurer can display a parcel-specific sold-tax warning and its tax-year li
 **Why:** Live county results contained an explicit sale warning that the app's existing section-based detector missed, while an adjoining PIN displayed only a warning about a possible future sale.
 
 **How to apply:** Inspect the actual parcel warning, normalize line breaks and spacing, and retain its identified tax years. Require affirmative sale evidence; navigation links and conditional language about what happens if taxes are sold do not establish a sale. The warning alone does not establish redemption disposition.
+
+When property-tax amounts are zero, establish a supported exemption explanation rather than assuming either a paid bill or a retrieval failure. Distinguish zero billed, zero due, and unknown installment placeholders.
+
+**Why:** The user said, “if the property taxes are zero we need to establish a non-profit check or any other check that results in property tax exemption.”
+
+**How to apply:** Prefer exact-PIN, same-tax-year county exemption records over owner-name inference. Nonprofit federal status does not itself establish a parcel exemption; preserve historical exemption years separately from newer commercial assessments and buyer liability. Cook County’s exempt-parcel register starts with TY2022, can be provisional, and does not publish the legal exemption basis. Neither missing matches nor historical EX status prove the current owner’s tax treatment.

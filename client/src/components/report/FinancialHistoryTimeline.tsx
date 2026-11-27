@@ -3,6 +3,7 @@ import type { FinancialTimelineEvent } from "../../lib/ownershipFinancialTimelin
 
 interface FinancialHistoryTimelineProps {
   events: FinancialTimelineEvent[];
+  renderSale?: (event: FinancialTimelineEvent) => React.ReactNode;
 }
 
 const formatAmount = (amount: number): string =>
@@ -18,9 +19,9 @@ function jumpToRecord(targetId: string) {
   window.setTimeout(() => target.classList.remove("kyp-target-flash"), 1400);
 }
 
-export function FinancialHistoryTimeline({ events }: FinancialHistoryTimelineProps) {
+export function FinancialHistoryTimeline({ events, renderSale }: FinancialHistoryTimelineProps) {
   return (
-    <section className="kyp-fht" aria-label="Sales and financing history">
+    <section className="kyp-fht" aria-label="Ownership and financing history, newest first">
       {events.length === 0 ? (
         <div className="kyp-fht__empty">
           <strong>No sales or financing events found.</strong>
@@ -38,6 +39,7 @@ export function FinancialHistoryTimeline({ events }: FinancialHistoryTimelinePro
               <li className={`kyp-fht__item kyp-fht__item--${event.kind}`} key={event.key} data-event-key={event.key}>
                 <span className="kyp-fht__date">{event.date}</span>
                 <span className="kyp-fht__marker" aria-hidden="true" />
+                {event.kind === "sale" && renderSale ? renderSale(event) : (
                 <button
                   type="button"
                   data-print-keep
@@ -92,6 +94,7 @@ export function FinancialHistoryTimeline({ events }: FinancialHistoryTimelinePro
                   {event.status && <span className="kyp-fht__status">{event.status}</span>}
                   <span className="kyp-fht__record-cue">View full filing <span aria-hidden="true">→</span></span>
                 </button>
+                )}
               </li>
             );
           })}

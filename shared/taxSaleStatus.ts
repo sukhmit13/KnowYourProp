@@ -1,4 +1,5 @@
 import type { PropertyTaxResult } from "./schema";
+import { hasTaxBillEvidence } from "./countyRecordEvidence";
 
 /** Read the county's affirmative, parcel-specific warning, not sale navigation or eligibility text. */
 export function extractSoldTaxYears(bodyText: string): number[] {
@@ -49,7 +50,7 @@ export function taxStatusBadges(
     badges.push({ key: "sold-unverified", label: "Tax-sale details unverified", tone: "sold",
       title: "A legacy sale flag needs a new county lookup to establish the tax year." });
   }
-  if (!badges.length && data.paymentStatus === "current") {
+  if (!badges.length && data.paymentStatus === "current" && hasTaxBillEvidence(data)) {
     badges.push({ key: "current", label: "Taxes Current", tone: "current",
       title: "The retrieved bill history has no reported balance due." });
   }

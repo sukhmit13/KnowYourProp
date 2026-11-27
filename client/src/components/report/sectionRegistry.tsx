@@ -33,7 +33,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     info: ["Deal inputs — price & financing", "Income → NOI statement", "Cap rate & cash flow", "DSCR coverage", "Market rents (RentCast)", "Short-term rental (Airbnb)"] },
   ownership: { id: "ownership", anchorId: "section-ownership", title: "Ownership & Title",
      summary: "Sale history, recorded debt, liens, and title status.",
-     info: ["Chain of title", "Debt on title", "Title claims and filings", "Owner-name lien search", "Current owner & entity"] },
+     info: ["Ownership & financing history", "Deed history", "Debt on title", "Title claims and filings", "Owner-name lien search", "Current owner & entity"] },
   market: { id: "market", anchorId: "print-section-mortgage-lending", title: "Mortgage & Lending Market",
     summary: "Who lends here, on what terms, and what has been changing hands.",
     info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },

@@ -27,11 +27,14 @@ const snap = (schema_version: number) => ({
   scopeChanges: [],
   combined_recorded_debt: 396000,
 });
-const render = (schema_version: number, { historical = false, noTimeline = false } = {}) => renderToStaticMarkup(
+const render = (schema_version: number, { historical = false, noTimeline = false, withSale = false } = {}) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}>
     <SectionNumberContext.Provider value={7}>
       <OwnershipTitleSection
-        pinLookupData={{ pin: subject, saleHistory: [] }}
+        pinLookupData={{ pin: subject, saleHistory: withSale ? [
+          { docNo: "TRANSFER-2026", saleDate: "2026-01-20", salePrice: 580000,
+            sellerName: "Prior Owner", buyerName: "New Owner", deedType: "Warranty deed" },
+        ] : [] }}
         lienData={{
           pin: subject,
           ownerName: "Example Owner",
@@ -74,7 +77,7 @@ const unrelatedRecorderSale = deriveSaleHistory({
 });
 assert.equal(unrelatedRecorderSale.decoratedVM[0].sharedDeed, false, "another shared deed never qualifies a later Recorder sale");
 assert.ok(html.indexOf("Other Recorder instruments") < html.indexOf("Owner liens"), "owner liens follows the existing title subsections");
-assert.match(html, /<span class="n">07\.7<\/span><span class="lbl">Owner liens<\/span>/, "owner liens receives the next subsection number");
+assert.match(html, /<span class="n">07\.6<\/span><span class="lbl">Owner liens<\/span>/, "owner liens receives the next subsection number");
 assert.match(html, /button-owner-lien-search/);
 assert.match(html, /button-owner-name-edit/);
 assert.match(html, /Judgment lien/);
@@ -86,6 +89,15 @@ for (const markup of [html, render(4, { historical: true }), render(4, { noTimel
   const actual = numbers(markup);
   assert.deepEqual(actual, actual.map((_, index) => index + 1), "visible ownership subsection numbers are consecutive and unique");
 }
-assert.match(render(4, { historical: true }), /<span class="n">07\.6<\/span><span class="lbl">Historical filings<\/span>/);
+assert.match(render(4, { historical: true }), /<span class="n">07\.5<\/span><span class="lbl">Historical filings<\/span>/);
 assert.match(render(4, { noTimeline: true }), /<span class="n">07\.5<\/span><span class="lbl">Other Recorder instruments<\/span>/);
+const merged = render(4, { withSale: true });
+assert.match(merged, /Ownership &amp; financing history/);
+assert.doesNotMatch(merged, /Chain of title|Sale recorded/);
+assert.equal((merged.match(/data-testid="sale-recent"/g) || []).length, 1);
+assert.match(merged, /Transferred to New Owner/);
+assert.match(merged, /Prior Owner/);
+assert.match(merged, /TRANSFER-2026/);
+assert.ok(merged.indexOf("Transferred to New Owner") < merged.indexOf("Mortgage recorded"));
+assert.ok(merged.indexOf("ownership-deed-history") < merged.indexOf('class="lbl">Debt on title'));
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");

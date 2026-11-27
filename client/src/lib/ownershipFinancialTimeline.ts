@@ -154,5 +154,6 @@ export function buildOwnershipFinancialTimeline(input: {
       fullRecord: `${facts.title} · ${facts.basis} · document ${doc}`,
     });
   }
-  return events.sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity) || a.key.localeCompare(b.key));
+  // Unknown dates belong after dated records, never ahead of the latest event.
+  return events.sort((a, b) => (b.ms ?? -Infinity) - (a.ms ?? -Infinity) || a.key.localeCompare(b.key));
 }

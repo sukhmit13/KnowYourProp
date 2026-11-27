@@ -9,6 +9,9 @@ import path from 'path';
 import type { TaxBillMailing } from '../shared/taxMailing';
 import { mergeTaxMailing } from '../shared/taxMailing';
 import { parseTreasurerMailing } from './treasurerMailing';
+import { hasTaxBillEvidence } from '../shared/countyRecordEvidence';
+import { buildZeroTaxReview, needsZeroTaxReview } from '../shared/zeroTaxReview';
+import { lookupParcelExemptions } from './parcelExemptionLookup';
 
 const CACHE_DURATION_DAYS = 7;
 
@@ -105,15 +108,14 @@ interface TreasurerData {
 export function hasUsableTreasurerData(data: TreasurerData | null | undefined): data is TreasurerData {
   if (!data) return false;
   // A status keyword without a parsed bill is not a successful bill retrieval.
-  return data.totalAnnualTaxAmount !== null
-    || data.taxYears.length > 0;
+  return hasTaxBillEvidence(data);
 }
 
 function getCachedTreasurerData(cached: any): TreasurerData | null {
   if (!cached?.paymentStatus) return null;
   const taxYears = (cached.taxYearsJson as TaxYearEntry[] | null) ?? [];
   return {
-    totalAnnualTaxAmount: cached.totalAnnualTaxAmount
+    totalAnnualTaxAmount: cached.totalAnnualTaxAmount != null
       ? parseFloat(String(cached.totalAnnualTaxAmount))
       : null,
     paymentStatus: cached.paymentStatus as TreasurerData['paymentStatus'],
@@ -177,7 +179,9 @@ function derivePaymentStatus(
     .filter(y => y.installment2 > 0)
     .reduce((sum, y) => sum + y.amountDue, 0);
   if (pastDueDue > 0 || hasDelinquentKeyword) return 'delinquent';
-  if (taxYears.length > 0) return 'current';
+  if (taxYears.some(year => year.installment2 > 0 && year.billed > 0)
+    && taxYears.filter(year => year.installment2 > 0 && year.billed > 0)
+      .every(year => year.status === 'paid' && year.amountDue === 0)) return 'current';
   return 'unknown';
 }
 
@@ -217,13 +221,13 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
 
     // Strategy 1: find year-level "Total Amount Due:" (last occurrence)
     const totalDueMatches = [...block.matchAll(/Total Amount Due:\s*\$([0-9,]+\.?\d*)/g)];
+    const currentDueMatches = [...block.matchAll(/Current Amount Due:\s*\$([0-9,]+\.?\d*)/g)];
     let amountDue = totalDueMatches.length > 0
       ? parseFloat(totalDueMatches[totalDueMatches.length - 1][1].replace(/,/g, ''))
       : 0;
 
     // Strategy 2: fallback — sum "Current Amount Due:" per installment (present in every installment block)
     if (amountDue === 0) {
-      const currentDueMatches = [...block.matchAll(/Current Amount Due:\s*\$([0-9,]+\.?\d*)/g)];
       const currentDueSum = currentDueMatches.reduce((sum, m) => sum + parseFloat(m[1].replace(/,/g, '')), 0);
       if (currentDueSum > 0) amountDue = currentDueSum;
     }
@@ -239,8 +243,8 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
     }
 
     let status: TaxYearEntry['status'];
-    if (!inst2Match) {
-      status = 'unknown'; // A paid first installment cannot prove the year is paid.
+    if (!inst2Match || (!totalDueMatches.length && !currentDueMatches.length)) {
+      status = 'unknown'; // Neither an incomplete bill nor absent balance text proves payment.
     } else if (hasDelinquent && amountDue > 0) {
       status = amountDue < billed ? 'partial' : 'unpaid';
     } else if (amountDue === 0 && billed > 0) {
@@ -569,7 +573,7 @@ export function isTreasurerCacheStale(cached: any): boolean {
   // after 1 hour — but not sooner, to avoid an infinite scraping loop.
   const taxYearsJson = cached.taxYearsJson ?? cached.taxYears;
   const taxYears = Array.isArray(taxYearsJson) ? taxYearsJson : [];
-  if (taxYears.length === 0 && cached.totalAnnualTaxAmount == null) {
+  if (!hasTaxBillEvidence({ taxYears, totalAnnualTaxAmount: cached.totalAnnualTaxAmount })) {
     // Repair old parser failures immediately: these incorrectly marked a
     // status-only response as verified and otherwise kept it for 90 days.
     if (cached.paymentStatus !== 'unknown') return true;
@@ -741,6 +745,14 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     baseResult.isStale = true;
   }
 
+  if (needsZeroTaxReview(baseResult)) {
+    baseResult.zeroTaxReview = buildZeroTaxReview({
+      ...baseResult,
+      // A sibling parcel's building assessment cannot establish this PIN's exemption.
+      propertyClass: coParcelPin ? null : baseResult.propertyClass,
+      taxYearMostRecent: coParcelPin ? null : baseResult.taxYearMostRecent,
+    }, await lookupParcelExemptions(normalizedPin));
+  }
   return baseResult;
 }
 

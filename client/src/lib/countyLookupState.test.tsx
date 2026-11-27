@@ -20,16 +20,16 @@ test("PIN loading, failure, and unresolved responses stay distinct from an unche
 
 test("a known PIN enables tax-specific loading, failure, and unavailable states", () => {
   const withPin = { ...input, pin: "13263240350000" };
-  assert.equal(countyLookupState({ ...withPin, taxLoading: true }).label, "Loading tax records");
+  assert.equal(countyLookupState({ ...withPin, taxLoading: true }).label, "Loading parcel details");
   const failure = countyLookupState({ ...withPin, taxError: true });
-  assert.equal(failure.label, "Tax lookup failed");
+  assert.equal(failure.label, "Parcel lookup failed");
   assert.equal(failure.retry, "tax");
   assert.match(failure.detail, /does not mean there is no tax bill/);
-  assert.equal(countyLookupState(withPin).label, "Bill unavailable");
+  assert.equal(countyLookupState(withPin).label, "Parcel details unavailable");
 });
 
 test("previously returned data remains visible during failed or pending refreshes", () => {
-  assert.equal(countyLookupState({ ...input, pin: "13263240350000", taxError: true, taxLoading: true, hasTaxData: true }).label, "Record loaded");
+  assert.equal(countyLookupState({ ...input, pin: "13263240350000", taxError: true, taxLoading: true, hasTaxData: true }).label, "Parcel details available");
 });
 
 test("failure UI offers a specific retry and the loading UI does not offer a competing request", () => {

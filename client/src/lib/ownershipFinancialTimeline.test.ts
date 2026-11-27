@@ -27,10 +27,10 @@ test("portfolio scope is instrument-specific; unknown and contradictory evidence
     { ...loan, modifications: [], documented_pins: [pins[0]], blanket: false },
     { ...loan, doc_number: "PORTFOLIO", modifications: [], recording_date: "2020-01-01", documented_pins: pins, blanket: true },
   ] });
-  assert.equal(events[0].portfolio, false);
-  assert.equal(events[1].portfolio, true);
-  assert.match(events[1].scopeWarning!, /share.*not stated.*Do not compare/);
-  assert.equal(events[1].amount, 240000, "total retained without allocating it to the subject");
+  assert.equal(events[1].portfolio, false);
+  assert.equal(events[0].portfolio, true);
+  assert.match(events[0].scopeWarning!, /share.*not stated.*Do not compare/);
+  assert.equal(events[0].amount, 240000, "total retained without allocating it to the subject");
 });
 test("portfolio modifications and releases qualify scope without asserting new collateral or payoff allocations", () => {
   const portfolio = { ...loan, documented_pins: ["17071170240000", "17071170250000"], blanket: true,
@@ -38,46 +38,46 @@ test("portfolio modifications and releases qualify scope without asserting new c
   const events = build({ mortgages: [portfolio], released: [portfolio],
     releaseDocuments: [{ documentNumber: "RELEASE", recordedDate: "2024-01-01" }] });
   assert.match(events[1].scopeWarning!, /collateral changes.*not established/);
-  assert.match(events[2].scopeWarning!, /does not establish a property-specific payoff/);
+  assert.match(events[0].scopeWarning!, /does not establish a property-specific payoff/);
 });
 test("multi-parcel sale warnings apply only to that transaction, never neighboring dates", () => {
   const sale = { ms: Date.parse("2010-01-01"), date: "2010", price: 500000, description: "",
     targetId: "sale", fullRecord: "Sale" };
   const events = build({ sales: [{ ...sale, key: "earlier" },
     { ...sale, key: "later", ms: Date.parse("2020-01-01"), sharedDeed: true }] });
-  assert.equal(events[0].scopeWarning, undefined);
-  assert.match(events[1].scopeWarning!, /allocation is not stated/);
+  assert.equal(events[1].scopeWarning, undefined);
+  assert.match(events[0].scopeWarning!, /allocation is not stated/);
 });
 test("financing remains visible without a sale; modifications use their own dates and are not additive debt", () => {
   const events = build({ mortgages: [loan] });
   assert.equal(events.length, 2);
-  assert.equal(events[0].amount, 240000);
-  assert.equal(events[0].ms, Date.parse("2017-04-17"));
-  assert.match(events[0].terms.join(" "), /3\.25%/);
-  assert.doesNotMatch(events[0].terms.join(" "), /5\.5%|2032/);
-  assert.equal(events[1].amount, 500000);
-  assert.equal(events[1].label, "Loan modified");
-  assert.match(events[1].terms.join(" "), /5\.5%/);
-  assert.match(events[1].status, /do not add to its original principal/);
+  assert.equal(events[1].amount, 240000);
+  assert.equal(events[1].ms, Date.parse("2017-04-17"));
+  assert.match(events[1].terms.join(" "), /3\.25%/);
+  assert.doesNotMatch(events[1].terms.join(" "), /5\.5%|2032/);
+  assert.equal(events[0].amount, 500000);
+  assert.equal(events[0].label, "Loan modified");
+  assert.match(events[0].terms.join(" "), /5\.5%/);
+  assert.match(events[0].status, /do not add to its original principal/);
 });
 test("ordinary loans do not become confirmed refinances or imply value growth", () => {
   const events = build({ mortgages: [{ ...loan, modified: false, modifications: [] },
     { ...loan, doc_number: "33333333", recording_date: "2024-01-01", original_amount: 750000,
       modified: false, modifications: [], cashOutSuspect: true }] });
-  assert.equal(events[0].label, "Mortgage recorded");
-  assert.equal(events[1].label, "Possible refinance");
+  assert.equal(events[1].label, "Mortgage recorded");
+  assert.equal(events[0].label, "Possible refinance");
   assert.doesNotMatch(JSON.stringify(events), /appreciat|cash taken out|property is worth/i);
 });
 test("unknown original terms are not retroactively filled from a modification", () => {
   const events = build({ mortgages: [{ ...loan, original_amount: null, original_interest_rate: null,
     original_maturity_date: null }] });
-  assert.equal(events[0].amount, null);
-  assert.deepEqual(events[0].terms, []);
+  assert.equal(events[1].amount, null);
+  assert.deepEqual(events[1].terms, []);
 });
 test("a modification's terms require its own extraction confidence, not the mortgage's confidence", () => {
   const event = build({ mortgages: [{ ...loan, modifications: [{
     ...loan.modifications[0], extraction_confidence: "low",
-  }] }] })[1];
+  }] }] })[0];
   assert.deepEqual(event.terms, []);
 });
 test("credit lines and low-confidence extractions do not invent balloons, rates or appraisals", () => {
@@ -94,9 +94,9 @@ test("a supported mortgage release has a real date but never a zero balance or p
   const events = build({ mortgages: [released], released: [released],
     releaseDocuments: [{ documentNumber: "55555555", recordedDate: "2023-06-01" }] });
   assert.equal(events.length, 2);
-  assert.equal(events[1].label, "Mortgage released");
-  assert.equal(events[1].amount, null);
-  assert.match(events[1].status, /payoff amount not published/);
+  assert.equal(events[0].label, "Mortgage released");
+  assert.equal(events[0].amount, null);
+  assert.match(events[0].status, /payoff amount not published/);
 });
 test("only explicit foreclosure context accompanies financial history, not generic liens or litigation", () => {
   const events = build({ mortgages: [{ ...loan, modifications: [] }], claims: [
@@ -106,10 +106,10 @@ test("only explicit foreclosure context accompanies financial history, not gener
     { documentNumber: "99999999", documentType: "FORECLOSURE", recordedDate: "2021-01-01", isProbablyCleared: true },
   ] });
   assert.equal(events.length, 2);
-  assert.equal(events[1].kind, "foreclosure");
-  assert.equal(events[1].amount, null);
-  assert.match(events[1].status, /Historical.*verification/);
-  assert.equal(events[1].targetId, "ownership-claim-99999999");
+  assert.equal(events[0].kind, "foreclosure");
+  assert.equal(events[0].amount, null);
+  assert.match(events[0].status, /Historical.*verification/);
+  assert.equal(events[0].targetId, "ownership-claim-99999999");
 });
 test("foreclosure-linked lis pendens requires supported document text, not an assumed connection", () => {
   const claim = { documentNumber: "99999999", documentType: "LIS PENDENS", extracted: {
@@ -123,8 +123,8 @@ test("all financial history remains visible instead of being displaced by claims
     ...loan, doc_number: `LOAN-${index}`, modifications: [], recording_date: `${2000 + index}-01-01`,
   })) });
   assert.equal(events.length, 15);
-  assert.equal(events[0].date, "Jan 1, 2000");
-  assert.equal(events[14].date, "Jan 1, 2014");
+  assert.equal(events[0].date, "Jan 1, 2014");
+  assert.equal(events[14].date, "Jan 1, 2000");
 });
 test("nominal/trust transfers retain their qualification and are not market sale evidence", () => {
   const event = build({ sales: [{ key: "sale-nominal", ms: Date.parse("2016-01-01"), date: "2016",
@@ -133,4 +133,19 @@ test("nominal/trust transfers retain their qualification and are not market sale
   assert.equal(event.label, "Transfer recorded");
   assert.equal(event.amountLabel, "Declared transfer amount");
   assert.match(event.status, /not a sale/);
+});
+
+test("combined history is newest first with undated records last", () => {
+  const events = build({
+    sales: [{ key: "sale-2026", ms: Date.parse("2026-01-20"), date: "Jan 20, 2026",
+      price: 580000, description: "Seller to buyer", targetId: "sale", fullRecord: "Warranty deed" }],
+    mortgages: [{ ...loan, recording_date: "2006-08-10", modifications: [],
+      satisfied_by: "RELEASE", satisfy_match: "doc-ref" },
+      { ...loan, doc_number: "UNDATED", recording_date: null, modifications: [] }],
+    releaseDocuments: [{ documentNumber: "RELEASE", recordedDate: "2014-03-11" }],
+  });
+  assert.deepEqual(events.map(event => event.label),
+    ["Sale recorded", "Mortgage released", "Mortgage recorded", "Mortgage recorded"]);
+  assert.equal(events.at(-1)?.ms, null);
+  assert.equal(events.filter(event => event.kind === "sale").length, 1);
 });

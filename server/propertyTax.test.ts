@@ -145,3 +145,33 @@ Total Amount Due: $0.00
   assert.equal(parsed.paymentStatus, "current");
   assert.equal(parsed.taxYears[0].status, "paid");
 });
+
+test("zero placeholder year headings cannot become current or verified cached bills", () => {
+  const parsed = parseTreasurerText(`Are Your Taxes Paid?
+Tax Year 2025 (billed in 2026)
+Total Amount Billed: $0.00
+Tax Year 2024 (billed in 2025)
+Total Amount Billed: $0.00
+20-Year Property Tax Bill History`);
+  assert.equal(parsed.taxYears.length, 2);
+  assert.equal(parsed.paymentStatus, "unknown");
+  assert.equal(hasUsableTreasurerData(parsed), false);
+  assert.equal(isTreasurerCacheStale({
+    paymentStatus: "current", taxYearsJson: parsed.taxYears,
+    totalAnnualTaxAmount: null, treasurerScrapedAt: new Date(),
+  }), true);
+});
+
+test("a billed amount without retrieved payment balances does not prove paid/current", () => {
+  const parsed = parseTreasurerText(`Are Your Taxes Paid?
+Tax Year 2025 (billed in 2026)
+Total Amount Billed: $1,000.00
+1st INSTALLMENT - Tax Year 2025
+Original Billed Amount: $550.00
+2nd INSTALLMENT - Tax Year 2025
+Original Billed Amount: $450.00
+20-Year Property Tax Bill History`);
+  assert.equal(parsed.totalAnnualTaxAmount, 1000);
+  assert.equal(parsed.taxYears[0].status, "unknown");
+  assert.equal(parsed.paymentStatus, "unknown");
+});

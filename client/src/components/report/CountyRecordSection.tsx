@@ -116,7 +116,7 @@ function RecordField({
   return (
     <div className={`kyp-rec${missing ? " none" : ""}${className ? ` ${className}` : ""}`}>
       <div className="l">{label}</div>
-      <div className="v">{missing ? "Not recorded" : value}</div>
+      <div className="v">{missing ? "Not available" : value}</div>
       {missing ? <div className="s">{reason}</div> : sub ? <div className="s">{sub}</div> : null}
     </div>
   );
@@ -333,10 +333,16 @@ export function CountyRecordSection({
         <div className="kyp-caveat" data-testid="county-record-medium-match"><b>Confirm the parcel match.</b> Confirm it is your parcel before relying on the figures.</div>
       )}
       {lookupSource === "exempt_api" && (
-        <div className="kyp-caveat" data-testid="county-record-exempt"><b>Tax-exempt record.</b> Assessment and tax figures will be absent or nominal — that is the record, not a gap in ours.</div>
+        <div className="kyp-caveat" data-testid="county-record-exempt"><b>PIN matched through the exempt-parcel register.</b> Check the year-specific exemption evidence in Property Taxes. A historical exempt-parcel match does not establish a current $0 bill or explain every missing building field.</div>
       )}
       {taxError && (
         <div className="kyp-caveat" data-testid="county-record-error"><b>County record unread.</b> Nothing below is missing — it is unread. <button type="button" className="kyp-morelink no-print" onClick={() => submittedPin && refreshPropertyTax.mutate(submittedPin)}>Retry</button></div>
+      )}
+      {!taxError && lookupState?.label === "Parcel details unavailable" && (
+        <div className="kyp-caveat" data-testid="county-record-unavailable">
+          <b>Parcel details unavailable.</b> The PIN was resolved, but the available sources did not return substantive building or land characteristics. Blank fields below mean unavailable in this report—not confirmed absent from the county record.
+          {assessorUrl && <> <a href={assessorUrl} target="_blank" rel="noopener noreferrer" className="kyp-morelink">Check the Assessor record</a></>}
+        </div>
       )}
     </>
   );
@@ -399,7 +405,7 @@ export function CountyRecordSection({
 
   const manualEntry = missingManualFields.length > 0 ? (
     <div className="kyp-caveat no-print" data-testid="county-record-manual-entry">
-      <div className="flex items-start gap-2 mb-3"><Info className="w-4 h-4 mt-0.5 flex-shrink-0" /><div><b>Missing from the county record: {missingManualFields.join(" and ")}.</b><div className="mt-1">{run?.sourceListingUrl ? <>Check your <a href={run.sourceListingUrl} target="_blank" rel="noopener noreferrer" className="underline">original listing</a>, or enter the missing value manually.</> : "Enter a value from the original listing or another source if you have it."}</div></div></div>
+      <div className="flex items-start gap-2 mb-3"><Info className="w-4 h-4 mt-0.5 flex-shrink-0" /><div><b>Unavailable in the retrieved county data: {missingManualFields.join(" and ")}.</b><div className="mt-1">{run?.sourceListingUrl ? <>Check your <a href={run.sourceListingUrl} target="_blank" rel="noopener noreferrer" className="underline">original listing</a>, or enter the missing value manually.</> : "Enter a value from the original listing or another source if you have it."}</div></div></div>
       {(run?.manualBuildingSqFt || run?.manualLandSqFt || run?.manualStories) && !showManualEntryForm ? (
         <div className="space-y-3">
           <div className="kyp-recgrid">
@@ -432,10 +438,10 @@ export function CountyRecordSection({
       </KypSubhead>
       <div>
       <div className="kyp-tiles">
-        <Tile label="Land" value={landSf !== null ? fmtNumber(landSf) : "—"} sub={landSf !== null ? "sq ft" : "not recorded"} tone="ind" />
-        <Tile label="Building" value={buildingSf !== null ? fmtNumber(buildingSf) : "—"} sub={buildingSf !== null ? "sq ft" : "not recorded"} />
-        <Tile label={isCommercial ? "Units" : "Apartments"} value={units ?? "—"} sub={units !== null ? "recorded" : "not recorded"} />
-        <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "not recorded"} />
+        <Tile label="Land" value={landSf !== null ? fmtNumber(landSf) : "—"} sub={landSf !== null ? "sq ft" : "unavailable"} tone="ind" />
+        <Tile label="Building" value={buildingSf !== null ? fmtNumber(buildingSf) : "—"} sub={buildingSf !== null ? "sq ft" : "unavailable"} />
+        <Tile label={isCommercial ? "Units" : "Apartments"} value={units ?? "—"} sub={units !== null ? "recorded" : "unavailable"} />
+        <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "unavailable"} />
       </div>
       {hasCommercialMix ? <CommercialUnitMix data={commercial} totalUnits={units} /> : hasResidential ? <ResidentialUnits units={units} beds={beds} fullBaths={fullBaths} halfBaths={halfBaths} /> : null}
       {recordGrid}

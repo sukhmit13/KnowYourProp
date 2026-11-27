@@ -13,11 +13,11 @@ export function countyLookupState(input: {
   taxError: boolean;
   hasTaxData: boolean;
 }): CountyLookupState {
-  if (input.hasTaxData) return { label: "Record loaded", detail: "County records loaded.", retry: null };
+  if (input.hasTaxData) return { label: "Parcel details available", detail: "Some parcel characteristics are available; this does not verify a Treasurer bill or payment status.", retry: null };
   if (input.pin) {
-    if (input.taxLoading) return { label: "Loading tax records", detail: "PIN resolved. Loading county tax records…", retry: null };
-    if (input.taxError) return { label: "Tax lookup failed", detail: "The county tax lookup failed. This does not mean there is no tax bill.", retry: "tax" };
-    return { label: "Bill unavailable", detail: "No Treasurer bill was returned for this PIN. Retry the lookup or verify directly with the county.", retry: "tax" };
+    if (input.taxLoading) return { label: "Loading parcel details", detail: "PIN resolved. Loading county parcel characteristics…", retry: null };
+    if (input.taxError) return { label: "Parcel lookup failed", detail: "The county lookup failed. This does not mean there is no tax bill or building record.", retry: "tax" };
+    return { label: "Parcel details unavailable", detail: "PIN resolved, but substantive parcel characteristics were not returned. This does not establish that the county has no building record.", retry: "tax" };
   }
   if (input.pinLoading) return { label: "Resolving PIN", detail: "Finding the parcel PIN before checking county tax records…", retry: null };
   if (input.pinError) return { label: "PIN lookup failed", detail: "The automatic PIN lookup failed, so tax records have not been checked. Retry the lookup or enter a PIN in Parcel & Building Details.", retry: "pin" };

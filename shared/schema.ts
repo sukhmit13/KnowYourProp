@@ -5,6 +5,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 import type { ExemptionRecord } from "./exemptions";
+import type { ZeroTaxReview } from "./zeroTaxReview";
 
 // === TABLE DEFINITIONS ===
 
@@ -411,6 +412,7 @@ export interface TaxYearEntry {
 }
 
 export interface PropertyTaxResult {
+  zeroTaxReview?: ZeroTaxReview;
   /** Bill-job state is distinct from successful delivery of Assessor fields. */
   treasurerLookupStatus?: 'pending' | 'ready' | 'failed';
   pin: string;

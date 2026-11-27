@@ -551,12 +551,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   const financialEventsCount = timelineEvents.filter(event => event.kind !== "foreclosure").length;
   const foreclosureEventsCount = timelineEvents.length - financialEventsCount;
   const hasPortfolioDebt = active.some((mortgage: any) => mortgageParcelScope(mortgage).portfolio);
-  const showTimeline = timelineEvents.length > 0 || scopeChanges.length > 0;
   const showHistoricalFilings = titleKnown && historicalLiens.length > 0;
   const subsections = buildSubsectionNumbers([
     ["details", true],
-    ["timeline", showTimeline],
-    ["chain", true],
+    ["timeline", true],
     ["debt", true],
     ["title", true],
     ["historical", showHistoricalFilings],
@@ -635,11 +633,37 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       )}
       </div>
 
-      {showTimeline && (
         <div className="kyp-otl" data-testid="ownership-timeline">
-          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; debt timeline</span><span className="ct">{financialEventsCount} sale &amp; financing event{financialEventsCount === 1 ? "" : "s"}{foreclosureEventsCount > 0 ? ` · ${foreclosureEventsCount} foreclosure context event${foreclosureEventsCount === 1 ? "" : "s"}` : ""}</span><span className="rule" /></KypSubhead>
+          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; financing history</span><span className="ct">{financialEventsCount} sale &amp; financing event{financialEventsCount === 1 ? "" : "s"} · newest first{foreclosureEventsCount > 0 ? ` · ${foreclosureEventsCount} foreclosure context event${foreclosureEventsCount === 1 ? "" : "s"}` : ""}</span><span className="rule" /></KypSubhead>
           <div>
-          <FinancialHistoryTimeline events={timelineEvents} />
+          <FinancialHistoryTimeline events={timelineEvents} renderSale={(event) => {
+            const index = sales.findIndex((sale: DerivedSale) =>
+              event.targetId === `ownership-sale-${targetToken(sale.docNo || sale.ms)}`);
+            const sale = sales[index];
+            if (!sale) return null;
+            return (
+              <div id={event.targetId} className="kyp-xact" data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
+                <div className="xtop">
+                  <span className="xttl">{sale.grantee ? `Transferred to ${sale.grantee}` : "Recorded transfer"}</span>
+                  <span className="xamt">{formatMoney(sale.price)}{sale.sharedDeed ? "*" : ""}</span>
+                </div>
+                <div className="xtags">
+                  <span className="xtag">{sale.deedType || "Deed"}</span>
+                  <span className="xtag">{sale.isRecorder ? "Recorder" : "Assessor"}</span>
+                  {index === 0 && <span className="xtag ok">Most recent transfer</span>}
+                  {sale.sharedDeed && <span className="xtag att">Multi-parcel transfer*</span>}
+                  {sale.naflag && <span className="xtag att">{sale.naflag}</span>}
+                </div>
+                <div className="xgrid">
+                  <div className="xf"><span className="k">From</span><span className="v">{sale.grantor || "Not recorded"}</span></div>
+                  <div className="xf"><span className="k">To</span><span className="v">{sale.grantee || "Not recorded"}</span></div>
+                </div>
+                {sale.priceNote && <div className="kyp-otlnote">{sale.priceNote}</div>}
+                {sale.sharedDeed && <div className="kyp-otlnote">* Combined transaction consideration. This address’s price allocation is not stated; prices for different parcel groups are not directly comparable.</div>}
+                <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} recordedDate={sale.dateLabel} dateIsApprox={sale.approx} />
+              </div>
+            );
+          }} />
           {scopeChanges.map((change: any, index: number) => (
             <div className="kyp-scope-change" key={`${change.atDocNumber}-${index}`}>
               <b>Parcel scope changed at document #{change.atDocNumber}.</b>{" "}
@@ -647,49 +671,6 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               {change.droppedPins?.length ? `Dropped ${change.droppedPins.map(formatPin).join(", ")}.` : ""}
             </div>
           ))}
-          </div>
-        </div>
-      )}
-
-      {cashOutAnnotations.map((mortgage: any) => (
-        <div className="kyp-loc kyp-cashout" key={`cash-${normalizedDocNumber(mortgage)}`} data-testid="ownership-recorded-delta">
-          <span className="ic">Recorded gap</span>
-          <span className="tx">
-            <b>The newer recorded principal is {formatMoney(mortgage.recordedDelta)} higher than the loan it appears to replace.</b>{" "}
-            This is the change between original recorded loan amounts, not cash taken out. Public records do not publish payoff balances or proceeds.
-          </span>
-        </div>
-      ))}
-
-      <KypSubhead subsection={subsections.chain}>
-        <span className="lbl">Chain of title</span>
-        <span className="ct">{sales.length} qualifying transfer{sales.length === 1 ? "" : "s"}</span>
-        <span className="rule" />
-      </KypSubhead>
-      <div>
-      {sales.length === 0 && <div className="kyp-status-empty">No qualifying sale with a declared price was found in the available transfer record.</div>}
-      {sales.map((sale: DerivedSale, index: number) => (
-        <div id={`ownership-sale-${targetToken(sale.docNo || sale.ms)}`} className="kyp-xact" key={`${sale.docNo || sale.ms}-${index}`} data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
-          <div className="xtop">
-            <span className="xttl">{sale.grantee ? `Transferred to ${sale.grantee}` : "Recorded transfer"}</span>
-            <span className="xamt">{formatMoney(sale.price)}{sale.sharedDeed ? "*" : ""}</span>
-          </div>
-          <div className="xtags">
-            <span className="xtag">{sale.deedType || "Deed"}</span>
-            <span className="xtag">{sale.isRecorder ? "Recorder" : "Assessor"}</span>
-            {index === 0 && <span className="xtag ok">Most recent</span>}
-            {sale.sharedDeed && <span className="xtag att">Multi-parcel transfer*</span>}
-            {sale.naflag && <span className="xtag att">{sale.naflag}</span>}
-          </div>
-          <div className="xgrid">
-            <div className="xf"><span className="k">From</span><span className="v">{sale.grantor || "Not recorded"}</span></div>
-            <div className="xf"><span className="k">To</span><span className="v">{sale.grantee || "Not recorded"}</span></div>
-          </div>
-          {sale.priceNote && <div className="kyp-otlnote">{sale.priceNote}</div>}
-          {sale.sharedDeed && <div className="kyp-otlnote">* Combined transaction consideration. This address’s price allocation is not stated; prices for different parcel groups are not directly comparable.</div>}
-          <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} recordedDate={sale.dateLabel} dateIsApprox={sale.approx} />
-        </div>
-      ))}
       <details className="kyp-recorder-details" data-testid="ownership-deed-history">
         <summary><span className="kyp-recorder-label">Deed history</span><span className="kyp-recorder-count">{!titleKnown ? "Search incomplete" : `${deedInstruments.length} recorded instrument${deedInstruments.length === 1 ? "" : "s"}`}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
         <div className="kyp-recorder-content">
@@ -700,7 +681,18 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             : <div className="kyp-status-empty unknown">{isLoadingLiens ? "Deed records are loading." : "No deed instruments were returned for this PIN."}</div>}
         </div>
       </details>
+          </div>
       </div>
+
+      {cashOutAnnotations.map((mortgage: any) => (
+        <div className="kyp-loc kyp-cashout" key={`cash-${normalizedDocNumber(mortgage)}`} data-testid="ownership-recorded-delta">
+          <span className="ic">Recorded gap</span>
+          <span className="tx">
+            <b>The newer recorded principal is {formatMoney(mortgage.recordedDelta)} higher than the loan it appears to replace.</b>{" "}
+            This is the change between original recorded loan amounts, not cash taken out. Public records do not publish payoff balances or proceeds.
+          </span>
+        </div>
+      ))}
 
       <KypSubhead subsection={subsections.debt}>
         <span className="lbl">Debt on title</span>

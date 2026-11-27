@@ -106,3 +106,9 @@ Unsupported water/utility balance checks are excluded from the report entirely f
 **How to apply:** Do not restore a utility placeholder or Pre-Title Check without a new request and a verified retrieval method. Preserve genuine recorded lien evidence in Ownership & Title. If utility access is implemented later, keep balances, recorded water liens, and issued certificates separate; missing access never means zero or paid in full.
 
 Official reference: https://www.chicago.gov/city/en/depts/fin/supp_info/utility-billing/full-payment-certificates.html (checked 2026-09-30).
+
+Ownership transfers and financing events belong in one newest-first history, with deed details included in each transfer rather than a second Chain of Title section. Keep Debt on Title as a separate status summary.
+
+**Why:** The user approved combining the overlapping histories so a sale appears once with its supporting deed details.
+
+**How to apply:** Preserve transfer parties, instrument links, qualifications, and expandable deed history when changing the combined presentation. Do not describe available transfers as a complete legal chain of title.

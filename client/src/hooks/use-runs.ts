@@ -10,6 +10,7 @@ import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
 import { geocodingErrorMessage } from "@/lib/geocodingErrors";
 import { debtTimelinePollInterval } from "@/lib/debtTimelineState";
+import { hasTaxBillEvidence, hasParcelDetailEvidence } from "@shared/countyRecordEvidence";
 
 // ============================================
 // RUNS HOOKS
@@ -1603,7 +1604,7 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
     (city === 'philadelphia' && pin.replace(/[^0-9A-Z\-]/gi, '').length >= 6) // OPA account number
   );
   return useQuery<PropertyTaxResult | null>({
-    queryKey: ['/api/property-tax', pin, city || null, 'sale-years-v1'],
+    queryKey: ['/api/property-tax', pin, city || null, 'bill-evidence-v2'],
     enabled: isValidPin,
     retry: 1,
     // Poll when stale (background refresh) OR when paymentStatus is null (first-time Treasurer scrape running in background)
@@ -1625,7 +1626,10 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
         credentials: "include",
       });
       if (!res.ok) throw new Error('Failed to fetch property tax data');
-      return await res.json();
+      const data = await res.json();
+      // Also protect against older deployed/cache responses with placeholder years.
+      if (data?.paymentStatus === "current" && !hasTaxBillEvidence(data)) data.paymentStatus = "unknown";
+      return data;
     },
   });
 }
@@ -1942,9 +1946,15 @@ export function useReportCountyRecords(address: string | null | undefined, lat?:
     pinError: pinLookup.isError,
     taxLoading: propertyTax.isFetching,
     taxError: propertyTax.isError || !!propertyTax.data?.error,
-    hasTaxData: !!propertyTax.data && !propertyTax.data.error,
+    hasTaxData: !propertyTax.data?.error && hasParcelDetailEvidence(propertyTax.data, lookupData),
   });
-  return { pinLookup, lookupData, propertyTax, pin, state };
+  const billState = !pin ? state : {
+    label: propertyTax.isFetching ? "Loading bill" : "Bill unavailable",
+    detail: propertyTax.isFetching ? "Retrieving the Cook County Treasurer bill."
+      : "The Treasurer bill could not be verified. This does not mean no taxes are owed.",
+    retry: propertyTax.isFetching ? null : "tax" as const,
+  };
+  return { pinLookup, lookupData, propertyTax, pin, state, billState };
 }
 
 // ============================================
