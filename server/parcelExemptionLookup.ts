@@ -4,7 +4,10 @@ import type { ParcelExemptionLookup, ParcelExemptionRecord } from "../shared/zer
 
 const API = "https://datacatalog.cookcountyil.gov/resource/vgzx-68gb.json";
 const CACHE_DIR = path.join(process.cwd(), ".local/cache/parcel-exemptions");
-const DAY_MS = 24 * 60 * 60 * 1000;
+// The Assessor publishes this register semi-monthly / biweekly, independently
+// of the Treasurer's twice-yearly bill releases. Do not freeze it for six months.
+// Source: https://datacatalog.cookcountyil.gov/api/views/vgzx-68gb.json
+const EXEMPTION_CACHE_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface LookupDependencies {
   fetcher: typeof fetch;
@@ -29,7 +32,7 @@ export function createParcelExemptionLookup(deps: LookupDependencies) {
       if (cached && cached.status !== "unavailable"
         && Number.isFinite(Date.parse(cached.checkedAt))
         && deps.now() - Date.parse(cached.checkedAt) >= 0
-        && deps.now() - Date.parse(cached.checkedAt) < DAY_MS) return cached;
+        && deps.now() - Date.parse(cached.checkedAt) < EXEMPTION_CACHE_MS) return cached;
       try {
         const params = new URLSearchParams({
           pin, "$select": "pin,year,owner_name,class", "$order": "year DESC", "$limit": "100",

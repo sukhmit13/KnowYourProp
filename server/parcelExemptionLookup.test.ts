@@ -44,20 +44,43 @@ test("zero billed or explicit zero total triggers checking, not a paid positive 
   assert.equal(needsZeroTaxReview({ ...tax, taxYears: [], propertyClass: "EX" }), true);
 });
 
-test("concurrent and repeat reports share cached source retrieval for one day", async () => {
+test("concurrent and repeat reports share source retrieval until the 14-day expiry", async () => {
   const env = setup();
   const [a, b] = await Promise.all([env.lookup(pin), env.lookup(pin)]);
   assert.deepEqual(a, b);
   await env.lookup(pin);
   assert.equal(env.calls(), 1);
-  env.advance(24 * 60 * 60 * 1000 + 1);
+  env.advance(14 * 24 * 60 * 60 * 1000 - 1);
+  await env.lookup(pin);
+  assert.equal(env.calls(), 1);
+  env.advance(1);
   await env.lookup(pin);
   assert.equal(env.calls(), 2);
+});
+
+test("a new lookup instance reuses persisted results older than one day", async () => {
+  const env = setup();
+  const found = await env.lookup(pin);
+  let calls = 0;
+  const lookup = createParcelExemptionLookup({
+    now: () => now + 7 * 24 * 60 * 60 * 1000,
+    read: async key => env.cache.get(key) ?? null,
+    write: async () => {},
+    fetcher: (async () => { calls++; throw new Error("Must reuse persisted cache"); }) as typeof fetch,
+  });
+  assert.deepEqual(await lookup(pin), found);
+  assert.equal(calls, 0);
 });
 
 test("empty register results differ from unavailable sources, and both are bounded", async () => {
   const empty = setup([]);
   assert.equal((await empty.lookup(pin)).status, "not_found");
+  empty.advance(14 * 24 * 60 * 60 * 1000 - 1);
+  assert.equal((await empty.lookup(pin)).status, "not_found");
+  assert.equal(empty.calls(), 1);
+  empty.advance(1);
+  await empty.lookup(pin);
+  assert.equal(empty.calls(), 2);
   const failed = setup({ error: "Unavailable" }, 503);
   assert.equal((await failed.lookup(pin)).status, "unavailable");
   await failed.lookup(pin);
