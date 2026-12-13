@@ -3,7 +3,7 @@ import { inflateSync } from 'zlib';
 import { db } from './db';
 import { zbaCases } from '../shared/schema';
 import { ilike, or, sql } from 'drizzle-orm';
-import { fetchCouncilmaticSearch } from './councilmaticSearch';
+import { fetchCouncilmaticSearch, fetchCouncilmaticHtml } from './councilmaticSearch';
 
 const LEGISTAR_BASE = 'https://webapi.legistar.com/v1/chicago';
 
@@ -425,12 +425,8 @@ async function fetchCouncilmaticData(fileNumber: string): Promise<CouncilmaticRe
   try {
     const slug = fileNumber.toLowerCase().replace(/\s+/g, '-');
     const url = `https://chicago.councilmatic.org/legislation/${slug}/`;
-    const resp = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    });
-    if (!resp.ok) return null;
-    const html = await resp.text();
+    const html = await fetchCouncilmaticHtml(url, 15000);
+    if (!html) return null;
 
     // Councilmatic's embedded legislation text can include the original
     // zoning application even when its PDF link is missing or expired.
@@ -538,10 +534,10 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
       if (councilmatic.partialReason) coverageNotes.push(councilmatic.partialReason);
     }
 
-    // Fallback: if Councilmatic is unavailable or returns no usable rows,
-    // search the official Legistar API so a source outage does not erase the
-    // zoning history section.
-    if (rows.length === 0) {
+    // Fallback: if Councilmatic is unavailable or incomplete, search the
+    // official Legistar API so a source outage does not erase the zoning
+    // history section. Skip fallback when Councilmatic completed cleanly.
+    if (!councilmatic.complete && rows.length === 0) {
       retrievalSource = 'legistar';
       try {
         let fallbackComplete = false;

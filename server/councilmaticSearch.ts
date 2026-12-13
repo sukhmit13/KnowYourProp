@@ -19,21 +19,69 @@ interface SearchResult {
 
 const CONCURRENCY = 4;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const CACHE_MAX_STREETS = 64;
+const CACHE_MAX_STREETS = 128;
 const MAX_PAGES = 500;
+
+export type FirecrawlHtmlScraper = (url: string, timeoutMs: number) => Promise<string>;
+
+let cachedConnector: Promise<any> | null = null;
+async function getFirecrawlConnector() {
+  if (!cachedConnector) {
+    cachedConnector = import('@replit/connectors-sdk').then(({ ReplitConnectors }) => new ReplitConnectors());
+  }
+  return cachedConnector;
+}
+
+export async function scrapeViaFirecrawl(url: string, timeoutMs: number): Promise<string> {
+  const service = await getFirecrawlConnector();
+  const response = await service.proxy('firecrawl', '/scrape', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, formats: ['rawHtml'] }),
+    signal: AbortSignal.timeout(Math.max(5000, timeoutMs)),
+  });
+  if (!response.ok) {
+    throw new Error(`Firecrawl returned HTTP ${response.status} while reading Councilmatic.`);
+  }
+  const payload = await response.json() as any;
+  const html = payload?.data?.rawHtml || payload?.data?.html;
+  if (!payload?.success || typeof html !== 'string' || !html.length) {
+    throw new Error('Firecrawl returned an empty Councilmatic response.');
+  }
+  return html;
+}
+
+/** Direct fetch first (free); falls back to Firecrawl only on HTTP 403/429 (Cloudflare challenge). */
+export async function fetchCouncilmaticHtml(url: string, timeoutMs = 15000): Promise<string | null> {
+  try {
+    const resp = await fetch(url, {
+      signal: AbortSignal.timeout(Math.min(8000, timeoutMs)),
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    if (resp.ok) return await resp.text();
+    if (resp.status !== 403 && resp.status !== 429) return null;
+  } catch {
+    return null;
+  }
+  try {
+    return await scrapeViaFirecrawl(url, timeoutMs);
+  } catch {
+    return null;
+  }
+}
 
 function parsePage(html: string, page: number) {
   const totalMatch = html.match(/([\d,]+)\s+legislation results/i);
   const total = totalMatch ? Number(totalMatch[1].replace(/,/g, '')) : null;
   const rows: CouncilmaticRow[] = [];
   for (const block of html.split('<p class="h4">').slice(1)) {
-    const link = block.match(/<a href="\/legislation\/([^/"]+)\/">\s*(?:Ordinance|Order|Resolution|Claim|Appointment|Report|Communication)?\s*([^<]+)</i);
+    const link = block.match(/<a href="(?:https?:\/\/[^/"]+)?\/legislation\/([^/"]+)\/">\s*(?:Ordinance|Order|Resolution|Claim|Appointment|Report|Communication)?\s*([^<]+)</i);
     if (!link) continue;
     const title = block.match(/<p class="search-result">\s*([\s\S]*?)\s*<\/p>/)?.[1]
       ?.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() || '';
     if (!title) continue;
-    const status = block.match(/<span class='label[^']*'>([^<]+)<\/span>/)?.[1]?.trim() || '';
-    const dateRaw = block.match(/fa-calendar"><\/i>\s*(\d{1,2}\/\d{1,2}\/\d{4})/)?.[1];
+    const status = block.match(/<span class=['"]label[^'"]*['"]>([^<]+)<\/span>/)?.[1]?.trim() || '';
+    const dateRaw = block.match(/(?:fa-calendar">|<svg[^>]*data-icon="calendar"[^>]*>[\s\S]*?<\/svg>)<\/i>\s*(\d{1,2}\/\d{1,2}\/\d{4})/)?.[1];
     let isoDate = '';
     if (dateRaw) {
       const [mo, d, y] = dateRaw.split('/').map(Number);
@@ -53,22 +101,39 @@ function parsePage(html: string, page: number) {
 }
 
 /** Factory provides isolated caches and injectable IO for deterministic tests. */
-export function createCouncilmaticSearch(fetcher: typeof fetch = fetch, now = Date.now) {
+export function createCouncilmaticSearch(
+  fetcher: typeof fetch = fetch,
+  now = Date.now,
+  firecrawlScrape?: FirecrawlHtmlScraper,
+) {
   const cache = new Map<string, { expires: number; result: SearchResult }>();
   const inFlight = new Map<string, Promise<SearchResult>>();
 
   async function retrieve(street: string, deadline: number): Promise<SearchResult> {
     const rows: CouncilmaticRow[] = [];
+    let useFirecrawl = false;
     async function readPage(page: number) {
       const remaining = deadline - now();
       if (remaining < 2000) throw new Error('Councilmatic reached its time limit before every matching page could be read.');
       // The downstream matcher accepts addresses in MatterTitle only. Searching
       // document bodies adds thousands of irrelevant hits without adding matches.
       const q = encodeURIComponent(`title:"${street}"`);
+      const url = `https://chicago.councilmatic.org/search/?q=${q}&sort_by=date&order_by=desc${page > 1 ? `&page=${page}` : ''}`;
+      if (useFirecrawl && firecrawlScrape) {
+        const html = await firecrawlScrape(url, Math.min(25000, remaining));
+        return parsePage(html, page);
+      }
       const response = await fetcher(
-        `https://chicago.councilmatic.org/search/?q=${q}&sort_by=date&order_by=desc${page > 1 ? `&page=${page}` : ''}`,
+        url,
         { signal: AbortSignal.timeout(Math.min(10000, remaining)), headers: { 'User-Agent': 'Mozilla/5.0' } },
       );
+      if ((response.status === 403 || response.status === 429) && firecrawlScrape) {
+        useFirecrawl = true;
+        const afterDirect = deadline - now();
+        if (afterDirect < 2000) throw new Error('Councilmatic reached its time limit before every matching page could be read.');
+        const html = await firecrawlScrape(url, Math.min(25000, afterDirect));
+        return parsePage(html, page);
+      }
       if (!response.ok) throw new Error(`Councilmatic returned HTTP ${response.status} while reading page ${page}.`);
       return parsePage(await response.text(), page);
     }
@@ -146,4 +211,4 @@ export function createCouncilmaticSearch(fetcher: typeof fetch = fetch, now = Da
   };
 }
 
-export const fetchCouncilmaticSearch = createCouncilmaticSearch();
+export const fetchCouncilmaticSearch = createCouncilmaticSearch(fetch, Date.now, scrapeViaFirecrawl);
