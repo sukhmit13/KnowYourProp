@@ -2,68 +2,77 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { filterPropertyRentHistory } from "./rentcast";
 
-test("filterPropertyRentHistory matches exact building, separates unit vs building, and enforces 5-year window", () => {
+test("filterPropertyRentHistory returns full available history, expands multi-cycle history entries, and excludes neighbors", () => {
   const now = Date.parse("2026-12-13T00:00:00Z");
   const raw = [
-    // Exact unit match via Apt alias
+    // Exact unit match with a second historical listing cycle in l.history
     {
-      formattedAddress: "3551 N Paulina St, Apt 2, Chicago, IL 60657",
-      addressLine1: "3551 N Paulina St",
-      addressLine2: "Apt 2",
+      formattedAddress: "522 N Claremont Ave, Unit 1, Chicago, IL 60612",
+      addressLine1: "522 N Claremont Ave",
+      addressLine2: "Unit 1",
       status: "Inactive",
-      price: 2500,
-      bedrooms: 2,
-      bathrooms: 1,
-      squareFootage: 1050,
-      listedDate: "2024-06-01T00:00:00.000Z",
-      removedDate: "2024-06-15T00:00:00.000Z",
-      daysOnMarket: 14,
-    },
-    // Same building, different unit
-    {
-      formattedAddress: "3551 N Paulina St, Unit 3B, Chicago, IL 60657",
-      addressLine1: "3551 N Paulina St",
-      addressLine2: "Unit 3B",
-      status: "Active",
-      price: 2900,
+      price: 2975,
       bedrooms: 2,
       bathrooms: 2,
-      listedDate: "2026-11-10T00:00:00.000Z",
-      daysOnMarket: 33,
+      squareFootage: 1100,
+      listedDate: "2024-09-06T00:00:00.000Z",
+      removedDate: "2025-02-08T00:00:00.000Z",
+      daysOnMarket: 155,
+      history: {
+        "2024-09-06": {
+          price: 2975,
+          listedDate: "2024-09-06T00:00:00.000Z",
+          removedDate: "2025-02-08T00:00:00.000Z",
+          daysOnMarket: 155,
+        },
+        "2022-05-01": {
+          price: 2750,
+          listedDate: "2022-05-01T00:00:00.000Z",
+          removedDate: "2022-05-20T00:00:00.000Z",
+          daysOnMarket: 19,
+        },
+      },
     },
-    // Different building nearby — must be excluded
+    // Older 2020 Apt 1 listing — kept when no lookback cutoff is set
     {
-      formattedAddress: "1657 W Addison St, Apt 2, Chicago, IL 60613",
-      addressLine1: "1657 W Addison St",
-      addressLine2: "Apt 2",
+      formattedAddress: "522 N Claremont Ave, Apt 1, Chicago, IL 60612",
+      addressLine1: "522 N Claremont Ave",
+      addressLine2: "Apt 1",
       status: "Inactive",
-      price: 3000,
-      listedDate: "2026-08-20T00:00:00.000Z",
+      price: 2600,
+      removedDate: "2020-02-20T01:42:50.528Z",
     },
-    // Same unit, older than 5 years — must be excluded
+    // Building-level listing (no unit)
     {
-      formattedAddress: "3551 N Paulina St, Unit 2, Chicago, IL 60657",
-      addressLine1: "3551 N Paulina St",
-      addressLine2: "Unit 2",
+      formattedAddress: "522 N Claremont Ave, Chicago, IL 60612",
+      addressLine1: "522 N Claremont Ave",
       status: "Inactive",
-      price: 1950,
-      listedDate: "2019-05-01T00:00:00.000Z",
+      price: 2000,
+      removedDate: "2020-02-20T02:12:38.034Z",
+    },
+    // Neighboring building — must be excluded
+    {
+      formattedAddress: "524 N Claremont Ave, Unit 1, Chicago, IL 60612",
+      addressLine1: "524 N Claremont Ave",
+      addressLine2: "Unit 1",
+      status: "Inactive",
+      price: 3100,
+      listedDate: "2025-01-01T00:00:00.000Z",
     },
   ];
 
-  const { unitRequested, items } = filterPropertyRentHistory(
-    "3551 N Paulina St Unit 2, Chicago, IL 60657",
-    raw,
-    now,
-    5,
-  );
+  // Multifamily building-wide search (no unit requested)
+  const buildingWide = filterPropertyRentHistory("522 N Claremont Ave, Chicago, IL 60612", raw, now);
+  assert.equal(buildingWide.unitRequested, null);
+  assert.equal(buildingWide.items.length, 4);
+  assert.deepEqual(buildingWide.items.map(i => i.price), [2975, 2750, 2000, 2600]);
 
-  assert.equal(unitRequested, "2");
-  assert.equal(items.length, 2);
-  assert.equal(items[0].matchScope, "unit");
-  assert.equal(items[0].unit, "2");
-  assert.equal(items[0].price, 2500);
-  assert.equal(items[1].matchScope, "building");
-  assert.equal(items[1].unit, "3B");
-  assert.equal(items[1].price, 2900);
+  // Unit-specific search puts Unit 1 matches first
+  const unitSpecific = filterPropertyRentHistory("522 N Claremont Ave Apt 1, Chicago, IL 60612", raw, now);
+  assert.equal(unitSpecific.unitRequested, "1");
+  assert.equal(unitSpecific.items.length, 4);
+  assert.equal(unitSpecific.items[0].matchScope, "unit");
+  assert.equal(unitSpecific.items[1].matchScope, "unit");
+  assert.equal(unitSpecific.items[2].matchScope, "unit");
+  assert.equal(unitSpecific.items[3].matchScope, "building");
 });

@@ -10642,45 +10642,65 @@ export default function RunDetail() {
                   <KypSubhead subsection={subsection.rental}><span className="lbl">Rental market snapshot</span><span className="ct">RentCast · {rentcastData?.overall?.totalListings ?? '—'} listings in {facts?.zipCode || 'ZIP'} · {rentcastRadiusData?.totalListings ?? '—'} within 0.75 mi{(rentcastRadiusData?.fetchedAt || rentcastData?.fetchedAt) ? ` · As of ${new Date(rentcastRadiusData?.fetchedAt || rentcastData?.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span><span className="rule" /></KypSubhead>
                   <div>
                   {isLoadingRentcast ? <div className="kyp-status-empty unknown">Rental market data is loading.</div> : !rentcastData ? <div className="kyp-status-empty">No rental market records found for {facts?.zipCode || 'this ZIP code'}.</div> : <>
-                    <div className="kyp-blocks" data-testid="development-rental-blocks">
-                      <div className="kyp-block ind">
-                        <div className="bv">{money(twoBedMarketRent)}<u>/mo</u></div>
-                        <div><div className="bl">Median 2-bed asking rent</div><div className="bd">{twoBedRadius ? 'Within 0.75 mi of the property' : `Across ZIP ${facts?.zipCode || ''}`}</div></div>
-                      </div>
-                      <div className={twoBedVsFmr != null && twoBedVsFmr >= 0 ? "kyp-block grn" : "kyp-block orange"}>
-                        <div className="bv">{twoBedVsFmr == null ? '—' : `${twoBedVsFmr >= 0 ? '+' : ''}${twoBedVsFmr}`}<u>%</u></div>
-                        <div><div className="bl">Vs. HUD baseline</div><div className="bd">{twoBedVsFmr == null ? 'Two-bedroom comparison unavailable' : `${money(twoBedMarketRent)} market rent vs ${money(twoBedFmr)} FMR`}</div></div>
-                      </div>
-                      <div className="kyp-block dark">
-                        <div className="bv">{rentcastData.overall.medianDaysOnMarket ?? '—'}<u>days</u></div>
-                        <div><div className="bl">Median days to lease</div><div className="bd">ZIP-level active rental listings</div></div>
-                      </div>
-                    </div>
-                    {compareRows.length >= 2 && <div className="kyp-vs" data-testid="rental-economics-comparison"><div className="vh"><span>Gross rent per year</span><span>Long-term</span><span>Short-term</span><span>Difference</span></div>{compareRows.map(({ bedrooms, longTerm, shortTerm }) => { const ltr = longTerm.medianRent * 12; const str = shortTerm.avgListedPrice && shortTerm.avgBookedNights ? shortTerm.avgListedPrice * shortTerm.avgBookedNights : null; const delta = str != null ? Math.round(((str - ltr) / ltr) * 100) : null; return <div className="vr" key={bedrooms}><span className="nm">{bedroomLabel(bedrooms)}<s>{longTerm.totalListings ?? '—'} listings · {shortTerm.count ?? '—'} listings</s></span><span className="n">{money(ltr)}<s>{money(longTerm.medianRent)}/mo × 12</s></span><span className="n">{money(str)}<s>{shortTerm.avgListedPrice ? money(shortTerm.avgListedPrice) : 'No price'} × {shortTerm.avgBookedNights ?? '—'} booked nights</s></span><span className="d">{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}<s>{delta == null ? 'one side unavailable' : delta >= 0 ? 'short-term gross is higher' : 'long-term gross is higher'}</s></span></div>; })}</div>}
-                    <table className="kyp-dtab"><thead><tr><th>Bedroom</th><th>HUD FMR · FY{fmrData?.fiscalYear || '—'}</th><th>ZIP median</th><th>Within 0.75 mi</th><th>vs FMR</th><th>Median sf</th></tr></thead><tbody>{rentRows.map((row: any) => { const radius = rentcastRadiusData?.byBedroom?.find((item: any) => item.bedrooms === row.bedrooms); const fmr = fmrFor(row.bedrooms); const comp = radius?.medianRent ?? row.medianRent; const delta = fmr && comp ? Math.round((comp - fmr) / fmr * 100) : null; return <tr key={row.bedrooms}><td>{bedroomLabel(row.bedrooms)}</td><td className="base">{money(fmr)}</td><td className="hero">{money(row.medianRent)}</td><td>{money(radius?.medianRent)}</td><td><span className={`vd ${delta != null && delta >= 0 ? 'g' : ''}`}>{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}</span></td><td>{(radius?.medianSqft ?? row.medianSqft)?.toLocaleString?.() || '—'}</td></tr>; })}</tbody></table>
-                    {rentcastData.qualityTiers?.length > 0 && <><KypSubhead className="sub" subsection={undefined}><span className="lbl">2-bedroom quality tiers</span><span className="ct">relative to HUD FMR</span><span className="rule" /></KypSubhead>{rentcastData.qualityTiers.map((tier: any) => <div className="kyp-tier" key={tier.tier}><span className="lab">{tier.label}</span><span className="kyp-tiertrack"><i className="kyp-tierfill" style={{ left: `${Math.max(0, (tier.minRent / (fmrData?.rents.twoBed * 2.4 || 1)) * 100)}%`, width: `${Math.max(4, ((tier.maxRent || tier.minRent * 1.2) - tier.minRent) / (fmrData?.rents.twoBed * 2.4 || 1) * 100)}%`, background: 'var(--kyp-indigo)' }} /></span><span className="rng">{money(tier.minRent)}{tier.maxRent ? `–${money(tier.maxRent)}` : '+'}</span></div>)}</>}
+                    {(() => {
+                      const latestHere = rentcastHistoryData?.items?.[0] ?? null;
+                      const latestMeta = latestHere ? [
+                        latestHere.unit ? `Unit ${latestHere.unit}` : 'At this address',
+                        [
+                          latestHere.bedrooms != null ? (latestHere.bedrooms === 0 ? 'Studio' : `${latestHere.bedrooms} bd`) : null,
+                          latestHere.bathrooms != null ? `${latestHere.bathrooms} ba` : null,
+                        ].filter(Boolean).join(' / ') || null,
+                        latestHere.listedDate
+                          ? new Date(latestHere.listedDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                          : latestHere.removedDate
+                            ? new Date(latestHere.removedDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                            : null,
+                      ].filter(Boolean).join(' · ') : null;
+                      return (
+                        <div className={latestHere ? "kyp-blocks four" : "kyp-blocks"} data-testid="development-rental-blocks">
+                          <div className="kyp-block ind">
+                            <div className="bv">{money(twoBedMarketRent)}<u>/mo</u></div>
+                            <div><div className="bl">Median 2-bed asking rent</div><div className="bd">{twoBedRadius ? 'Within 0.75 mi of the property' : `Across ZIP ${facts?.zipCode || ''}`}</div></div>
+                          </div>
+                          <div className={twoBedVsFmr != null && twoBedVsFmr >= 0 ? "kyp-block grn" : "kyp-block orange"}>
+                            <div className="bv">{twoBedVsFmr == null ? '—' : `${twoBedVsFmr >= 0 ? '+' : ''}${twoBedVsFmr}`}<u>%</u></div>
+                            <div><div className="bl">Vs. HUD baseline</div><div className="bd">{twoBedVsFmr == null ? 'Two-bedroom comparison unavailable' : `${money(twoBedMarketRent)} market rent vs ${money(twoBedFmr)} FMR`}</div></div>
+                          </div>
+                          <div className="kyp-block dark">
+                            <div className="bv">{rentcastData.overall.medianDaysOnMarket ?? '—'}<u>days</u></div>
+                            <div><div className="bl">Median days to lease</div><div className="bd">ZIP-level active rental listings</div></div>
+                          </div>
+                          {latestHere && (
+                            <div className="kyp-block slate" data-testid="latest-location-rental-card">
+                              <div className="bv">{money(latestHere.price)}<u>/mo</u></div>
+                              <div><div className="bl">Most recent listing here</div><div className="bd">{latestMeta}</div></div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {(rentcastHistoryData || isLoadingRentcastHistory) && <>
                       <KypSubhead className="sub" subsection={undefined}>
-                        <span className="lbl">Property rental listing history</span>
+                        <span className="lbl">Rental history at this location</span>
                         <span className="ct">
                           {isLoadingRentcastHistory
-                            ? 'Checking RentCast · last 5 years'
+                            ? 'Checking RentCast'
                             : rentcastHistoryData?.items?.length
-                              ? `RentCast · ${rentcastHistoryData.items.length} listing${rentcastHistoryData.items.length === 1 ? '' : 's'} in last ${rentcastHistoryData.lookbackYears || 5} years`
-                              : 'RentCast · last 5 years'}
+                              ? `RentCast · ${rentcastHistoryData.items.length} recorded listing${rentcastHistoryData.items.length === 1 ? '' : 's'}`
+                              : 'RentCast'}
                         </span>
                         <span className="rule" />
                       </KypSubhead>
                       {isLoadingRentcastHistory ? (
-                        <div className="kyp-method">Checking subject-property and same-building rental listings…</div>
+                        <div className="kyp-method">Checking recorded rental listings at this location…</div>
                       ) : rentcastHistoryData?.items?.length > 0 ? (
                         <table className="kyp-dtab" data-testid="property-rent-history-table">
                           <thead>
                             <tr>
-                              <th>Unit / Scope</th>
-                              <th>Status</th>
+                              <th>Unit</th>
+                              <th>Layout</th>
                               <th>Asking rent</th>
-                              <th>Beds / Baths</th>
+                              <th>Status</th>
                               <th>Listed</th>
                               <th>Removed / DOM</th>
                             </tr>
@@ -10693,18 +10713,22 @@ export default function RunDetail() {
                                 item.bathrooms != null ? `${item.bathrooms} ba` : null,
                                 item.squareFootage ? `${item.squareFootage.toLocaleString()} sf` : null,
                               ].filter(Boolean).join(' · ') || '—';
-                              const scopeLabel = item.matchScope === 'unit'
-                                ? `Unit ${item.unit} (This unit)`
+                              const unitLabel = rentcastHistoryData.unitRequested
+                                ? item.matchScope === 'unit'
+                                  ? `Unit ${item.unit} (This unit)`
+                                  : item.unit
+                                    ? `Unit ${item.unit} (Same building)`
+                                    : 'Building'
                                 : item.unit
-                                  ? `Unit ${item.unit} (Same building)`
-                                  : 'Same building';
+                                  ? `Unit ${item.unit}`
+                                  : 'Building';
                               const isActive = String(item.status || '').toLowerCase() === 'active';
                               return (
-                                <tr key={`${item.unit || 'bldg'}-${item.listedDate || idx}-${item.price}`}>
-                                  <td>{scopeLabel}</td>
-                                  <td><span className={`vd ${isActive ? 'g' : ''}`}>{isActive ? 'Active' : 'Off market'}</span></td>
-                                  <td className="hero">{money(item.price)}/mo</td>
+                                <tr key={`${item.unit || 'bldg'}-${item.listedDate || item.removedDate || idx}-${item.price}`}>
+                                  <td>{unitLabel}</td>
                                   <td>{bedBath}</td>
+                                  <td className="hero">{money(item.price)}/mo</td>
+                                  <td><span className={`vd ${isActive ? 'g' : ''}`}>{isActive ? 'Active' : 'Off market'}</span></td>
                                   <td>{fmtDate(item.listedDate)}</td>
                                   <td>{item.removedDate ? fmtDate(item.removedDate) : '—'}{item.daysOnMarket != null ? ` (${item.daysOnMarket}d)` : ''}</td>
                                 </tr>
@@ -10713,9 +10737,12 @@ export default function RunDetail() {
                           </tbody>
                         </table>
                       ) : (
-                        <div className="kyp-method" data-testid="property-rent-history-empty">No public rental listings recorded for this unit or building in the last 5 years (RentCast).</div>
+                        <div className="kyp-method" data-testid="property-rent-history-empty">No public rental listings recorded at this location (RentCast).</div>
                       )}
                     </>}
+                    {compareRows.length >= 2 && <div className="kyp-vs" data-testid="rental-economics-comparison"><div className="vh"><span>Gross rent per year</span><span>Long-term</span><span>Short-term</span><span>Difference</span></div>{compareRows.map(({ bedrooms, longTerm, shortTerm }) => { const ltr = longTerm.medianRent * 12; const str = shortTerm.avgListedPrice && shortTerm.avgBookedNights ? shortTerm.avgListedPrice * shortTerm.avgBookedNights : null; const delta = str != null ? Math.round(((str - ltr) / ltr) * 100) : null; return <div className="vr" key={bedrooms}><span className="nm">{bedroomLabel(bedrooms)}<s>{longTerm.totalListings ?? '—'} listings · {shortTerm.count ?? '—'} listings</s></span><span className="n">{money(ltr)}<s>{money(longTerm.medianRent)}/mo × 12</s></span><span className="n">{money(str)}<s>{shortTerm.avgListedPrice ? money(shortTerm.avgListedPrice) : 'No price'} × {shortTerm.avgBookedNights ?? '—'} booked nights</s></span><span className="d">{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}<s>{delta == null ? 'one side unavailable' : delta >= 0 ? 'short-term gross is higher' : 'long-term gross is higher'}</s></span></div>; })}</div>}
+                    <table className="kyp-dtab"><thead><tr><th>Bedroom</th><th>HUD FMR · FY{fmrData?.fiscalYear || '—'}</th><th>ZIP median</th><th>Within 0.75 mi</th><th>vs FMR</th><th>Median sf</th></tr></thead><tbody>{rentRows.map((row: any) => { const radius = rentcastRadiusData?.byBedroom?.find((item: any) => item.bedrooms === row.bedrooms); const fmr = fmrFor(row.bedrooms); const comp = radius?.medianRent ?? row.medianRent; const delta = fmr && comp ? Math.round((comp - fmr) / fmr * 100) : null; return <tr key={row.bedrooms}><td>{bedroomLabel(row.bedrooms)}</td><td className="base">{money(fmr)}</td><td className="hero">{money(row.medianRent)}</td><td>{money(radius?.medianRent)}</td><td><span className={`vd ${delta != null && delta >= 0 ? 'g' : ''}`}>{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}</span></td><td>{(radius?.medianSqft ?? row.medianSqft)?.toLocaleString?.() || '—'}</td></tr>; })}</tbody></table>
+                    {rentcastData.qualityTiers?.length > 0 && <><KypSubhead className="sub" subsection={undefined}><span className="lbl">2-bedroom quality tiers</span><span className="ct">relative to HUD FMR</span><span className="rule" /></KypSubhead>{rentcastData.qualityTiers.map((tier: any) => <div className="kyp-tier" key={tier.tier}><span className="lab">{tier.label}</span><span className="kyp-tiertrack"><i className="kyp-tierfill" style={{ left: `${Math.max(0, (tier.minRent / (fmrData?.rents.twoBed * 2.4 || 1)) * 100)}%`, width: `${Math.max(4, ((tier.maxRent || tier.minRent * 1.2) - tier.minRent) / (fmrData?.rents.twoBed * 2.4 || 1) * 100)}%`, background: 'var(--kyp-indigo)' }} /></span><span className="rng">{money(tier.minRent)}{tier.maxRent ? `–${money(tier.maxRent)}` : '+'}</span></div>)}</>}
                     <div className="kyp-method">RentCast medians reflect active asking rents as of the snapshot date (asking rents vary by season). HUD FMR is a conservative annual baseline, not a forecast.
                       {rentcastRadiusData?.fetchedAt && <> Nearby 0.75-mile listings as of {new Date(rentcastRadiusData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 14 days).</>}
                       {rentcastData?.fetchedAt && <> ZIP-level market stats as of {new Date(rentcastData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 30 days).</>}

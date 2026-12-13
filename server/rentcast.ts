@@ -456,7 +456,7 @@ export interface PropertyRentHistoryItem {
 export interface PropertyRentHistoryData {
   address: string;
   unitRequested: string | null;
-  lookbackYears: number;
+  lookbackYears: number | null;
   items: PropertyRentHistoryItem[];
   unitMatchCount: number;
   buildingMatchCount: number;
@@ -531,17 +531,18 @@ export function filterPropertyRentHistory(
   subjectAddress: string,
   rawListings: any[],
   nowMs = Date.now(),
-  lookbackYears = 5,
+  lookbackYears: number | null = null,
 ): { unitRequested: string | null; items: PropertyRentHistoryItem[] } {
   const subject = parseStreetAndUnit(subjectAddress);
   if (!subject) return { unitRequested: null, items: [] };
 
-  const cutoffMs = nowMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000;
+  const cutoffMs = lookbackYears != null
+    ? nowMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000
+    : null;
   const dedup = new Set<string>();
   const items: PropertyRentHistoryItem[] = [];
 
   for (const l of rawListings || []) {
-    if (typeof l?.price !== 'number' || l.price < 300 || l.price > 25000) continue;
     const candidate = parseStreetAndUnit(
       l.addressLine1 || l.formattedAddress || '',
       l.addressLine2,
@@ -551,32 +552,71 @@ export function filterPropertyRentHistory(
     if (candidate.street !== subject.street) continue;
     if (subject.dir && candidate.dir && subject.dir !== candidate.dir) continue;
 
-    const listedDate: string | null = typeof l.listedDate === 'string' ? l.listedDate : null;
-    const removedDate: string | null = typeof l.removedDate === 'string' ? l.removedDate : null;
-    const refDateStr = listedDate || removedDate || (typeof l.lastSeenDate === 'string' ? l.lastSeenDate : null);
-    const refMs = refDateStr ? Date.parse(refDateStr) : NaN;
-    if (Number.isFinite(refMs) && refMs < cutoffMs) continue;
-
     const isUnitMatch = Boolean(subject.unit && candidate.unit && subject.unit === candidate.unit);
     const matchScope: 'unit' | 'building' = isUnitMatch ? 'unit' : 'building';
+    const baseFormatted = l.formattedAddress || [l.addressLine1, l.addressLine2].filter(Boolean).join(', ');
+    const bedrooms = typeof l.bedrooms === 'number' ? l.bedrooms : null;
+    const bathrooms = typeof l.bathrooms === 'number' ? l.bathrooms : null;
+    const squareFootage = typeof l.squareFootage === 'number' ? Math.round(l.squareFootage) : null;
 
-    const dedupKey = `${candidate.unit || ''}|${(listedDate || '').slice(0, 10)}|${l.price}`;
-    if (dedup.has(dedupKey)) continue;
-    dedup.add(dedupKey);
+    // Collect top-level record plus any historical cycles in l.history
+    const entries: Array<{
+      price: number;
+      status: string;
+      listedDate: string | null;
+      removedDate: string | null;
+      daysOnMarket: number | null;
+    }> = [];
 
-    items.push({
-      formattedAddress: l.formattedAddress || [l.addressLine1, l.addressLine2].filter(Boolean).join(', '),
-      unit: candidate.unit,
-      matchScope,
-      status: typeof l.status === 'string' ? l.status : 'Inactive',
-      price: Math.round(l.price),
-      bedrooms: typeof l.bedrooms === 'number' ? l.bedrooms : null,
-      bathrooms: typeof l.bathrooms === 'number' ? l.bathrooms : null,
-      squareFootage: typeof l.squareFootage === 'number' ? Math.round(l.squareFootage) : null,
-      listedDate,
-      removedDate,
-      daysOnMarket: typeof l.daysOnMarket === 'number' ? Math.round(l.daysOnMarket) : null,
-    });
+    if (typeof l?.price === 'number' && l.price >= 300 && l.price <= 25000) {
+      entries.push({
+        price: Math.round(l.price),
+        status: typeof l.status === 'string' ? l.status : 'Inactive',
+        listedDate: typeof l.listedDate === 'string' ? l.listedDate : null,
+        removedDate: typeof l.removedDate === 'string' ? l.removedDate : null,
+        daysOnMarket: typeof l.daysOnMarket === 'number' ? Math.round(l.daysOnMarket) : null,
+      });
+    }
+
+    if (l?.history && typeof l.history === 'object') {
+      for (const [dateKey, ev] of Object.entries<any>(l.history)) {
+        if (!ev || typeof ev.price !== 'number' || ev.price < 300 || ev.price > 25000) continue;
+        const evListed = typeof ev.listedDate === 'string' ? ev.listedDate : (/^\d{4}-\d{2}-\d{2}/.test(dateKey) ? dateKey : null);
+        const evRemoved = typeof ev.removedDate === 'string' ? ev.removedDate : null;
+        entries.push({
+          price: Math.round(ev.price),
+          status: evRemoved ? 'Inactive' : (typeof l.status === 'string' ? l.status : 'Inactive'),
+          listedDate: evListed,
+          removedDate: evRemoved,
+          daysOnMarket: typeof ev.daysOnMarket === 'number' ? Math.round(ev.daysOnMarket) : null,
+        });
+      }
+    }
+
+    for (const entry of entries) {
+      const refDateStr = entry.listedDate || entry.removedDate || (typeof l.lastSeenDate === 'string' ? l.lastSeenDate : null);
+      const refMs = refDateStr ? Date.parse(refDateStr) : NaN;
+      if (cutoffMs != null && Number.isFinite(refMs) && refMs < cutoffMs) continue;
+
+      const dateTag = (entry.listedDate || entry.removedDate || '').slice(0, 10);
+      const dedupKey = `${candidate.unit || ''}|${dateTag}|${entry.price}`;
+      if (dedup.has(dedupKey)) continue;
+      dedup.add(dedupKey);
+
+      items.push({
+        formattedAddress: baseFormatted,
+        unit: candidate.unit,
+        matchScope,
+        status: entry.status,
+        price: entry.price,
+        bedrooms,
+        bathrooms,
+        squareFootage,
+        listedDate: entry.listedDate,
+        removedDate: entry.removedDate,
+        daysOnMarket: entry.daysOnMarket,
+      });
+    }
   }
 
   items.sort((a, b) => {
@@ -596,7 +636,7 @@ export async function getRentcastPropertyHistory(
 ): Promise<PropertyRentHistoryData | null> {
   const subject = parseStreetAndUnit(address);
   if (!subject) return null;
-  const key = `history_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}`.replace(/\s+/g, '_');
+  const key = `history_v2_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}`.replace(/\s+/g, '_');
   return withRentalCacheLock(`property_history:${key}`, client =>
     loadRentcastPropertyHistory(address, lat, lng, key, client),
   );
@@ -644,7 +684,7 @@ async function loadRentcastPropertyHistory(
     const result: PropertyRentHistoryData = {
       address,
       unitRequested,
-      lookbackYears: 5,
+      lookbackYears: null,
       items,
       unitMatchCount: items.filter(i => i.matchScope === 'unit').length,
       buildingMatchCount: items.filter(i => i.matchScope === 'building').length,
