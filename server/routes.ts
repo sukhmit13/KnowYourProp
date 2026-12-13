@@ -9536,6 +9536,25 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
+  // RentCast subject-property & same-building rental listing history (last 5 years)
+  app.get('/api/rentcast/history', async (req, res) => {
+    try {
+      const address = (req.query.address as string || '').trim();
+      const lat = parseFloat(req.query.lat as string);
+      const lng = parseFloat(req.query.lng as string);
+      if (!address || isNaN(lat) || isNaN(lng)) {
+        return res.status(400).json({ error: 'Valid address, lat, and lng required' });
+      }
+      const { getRentcastPropertyHistory } = await import('./rentcast');
+      const result = await getRentcastPropertyHistory(address, lat, lng);
+      if (!result) return res.status(404).json({ error: 'Property rental history unavailable' });
+      res.json(result);
+    } catch (err) {
+      console.error('[RENTCAST HISTORY] Route error:', err);
+      res.status(500).json({ error: 'Error fetching property rental history' });
+    }
+  });
+
   // Upcoming Developments - news and permits, supplemented by bounded DPD Plan Commission applications.
   function haversineDistanceMi(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 3958.8;

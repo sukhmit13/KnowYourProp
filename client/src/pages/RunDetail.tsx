@@ -19,7 +19,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -3004,6 +3004,12 @@ export default function RunDetail() {
     geocode.data?.lat,
     geocode.data?.lon,
     facts?.zipCode,
+  );
+  // RentCast subject-property & same-building rental listing history (last 5 years)
+  const { data: rentcastHistoryData, isLoading: isLoadingRentcastHistory } = useRentcastHistory(
+    run?.address,
+    geocode.data?.lat,
+    geocode.data?.lon,
   );
   // Only fetch Crexi commercial lease data when property is NOT purely residential zoning,
   // OR when user has selected a commercial project use.
@@ -10653,6 +10659,63 @@ export default function RunDetail() {
                     {compareRows.length >= 2 && <div className="kyp-vs" data-testid="rental-economics-comparison"><div className="vh"><span>Gross rent per year</span><span>Long-term</span><span>Short-term</span><span>Difference</span></div>{compareRows.map(({ bedrooms, longTerm, shortTerm }) => { const ltr = longTerm.medianRent * 12; const str = shortTerm.avgListedPrice && shortTerm.avgBookedNights ? shortTerm.avgListedPrice * shortTerm.avgBookedNights : null; const delta = str != null ? Math.round(((str - ltr) / ltr) * 100) : null; return <div className="vr" key={bedrooms}><span className="nm">{bedroomLabel(bedrooms)}<s>{longTerm.totalListings ?? '—'} listings · {shortTerm.count ?? '—'} listings</s></span><span className="n">{money(ltr)}<s>{money(longTerm.medianRent)}/mo × 12</s></span><span className="n">{money(str)}<s>{shortTerm.avgListedPrice ? money(shortTerm.avgListedPrice) : 'No price'} × {shortTerm.avgBookedNights ?? '—'} booked nights</s></span><span className="d">{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}<s>{delta == null ? 'one side unavailable' : delta >= 0 ? 'short-term gross is higher' : 'long-term gross is higher'}</s></span></div>; })}</div>}
                     <table className="kyp-dtab"><thead><tr><th>Bedroom</th><th>HUD FMR · FY{fmrData?.fiscalYear || '—'}</th><th>ZIP median</th><th>Within 0.75 mi</th><th>vs FMR</th><th>Median sf</th></tr></thead><tbody>{rentRows.map((row: any) => { const radius = rentcastRadiusData?.byBedroom?.find((item: any) => item.bedrooms === row.bedrooms); const fmr = fmrFor(row.bedrooms); const comp = radius?.medianRent ?? row.medianRent; const delta = fmr && comp ? Math.round((comp - fmr) / fmr * 100) : null; return <tr key={row.bedrooms}><td>{bedroomLabel(row.bedrooms)}</td><td className="base">{money(fmr)}</td><td className="hero">{money(row.medianRent)}</td><td>{money(radius?.medianRent)}</td><td><span className={`vd ${delta != null && delta >= 0 ? 'g' : ''}`}>{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}</span></td><td>{(radius?.medianSqft ?? row.medianSqft)?.toLocaleString?.() || '—'}</td></tr>; })}</tbody></table>
                     {rentcastData.qualityTiers?.length > 0 && <><KypSubhead className="sub" subsection={undefined}><span className="lbl">2-bedroom quality tiers</span><span className="ct">relative to HUD FMR</span><span className="rule" /></KypSubhead>{rentcastData.qualityTiers.map((tier: any) => <div className="kyp-tier" key={tier.tier}><span className="lab">{tier.label}</span><span className="kyp-tiertrack"><i className="kyp-tierfill" style={{ left: `${Math.max(0, (tier.minRent / (fmrData?.rents.twoBed * 2.4 || 1)) * 100)}%`, width: `${Math.max(4, ((tier.maxRent || tier.minRent * 1.2) - tier.minRent) / (fmrData?.rents.twoBed * 2.4 || 1) * 100)}%`, background: 'var(--kyp-indigo)' }} /></span><span className="rng">{money(tier.minRent)}{tier.maxRent ? `–${money(tier.maxRent)}` : '+'}</span></div>)}</>}
+                    {(rentcastHistoryData || isLoadingRentcastHistory) && <>
+                      <KypSubhead className="sub" subsection={undefined}>
+                        <span className="lbl">Property rental listing history</span>
+                        <span className="ct">
+                          {isLoadingRentcastHistory
+                            ? 'Checking RentCast · last 5 years'
+                            : rentcastHistoryData?.items?.length
+                              ? `RentCast · ${rentcastHistoryData.items.length} listing${rentcastHistoryData.items.length === 1 ? '' : 's'} in last ${rentcastHistoryData.lookbackYears || 5} years`
+                              : 'RentCast · last 5 years'}
+                        </span>
+                        <span className="rule" />
+                      </KypSubhead>
+                      {isLoadingRentcastHistory ? (
+                        <div className="kyp-method">Checking subject-property and same-building rental listings…</div>
+                      ) : rentcastHistoryData?.items?.length > 0 ? (
+                        <table className="kyp-dtab" data-testid="property-rent-history-table">
+                          <thead>
+                            <tr>
+                              <th>Unit / Scope</th>
+                              <th>Status</th>
+                              <th>Asking rent</th>
+                              <th>Beds / Baths</th>
+                              <th>Listed</th>
+                              <th>Removed / DOM</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rentcastHistoryData.items.map((item: any, idx: number) => {
+                              const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+                              const bedBath = [
+                                item.bedrooms != null ? (item.bedrooms === 0 ? 'Studio' : `${item.bedrooms} bd`) : null,
+                                item.bathrooms != null ? `${item.bathrooms} ba` : null,
+                                item.squareFootage ? `${item.squareFootage.toLocaleString()} sf` : null,
+                              ].filter(Boolean).join(' · ') || '—';
+                              const scopeLabel = item.matchScope === 'unit'
+                                ? `Unit ${item.unit} (This unit)`
+                                : item.unit
+                                  ? `Unit ${item.unit} (Same building)`
+                                  : 'Same building';
+                              const isActive = String(item.status || '').toLowerCase() === 'active';
+                              return (
+                                <tr key={`${item.unit || 'bldg'}-${item.listedDate || idx}-${item.price}`}>
+                                  <td>{scopeLabel}</td>
+                                  <td><span className={`vd ${isActive ? 'g' : ''}`}>{isActive ? 'Active' : 'Off market'}</span></td>
+                                  <td className="hero">{money(item.price)}/mo</td>
+                                  <td>{bedBath}</td>
+                                  <td>{fmtDate(item.listedDate)}</td>
+                                  <td>{item.removedDate ? fmtDate(item.removedDate) : '—'}{item.daysOnMarket != null ? ` (${item.daysOnMarket}d)` : ''}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className="kyp-method" data-testid="property-rent-history-empty">No public rental listings recorded for this unit or building in the last 5 years (RentCast).</div>
+                      )}
+                    </>}
                     <div className="kyp-method">RentCast medians reflect active asking rents as of the snapshot date (asking rents vary by season). HUD FMR is a conservative annual baseline, not a forecast.
                       {rentcastRadiusData?.fetchedAt && <> Nearby 0.75-mile listings as of {new Date(rentcastRadiusData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 14 days).</>}
                       {rentcastData?.fetchedAt && <> ZIP-level market stats as of {new Date(rentcastData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 30 days).</>}

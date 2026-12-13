@@ -436,3 +436,226 @@ async function getRentcastRadiusLocked(
     return fallback;
   }
 }
+
+// ---------- Subject-Property Rental Listing History (last 5 years) ----------
+
+export interface PropertyRentHistoryItem {
+  formattedAddress: string;
+  unit: string | null;
+  matchScope: 'unit' | 'building';
+  status: string;
+  price: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  squareFootage: number | null;
+  listedDate: string | null;
+  removedDate: string | null;
+  daysOnMarket: number | null;
+}
+
+export interface PropertyRentHistoryData {
+  address: string;
+  unitRequested: string | null;
+  lookbackYears: number;
+  items: PropertyRentHistoryItem[];
+  unitMatchCount: number;
+  buildingMatchCount: number;
+  fetchedAt: number;
+  isStale?: boolean;
+  refreshError?: string;
+}
+
+const STREET_SUFFIX_RE = /\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|PLACE|PL|COURT|CT|LANE|LN|WAY|WY|PARKWAY|PKWY|TERRACE|TER)\.?$/i;
+const UNIT_EXTRACT_RE = /(?:,?\s+(?:UNIT|APT|APARTMENT|SUITE|STE|FL|FLOOR)\s+|,?\s*#\s*)([A-Z0-9-]+)\b/i;
+
+function normalizeUnitToken(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = String(raw)
+    .toUpperCase()
+    .replace(/^(?:UNIT|APT|APARTMENT|SUITE|STE|FL|FLOOR|#)\s*/i, '')
+    .replace(/^#/, '')
+    .replace(/[^A-Z0-9-]/g, '')
+    .trim();
+  return cleaned || null;
+}
+
+function parseStreetAndUnit(address: string, addressLine2?: string | null): {
+  num: string;
+  dir: string;
+  street: string;
+  unit: string | null;
+} | null {
+  if (!address) return null;
+  // Extract unit from addressLine2 first, otherwise from the street portion before city
+  let unit = normalizeUnitToken(addressLine2);
+  let streetPart = address.trim();
+  // Keep everything before ", Chicago" / ", IL" / state-zip; preserve ", Apt 2" if before city
+  const commaParts = streetPart.split(',').map(s => s.trim()).filter(Boolean);
+  streetPart = commaParts[0] || streetPart;
+  if (!unit && commaParts.length >= 2) {
+    const second = commaParts[1];
+    if (/^(?:UNIT|APT|APARTMENT|SUITE|STE|#)/i.test(second)) {
+      unit = normalizeUnitToken(second);
+    }
+  }
+  const unitInLine1 = streetPart.match(UNIT_EXTRACT_RE);
+  if (unitInLine1) {
+    if (!unit) unit = normalizeUnitToken(unitInLine1[1]);
+    streetPart = streetPart.slice(0, unitInLine1.index).trim();
+  }
+
+  const tokens = streetPart
+    .toUpperCase()
+    .replace(/[.,#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+  if (tokens.length < 2) return null;
+  const num = tokens[0];
+  if (!/^\d+[A-Z]?$/.test(num)) return null;
+
+  const dirMap: Record<string, string> = { N: 'N', NORTH: 'N', S: 'S', SOUTH: 'S', E: 'E', EAST: 'E', W: 'W', WEST: 'W' };
+  let idx = 1;
+  let dir = '';
+  if (dirMap[tokens[idx]]) {
+    dir = dirMap[tokens[idx]];
+    idx++;
+  }
+  const rest = tokens.slice(idx).join(' ').replace(STREET_SUFFIX_RE, '').trim();
+  if (!rest) return null;
+  return { num, dir, street: rest, unit };
+}
+
+export function filterPropertyRentHistory(
+  subjectAddress: string,
+  rawListings: any[],
+  nowMs = Date.now(),
+  lookbackYears = 5,
+): { unitRequested: string | null; items: PropertyRentHistoryItem[] } {
+  const subject = parseStreetAndUnit(subjectAddress);
+  if (!subject) return { unitRequested: null, items: [] };
+
+  const cutoffMs = nowMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000;
+  const dedup = new Set<string>();
+  const items: PropertyRentHistoryItem[] = [];
+
+  for (const l of rawListings || []) {
+    if (typeof l?.price !== 'number' || l.price < 300 || l.price > 25000) continue;
+    const candidate = parseStreetAndUnit(
+      l.addressLine1 || l.formattedAddress || '',
+      l.addressLine2,
+    );
+    if (!candidate) continue;
+    if (candidate.num !== subject.num) continue;
+    if (candidate.street !== subject.street) continue;
+    if (subject.dir && candidate.dir && subject.dir !== candidate.dir) continue;
+
+    const listedDate: string | null = typeof l.listedDate === 'string' ? l.listedDate : null;
+    const removedDate: string | null = typeof l.removedDate === 'string' ? l.removedDate : null;
+    const refDateStr = listedDate || removedDate || (typeof l.lastSeenDate === 'string' ? l.lastSeenDate : null);
+    const refMs = refDateStr ? Date.parse(refDateStr) : NaN;
+    if (Number.isFinite(refMs) && refMs < cutoffMs) continue;
+
+    const isUnitMatch = Boolean(subject.unit && candidate.unit && subject.unit === candidate.unit);
+    const matchScope: 'unit' | 'building' = isUnitMatch ? 'unit' : 'building';
+
+    const dedupKey = `${candidate.unit || ''}|${(listedDate || '').slice(0, 10)}|${l.price}`;
+    if (dedup.has(dedupKey)) continue;
+    dedup.add(dedupKey);
+
+    items.push({
+      formattedAddress: l.formattedAddress || [l.addressLine1, l.addressLine2].filter(Boolean).join(', '),
+      unit: candidate.unit,
+      matchScope,
+      status: typeof l.status === 'string' ? l.status : 'Inactive',
+      price: Math.round(l.price),
+      bedrooms: typeof l.bedrooms === 'number' ? l.bedrooms : null,
+      bathrooms: typeof l.bathrooms === 'number' ? l.bathrooms : null,
+      squareFootage: typeof l.squareFootage === 'number' ? Math.round(l.squareFootage) : null,
+      listedDate,
+      removedDate,
+      daysOnMarket: typeof l.daysOnMarket === 'number' ? Math.round(l.daysOnMarket) : null,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.matchScope !== b.matchScope) return a.matchScope === 'unit' ? -1 : 1;
+    const ta = Date.parse(a.listedDate || a.removedDate || '') || 0;
+    const tb = Date.parse(b.listedDate || b.removedDate || '') || 0;
+    return tb - ta;
+  });
+
+  return { unitRequested: subject.unit, items };
+}
+
+export async function getRentcastPropertyHistory(
+  address: string,
+  lat: number,
+  lng: number,
+): Promise<PropertyRentHistoryData | null> {
+  const subject = parseStreetAndUnit(address);
+  if (!subject) return null;
+  const key = `history_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}`.replace(/\s+/g, '_');
+  return withRentalCacheLock(`property_history:${key}`, client =>
+    loadRentcastPropertyHistory(address, lat, lng, key, client),
+  );
+}
+
+async function loadRentcastPropertyHistory(
+  address: string,
+  lat: number,
+  lng: number,
+  key: string,
+  client: PoolClient,
+): Promise<PropertyRentHistoryData | null> {
+  const cached = await getCached<PropertyRentHistoryData>('property_history', key, client);
+  if (cached) {
+    const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
+    console.log(`[RENTCAST HISTORY] DB cache hit for ${key} (${ageDays}d old)`);
+    return cached;
+  }
+
+  const stale = await getCached<PropertyRentHistoryData>('property_history', key, client, true);
+  const fallback = stale
+    ? { ...stale, isStale: true, refreshError: 'Rental history refresh is unavailable; showing the last retrieved listings.' }
+    : null;
+  if (!API_KEY) return fallback;
+  if (!(await allowRentalProviderAttempt(client, key))) return fallback;
+
+  try {
+    // Omit status filter so RentCast returns both Active and Inactive historical rental listings
+    const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=0.03&limit=100`;
+    console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"`);
+    const res = await fetch(url, {
+      headers: { 'X-Api-Key': API_KEY, accept: 'application/json' },
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (res.status === 429) { console.warn('[RENTCAST HISTORY] Rate limit'); return fallback; }
+    if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST HISTORY] Error ${res.status}`); return fallback; }
+
+    const rawListings: any[] = res.status === 404 ? [] : await res.json();
+    const { unitRequested, items } = filterPropertyRentHistory(
+      address,
+      Array.isArray(rawListings) ? rawListings : [],
+    );
+
+    const result: PropertyRentHistoryData = {
+      address,
+      unitRequested,
+      lookbackYears: 5,
+      items,
+      unitMatchCount: items.filter(i => i.matchScope === 'unit').length,
+      buildingMatchCount: items.filter(i => i.matchScope === 'building').length,
+      fetchedAt: Date.now(),
+    };
+
+    await setCached('property_history', key, result, client);
+    console.log(`[RENTCAST HISTORY] Saved to DB cache for ${key}: ${items.length} matching listings (${result.unitMatchCount} unit, ${result.buildingMatchCount} building)`);
+    return result;
+  } catch (err: any) {
+    console.error('[RENTCAST HISTORY] Error:', err.message);
+    return fallback;
+  }
+}

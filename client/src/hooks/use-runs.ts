@@ -3698,6 +3698,25 @@ export function useRentcastRadius(lat: number | undefined, lng: number | undefin
   });
 }
 
+export function useRentcastHistory(address: string | undefined, lat: number | undefined, lng: number | undefined) {
+  return useQuery<any>({
+    queryKey: ['/api/rentcast/history', address, lat?.toFixed(4), lng?.toFixed(4)],
+    enabled: Boolean(address && typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng)),
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        address: address!,
+        lat: String(lat),
+        lng: String(lng),
+      });
+      const res = await fetch(`/api/rentcast/history?${params}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch property rental history');
+      return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useRelatedParcels(
   address: string | undefined,
   primaryPin: string | null | undefined,
