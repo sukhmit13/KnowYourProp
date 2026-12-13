@@ -10,7 +10,7 @@ export const TEAM_EMAILS = new Set(
     'amandasr@test.com', 'amandaus@test.com',
     'aseemsr@test.com', 'aseemus@test.com',
     'gaurisr@test.com', 'gaurius@test.com',
-    'mullinsr@test.com', 'mullinus@test.com',
+    'mullenus@test.com',
     'marshallsr@test.com', 'marshallus@test.com',
     'daesr@test.com', 'daeus@test.com',
     'sirishsr@test.com', 'sirishus@test.com',

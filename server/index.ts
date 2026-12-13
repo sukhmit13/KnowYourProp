@@ -164,8 +164,7 @@ async function seedTeamAccounts() {
       { email: 'aseemUS@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'gaurisr@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'gaurius@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'mullinsr@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'mullinus@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
+      { email: 'mullenus@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'marshallsr@test.com', password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'marshallus@test.com', password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'daesr@test.com',      password: 'Chicago2026!', plan: 'subscriber'    },
@@ -194,6 +193,16 @@ async function seedTeamAccounts() {
         await db.update(users).set({ plan: acct.plan }).where(sql`LOWER(${users.email}) = ${emailLower}`);
         log(`Account exists: ${emailLower}`, 'express');
       }
+    }
+
+    // Consolidate legacy Mullin accounts into mullenus@test.com without orphaning runs.
+    const legacyMullin = ['mullinsr@test.com', 'mullinus@test.com'];
+    const { runs, chatMessages, compareHistory } = await import("@shared/schema");
+    for (const oldEmail of legacyMullin) {
+      await db.update(runs).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${runs.userId}) = ${oldEmail}`);
+      await db.update(chatMessages).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${chatMessages.userId}) = ${oldEmail}`);
+      await db.update(compareHistory).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${compareHistory.userId}) = ${oldEmail}`);
+      await db.delete(users).where(sql`LOWER(${users.email}) = ${oldEmail}`);
     }
   } catch (err: any) {
     log(`Seed accounts error: ${err.message}`, 'express');
