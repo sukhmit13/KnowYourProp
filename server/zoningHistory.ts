@@ -67,6 +67,8 @@ export interface ZoningHistoryCoverage {
 function normalizeStreetForSearch(address: string): { num: string; dir: string; street: string } | null {
   const cleaned = address
     .replace(/,.*$/, '')
+    .replace(/\s+(?:unit|apt|apartment|suite|ste|floor|fl|bldg|building)\b.*$/i, '')
+    .replace(/\s*#\s*[a-z0-9-]+.*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 
