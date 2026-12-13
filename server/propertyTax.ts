@@ -700,6 +700,30 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   // is returned as-is so ordinary page loads cannot reset its verification timestamp.
   await updateCache(normalizedPin, assessorData, treasurerDataToCache);
 
+  // Race guard: if a background Treasurer scrape finished and saved to the DB
+  // while fetchBuildingCharacteristics was in flight, backgroundScrapes no longer
+  // contains this PIN even though our earlier cachedData snapshot was empty.
+  // Re-read the cache before returning so we never falsely report 'failed'.
+  let latestCached = cachedData;
+  if (!hasUsableTreasurerData(finalTreasurer) && !backgroundScrapes.has(normalizedPin)) {
+    const freshRow = await db.select()
+      .from(propertyTaxCache)
+      .where(eq(propertyTaxCache.pin, normalizedPin))
+      .limit(1);
+    const freshTreasurer = getCachedTreasurerData(freshRow[0]);
+    if (hasUsableTreasurerData(freshTreasurer)) {
+      latestCached = freshRow[0];
+      finalTreasurer = {
+        ...freshTreasurer,
+        paymentStatus: derivePaymentStatus(
+          freshTreasurer.taxYears,
+          freshTreasurer.soldTaxYears == null && freshTreasurer.paymentStatus === 'sold',
+        ),
+      };
+      isStaleResult = false;
+    }
+  }
+
   let apartmentsDisplay = assessorData.apartments;
   if (assessorData.isMultiCard && assessorData.numCards > 1) {
     apartmentsDisplay = `${assessorData.apartments || 'None'} (primary bldg of ${assessorData.numCards})`;
@@ -720,8 +744,8 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     paymentStatus: finalTreasurer?.paymentStatus ?? (backgroundScrapes.has(normalizedPin) ? null : 'unknown'),
     taxYears: finalTreasurer?.taxYears ?? [],
     soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
-    treasurerScrapedAt: cachedData?.treasurerScrapedAt
-      ? cachedData.treasurerScrapedAt.toISOString()
+    treasurerScrapedAt: latestCached?.treasurerScrapedAt
+      ? latestCached.treasurerScrapedAt.toISOString()
       : (needsTreasurerScrape && finalTreasurer ? now.toISOString() : null),
     // Assessor data
     landSquareFeet: assessorData.landSquareFeet,
@@ -735,7 +759,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     stories: assessorData.stories,
     propertyClass: assessorData.propertyClass,
     mailingOwnerName: null,
-    taxMailing: mergeTaxMailing(cachedData?.taxMailingJson, finalTreasurer?.taxMailing),
+    taxMailing: mergeTaxMailing(latestCached?.taxMailingJson, finalTreasurer?.taxMailing),
     ...(coParcelPin ? { coParcelPin, coParcelAddress } : {}),
   };
 

@@ -404,7 +404,15 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
   }
   const detailsPending = documents.some(doc => doc.detailStatus === "pending");
   const detailsUnavailable = documents.some(doc => doc.detailStatus === "unavailable");
-  if ((detailsPending || detailsUnavailable) && overallStatus === "clear") overallStatus = "unknown";
+  // An unavailable detail page on an old mortgage, deed, or release does not
+  // invalidate the Recorder index's lien/foreclosure search; only an unread
+  // potentially adverse filing (lien, foreclosure, litigation, other) leaves
+  // title status unknown.
+  const adverseDetailsUnavailable = documents.some(doc =>
+    doc.detailStatus === "unavailable"
+    && !["mortgage", "deed", "release"].includes(doc.category)
+  );
+  if ((detailsPending || adverseDetailsUnavailable) && overallStatus === "clear") overallStatus = "unknown";
 
   return {
     pin: normalizedPin,
