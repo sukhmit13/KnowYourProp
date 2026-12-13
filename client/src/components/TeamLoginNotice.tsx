@@ -20,13 +20,13 @@ const MESSAGE = `Sukhmit has decided to redesign the site again, capital AGAIN!
 
 I appreciate your help and will reach back out for your feedback as soon as it's ready.`;
 
-const OWNER_EMAIL = "test@test.com";
+const EXEMPT_EMAILS = new Set(["test@test.com", "mullenus@test.com"]);
 const DISMISS_KEY = "kyp_team_notice_v";
 
 function isTeamViewer(email: string | undefined | null): boolean {
   if (!email) return false;
   const lower = email.toLowerCase();
-  return lower.endsWith("@test.com") && lower !== OWNER_EMAIL;
+  return lower.endsWith("@test.com") && !EXEMPT_EMAILS.has(lower);
 }
 
 export default function TeamLoginNotice() {

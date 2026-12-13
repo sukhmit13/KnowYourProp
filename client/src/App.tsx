@@ -71,8 +71,8 @@ function ScrollToTop() {
 }
 
 // Temporary redesign gate: while the redesign is in progress, any signed-in
-// account other than the allowlisted one sees a hold message instead of the app.
-const REDESIGN_GATE_ALLOWED = ["test@test.com"];
+// account other than the allowlisted ones sees a hold message instead of the app.
+const REDESIGN_GATE_ALLOWED = ["test@test.com", "mullenus@test.com"];
 
 function RedesignGate({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
