@@ -4,7 +4,7 @@ export interface IncentivePurpose {
   isCondo?: boolean | null;
 }
 
-const CONDO_UNIT_INAPPLICABLE = new Set(["dda", "tod"]);
+const CONDO_UNIT_INAPPLICABLE_RESIDENTIAL = new Set(["adu", "adopt_landmark", "solar_for_all"]);
 const RENTAL_DEVELOPMENT = new Set(["lihtc", "dda", "qct", "cook_class_9", "ahsap", "aro", "ihda_psh", "ihda_iahtc"]);
 const BUSINESS_INVESTMENT = new Set([
   "ssa", "industrial_corridor", "cook_class_7c", "cook_class_8", "cook_class_c", "cook_class_l",
@@ -40,14 +40,28 @@ export function incentivePurposeAdjustment(key: string, purpose: IncentivePurpos
       };
     }
   }
-  if (purpose.isCondo && CONDO_UNIT_INAPPLICABLE.has(key)) {
-    return {
-      state: 3 as const,
-      badge: "Not for Condo Unit",
-      note: key === "dda"
-        ? "Not applicable to an individual condo unit. Difficult Development Area (DDA) is a LIHTC basis boost for qualifying affordable rental housing developments, not a single condo unit."
-        : "Not applicable to an individual condo unit. Transit-Oriented Development (TOD) provides building-level zoning bonuses (reduced parking, higher FAR/density), not benefits for an individual condo unit.",
-    };
+  if (purpose.isCondo) {
+    if (RENTAL_DEVELOPMENT.has(key)) {
+      return {
+        state: 3 as const,
+        badge: "Not for Condo Unit",
+        note: "Not applicable to an individual residential condo unit. This program or designation applies to qualifying multifamily affordable-housing developments, not a single condo unit.",
+      };
+    }
+    if (BUSINESS_INVESTMENT.has(key)) {
+      return {
+        state: 3 as const,
+        badge: "Not for Condo Unit",
+        note: "Not applicable to an individual residential condo unit. This program or designation applies to commercial, industrial, institutional, nonprofit-operating, or building-level development activity.",
+      };
+    }
+    if (CONDO_UNIT_INAPPLICABLE_RESIDENTIAL.has(key)) {
+      return {
+        state: 3 as const,
+        badge: "Not for Condo Unit",
+        note: "Not applicable to an individual residential condo unit. This program requires building- or lot-level control (such as land, exterior, or roof ownership) rather than an individual condo unit.",
+      };
+    }
   }
   return undefined;
 }

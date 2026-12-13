@@ -15,8 +15,8 @@ The user wants HomeGrown to explain the applicable zone, AMI, household income c
 
 **How to apply:** Distinguish geographic qualification, household income and administrator approval; explain remaining-balance recapture for an early sale or move-out rather than calling the grant unconditionally free money.
 
-For individual condo units (regardless of buyer role such as investor/developer), Difficult Development Area (DDA) and Transit-Oriented Development (TOD) do not apply; keep Chicago Housing Authority (CHA) Opportunity Area applicable in case the owner rents the unit.
+For individual condo units (regardless of buyer role such as investor/developer), building-level, commercial, institutional, nonprofit-operating, and development programs (including DDA, TOD, ADU, Solar for All, Smart Start, IDHS ESG, Homeless Youth, IHDA PSH, IL Arts Council grants, LIHTC/QCT, TIF/SBIF, etc.) do not apply; keep condo-applicable programs such as CHA Opportunity Area, HomeGrown, TaxSmart MCC, and MMRP eligible.
 
-**Why:** The user stated that DDA and TOD do not apply to an individual condo unit while CHA could apply if the owner decides to rent.
+**Why:** The user pointed out that for a residential condo unit, DDA, TOD, ADU, Solar for All, and state institutional/operating grants do not apply, while CHA could apply if the owner decides to rent.
 
-**How to apply:** Screen `dda` and `tod` as Not Applicable (`state: 3`) whenever `isCondo` is true (including class 299) across both server incentive checks and client location-incentive cards, while keeping `cha-opportunity` eligible.
+**How to apply:** Screen all `RENTAL_DEVELOPMENT`, `BUSINESS_INVESTMENT`, and lot/building-control residential programs (`adu`, `adopt_landmark`, `solar_for_all`) as Not Applicable (`state: 3`) whenever `isCondo` is true (including class 299) across both server incentive checks and client location-incentive cards, while keeping `cha-opportunity`, `homegrown`, `taxsmart_mcc`, and `mmrp` eligible.
