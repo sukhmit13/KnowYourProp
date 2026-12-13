@@ -3853,24 +3853,27 @@ export default function RunDetail() {
 
   // ---- Step 6: Permits & Violations header takeaway (computed, not AI) ----
   const dobScan = useMemo(() => {
-    if (!dobDerived || dobDerived.allPermits.length === 0) return null;
-    const d = dobDerived;
-    // Only trust an explicit count from a successful violations response; otherwise unknown (null)
+    const permitsOk = !!permitsData && !(permitsData as any).parseError && !(permitsData as any).apiError;
     const openViol = violationsData && !violationsData.parseError && !violationsData.apiError && typeof violationsData.openViolations === 'number'
       ? violationsData.openViolations
       : null;
+    if (!dobDerived && !permitsOk && openViol == null) return null;
+    const d = dobDerived;
+    const permitCount = d?.allPermits.length ?? 0;
     const fmtK = (n: number) => n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`;
     let headline: string;
-    if (d.totalCost > 0 && d.permitYears) {
+    if (d && permitCount > 0 && d.totalCost > 0 && d.permitYears) {
       headline = `${fmtK(d.totalCost)} of permitted work since ${d.permitYears.earliest}`;
+    } else if (d && permitCount > 0) {
+      headline = `${permitCount} permit${permitCount !== 1 ? 's' : ''} on record${d.permitYears ? `, ${d.permitYears.earliest}–${d.permitYears.latest}` : ''}`;
     } else {
-      headline = `${d.allPermits.length} permit${d.allPermits.length !== 1 ? 's' : ''} on record${d.permitYears ? `, ${d.permitYears.earliest}–${d.permitYears.latest}` : ''}`;
+      headline = 'No permits on record';
     }
     if (openViol === 0) headline += ' — **no open violations**.';
     else if (openViol != null && openViol > 0) headline += ` — **${openViol} open violation${openViol !== 1 ? 's' : ''}**.`;
     else headline += '.';
-    return { headline, openViolations: openViol, notClosedCount: d.notClosedCount };
-  }, [dobDerived, violationsData]);
+    return { headline, openViolations: openViol, notClosedCount: d?.notClosedCount ?? 0 };
+  }, [dobDerived, permitsData, violationsData]);
 
   // Reuse settled property-specific evidence. This roll-up never re-scrapes Recorder
   // documents or fetches citywide counts, and all hooks precede the early returns.
