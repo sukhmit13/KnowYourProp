@@ -104,7 +104,8 @@ export interface IStorage {
   // Compare History
   getCompareHistory(userId: string): Promise<CompareHistory[]>;
   saveCompareHistory(runIds: number[], addresses: string[], projectTypes?: (string | null)[], userId?: string): Promise<CompareHistory>;
-  deleteCompareHistory(id: number): Promise<void>;
+  updateCompareHistoryProjectTypes(id: number, projectTypes: (string | null)[], userId: string): Promise<CompareHistory | null>;
+  deleteCompareHistory(id: number, userId: string): Promise<boolean>;
   clearCompareHistory(userId: string): Promise<void>;
 
   // Tax Cache
@@ -384,16 +385,19 @@ export class DatabaseStorage implements IStorage {
     return entry;
   }
 
-  async updateCompareHistoryProjectTypes(id: number, projectTypes: (string | null)[]): Promise<CompareHistory | null> {
+  async updateCompareHistoryProjectTypes(id: number, projectTypes: (string | null)[], userId: string): Promise<CompareHistory | null> {
     const [updated] = await db.update(compareHistory)
       .set({ projectTypes })
-      .where(eq(compareHistory.id, id))
+      .where(and(eq(compareHistory.id, id), sql`LOWER(${compareHistory.userId}) = ${userId.toLowerCase()}`))
       .returning();
     return updated || null;
   }
 
-  async deleteCompareHistory(id: number): Promise<void> {
-    await db.delete(compareHistory).where(eq(compareHistory.id, id));
+  async deleteCompareHistory(id: number, userId: string): Promise<boolean> {
+    const deleted = await db.delete(compareHistory)
+      .where(and(eq(compareHistory.id, id), sql`LOWER(${compareHistory.userId}) = ${userId.toLowerCase()}`))
+      .returning({ id: compareHistory.id });
+    return deleted.length > 0;
   }
 
   async clearCompareHistory(userId: string): Promise<void> {

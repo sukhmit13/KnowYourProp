@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 const TOKEN_KEY = "kyp_auth_token";
 
@@ -60,11 +60,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (cancelled || sequence !== requestSequence) return;
           if (result.kind === "authenticated") {
             const data = result.data;
-            setUser({ id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null });
+            setUser((prev) => {
+              if (prev && prev.email.toLowerCase() !== String(data.email).toLowerCase()) {
+                queryClient.clear();
+              }
+              return { id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null };
+            });
           } else if (result.kind === "unauthenticated") {
             // Only an explicit authentication rejection clears the durable
             // bearer token and turns a report back into a locked report.
-            setUser(null);
+            setUser((prev) => {
+              if (prev) queryClient.clear();
+              return null;
+            });
             setToken(null);
             try { localStorage.removeItem(TOKEN_KEY); } catch {}
           }
@@ -82,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const storeAuth = (data: AuthUser & { token?: string }) => {
+    queryClient.clear();
     setUser({ id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null });
     if (data.token) {
       setToken(data.token);
@@ -105,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     await apiRequest("POST", "/api/auth/logout", {});
+    queryClient.clear();
     setUser(null);
     setToken(null);
     try { localStorage.removeItem(TOKEN_KEY); } catch {}

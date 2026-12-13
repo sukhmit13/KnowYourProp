@@ -3085,15 +3085,30 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // Validate which run IDs still exist
+  const getRequestUserEmail = async (req: any): Promise<string | null> => {
+    if (req.user?.email) return req.user.email;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith("Bearer ")) {
+      const bearer = await resolveUserFromToken(authHeader.slice(7).trim());
+      if (bearer?.email) return bearer.email;
+    }
+    return null;
+  };
+
+  // Validate which run IDs still exist AND belong to the signed-in user
   app.post('/api/runs/validate', async (req, res) => {
     try {
       const { runIds } = req.body;
       if (!Array.isArray(runIds)) {
         return res.status(400).json({ message: "runIds must be an array" });
       }
+      const userId = await getRequestUserEmail(req);
+      if (!userId) return res.json({ existingIds: [] });
+      const ownerLower = userId.toLowerCase();
       const existingRuns = await storage.getRunsByIds(runIds);
-      const existingIds = existingRuns.map(r => r.id);
+      const existingIds = existingRuns
+        .filter(r => (r.userId ?? '').toLowerCase() === ownerLower)
+        .map(r => r.id);
       res.json({ existingIds });
     } catch (err) {
       console.error('Validate runs error:', err);
@@ -3106,7 +3121,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // Get compare history
   app.get('/api/compare-history', async (req, res) => {
     try {
-      const userId = req.user?.email;
+      const userId = await getRequestUserEmail(req);
       if (!userId) return res.json([]);
       const history = await storage.getCompareHistory(userId);
       res.json(history);
@@ -3119,6 +3134,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // Save compare history
   app.post('/api/compare-history', async (req, res) => {
     try {
+      const userId = await getRequestUserEmail(req);
+      if (!userId) return res.status(401).json({ message: 'Not authenticated' });
       const { runIds, addresses, projectTypes } = req.body;
       if (!Array.isArray(runIds) || !Array.isArray(addresses)) {
         return res.status(400).json({ message: "runIds and addresses must be arrays" });
@@ -3126,7 +3143,14 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (runIds.length < 2) {
         return res.status(400).json({ message: "At least 2 runs required for comparison" });
       }
-      const userId = req.user?.email ?? undefined;
+      const ownerLower = userId.toLowerCase();
+      const existingRuns = await storage.getRunsByIds(runIds);
+      const ownedIds = new Set(
+        existingRuns.filter(r => (r.userId ?? '').toLowerCase() === ownerLower).map(r => r.id)
+      );
+      if (runIds.some((id: number) => !ownedIds.has(id))) {
+        return res.status(404).json({ message: "One or more runs were not found" });
+      }
       const entry = await storage.saveCompareHistory(runIds, addresses, projectTypes, userId);
       res.status(201).json(entry);
     } catch (err) {
@@ -3138,13 +3162,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // Update compare history project uses
   app.patch('/api/compare-history/:id', async (req, res) => {
     try {
+      const userId = await getRequestUserEmail(req);
+      if (!userId) return res.status(401).json({ message: 'Not authenticated' });
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
       const { projectTypes } = req.body;
       if (!Array.isArray(projectTypes)) {
         return res.status(400).json({ message: "projectTypes must be an array" });
       }
-      const updated = await storage.updateCompareHistoryProjectTypes(id, projectTypes);
+      const updated = await storage.updateCompareHistoryProjectTypes(id, projectTypes, userId);
       if (!updated) {
         return res.status(404).json({ message: "History entry not found" });
       }
@@ -3158,9 +3184,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // Delete compare history entry
   app.delete('/api/compare-history/:id', async (req, res) => {
     try {
+      const userId = await getRequestUserEmail(req);
+      if (!userId) return res.status(401).json({ message: 'Not authenticated' });
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-      await storage.deleteCompareHistory(id);
+      const deleted = await storage.deleteCompareHistory(id, userId);
+      if (!deleted) return res.status(404).json({ message: "History entry not found" });
       res.status(204).send();
     } catch (err) {
       console.error('Delete compare history error:', err);
@@ -3171,7 +3200,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // Clear all compare history
   app.delete('/api/compare-history', async (req, res) => {
     try {
-      const userId = req.user?.email;
+      const userId = await getRequestUserEmail(req);
       if (!userId) return res.status(401).json({ message: 'Not authenticated' });
       await storage.clearCompareHistory(userId);
       res.status(204).send();
