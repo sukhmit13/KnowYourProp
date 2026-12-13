@@ -93,11 +93,17 @@ Owner-name lien searches belong with Ownership & Title, but they are separate fr
 
 **How to apply:** Keep the owner-name search and its identity/release caveats as a separate subsection; never roll its results into the property's active-lien count, title-clear badge, or payoff assertion.
 
-Report status badges must distinguish an in-progress check from a completed inconclusive check: use “Checking” during an initial lookup or retry without verified data, and “Status unknown” only after the lookup settles without usable evidence. Retain a verified cached finding during refresh.
+Report status badges must distinguish an in-progress check from a completed inconclusive check: use “Checking” during an initial lookup or retry without verified data. Retain a verified cached finding during refresh.
 
 **Why:** A normal first report load showed “Status unknown” while Recorder records were still being fetched, which suggested the lookup had failed.
 
 **How to apply:** Use the same pending-vs-settled distinction for future section headers and nested status badges. Do not let a missing response masquerade as a clean result or let a pending request mask an already supported adverse finding.
+
+For Ownership & Title specifically, never display a “Status unknown” badge. Use “Potential liens” for any active foreclosure, lis pendens/litigation, or active lien; use “Title clear” when no active adverse filings exist (mortgages alone are fine, and liens/litigation/foreclosures that precede a recent genuine sale are resolved); and show no status badge at all when Recorder results are unavailable.
+
+**Why:** The user explicitly stated: “the title status should not be unknown. If there's a foreclosure, litigation, or lien, it should say 'potential liens.' Obviously, mortgages are fine, but lis pendens are not, and it should not show any status. Title status should be clear if these liens precede any recent sales.”
+
+**How to apply:** Resolve liens as well as foreclosures and lis pendens against the most recent genuine sale. Do not downgrade a verified Recorder index to unknown merely because a document detail page is pending or unavailable.
 
 Unsupported water/utility balance checks are excluded from the report entirely for now, not relocated into Ownership & Title. A current utility-account balance and a Chicago Full Payment Certificate are different evidence types, not interchangeable clearance claims.
 

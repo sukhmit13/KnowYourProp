@@ -2480,7 +2480,8 @@ export default function RunDetail() {
     // (assessor sale history can miss judicial transfers, so a hard "no sale →
     // active forever" rule would false-alarm on decades-old filings)
     const fc = resolveDistress(lienData?.foreclosures ?? [], sales, { ...opts, staleYears: 2 });
-    return { lis, fc, hasForeclosureActive: fc.activeCount > 0 };
+    const liens = resolveDistress(lienData?.liens ?? [], sales, opts);
+    return { lis, fc, liens, hasForeclosureActive: fc.activeCount > 0 };
   }, [lienData, pinLookupData?.saleHistory, derivedOwnerName]);
   // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
   // Auto-build once when the recorder index is in and no resolved snapshot exists yet.
@@ -2572,6 +2573,8 @@ export default function RunDetail() {
     return isNaN(intVal) ? null : intVal;
   })();
 
+  const isCondoUnit = (pinLookupData?.characteristicsData as any)?.isCondo === true
+    || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
@@ -2581,7 +2584,7 @@ export default function RunDetail() {
     parcelUnitCount,
     run?.lastRole,
     run?.lastTransactionType,
-    (pinLookupData?.characteristicsData as any)?.isCondo === true
+    isCondoUnit
   );
 
   // ── Location incentives: single availability→type hierarchy (rebuild) ──
@@ -2656,7 +2659,7 @@ export default function RunDetail() {
       },
     };
     const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
-      role: run?.lastRole, transactionType: run?.lastTransactionType,
+      role: run?.lastRole, transactionType: run?.lastTransactionType, isCondo: isCondoUnit,
     });
     for (const [id, item] of Object.entries(m)) {
       const adjustment = purposeFor(id);
@@ -4328,7 +4331,7 @@ export default function RunDetail() {
   // Only replace findings during the initial fetch, not a refresh with cached data.
   const checkingHeaders: Record<string, boolean> = {
     ownership: isCheckingTitle && !lienDistress?.hasForeclosureActive
-      && !lienDistress?.lis?.activeCount && !(lienData?.activeLienCount ?? 0),
+      && !lienDistress?.lis?.activeCount && !(lienDistress?.liens?.activeCount ?? lienData?.activeLienCount ?? 0),
     propertyTax: isLoadingPropertyTax && !propertyTaxData,
     listing: listingChecking && !listingSnapshot,
     businessLicenses: isLoadingBizLicenseHistory && !bizLicenseHistoryData,
@@ -4521,7 +4524,7 @@ export default function RunDetail() {
       eyebrow: title,
       takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? zoningTakeaway : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "zoningHistory" ? zoningHistoryTakeaway : rowId === "historic" ? historicStatusTakeaway : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
       verdict: checking || rowId === "businessLicenses" ? "context" as const : verdict,
-      badge: currentBadge || fallbackBadge.label,
+      badge: rowId === "ownership" ? (currentBadge || undefined) : (currentBadge || fallbackBadge.label),
       badgeTone: !currentBadge ? fallbackBadge.tone : checking ? "indigo" as const : rowId === "zoning"
         ? zoningPermission === 'permitted' ? "g" as const : zoningPermission ? "o" as const : "indigo" as const
         : rowId === "listing"

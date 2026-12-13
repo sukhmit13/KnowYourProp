@@ -151,16 +151,16 @@ test("Ownership & Title shows Checking while Recorder records are pending", () =
   assert.doesNotMatch(text, /unknown/i);
 });
 
-test("Ownership & Title uses unknown only after an unresolved search completes", () => {
+test("Ownership & Title omits status badge when Recorder search is unresolved", () => {
   for (const lienData of [undefined, { searchFailed: true }]) {
     const section = ownership({ lienData });
-    assert.equal(section?.verdict?.label, "Status unknown");
+    assert.equal(section?.verdict, undefined);
   }
 });
 
 test("Ownership & Title preserves a cached result during refresh", () => {
   const section = ownership({ isLoadingLiens: true, lienData: { activeLienCount: 0, searchVerified: true } });
-  assert.equal(section?.verdict?.label, "No adverse filings found");
+  assert.equal(section?.verdict?.label, "Title clear");
 });
 
 test("Ownership & Title shows Checking during retry of a failed search", () => {
@@ -168,10 +168,20 @@ test("Ownership & Title shows Checking during retry of a failed search", () => {
   assert.equal(section?.verdict?.label, "Checking");
 });
 
+test("Ownership & Title shows Potential liens for foreclosure, lis pendens, or active liens, and Title clear when pre-sale liens resolve", () => {
+  assert.equal(ownership({ lienDistress: { hasForeclosureActive: true } })?.verdict?.label, "Potential liens");
+  assert.equal(ownership({ lienDistress: { lis: { activeCount: 1 } } })?.verdict?.label, "Potential liens");
+  assert.equal(ownership({ lienDistress: { liens: { activeCount: 1 } } })?.verdict?.label, "Potential liens");
+  assert.equal(ownership({
+    lienData: { activeLienCount: 2, searchVerified: true },
+    lienDistress: { hasForeclosureActive: false, lis: { activeCount: 0 }, liens: { activeCount: 0 } },
+  })?.verdict?.label, "Title clear");
+});
+
 test("report scan excludes Pre-Title Check while retaining Ownership & Title evidence", () => {
   const sections = buildScanSections({ lienData: { activeLienCount: 2 } });
   assert.ok(!sections.some(({ id, title }) => id === "debt" || /Pre-Title/i.test(title)));
   assert.deepEqual(sections.find(({ id }) => id === "ownership")?.verdict,
-    { tone: "attention", label: "2 active liens" });
+    { tone: "attention", label: "Potential liens" });
   assert.ok(sections.some(({ id }) => id === "market"));
 });

@@ -14,7 +14,7 @@ test("legacy empty and failed Recorder responses cannot produce clear-title head
     { documents: [], scrapedAt: "2026-11-05", overallStatus: "clear" },
     { documents: [], searchFailed: true, overallStatus: "unknown" },
   ]) {
-    assert.equal(section({ lienData }, "ownership")?.verdict?.label, "Status unknown");
+    assert.equal(section({ lienData }, "ownership")?.verdict, undefined);
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <OwnershipTitleSection pinLookupData={{ pin: "13253200810000" }} lienData={lienData} isDebtSnapshotFetched />

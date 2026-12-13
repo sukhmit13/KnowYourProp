@@ -488,21 +488,22 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   const owner = lienData?.ownerName || latest?.grantee || "Owner not resolved";
   const entity = /LLC|L\.L\.C|TRUST|INC|LP\b/i.test(owner);
   const titleKnown = hasVerifiedRecorderSearch(lienData);
+  const resolvedActiveLiens = lienDistress?.liens?.activeCount;
   const activeLienCount = titleKnown
-    ? Math.max(Number(lienData?.activeLienCount ?? 0), liens.filter(lien => !filingPresentation(lien, lien.extracted).isProceeding).length)
+    ? (typeof resolvedActiveLiens === "number"
+        ? resolvedActiveLiens
+        : Math.max(Number(lienData?.activeLienCount ?? 0), liens.filter(lien => !filingPresentation(lien, lien.extracted).isProceeding).length))
     : null;
   const hasForeclosure = !!lienDistress?.hasForeclosureActive || !!snap?.foreclosure_active;
   const activeLisPendensCount = Number(lienDistress?.lis?.activeCount ?? 0);
-  const titleBadge: [string, string] = hasForeclosure
-    ? ["bad", "Foreclosure"]
-    : activeLisPendensCount > 0
-      ? ["bad", "Lis pendens"]
-      : (activeLienCount ?? 0) > 0
-        ? ["att", `${activeLienCount} active lien${activeLienCount === 1 ? "" : "s"}`]
-        : titleKnown
-          ? !debtSnapshotReady || debtSnapshotOutdated ? ["ctx", "Debt review pending"]
-            : active.length > 0 ? ["att", "Recorded mortgages"] : ["good", "No adverse filings found"]
-          : ["ctx", isLoadingLiens ? "Checking" : "Status unknown"];
+  const hasPotentialLiens = hasForeclosure || activeLisPendensCount > 0 || (activeLienCount ?? 0) > 0;
+  const titleBadge: [string, string] | null = hasPotentialLiens
+    ? ["att", "Potential liens"]
+    : titleKnown
+      ? ["good", "Title clear"]
+      : isLoadingLiens
+        ? ["ctx", "Checking"]
+        : null;
 
   const since = latest?.monthYear || "unknown";
   const recordedPrincipal = debtSnapshotReady && typeof snap?.combined_recorded_debt === "number"
@@ -793,7 +794,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
 
       <KypSubhead subsection={subsections.title}>
         <span className="lbl">Title status</span>
-        <span className={`kyp-pill ${titleBadge[0]}`}>{titleBadge[1]}</span>
+        {titleBadge && <span className={`kyp-pill ${titleBadge[0]}`}>{titleBadge[1]}</span>}
         <span className="rule" />
       </KypSubhead>
       <div>

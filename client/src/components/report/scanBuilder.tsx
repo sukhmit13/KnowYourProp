@@ -60,6 +60,7 @@ export interface ScanCtx {
   lienDistress?: {
     hasForeclosureActive?: boolean;
     lis?: { activeCount?: number };
+    liens?: { activeCount?: number };
   } | null;
   lienData?: {
     activeLienCount?: number;
@@ -90,24 +91,27 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
       : { takeaway: <>Your project likely needs a <em>rezoning</em>.</>, verdict: { tone: "attention", label: "Rezone" } };
 
   // 4 · Ownership & Title — the same priority used inside the section.
-  // Never let co-parcel ownership or a failed recorder search imply clean title.
+  // Foreclosure, lis pendens/litigation, or active liens (not cleared by a
+  // subsequent genuine sale or release) show "Potential liens". Mortgages alone
+  // and pre-sale historical filings show "Title clear". Unverified Recorder
+  // searches show no status badge.
   const activeLisPendens = ctx.lienDistress?.lis?.activeCount ?? 0;
-  const activeLiens = ctx.lienData?.activeLienCount ?? 0;
+  const activeLiens = ctx.lienDistress?.liens?.activeCount ?? ctx.lienData?.activeLienCount ?? 0;
   const titleUnavailable = !hasVerifiedRecorderSearch(ctx.lienData);
   if (ctx.lienDistress?.hasForeclosureActive) {
     dyn.ownership = {
       takeaway: <>An active foreclosure filing needs <em>title review before closing</em>.</>,
-      verdict: { tone: "attention", label: "Foreclosure" },
+      verdict: { tone: "attention", label: "Potential liens" },
     };
   } else if (activeLisPendens > 0) {
     dyn.ownership = {
       takeaway: <><em>Lis pendens is active</em> — confirm the case and release status.</>,
-      verdict: { tone: "attention", label: "Lis pendens" },
+      verdict: { tone: "attention", label: "Potential liens" },
     };
   } else if (activeLiens > 0) {
     dyn.ownership = {
       takeaway: <><em>{activeLiens} active lien{activeLiens === 1 ? "" : "s"}</em> need payoff or release review.</>,
-      verdict: { tone: "attention", label: `${activeLiens} active lien${activeLiens === 1 ? "" : "s"}` },
+      verdict: { tone: "attention", label: "Potential liens" },
     };
   } else if (titleUnavailable && ctx.isLoadingLiens) {
     dyn.ownership = {
@@ -116,16 +120,15 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     };
   } else if (titleUnavailable) {
     dyn.ownership = {
-      takeaway: <>Recorder results could not be verified — <em>title status is unknown</em>.</>,
-      verdict: { tone: "attention", label: "Status unknown" },
+      takeaway: <>Recorder records could not be retrieved for this property.</>,
     };
   } else {
     const cc = ctx.assemblage?.common_control;
     dyn.ownership = {
       takeaway: cc && cc !== "exact"
-        ? <>No active title claim was found; <em>confirm companion-parcel control</em>.</>
+        ? <>No active foreclosure, lis pendens, or lien after the latest sale; <em>confirm companion-parcel control</em>.</>
         : <>No active foreclosure, lis pendens, or property lien was found.</>,
-      verdict: { tone: "context", label: "No adverse filings found" },
+      verdict: { tone: "good", label: "Title clear" },
     };
   }
 
