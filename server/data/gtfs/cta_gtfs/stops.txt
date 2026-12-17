@@ -212,6 +212,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 307,307,"900 W Roosevelt","900 W Roosevelt, Eastbound, Southside of the Street",41.86701396,-87.6494113,0,,1
 310,310,"Roosevelt & Jefferson","Roosevelt & Jefferson, Eastbound, Southwest Corner",41.86712646,-87.64227639,0,,1
 312,312,"Roosevelt & Canal","Roosevelt & Canal, Eastbound, Southeast Corner",41.86714676,-87.63883173,0,,1
+313,313,"327 W Roosevelt","327 W Roosevelt, Eastbound, Southside of the Street",41.86719663,-87.63557818,0,,1
 315,315,"Roosevelt & Clark","Roosevelt & Clark, Eastbound, Southwest Corner",41.86724646,-87.63061186,0,,1
 316,316,"Roosevelt & State","Roosevelt & State, Eastbound, Southeast Corner",41.86729484,-87.6271163,0,,1
 326,326,"327 W Roosevelt","327 W Roosevelt, Westbound, Northside of the Street",41.86742411,-87.63554935,0,,1
@@ -390,8 +391,9 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 654,654,"Chicago & Kilpatrick","Chicago & Kilpatrick, Westbound, Northeast Corner",41.89513797,-87.74342006,0,,1
 656,656,"Chicago & Lamon","Chicago & Lamon, Westbound, Northeast Corner",41.89505781,-87.74809623,0,,1
 658,658,"Chicago & Leclaire","Chicago & Leclaire, Westbound, Northeast Corner",41.89504289,-87.75310502,0,,1
-659,659,"Chicago & Laramie","Chicago & Laramie, Westbound, Northeast Corner",41.89503003,-87.75543937,0,,1
+659,659,"Chicago & Laramie",,41.89503003,-87.75543937,0,,1
 660,660,"Chicago & Lockwood","Chicago & Lockwood, Westbound, Northeast Corner",41.8950092,-87.75797067,0,,1
+661,661,"Chicago & Long","Chicago & Long, Westbound, Northeast Corner",41.89492796,-87.76053641,0,,1
 662,662,"Chicago & Pine","Chicago & Pine, Westbound, Northeast Corner",41.89490718,-87.76346686,0,,1
 668,668,"Grand & Nordica Terminal","Grand & Nordica Terminal, Southbound, Bus Terminal",41.92385977,-87.8019919,0,,1
 669,669,"Grand & Sayre","Grand & Sayre, Eastbound, Southwest Corner",41.92350485,-87.8008568,0,,1
@@ -503,11 +505,11 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 845,845,"Neva & North Ave","Neva & North Ave, Southbound, Northwest Corner",41.90903385,-87.8040158,0,,1
 846,846,"North Ave & Forest","North Ave & Forest, Eastbound, Southwest Corner",41.90884724,-87.80129633,0,,1
 847,847,"North Ave & Kenilworth","North Ave & Kenilworth, Eastbound, Southwest Corner",41.90890785,-87.7981088,0,,1
-848,848,"North Ave & Oak Park","North Ave & Oak Park, Eastbound, Southwest Corner",41.90897814,-87.79517612,0,,1
+848,848,"North Ave & Oak Park",,41.90892447,-87.79524306,0,,1
 849,849,"North Ave & Linden","North Ave & Linden, Eastbound, Southwest Corner",41.9090038,-87.7924564,0,,1
 850,850,"North Ave & East","North Ave & East, Eastbound, Southwest Corner",41.90900385,-87.7901028,0,,1
 851,851,"North Ave & Elmwood","North Ave & Elmwood, Eastbound, Southwest Corner",41.90900864,-87.78748255,0,,1
-852,852,"North Ave & Narragansett","North Ave & Narragansett, Eastbound, Southside of the Street",41.90907058,-87.78511338,0,,1
+852,852,"North Ave & Narragansett",,41.90907058,-87.78511338,0,,1
 854,854,"North Ave & Ridgeland","North Ave & Ridgeland, Eastbound, Southwest Corner",41.90910585,-87.78351072,0,,1
 856,856,"North Ave & Lombard","North Ave & Lombard, Eastbound, Southwest Corner",41.90911768,-87.78091112,0,,1
 860,860,"North Ave & Menard","North Ave & Menard, Eastbound, Southwest Corner",41.90921511,-87.77086667,0,,1
@@ -590,7 +592,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 988,988,"North Ave & Meade","North Ave & Meade, Westbound, Northeast Corner",41.90930361,-87.77747584,0,,1
 989,989,"North Ave & Melvina","North Ave & Melvina, Westbound, Northeast Corner",41.90931877,-87.78000969,0,,1
 990,990,"North Ave & Merrimac","North Ave & Merrimac, Westbound, Northeast Corner",41.9092872,-87.78156899,0,,1
-992,992,"North Ave & Narragansett","North Ave & Narragansett, Westbound, Northeast Corner",41.90927977,-87.78440626,0,,1
+992,992,"North Ave & Narragansett",,41.90927977,-87.78440626,0,,1
 993,993,"North Ave & Nagle","North Ave & Nagle, Westbound, Northeast Corner",41.90922984,-87.78655993,0,,1
 996,996,"North Ave & Natoma","North Ave & Natoma, Westbound, Northwest Corner",41.90917066,-87.79181556,0,,1
 997,997,"North Ave & Oak Park","North Ave & Oak Park, Westbound, Northeast Corner",41.90910866,-87.79450355,0,,1
@@ -793,21 +795,21 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 1249,1249,"Fullerton & Spaulding","Fullerton & Spaulding, Westbound, Northeast Corner",41.92477659,-87.71055245,0,,1
 1250,1250,"Fullerton & Kimball","Fullerton & Kimball, Westbound, Northeast Corner",41.92479423,-87.71187335,0,,1
 1251,1251,"Fullerton & St. Louis","Fullerton & St. Louis, Westbound, Northeast Corner",41.924709,-87.7142355,0,,1
-1252,1252,"Fullerton & Central Park","Fullerton & Central Park, Westbound, Northeast Corner",41.92469324,-87.71686966,0,,1
+1252,1252,"Fullerton & Central Park",,41.92469324,-87.71686966,0,,1
 1253,1253,"Fullerton & Lawndale","Fullerton & Lawndale, Westbound, Northeast Corner",41.92469323,-87.71936867,0,,1
-1255,1255,"Fullerton & Hamlin","Fullerton & Hamlin, Westbound, Northeast Corner",41.92465896,-87.72190855,0,,1
+1255,1255,"Fullerton & Hamlin",,41.92462559,-87.72172384,0,,1
 1256,1256,"Fullerton & Springfield","Fullerton & Springfield, Westbound, Northeast Corner",41.92457902,-87.7242038,0,,1
 1257,1257,"Fullerton & Pulaski","Fullerton & Pulaski, Westbound, Northeast Corner",41.92460499,-87.72659582,0,,1
 1258,1258,"Fullerton & Karlov","Fullerton & Karlov, Westbound, Northside of the Street",41.92452018,-87.72911032,0,,1
 1259,1259,"Fullerton & Keeler","Fullerton & Keeler, Westbound, Northeast Corner",41.9245344,-87.73154575,0,,1
-1260,1260,"Fullerton & Tripp","Fullerton & Tripp, Westbound, Northeast Corner",41.92453539,-87.73281376,0,,1
+1260,1260,"Fullerton & Tripp",,41.92453539,-87.73281376,0,,1
 1261,1261,"Fullerton & Kildare","Fullerton & Kildare, Westbound, Northeast Corner",41.92447166,-87.73395814,0,,1
-1262,1262,"Fullerton & Kostner","Fullerton & Kostner, Westbound, Northeast Corner",41.92446448,-87.73648398,0,,1
+1262,1262,"Fullerton & Kostner",,41.92446796,-87.73640386,0,,1
 1263,1263,"Fullerton & Kilbourn","Fullerton & Kilbourn, Westbound, Northeast Corner",41.92442698,-87.73891985,0,,1
-1264,1264,"Fullerton & Kenton","Fullerton & Kenton, Westbound, Northeast Corner",41.92438876,-87.74128923,0,,1
+1264,1264,"Fullerton & Kenton",,41.92438876,-87.74128923,0,,1
 1265,1265,"Fullerton & Kilpatrick","Fullerton & Kilpatrick, Westbound, Northeast Corner",41.9243588,-87.7437078,0,,1
 1267,1267,"Fullerton & Lamon","Fullerton & Lamon, Westbound, Northeast Corner",41.92426881,-87.7486529,0,,1
-1269,1269,"Fullerton & Leclaire","Fullerton & Leclaire, Westbound, Northeast Corner",41.92422597,-87.75351703,0,,1
+1269,1269,"Fullerton & Leclaire",,41.92422597,-87.75351703,0,,1
 1270,1270,"Fullerton & Laramie","Fullerton & Laramie, Westbound, Northeast Corner",41.92419465,-87.75594439,0,,1
 1271,1271,"Fullerton & Lockwood","Fullerton & Lockwood, Westbound, Northeast Corner",41.92415264,-87.7585794,0,,1
 1272,1272,"Fullerton & Long","Fullerton & Long, Westbound, Northeast Corner",41.92413821,-87.76098806,0,,1
@@ -826,16 +828,16 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 1299,1299,"Fullerton & Linder","Fullerton & Linder, Eastbound, Southside of the Street",41.92395485,-87.76362679,0,,1
 1301,1301,"Fullerton & Lockwood","Fullerton & Lockwood, Eastbound, Southwest Corner",41.92401685,-87.75871179,0,,1
 1302,1302,"Fullerton & Laramie","Fullerton & Laramie, Eastbound, Southwest Corner",41.92404985,-87.75623979,0,,1
-1303,1303,"Fullerton & Leclaire","Fullerton & Leclaire, Eastbound, Southwest Corner",41.92405979,-87.75380526,0,,1
+1303,1303,"Fullerton & Leclaire",,41.92405979,-87.75380526,0,,1
 1304,1304,"Fullerton & Lavergne","Fullerton & Lavergne, Eastbound, Southwest Corner",41.92409368,-87.75133177,0,,1
-1305,1305,"Fullerton & Lamon","Fullerton & Lamon, Eastbound, Southwest Corner",41.92408487,-87.74886441,0,,1
+1305,1305,"Fullerton & Lamon",,41.92408487,-87.74886441,0,,1
 1306,1306,"Fullerton & Cicero","Fullerton & Cicero, Eastbound, Southeast Corner",41.92412034,-87.74650105,0,,1
-1307,1307,"Fullerton & Kilpatrick","Fullerton & Kilpatrick, Eastbound, Southwest Corner",41.92415087,-87.74397941,0,,1
-1308,1308,"Fullerton & Kenton","Fullerton & Kenton, Eastbound, Southside of the Street",41.92425086,-87.74161779,0,,1
+1307,1307,"Fullerton & Kilpatrick",,41.92415087,-87.74397941,0,,1
+1308,1308,"Fullerton & Kenton",,41.92425086,-87.74161779,0,,1
 1309,1309,"Fullerton & Kilbourn","Fullerton & Kilbourn, Eastbound, Southwest Corner",41.92426002,-87.73909321,0,,1
 1310,1310,"Fullerton & Kostner","Fullerton & Kostner, Eastbound, Southwest Corner",41.92431486,-87.73668279,0,,1
 1311,1311,"Fullerton & Kildare","Fullerton & Kildare, Eastbound, Southwest Corner",41.92434486,-87.73423079,0,,1
-1312,1312,"Fullerton & Tripp","Fullerton & Tripp, Eastbound, Southwest Corner",41.92435986,-87.73300779,0,,1
+1312,1312,"Fullerton & Tripp",,41.92435986,-87.73300779,0,,1
 1313,1313,"Fullerton & Keeler","Fullerton & Keeler, Eastbound, Southwest Corner",41.92437486,-87.73178178,0,,1
 1314,1314,"Fullerton & Karlov","Fullerton & Karlov, Eastbound, Southwest Corner",41.92440086,-87.72934278,0,,1
 1315,1315,"Fullerton & Pulaski","Fullerton & Pulaski, Eastbound, Southwest Corner",41.92436138,-87.72696266,0,,1
@@ -988,7 +990,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 1596,1596,"Michigan & 18th Street","Michigan & 18th Street, Southbound, Southwest Corner",41.85765363,-87.62404682,0,,1
 1597,1597,"Michigan & Cullerton","Michigan & Cullerton, Southbound, Southwest Corner",41.85534841,-87.62399841,0,,1
 1598,1598,"Michigan & 21st Street","Michigan & 21st Street, Southbound, Southwest Corner",41.85400371,-87.62396845,0,,1
-1599,1599,"Michigan & Cermak","Michigan & Cermak, Southbound, Southwest Corner",41.8525207,-87.6239148,0,,1
+1599,1599,"Michigan & Cermak",,41.8525207,-87.6239148,0,,1
 1602,1602,"Michigan & 25th Street","Michigan & 25th Street, Southbound, Southwest Corner",41.84716429,-87.62377257,0,,1
 1603,1603,"Michigan & 26th Street","Michigan & 26th Street, Southbound, Southwest Corner",41.84547219,-87.62372217,0,,1
 1604,1604,"Michigan & 28th Street","Michigan & 28th Street, Southbound, Southwest Corner",41.84313628,-87.62366253,0,,1
@@ -1156,6 +1158,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 1855,1855,"Clark & Chestnut","Clark & Chestnut, Southbound, Northwest Corner",41.89809286,-87.63136575,0,,1
 1856,1856,"Clark & Chicago","Clark & Chicago, Southbound, Northwest Corner",41.89679986,-87.63132475,0,,1
 1859,1859,"Clark & Grand","Clark & Grand, Southbound, Northwest Corner",41.89175786,-87.63120275,0,,1
+1864,1864,"Clark & Lake","Clark & Lake, Southbound, Southwest Corner",41.88550885,-87.63104475,0,,1
 1865,1865,"Clark & Randolph","Clark & Randolph, Southbound, Southwest Corner",41.88428526,-87.63103435,0,,1
 1869,1869,"Clark & Adams","Clark & Adams, Southbound, Southwest Corner",41.87907585,-87.63087275,0,,1
 1871,1871,"Clark & Van Buren","Clark & Van Buren, Southbound, Southwest Corner",41.87665236,-87.63084914,0,,1
@@ -1624,6 +1627,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 2543,2543,"Cottage Grove & 41st Street","Cottage Grove & 41st Street, Southbound, Northwest Corner",41.82043676,-87.60682509,0,,1
 2544,2544,"Cottage Grove & 42nd Street","Cottage Grove & 42nd Street, Southbound, Northwest Corner",41.81877785,-87.60683574,0,,1
 2546,2546,"Cottage Grove & 44th Street","Cottage Grove & 44th Street, Southbound, Northwest Corner",41.81514484,-87.60673874,0,,1
+2547,2547,"Cottage Grove & 45th Street","Cottage Grove & 45th Street, Southbound, Northwest Corner",41.81333284,-87.60672874,0,,1
 2548,2548,"Cottage Grove & 46th Street","Cottage Grove & 46th Street, Southbound, Northwest Corner",41.81148484,-87.60668074,0,,1
 2549,2549,"Cottage Grove & 47th Street","Cottage Grove & 47th Street, Southbound, Northwest Corner",41.80965684,-87.60668309,0,,1
 2550,2550,"Cottage Grove & 48th Street","Cottage Grove & 48th Street, Southbound, Northwest Corner",41.80785984,-87.60660074,0,,1
@@ -1708,7 +1712,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 2658,2658,"79th Street & Throop","79th Street & Throop, Westbound, Northside of the Street",41.75054667,-87.65615858,0,,1
 2659,2659,"79th Street & Loomis","79th Street & Loomis, Westbound, Northeast Corner",41.75050185,-87.65844006,0,,1
 2660,2660,"79th Street & Laflin","79th Street & Laflin, Westbound, Northside of the Street",41.75047144,-87.66094489,0,,1
-2661,2661,"79th Street & Ashland","79th Street & Ashland, Westbound, Northeast Corner",41.75043279,-87.66324186,0,,1
+2661,2661,"79th Street & Ashland",,41.75043279,-87.66324186,0,,1
 2662,2662,"79th Street & Paulina","79th Street & Paulina, Westbound, Northeast Corner",41.75046206,-87.66576131,0,,1
 2664,2664,"79th Street & Wolcott","79th Street & Wolcott, Westbound, Northeast Corner",41.75033446,-87.67057011,0,,1
 2666,2666,"79th Street & Hoyne","79th Street & Hoyne, Westbound, Northeast Corner",41.75026083,-87.67539775,0,,1
@@ -2308,7 +2312,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 3514,3514,"Howard & Clyde","Howard & Clyde, Westbound, Northeast Corner",42.01950886,-87.67788781,0,,1
 3515,3515,"Howard & Custer","Howard & Custer, Westbound, Northeast Corner",42.01951002,-87.68028623,0,,1
 3517,3517,"Howard & Ridge","Howard & Ridge, Westbound, Northeast Corner",42.01955977,-87.68440382,0,,1
-3519,3519,"Howard & Western/Asbury",,42.0196067,-87.68999134,0,,1
+3519,3519,"Howard & Western/Asbury","Howard & Western/Asbury, Westbound, Northeast Corner",42.0196067,-87.68999134,0,,1
 3520,3520,"Howard & Ashland","Howard & Ashland, Westbound, Northeast Corner",42.01953026,-87.69317846,0,,1
 3522,3522,"Howard & Dewey","Howard & Dewey, Westbound, Northeast Corner",42.01947471,-87.6961886,0,,1
 3523,3523,"Howard & California/Dodge","Howard & California/Dodge, Westbound, Northeast Corner",42.0194071,-87.69942715,0,,1
@@ -2391,10 +2395,10 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 3611,3611,"Oakton & St. Louis","Oakton & St. Louis, Eastbound, Southside of the Street",42.02620687,-87.71590679,0,,1
 3612,3612,"3450 W Oakton","3450 W Oakton, Eastbound, Southside of the Street",42.02620587,-87.71469979,0,,1
 3613,3613,"Oakton & McCormick","Oakton & McCormick, Eastbound, Southwest Corner",42.02632499,-87.71134094,0,,1
-3614,3614,"2424 W Oakton",,42.02635472,-87.70707555,0,,1
-3615,3615,"2310 W Oakton",,42.02647274,-87.70548849,0,,1
-3616,3616,"Oakton & Hartrey",,42.02641673,-87.70397815,0,,1
-3618,3618,"Oakton & Dodge",,42.02650488,-87.69960779,0,,1
+3614,3614,"2424 W Oakton","2424 W Oakton, Eastbound, Southside of the Street",42.02635472,-87.70707555,0,,1
+3615,3615,"2310 W Oakton","2310 W Oakton, Eastbound, Southside of the Street",42.02647274,-87.70548849,0,,1
+3616,3616,"Oakton & Hartrey","Oakton & Hartrey, Eastbound, Southside of the Street",42.02641673,-87.70397815,0,,1
+3618,3618,"Oakton & Dodge","Oakton & Dodge, Eastbound, Southwest Corner",42.02650488,-87.69960779,0,,1
 3619,3619,"Dodge & Kirk","Dodge & Kirk, Southbound, Westside of the Street",42.02481625,-87.69952898,0,,1
 3620,3620,"Dodge & Mulford","Dodge & Mulford, Southbound, Northwest Corner",42.02304925,-87.69958999,0,,1
 3621,3621,"Dodge & Brummel","Dodge & Brummel, Southbound, Northwest Corner",42.02132566,-87.69958154,0,,1
@@ -3771,7 +3775,9 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 5776,5776,"1700 N Halsted","1700 N Halsted, Southbound, Westside of the Street",41.91182516,-87.64838495,0,,1
 5779,5779,"Halsted & Blackhawk","Halsted & Blackhawk, Southbound, Northwest Corner",41.90866069,-87.64830974,0,,1
 5780,5780,"Halsted & Evergreen","Halsted & Evergreen, Southbound, Northwest Corner",41.9064731,-87.64825969,0,,1
-5782,5782,"Halsted & Division","Halsted & Division, Southbound, Northwest Corner",41.90377758,-87.64818984,0,,1
+5782,5782,"Halsted & Division",,41.90377758,-87.64818984,0,,1
+5788,5788,"Halsted & Erie","Halsted & Erie, Southbound, Northwest Corner",41.89345886,-87.64774976,0,,1
+5790,5790,"Halsted & Milwaukee/Grand (Blue Line)","Halsted & Milwaukee/Grand (Blue Line), Southbound, Northwest Corner",41.89146341,-87.64771442,0,,1
 5792,5792,"Halsted & Fulton Market","Halsted & Fulton Market, Southbound, Northwest Corner",41.88691285,-87.64757776,0,,1
 5799,5799,"Halsted & Jackson","Halsted & Jackson, Southbound, Northwest Corner",41.87807685,-87.64731476,0,,1
 5802,5802,"Halsted & Maxwell","Halsted & Maxwell, Southbound, Northwest Corner",41.86485485,-87.64691475,0,,1
@@ -3787,7 +3793,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 5825,5825,"Halsted & 38th Street","Halsted & 38th Street, Southbound, Northwest Corner",41.82566149,-87.64606269,0,,1
 5827,5827,"Halsted & 41st Street","Halsted & 41st Street, Southbound, Westside of the Street",41.82029255,-87.6459339,0,,1
 5829,5829,"Halsted & 48th Street","Halsted & 48th Street, Southbound, Westside of the Street",41.80708234,-87.64562287,0,,1
-5830,5830,"Halsted & 49th Street","Halsted & 49th Street, Southbound, Westside of the Street",41.80565716,-87.64555797,0,,1
+5830,5830,"Halsted & 49th Street","Halsted & 49th Street, Southbound, Westside of the Street",41.80531548,-87.6454991,0,,1
 5831,5831,"Halsted & 50th Street","Halsted & 50th Street, Southbound, Northwest Corner",41.80347684,-87.64545275,0,,1
 5833,5833,"Halsted & 52nd Street","Halsted & 52nd Street, Southbound, Northwest Corner",41.79984498,-87.64539913,0,,1
 5835,5835,"Halsted & 54th Street","Halsted & 54th Street, Southbound, Northwest Corner",41.79613003,-87.64530482,0,,1
@@ -3850,6 +3856,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 5928,5928,"Halsted & Maxwell","Halsted & Maxwell, Northbound, Southeast Corner",41.86468885,-87.64676975,0,,1
 5931,5931,"Halsted & Monroe","Halsted & Monroe, Northbound, Southeast Corner",41.88038685,-87.64725076,0,,1
 5936,5936,"Halsted & Hubbard","Halsted & Hubbard, Northbound, Northeast Corner",41.89039291,-87.64752596,0,,1
+5941,5941,"Halsted & Chicago","Halsted & Chicago, Northbound, Northeast Corner",41.89672364,-87.64760626,0,,1
 5947,5947,"Halsted & Evergreen","Halsted & Evergreen, Northbound, Southeast Corner",41.90627583,-87.64806044,0,,1
 5950,5950,"Halsted & North Ave","Halsted & North Ave, Northbound, Southeast Corner",41.9108376,-87.64818568,0,,1
 5951,5951,"1700 N Halsted","1700 N Halsted, Northbound, Eastside of the Street",41.91246977,-87.64826155,0,,1
@@ -4026,6 +4033,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 6344,6344,"Racine & Taylor","Racine & Taylor, Northbound, Southeast Corner",41.86931475,-87.6566656,0,,1
 6346,6346,"Racine & Harrison","Racine & Harrison, Northbound, Southeast Corner",41.87415885,-87.65671976,0,,1
 6347,6347,"Harrison & Halsted","Harrison & Halsted, Eastbound, Southwest Corner",41.87427985,-87.64748676,0,,1
+6351,6351,"Canal & Van Buren","Canal & Van Buren, Northbound, Northeast Corner",41.87700785,-87.63944375,0,,1
 6353,6353,"Randolph & Columbus","Randolph & Columbus, Eastbound, Southside of the Street",41.88428685,-87.62082075,0,,1
 6355,6355,"Harbor Drive & Randolph","Harbor Drive & Randolph, Northbound, Eastside of the Street",41.88497317,-87.61507805,0,,1
 6357,6357,"Randolph & Field Blvd","Randolph & Field Blvd, Westbound, Northeast Corner",41.88460886,-87.61709275,0,,1
@@ -4304,6 +4312,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 6836,6836,"16th Street & Springfield","16th Street & Springfield, Westbound, Northeast Corner",41.85896939,-87.72230502,0,,1
 6837,6837,"16th Street & Pulaski","16th Street & Pulaski, Westbound, Northeast Corner",41.85893337,-87.7248163,0,,1
 6838,6838,"16th Street & Karlov","16th Street & Karlov, Westbound, Northeast Corner",41.85891236,-87.72731091,0,,1
+6839,6839,"16th Street & Keeler","16th Street & Keeler, Westbound, Northeast Corner",41.85887074,-87.72970032,0,,1
 6840,6840,"16th Street & Kildare","16th Street & Kildare, Westbound, Northeast Corner",41.8588352,-87.73217586,0,,1
 6841,6841,"16th Street & Kostner","16th Street & Kostner, Westbound, Northeast Corner",41.8588174,-87.73461403,0,,1
 6842,6842,"16th Street & Kilbourn","16th Street & Kilbourn, Westbound, Northeast Corner",41.85881639,-87.73711303,0,,1
@@ -5265,16 +5274,17 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 8735,8735,"Damen & Garfield","Damen & Garfield, Northbound, Northeast Corner",41.79411114,-87.67421247,0,,1
 8736,8736,"Damen & 54th Street","Damen & 54th Street, Northbound, Southeast Corner",41.79566484,-87.67418376,0,,1
 8738,8738,"Damen & 52nd Street","Damen & 52nd Street, Northbound, Southeast Corner",41.79933232,-87.67437563,0,,1
-8739,8739,"Damen & 51st Street","Damen & 51st Street, Northbound, Southeast Corner",41.80113284,-87.67437076,0,,1
+8739,8739,"Damen & 51st Street",,41.80113284,-87.67437076,0,,1
 8740,8740,"Damen & 50th Street","Damen & 50th Street, Northbound, Southeast Corner",41.80295184,-87.67443076,0,,1
 8741,8741,"Damen & 49th Street","Damen & 49th Street, Northbound, Northeast Corner",41.80510484,-87.67449576,0,,1
 8742,8742,"Damen & 48th Street","Damen & 48th Street, Northbound, Southeast Corner",41.80665284,-87.67455376,0,,1
 8749,8749,"Damen & Archer","Damen & Archer, Northbound, Northeast Corner",41.83211741,-87.67525625,0,,1
 8750,8750,"Damen & 33rd Street","Damen & 33rd Street, Northbound, Southeast Corner",41.83394684,-87.67530376,0,,1
 8751,8751,"2559 S Damen","2559 S Damen, Northbound, Southeast Corner",41.84478385,-87.67549776,0,,1
-8752,8752,"2501 S Damen","2501 S Damen, Northbound, Eastside of the Street",41.84648085,-87.67557876,0,,1
+8752,8752,"2501 S Damen",,41.84648085,-87.67557876,0,,1
 8753,8753,"Damen & Blue Island","Damen & Blue Island, Northbound, Northeast Corner",41.84883951,-87.67566105,0,,1
-8755,8755,"2501 S Damen","2501 S Damen, Southbound, Westside of the Street",41.84646501,-87.67578128,0,,1
+8754,8754,"Damen & Blue Island","Damen & Blue Island, Southbound, Northwest Corner",41.84862785,-87.67582576,0,,1
+8755,8755,"2501 S Damen",,41.84646501,-87.67578128,0,,1
 8756,8756,"2608 S Damen","2608 S Damen, Southbound, Westside of the Street",41.84475615,-87.67578285,0,,1
 8757,8757,"Damen & 33rd Street","Damen & 33rd Street, Southbound, Northwest Corner",41.83411184,-87.67544876,0,,1
 8758,8758,"Damen & Archer","Damen & Archer, Southbound, Northwest Corner",41.83192573,-87.67540223,0,,1
@@ -5308,7 +5318,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 8804,8804,"Damen & 86th Street","Damen & 86th Street, Southbound, Northwest Corner",41.73771869,-87.67292288,0,,1
 8805,8805,"Edgewater & Clark","Edgewater & Clark, Eastbound, Southwest Corner",41.98584751,-87.66939243,0,,1
 8815,8815,"Damen & Winona","Damen & Winona, Southbound, Westside of the Street",41.97471187,-87.67941577,0,,1
-8816,8816,"Damen & Argyle","Damen & Argyle, Southbound, Northwest Corner",41.97247787,-87.67937077,0,,1
+8816,8816,"Damen & Argyle",,41.97247787,-87.67937077,0,,1
 8817,8817,"Damen & Ainslie","Damen & Ainslie, Southbound, Northwest Corner",41.97065887,-87.67931577,0,,1
 8819,8819,"Damen & Eastwood (Brown Line)","Damen & Eastwood (Brown Line), Southbound, Northwest Corner",41.96609187,-87.67918277,0,,1
 8820,8820,"Damen & Wilson","Damen & Wilson, Southbound, Northwest Corner",41.96520128,-87.67917852,0,,1
@@ -5345,32 +5355,32 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 8858,8858,"Damen & Chicago","Damen & Chicago, Southbound, Northwest Corner",41.89601785,-87.67710377,0,,1
 8859,8859,"Damen & Huron","Damen & Huron, Southbound, Northwest Corner",41.89419385,-87.67705477,0,,1
 8860,8860,"Damen & Ohio","Damen & Ohio, Southbound, Northwest Corner",41.89235585,-87.67700476,0,,1
-8862,8862,"Damen & Hubbard","Damen & Hubbard, Southbound, Northwest Corner",41.88980985,-87.67693577,0,,1
+8862,8862,"Damen & Hubbard",,41.88980985,-87.67693577,0,,1
 8863,8863,"Damen & Carroll","Damen & Carroll, Southbound, Northwest Corner",41.88776385,-87.67687776,0,,1
-8864,8864,"Damen & Fulton","Damen & Fulton, Southbound, Northwest Corner",41.88685885,-87.67685476,0,,1
+8864,8864,"Damen & Fulton",,41.88685885,-87.67685476,0,,1
 8872,8872,"Damen & Harrison","Damen & Harrison, Southbound, Northwest Corner",41.87413445,-87.6765559,0,,1
 8873,8873,"Damen & Ogden","Damen & Ogden, Southbound, Northwest Corner",41.87282349,-87.676547,0,,1
 8874,8874,"Damen & Polk","Damen & Polk, Southbound, Northwest Corner",41.87161217,-87.67649684,0,,1
 8875,8875,"V.A. Medical Center","V.A. Medical Center, Southbound, Westside of the Street",41.87023539,-87.67642569,0,,1
-8876,8876,"Damen & Taylor","Damen & Taylor, Southbound, Northwest Corner",41.86923783,-87.67638373,0,,1
+8876,8876,"Damen & Taylor",,41.86923783,-87.67638373,0,,1
 8878,8878,"Damen & Roosevelt","Damen & Roosevelt, Southbound, Northwest Corner",41.86699557,-87.67641205,0,,1
 8880,8880,"Damen & 13th Street","Damen & 13th Street, Southbound, Northwest Corner",41.86501085,-87.67627376,0,,1
 8881,8881,"Damen & Hastings","Damen & Hastings, Southbound, Northwest Corner",41.86406385,-87.67624776,0,,1
-8882,8882,"Damen & 14th Street","Damen & 14th Street, Southbound, Northwest Corner",41.86317685,-87.67622276,0,,1
+8882,8882,"Damen & 14th Street",,41.86317685,-87.67622276,0,,1
 8883,8883,"Damen & 17th Street","Damen & 17th Street, Southbound, Southwest Corner",41.85842948,-87.67610327,0,,1
 8884,8884,"Damen & 18th Street","Damen & 18th Street, Southbound, Northwest Corner",41.85775679,-87.67609098,0,,1
 8885,8885,"Damen & 19th Street","Damen & 19th Street, Southbound, Northwest Corner",41.85590385,-87.67602376,0,,1
 8888,8888,"Damen & Cermak","Damen & Cermak, Southbound, Northwest Corner",41.85228729,-87.67593725,0,,1
 8889,8889,"Damen & 23rd Street","Damen & 23rd Street, Southbound, Northwest Corner",41.85044385,-87.67586776,0,,1
-8890,8890,"Damen & Coulter","Damen & Coulter, Southbound, Northwest Corner",41.84953785,-87.67585276,0,,1
+8890,8890,"Damen & Coulter",,41.84953785,-87.67585276,0,,1
 8891,8891,"Damen & 23rd Street","Damen & 23rd Street, Northbound, Southeast Corner",41.85027885,-87.67572276,0,,1
 8895,8895,"Damen & 19th Street","Damen & 19th Street, Northbound, Southeast Corner",41.85573785,-87.67587876,0,,1
 8896,8896,"Damen & 18th Street","Damen & 18th Street, Northbound, Southeast Corner",41.85757067,-87.67591956,0,,1
 8897,8897,"Damen & 17th Street","Damen & 17th Street, Northbound, Southeast Corner",41.85848285,-87.67594876,0,,1
-8898,8898,"Damen & 14th Street","Damen & 14th Street, Northbound, Northeast Corner",41.86327185,-87.67607576,0,,1
+8898,8898,"Damen & 14th Street",,41.86327185,-87.67607576,0,,1
 8899,8899,"Damen & Hastings","Damen & Hastings, Northbound, Southeast Corner",41.86389785,-87.67610176,0,,1
 8900,8900,"Damen & 13th Street","Damen & 13th Street, Northbound, Southeast Corner",41.86484485,-87.67612776,0,,1
-8901,8901,"Damen & Roosevelt","Damen & Roosevelt, Northbound, Southeast Corner",41.86653663,-87.67615574,0,,1
+8901,8901,"Damen & Roosevelt",,41.86653663,-87.67615574,0,,1
 8902,8902,"Damen & Roosevelt","Damen & Roosevelt, Northbound, Northeast Corner",41.86720399,-87.67609734,0,,1
 8904,8904,"Damen & Taylor","Damen & Taylor, Northbound, Southeast Corner",41.86902342,-87.67622274,0,,1
 8905,8905,"Damen & Polk","Damen & Polk, Northbound, Southeast Corner",41.87139751,-87.67628417,0,,1
@@ -5380,9 +5390,9 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 8911,8911,"Damen & Warren","Damen & Warren, Northbound, Southeast Corner",41.8820996,-87.67657328,0,,1
 8912,8912,"Damen & Washington","Damen & Washington, Northbound, Southeast Corner",41.88306785,-87.67661076,0,,1
 8913,8913,"Damen & Lake (Green Line)","Damen & Lake (Green Line), Northbound, Southeast Corner",41.88489785,-87.67666076,0,,1
-8914,8914,"Damen & Fulton","Damen & Fulton, Northbound, Southeast Corner",41.88669385,-87.67670976,0,,1
+8914,8914,"Damen & Fulton",,41.88669385,-87.67670976,0,,1
 8915,8915,"Damen & Carroll","Damen & Carroll, Northbound, Southeast Corner",41.88759785,-87.67673176,0,,1
-8916,8916,"Damen & Hubbard","Damen & Hubbard, Northbound, Southeast Corner",41.88964385,-87.67679076,0,,1
+8916,8916,"Damen & Hubbard",,41.88964385,-87.67679076,0,,1
 8917,8917,"Damen & Grand","Damen & Grand, Northbound, Southeast Corner",41.89073585,-87.67681976,0,,1
 8918,8918,"Damen & Ohio","Damen & Ohio, Northbound, Southeast Corner",41.89219085,-87.67685977,0,,1
 8919,8919,"Damen & Huron","Damen & Huron, Northbound, Southeast Corner",41.89402885,-87.67690976,0,,1
@@ -8043,26 +8053,26 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 12633,12633,"Addison & Pittsburgh","Addison & Pittsburgh, Westbound, Northeast Corner",41.94497461,-87.83267762,0,,1
 12635,12635,"Addison & Pontiac","Addison & Pontiac, Westbound, Northeast Corner",41.94485881,-87.83512029,0,,1
 12637,12637,"Central Street & Broadway/Poplar","Central Street & Broadway/Poplar, Westbound, Northeast Corner",42.06442025,-87.69796194,0,,1
-12639,12639,"Central Street & Girard (Purple Line)",,42.06417045,-87.6858232,0,,1
+12639,12639,"Central Street & Girard (Purple Line)","Central Street & Girard (Purple Line), Eastbound, Southside of the Street",42.06417045,-87.6858232,0,,1
 12640,12640,"Central Street & Girard (Purple Line)","Central Street & Girard (Purple Line), Westbound, Northwest Corner",42.06425231,-87.6854749,0,,1
 12642,12642,"Central Street & Green Bay Rd","Central Street & Green Bay Rd, Eastbound, Southwest Corner",42.06426733,-87.69896922,0,,1
 12643,12643,"Central Street & Prospect","Central Street & Prospect, Westbound, Northeast Corner",42.06470807,-87.72547405,0,,1
 12644,12644,"Chicago Avenue & Dempster (Purple Line)",,42.04131506,-87.68068668,0,,1
 12647,12647,"Chicago Avenue & South Blvd (Purple Line)",,42.0274359,-87.67834881,0,,1
-12665,12665,"Emerson & Maple",,42.05222146,-87.68485577,0,,1
+12665,12665,"Emerson & Maple","Emerson & Maple, Westbound, Northwest Corner",42.05222146,-87.68485577,0,,1
 12675,12675,"Maple & Church","Maple & Church, Northbound, Northeast Corner",42.04886824,-87.68469578,0,,1
 12679,12679,"Church & Asbury",,42.04845588,-87.69037678,0,,1
 12680,12680,"Church & Maple",,42.04840918,-87.68506396,0,,1
 12682,12682,"Church & Ridge",,42.04845423,-87.68864029,0,,1
 12686,12686,"Davis & Maple","Davis & Maple, Westbound, Northeast Corner",42.04713058,-87.68474942,0,,1
 12687,12687,"Davis & Oak","Davis & Oak, Westbound, Northeast Corner",42.04712062,-87.68661563,0,,1
-12689,12689,"Ridge & Church",,42.04839342,-87.68871911,0,,1
+12689,12689,"Ridge & Church","Ridge & Church, Northbound, Southeast Corner",42.04839342,-87.68871911,0,,1
 12691,12691,"Ridge & Davis","Ridge & Davis, Southbound, Southwest Corner",42.04703035,-87.68884661,0,,1
 12692,12692,"Ridge & Grove","Ridge & Grove, Southbound, Northwest Corner",42.04570509,-87.68873021,0,,1
 12693,12693,"Ridge & Grove","Ridge & Grove, Northbound, Southeast Corner",42.0455574,-87.6884633,0,,1
 12697,12697,"Dodge & Emerson","Dodge & Emerson, Northbound, Southeast Corner",42.0520022,-87.69877236,0,,1
 12699,12699,"Dodge & Main","Dodge & Main, Southbound, Northwest Corner",42.03398017,-87.69944306,0,,1
-12701,12701,"Central Street & Crawford","Central Street & Crawford, Eastbound, Southwest Corner",42.0644251,-87.72754153,0,,1
+12701,12701,"Central Street & Crawford","Central Street & Crawford, Eastbound, Southwest Corner",42.06454112,-87.72755384,0,,1
 12702,12702,"Central Street & Crawford","Central Street & Crawford, Westbound, Northeast Corner",42.06467756,-87.72713487,0,,1
 12703,12703,"Chicago Avenue & Main (Purple Line)",,42.03403395,-87.6794485,0,,1
 12708,12708,"Church & Benson","Church & Benson, Eastbound, Southwest Corner",42.04845599,-87.68349865,0,,1
@@ -8350,16 +8360,16 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14096,14096,"Paulina & Howard Terminal","Paulina & Howard Terminal, Northbound, Bus Terminal",42.01897342,-87.67316822,0,,1
 14097,14097,"Paulina & Howard Terminal","Paulina & Howard Terminal, Northbound, Bus Terminal",42.01875049,-87.67291177,0,,1
 14100,14100,"Avenue O & 134th Street","Avenue O & 134th Street, Northbound, Northeast Corner",41.65190171,-87.53981168,0,,1
-14101,14101,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96978541,-87.7617456,0,41280,1
-14102,14102,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96985713,-87.76185604,0,41280,1
-14103,14103,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96981557,-87.76178458,0,41280,1
-14104,14104,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96975449,-87.76169645,0,41280,1
-14105,14105,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97033044,-87.76231427,0,41280,1
-14106,14106,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97027842,-87.76236099,0,41280,1
-14107,14107,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97023741,-87.76240229,0,41280,1
-14108,14108,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97045762,-87.76218193,0,41280,1
-14109,14109,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96969213,-87.76158466,0,41280,1
-14110,14110,"Jefferson Park Transit Center","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96972548,-87.76164351,0,41280,1
+14101,14101,"Jefferson Park Transit Center (Stop K)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96978541,-87.7617456,0,41280,1
+14102,14102,"Jefferson Park Transit Center (Stop H)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96985713,-87.76185604,0,41280,1
+14103,14103,"Jefferson Park Transit Center (Stop J)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96981557,-87.76178458,0,41280,1
+14104,14104,"Jefferson Park Transit Center (Stop L)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96975449,-87.76169645,0,41280,1
+14105,14105,"Jefferson Park Transit Center (Stop D)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97033044,-87.76231427,0,41280,1
+14106,14106,"Jefferson Park Transit Center (Stop E)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97027842,-87.76236099,0,41280,1
+14107,14107,"Jefferson Park Transit Center (Stop F)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97023741,-87.76240229,0,41280,1
+14108,14108,"Jefferson Park Transit Center (Stop A)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.97045762,-87.76218193,0,41280,1
+14109,14109,"Jefferson Park Transit Center (Stop N)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96969213,-87.76158466,0,41280,1
+14110,14110,"Jefferson Park Transit Center (Stop M)","Jefferson Park Transit Center, Southwestbound, Bus Terminal",41.96972548,-87.76164351,0,41280,1
 14116,14116,"Midway Orange Line Station","Midway Orange Line Station, Southwestbound, Bus Terminal",41.78647285,-87.73882768,0,,1
 14118,14118,"Midway Orange Line Station","Midway Orange Line Station, Southwestbound, Bus Terminal",41.78655971,-87.73876889,0,,1
 14120,14120,"Midway Orange Line Station","Midway Orange Line Station, Southwestbound, Bus Terminal",41.78627385,-87.73897138,0,,1
@@ -8405,6 +8415,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14205,14205,"Taylor & Damen","Taylor & Damen, Westbound, Northwest Corner",41.86916856,-87.67683859,0,,1
 14206,14206,"Ogden & Taylor","Ogden & Taylor, Southwestbound, Northwest Corner",41.86868264,-87.68147465,0,,1
 14207,14207,"Ogden & Roosevelt","Ogden & Roosevelt, Southwestbound, Northeast Corner",41.86703597,-87.68344724,0,,1
+14210,14210,"Canal & Harrison","Canal & Harrison, Northbound, Northeast Corner",41.87463533,-87.63951055,0,,1
 14219,14219,"Cicero & 16th Street","Cicero & 16th Street, Southbound, Southwest Corner",41.85847695,-87.74462623,0,,1
 14222,14222,"Wacker (Upper) & Columbus","Wacker (Upper) & Columbus, Westbound, Northside of the Street",41.88809797,-87.6208499,0,,1
 14223,14223,"Wacker (Upper) & State","Wacker (Upper) & State, Eastbound, Southeast Corner",41.88675423,-87.62762805,0,,1
@@ -8427,7 +8438,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14263,14263,"Ridge & Lee","Ridge & Lee, Southbound, Northwest Corner",42.03594755,-87.68732855,0,,1
 14266,14266,"Ridge & Crain","Ridge & Crain, Northbound, Southeast Corner",42.03927859,-87.6876786,0,,1
 14267,14267,"Ridge & Crain","Ridge & Crain, Southbound, Northwest Corner",42.039489,-87.68809515,0,,1
-14270,14270,"Ridge & Lake",,42.04404176,-87.68832822,0,,1
+14270,14270,"Ridge & Lake","Ridge & Lake, Northbound, Southeast Corner",42.04404176,-87.68832822,0,,1
 14271,14271,"Ridge & Lake","Ridge & Lake, Southbound, Northwest Corner",42.04430359,-87.6886396,0,,1
 14280,14280,"Central Street & Asbury","Central Street & Asbury, Westbound, Northeast Corner",42.06428511,-87.68930562,0,,1
 14285,14285,"Central Street & Bennett","Central Street & Bennett, Westbound, Northeast Corner",42.06455858,-87.71051751,0,,1
@@ -8451,8 +8462,8 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14363,14363,"Dodge & Cleveland","Dodge & Cleveland, Southbound, Northwest Corner",42.03025191,-87.69935817,0,,1
 14364,14364,"Dodge & Monroe","Dodge & Monroe, Northbound, Southeast Corner",42.0305955,-87.69924983,0,,1
 14367,14367,"Dodge & Washington","Dodge & Washington, Northbound, Southeast Corner",42.03257314,-87.69925527,0,,1
-14370,14370,"Dodge & Greenleaf","Dodge & Greenleaf, Northbound, Southeast Corner",42.03736836,-87.69901462,0,,1
-14371,14371,"Dodge & Greenleaf","Dodge & Greenleaf, Southbound, Northwest Corner",42.03747914,-87.69924437,0,,1
+14370,14370,"Dodge & Greenleaf",,42.03738017,-87.69909214,0,,1
+14371,14371,"Dodge & Greenleaf","Dodge & Greenleaf, Southbound, Northwest Corner",42.03763243,-87.69934085,0,,1
 14372,14372,"Dodge & Crain","Dodge & Crain, Northbound, Southeast Corner",42.0391988,-87.6990174,0,,1
 14374,14374,"Dodge & Dempster","Dodge & Dempster, Northbound, Southeast Corner",42.04095103,-87.69902096,0,,1
 14378,14378,"Green Bay Rd & Lincoln","Green Bay Rd & Lincoln, Northwestbound, Southeast Corner",42.06205791,-87.69670513,0,,1
@@ -8529,7 +8540,8 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14521,14521,"Chicago & Oakley","Chicago & Oakley, Westbound, Northwest Corner",41.89586726,-87.68468148,0,,1
 14522,14522,"Chicago & Kedzie","Chicago & Kedzie, Westbound, Northwest Corner",41.89563745,-87.70674365,0,,1
 14523,14523,"Chicago & Hamlin","Chicago & Hamlin, Westbound, Northwest Corner",41.89549592,-87.72135562,0,,1
-14525,14525,"Chicago & Long","Chicago & Long, Westbound, Northwest Corner",41.89493932,-87.76074754,0,,1
+14524,14524,"Chicago & Laramie","Chicago & Laramie, Westbound, Northwest Corner",41.89500567,-87.75599536,0,,1
+14525,14525,"Chicago & Long",,41.89493932,-87.76074754,0,,1
 14526,14526,"75th Street & Exchange","75th Street & Exchange, Eastbound, Southeast Corner",41.75929782,-87.55956776,0,,1
 14527,14527,"Western & Foster","Western & Foster, Northbound, Northeast Corner",41.97611365,-87.68902061,0,,1
 14528,14528,"LaSalle & Kinzie","LaSalle & Kinzie, Northbound, Northeast Corner",41.88938348,-87.63237443,0,,1
@@ -8634,7 +8646,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14672,14672,"Howard & Bosworth","Howard & Bosworth, Eastbound, Southeast Corner",42.01932034,-87.66932854,0,,1
 14674,14674,"Dempster & Dewey","Dempster & Dewey, Eastbound, Southwest Corner",42.04109536,-87.69612645,0,,1
 14676,14676,"Dempster & Wesley","Dempster & Wesley, Eastbound, Southwest Corner",42.04119129,-87.69216943,0,,1
-14681,14681,"Central Street & Ridge",,42.06417788,-87.68329578,0,,1
+14681,14681,"Central Street & Ridge","Central Street & Ridge, Westbound, Northeast Corner",42.06417788,-87.68329578,0,,1
 14682,14682,"Central Street & Hartrey","Central Street & Hartrey, Westbound, Northside of the Street",42.06444533,-87.70328021,0,,1
 14683,14683,"Central Street & Ewing","Central Street & Ewing, Westbound, Northeast Corner",42.06458001,-87.71243067,0,,1
 14684,14684,"Central Street & Lincolnwood","Central Street & Lincolnwood, Westbound, Northeast Corner",42.06458217,-87.71501741,0,,1
@@ -8643,7 +8655,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14687,14687,"Central Street & Lincolnwood","Central Street & Lincolnwood, Eastbound, Southwest Corner",42.06439788,-87.71557579,0,,1
 14688,14688,"Central Street & Hartrey","Central Street & Hartrey, Eastbound, Southwest Corner",42.0642728,-87.70356436,0,,1
 14689,14689,"Central Street & Eastwood","Central Street & Eastwood, Eastbound, Southwest Corner",42.06422281,-87.69582436,0,,1
-14690,14690,"Central Street & Ridge",,42.06411282,-87.68371436,0,,1
+14690,14690,"Central Street & Ridge","Central Street & Ridge, Eastbound, Southwest Corner",42.06411282,-87.68371436,0,,1
 14692,14692,"Chicago Avenue & Davis",,42.0463185,-87.67968372,0,,1
 14693,14693,"Davis & Orrington",,42.04674965,-87.68143844,0,,1
 14696,14696,"Old Orchard Rd & Lavergne",,42.06244537,-87.75158979,0,,1
@@ -8665,7 +8677,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14752,14752,"Touhy & Kedzie","Touhy & Kedzie, Westbound, Northwest Corner",42.01193637,-87.70942413,0,,1
 14754,14754,"Chicago Avenue & Greenwood",,42.04271619,-87.68064272,0,,1
 14755,14755,"Irving Park & Pacific","Irving Park & Pacific, Eastbound, Southwest Corner",41.95223224,-87.8270572,0,,1
-14756,14756,"Oak & Church",,42.04844679,-87.68663839,0,,1
+14756,14756,"Oak & Church","Oak & Church, Northbound, Southeast Corner",42.04844679,-87.68663839,0,,1
 14757,14757,"E Hyde Park & Drexel","E Hyde Park & Drexel, Westbound, Northwest Corner",41.80234123,-87.60454914,0,,1
 14760,14760,"Michigan & 16th Street","Michigan & 16th Street, Northbound, Northeast Corner",41.8605098,-87.62388583,0,,1
 14761,14761,"State & 18th Street","State & 18th Street, Northbound, Northeast Corner",41.85815324,-87.62707729,0,,1
@@ -8811,7 +8823,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 14956,14956,"Madison & Central","Madison & Central, Eastbound, Southeast Corner",41.88014884,-87.76461767,0,,1
 14958,14958,"Madison & Laramie","Madison & Laramie, Westbound, Northwest Corner",41.8804754,-87.75533989,0,,1
 14959,14959,"Madison & Cicero","Madison & Cicero, Eastbound, Southeast Corner",41.88040022,-87.74497359,0,,1
-14961,14961,"Damen & Blue Island","Damen & Blue Island, Southbound, Southwest Corner",41.84811604,-87.67583464,0,,1
+14961,14961,"Damen & Blue Island",,41.84811604,-87.67583464,0,,1
 14962,14962,"Damen & Lake (Green Line)","Damen & Lake (Green Line), Southbound, Southwest Corner",41.88477234,-87.67681582,0,,1
 14963,14963,"Damen & Division","Damen & Division, Southbound, Southwest Corner",41.90302997,-87.67733398,0,,1
 14964,14964,"Western & Irving Park","Western & Irving Park, Southbound, Southwest Corner",41.95373914,-87.68859425,0,,1
@@ -8950,7 +8962,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 15170,15170,"Harrison & Central Park","Harrison & Central Park, Eastbound, Southeast Corner",41.87348221,-87.71556222,0,,1
 15171,15171,"16th Street & Hamlin","16th Street & Hamlin, Eastbound, Southeast Corner",41.85887382,-87.71992127,0,,1
 15172,15172,"16th Street & Hamlin","16th Street & Hamlin, Westbound, Northwest Corner",41.85899357,-87.72036674,0,,1
-15173,15173,"16th Street & Keeler","16th Street & Keeler, Westbound, Northwest Corner",41.85886205,-87.73010702,0,,1
+15173,15173,"16th Street & Keeler",,41.85886205,-87.73010702,0,,1
 15174,15174,"Grand & Morgan","Grand & Morgan, Westbound, Northside of the Street",41.89119884,-87.65242453,0,,1
 15175,15175,"Grand & Kedzie","Grand & Kedzie, Eastbound, Southeast Corner",41.89810247,-87.70628137,0,,1
 15179,15179,"35th Street & Leavitt","35th Street & Leavitt, Westbound, Northwest Corner",41.83040062,-87.6805046,0,,1
@@ -9032,6 +9044,8 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 15268,15268,"63rd Street & Knox","63rd Street & Knox, Westbound, Northeast Corner",41.77854367,-87.73846256,0,,1
 15270,15270,"Grand & Natchez","Grand & Natchez, Eastbound, Southeast Corner",41.92314155,-87.78749769,0,,1
 15272,15272,"Harlem & 63rd Street","Harlem & 63rd Street, Northbound, Northeast Corner",41.77796338,-87.80078644,0,,1
+15273,15273,"Halsted & Division","Halsted & Division, Southbound, Southwest Corner",41.9033719,-87.64815112,0,,1
+15274,15274,"Halsted & Milwaukee/Grand (Blue Line)","Halsted & Milwaukee/Grand (Blue Line), Northbound, Northeast Corner",41.89155336,-87.64754495,0,,1
 15275,15275,"Irving Park & Southport","Irving Park & Southport, Westbound, Northwest Corner",41.95442592,-87.66467643,0,,1
 15276,15276,"North Ave & LaSalle","North Ave & LaSalle, Eastbound, Southeast Corner",41.91109254,-87.63280464,0,,1
 15278,15278,"Indiana & 15th Place","Indiana & 15th Place, Southbound, Westside of the Street",41.86125821,-87.62254704,0,,1
@@ -9083,6 +9097,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 15343,15343,"Broadway & Leland","Broadway & Leland, Northbound, Northeast Corner",41.9673689,-87.65861429,0,,1
 15344,15344,"Western & Hubbard","Western & Hubbard, Southbound, Southwest Corner",41.88934752,-87.68677916,0,,1
 15345,15345,"Western & Taylor","Western & Taylor, Southbound, Southwest Corner",41.86917876,-87.68623638,0,,1
+15347,15347,"Halsted & Chicago","Halsted & Chicago, Southbound, Southwest Corner",41.8961037,-87.64785328,0,,1
 15350,15350,"Halsted & Lake","Halsted & Lake, Southbound, Southwest Corner",41.88552958,-87.64754019,0,,1
 15351,15351,"Halsted & Randolph/Washington","Halsted & Randolph/Washington, Southbound, Westside of the Street",41.88380516,-87.647516,0,,1
 15352,15352,"Halsted & Monroe","Halsted & Monroe, Southbound, Southwest Corner",41.88031947,-87.64740181,0,,1
@@ -9093,6 +9108,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 15359,15359,"State & 24th Street","State & 24th Street, Southbound, Westside of the Street",41.84900299,-87.62711126,0,,1
 15360,15360,"State & 24th Street","State & 24th Street, Northbound, Northeast Corner",41.84945615,-87.62690479,0,,1
 15362,15362,"Roosevelt & Michigan/Indiana","Roosevelt & Michigan/Indiana, Eastbound, Southside of the Street",41.86734672,-87.62326307,0,,1
+15363,15363,"Halsted & Erie","Halsted & Erie, Northbound, Northeast Corner",41.89360003,-87.64761029,0,,1
 15364,15364,"Madison & Western","Madison & Western, Eastbound, Southeast Corner",41.88110678,-87.68608228,0,,1
 15366,15366,"55th Street & Kostner","55th Street & Kostner, Westbound, Northeast Corner",41.79319596,-87.73276559,0,,1
 15367,15367,"Pershing & Wallace","Pershing & Wallace, Eastbound, Southeast Corner",41.82346563,-87.6408614,0,,1
@@ -9118,6 +9134,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 15402,15402,"Racine & Cabrini","Racine & Cabrini, Southbound, Southwest Corner",41.87118333,-87.65688967,0,,1
 15403,15403,"Racine & Roosevelt","Racine & Roosevelt, Southbound, Southwest Corner",41.86679685,-87.6567733,0,,1
 15404,15404,"Racine & Roosevelt","Racine & Roosevelt, Northbound, Northeast Corner",41.86727096,-87.65660413,0,,1
+15405,15405,"Halsted & North Branch","Halsted & North Branch, Northbound, Eastside of the Street",41.8993819,-87.64780056,0,,1
 15406,15406,"Halsted & Blackhawk","Halsted & Blackhawk, Northbound, Eastside of the Street",41.90905417,-87.64813448,0,,1
 15407,15407,"Halsted & North Ave (Red Line)","Halsted & North Ave (Red Line), Southbound, Southwest Corner",41.91076733,-87.64836685,0,,1
 15413,15413,"35th Street & Wallace","35th Street & Wallace, Eastbound, Southeast Corner",41.83075878,-87.64097429,0,,1
@@ -9497,6 +9514,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 16121,16121,"75th Street & Vincennes","75th Street & Vincennes, Westbound, Northwest Corner",41.75819938,-87.63166966,0,,1
 16122,16122,"Western & Berwyn","Western & Berwyn, Northbound, Northeast Corner",41.97787505,-87.68912389,0,,1
 16123,16123,"Michigan & 103rd Street",,41.70706146,-87.6203299,0,,1
+16125,16125,"Halsted & North Branch","Halsted & North Branch, Southbound, Southwest Corner",41.89887318,-87.6479712,0,,1
 16127,16127,"Halsted & 47th Street","Halsted & 47th Street, Southbound, Southwest Corner",41.80869911,-87.64564911,0,,1
 16138,16138,"Kedzie & 63rd Street","Kedzie & 63rd Street, Southbound, Southwest Corner",41.77887597,-87.70323539,0,,1
 16139,16139,"Roosevelt & State","Roosevelt & State, Westbound, Northwest Corner",41.86754348,-87.62783339,0,,1
@@ -9715,7 +9733,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 17298,17298,"Addison & Halsted","Addison & Halsted, Eastbound, Southeast Corner",41.94724309,-87.64921185,0,,1
 17299,17299,"Wentworth & Marquette Rd","Wentworth & Marquette Rd, Southbound, Southwest Corner",41.77244677,-87.63007286,0,,1
 17300,17300,"King Drive & 33rd Street","King Drive & 33rd Street, Southbound, Northwest Corner",41.83494895,-87.61749686,0,,1
-17301,17301,"Sheridan & Lincoln",,42.06137784,-87.67730221,0,,1
+17301,17301,"Sheridan & Lincoln","Sheridan & Lincoln, Southbound, Southwest Corner",42.06137784,-87.67730221,0,,1
 17302,17302,"Chicago & Sheridan","Chicago & Sheridan, Southbound, Southwest Corner",42.05089467,-87.67759664,0,,1
 17306,17306,"Archer & 33rd Street","Archer & 33rd Street, Southwestbound, Northwest Corner",41.83387908,-87.67215505,0,,1
 17309,17309,"111th Street & Western","111th Street & Western, Eastbound, Southeast Corner",41.69170551,-87.68065275,0,,1
@@ -9767,7 +9785,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 17368,17368,"Central & Chicago","Central & Chicago, Northbound, Northeast Corner",41.89502407,-87.7652998,0,,1
 17369,17369,"111th Street & Halsted","111th Street & Halsted, Westbound, Northwest Corner",41.69241606,-87.64273966,0,,1
 17373,17373,"Halsted & 61st Street","Halsted & 61st Street, Southbound, Southwest Corner",41.78315867,-87.64495605,0,,1
-17378,17378,"Halsted & 49th Street","Halsted & 49th Street, Northbound, Northeast Corner",41.80567736,-87.64536035,0,,1
+17378,17378,"Halsted & 49th Street","Halsted & 49th Street, Northbound, Northeast Corner",41.80548816,-87.64534652,0,,1
 17379,17379,"Belmont Red/Brown/Purple Line Station","Belmont Red/Brown/Purple Line Station, Eastbound, Southside of the Street",41.93987796,-87.65306818,0,,1
 17380,17380,"Belmont Red/Brown/Purple Line Station","Belmont Red/Brown/Purple Line Station, Westbound, Northside of the Street",41.93997516,-87.65337745,0,,1
 17381,17381,"King Drive & 73rd Street","King Drive & 73rd Street, Northbound, Southeast Corner",41.76194999,-87.61512512,0,,1
@@ -9868,6 +9886,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 17510,17510,"Halsted & 79th Street","Halsted & 79th Street, Northbound, Northeast Corner",41.75083561,-87.64395362,0,,1
 17511,17511,"Central Street & Eastwood","Central Street & Eastwood, Westbound, Northeast Corner",42.06440574,-87.69550562,0,,1
 17512,17512,"Halsted & 98th Place","Halsted & 98th Place, Northbound, Northeast Corner",41.71525239,-87.64288439,0,,1
+17515,17515,"Ewing & 95th Street","Ewing & 95th Street, Southbound, Southwest Corner",41.72237756,-87.53614162,0,,1
 17516,17516,"Roosevelt & Delano","Roosevelt & Delano, Eastbound, Southside of the Street",41.86727145,-87.63218404,0,,1
 17517,17517,"Roosevelt & Delano","Roosevelt & Delano, Westbound, Northwest Corner",41.86751019,-87.63288273,0,,1
 17519,17519,"Kimball & Fullerton","Kimball & Fullerton, Northbound, Northeast Corner",41.92495937,-87.71202242,0,,1
@@ -10104,6 +10123,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 17992,17992,"Cicero & 23rd Street","Cicero & 23rd Street, Northbound, Eastside of the Street",41.84916543,-87.74411263,0,,1
 17993,17993,"Central & Wilson","Central & Wilson, Southbound, Westside of the Street",41.96387462,-87.76743477,0,,1
 17994,17994,"Diversey & Meade","Diversey & Meade, Eastbound, Southeast Corner",41.93105982,-87.77812538,0,,1
+17995,17995,"Harrison & Jefferson","Harrison & Jefferson, Eastbound, Southeast Corner",41.87431454,-87.64212716,0,,1
 17997,17997,"Ashland & 45th Street","Ashland & 45th Street, Southbound, Southwest Corner",41.81203439,-87.66519234,0,,1
 17998,17998,"Ashland & 48th Street","Ashland & 48th Street, Southbound, Southwest Corner",41.80651959,-87.66504894,0,,1
 18000,18000,"Ashland & 61st Street","Ashland & 61st Street, Southbound, Southwest Corner",41.78285964,-87.66443398,0,,1
@@ -10185,8 +10205,8 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18130,18130,"Harrison & Western","Harrison & Western, Westbound, Northwest Corner",41.87395154,-87.68667859,0,,1
 18131,18131,"Harrison & California","Harrison & California, Westbound, Northwest Corner",41.8738753,-87.69634549,0,,1
 18132,18132,"Irving Park & Forest Preserve","Irving Park & Forest Preserve, Eastbound, Southwest Corner",41.95263017,-87.81048717,0,,1
-18152,18152,"Central Street & Jackson",,42.06417739,-87.69225311,0,,1
-18153,18153,"Central Street & Jackson",,42.06433837,-87.69205836,0,,1
+18152,18152,"Central Street & Jackson","Central Street & Jackson, Eastbound, Southwest Corner",42.06417739,-87.69225311,0,,1
+18153,18153,"Central Street & Jackson","Central Street & Jackson, Westbound, Northside of the Street",42.06433837,-87.69205836,0,,1
 18154,18154,"State & Washington","State & Washington, Northbound, Southeast Corner",41.88308401,-87.6277524,0,,1
 18155,18155,"Western Brown Line Station","Western Brown Line Station, Northbound, Eastside of the Street",41.96630415,-87.6887216,0,,1
 18156,18156,"Division & Clybourn","Division & Clybourn, Eastbound, Southside of the Street",41.90364816,-87.63948429,0,,1
@@ -10338,7 +10358,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18402,18402,"Orleans & Oak","Orleans & Oak, Northbound, Northeast Corner",41.90072162,-87.63724585,0,,1
 18403,18403,"Harlem & 61st Place","Harlem & 61st Place, Southbound, Northwest Corner",41.78013215,-87.8012431,0,,1
 18404,18404,"State & 57th Street","State & 57th Street, Northbound, Northeast Corner",41.79122247,-87.62549818,0,,1
-18412,18412,"Walton & Clark","Walton & Clark, Westbound, Northwest Corner",41.89987463,-87.63100838,0,,1
+18412,18412,"Walton & Clark","Walton & Clark, Westbound, Northeast Corner",41.89987463,-87.63100838,0,,1
 18414,18414,"Vincennes & 77th Street","Vincennes & 77th Street, Southbound, Southwest Corner",41.75427117,-87.63335268,0,,1
 18415,18415,"8401 S Holland","8401 S Holland, Northbound, Eastside of the Street",41.74149925,-87.63190324,0,,1
 18417,18417,"47th Street & Laflin","47th Street & Laflin, Eastbound, Southeast Corner",41.8085923,-87.66235523,0,,1
@@ -10351,7 +10371,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18425,18425,"Milwaukee & Keeler","Milwaukee & Keeler, Northwestbound, Northeast Corner",41.9444076,-87.73243192,0,,1
 18428,18428,"Ogden & Western","Ogden & Western, Northeastbound, Southwest Corner",41.86451551,-87.68623133,0,,1
 18429,18429,"Ogden & Washtenaw","Ogden & Washtenaw, Northeastbound, Southeast Corner",41.86208557,-87.69311772,0,,1
-18430,18430,"Cottage Grove & 45th Street","Cottage Grove & 45th Street, Southbound, Southwest Corner",41.81297846,-87.6067692,0,,1
+18430,18430,"Cottage Grove & 45th Street",,41.81297846,-87.6067692,0,,1
 18431,18431,"Western & Irving Park","Western & Irving Park, Northbound, Northeast Corner",41.95427097,-87.68834054,0,,1
 18432,18432,"King Drive & 89th Street","King Drive & 89th Street, Northbound, Southeast Corner",41.73267647,-87.61424941,0,,1
 18433,18433,"Pullman Community Center","Pullman Community Center, Northbound, Eastside of the Street",41.7040931,-87.59402663,0,,1
@@ -10534,6 +10554,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18736,18736,"Fullerton & Major","Fullerton & Major, Eastbound, Southwest Corner",41.92388697,-87.76804264,0,,1
 18738,18738,"Milwaukee & Wolfram","Milwaukee & Wolfram, Southeastbound, Southwest Corner",41.93294976,-87.71391406,0,,1
 18739,18739,"Milwaukee & Armitage","Milwaukee & Armitage, Southeastbound, Westside of the Street",41.91799604,-87.68937591,0,,1
+18740,18740,"Damen & 51st Street","Damen & 51st Street, Northbound, Northeast Corner",41.80157886,-87.6744333,0,,1
 18741,18741,"43rd Street & Berkeley","43rd Street & Berkeley, Westbound, Northwest Corner",41.81694397,-87.60102113,0,,1
 18742,18742,"Milwaukee & Diversey/Kimball","Milwaukee & Diversey/Kimball, Northwestbound, Northeast Corner",41.93242582,-87.71274293,0,,1
 18743,18743,"Milwaukee & Wisner","Milwaukee & Wisner, Northwestbound, Northeast Corner",41.93358755,-87.71467242,0,,1
@@ -10571,7 +10592,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18783,18783,"41st Street & Emerald","41st Street & Emerald, Eastbound, Southwest Corner",41.82019531,-87.64483775,0,,1
 18784,18784,"111th Street & Campbell","111th Street & Campbell, Westbound, Northwest Corner",41.69183566,-87.68400536,0,,1
 18785,18785,"Lawndale & 31st Street",,41.83737384,-87.71695164,0,,1
-18786,18786,"Halsted & Milwaukee/Grand (Blue Line)","Halsted & Milwaukee/Grand (Blue Line), Southbound, Southwest Corner",41.89083806,-87.64768433,0,,1
+18786,18786,"Halsted & Milwaukee/Grand (Blue Line)",,41.89083806,-87.64768433,0,,1
 18788,18788,"Pulaski & 31st Street","Pulaski & 31st Street, Southbound, Southwest Corner",41.83651501,-87.72442854,0,,1
 18789,18789,"31st Street & Ridgeway","31st Street & Ridgeway, Eastbound, Southeast Corner",41.83691938,-87.71776861,0,,1
 18790,18790,"31st Street & Lawndale","31st Street & Lawndale, Westbound, Northwest Corner",41.8370714,-87.71748715,0,,1
@@ -10638,6 +10659,24 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 18860,18860,"Lincolnwood Town Center","Lincolnwood Town Center, Eastbound, Southeast Corner",42.01172878,-87.71373931,0,,1
 18863,18863,"Dodge & Lyons","Dodge & Lyons, Northbound, Southeast Corner",42.0500775,-87.69886547,0,,1
 18864,18864,"Division & Menard","Division & Menard, Westbound, Northwest Corner",41.90213097,-87.77089659,0,,1
+18865,18865,"Gross Point & Harrison","Gross Point & Harrison, Northeastbound, Southwest Corner",42.06279299,-87.73009313,0,,1
+18866,18866,"Central Street & Ewing","Central Street & Ewing, Eastbound, Southwest Corner",42.06438312,-87.71320014,0,,1
+18869,18869,"Madison & Central Park","Madison & Central Park, Eastbound, Southeast Corner",41.88077957,-87.71542926,0,,1
+18870,18870,"Madison & Central Park","Madison & Central Park, Westbound, Northwest Corner",41.88093511,-87.71624942,0,,1
+18871,18871,"Halsted & 56th Street","Halsted & 56th Street, Southbound, Westside of the Street",41.79190155,-87.64514833,0,,1
+18872,18872,"Halsted & 56th Street","Halsted & 56th Street, Northbound, Eastside of the Street",41.79183578,-87.6450393,0,,1
+18873,18873,"Fullerton & Central Park","Fullerton & Central Park, Westbound, Northwest Corner",41.9246967,-87.71738681,0,,1
+18874,18874,"Fullerton & Hamlin","Fullerton & Hamlin, Westbound, Northwest Corner",41.9246196,-87.72222118,0,,1
+18875,18875,"Dodge & Greenleaf","Dodge & Greenleaf, Northbound, Northeast Corner",42.03775874,-87.69908965,0,,1
+18876,18876,"North Ave & Oak Park","North Ave & Oak Park, Eastbound, Southeast Corner",41.9089379,-87.7941937,0,,1
+18877,18877,"North Ave & Narragansett","North Ave & Narragansett, Westbound, Northeast Corner",41.90924407,-87.7853884,0,,1
+18878,18878,"79th Street & Ashland","79th Street & Ashland, Westbound, Northwest Corner",41.75041514,-87.66395795,0,,1
+18879,18879,"Michigan & Cermak","Michigan & Cermak, Southbound, Northwest Corner",41.85307575,-87.62396602,0,,1
+18880,18880,"Dodge & Crain","Dodge & Crain, Southbound, Westside of the Street",42.03898715,-87.699322,0,,1
+18881,18881,"Damen & Argyle","Damen & Argyle, Southbound, Southwest Corner",41.97213343,-87.67937008,0,,1
+18882,18882,"Logan Square Blue Line Station","Logan Square Blue Line Station, Northwestbound, Northeast Corner",41.92981336,-87.70848437,0,,1
+18883,18883,"Logan Square Blue Line Station","Logan Square Blue Line Station, Southbound, Northwest Corner",41.93056559,-87.70747503,0,,1
+18884,18884,"Logan Square Blue Line Station","Logan Square Blue Line Station, Northbound, Northeast Corner",41.93067384,-87.70729563,0,,1
 30001,,"Austin-Blue",,41.870851,-87.776812,0,40010,2
 30002,,"Austin-Blue",,41.870851,-87.776812,0,40010,2
 30003,,"Harlem-Green",,41.886848,-87.803176,0,40020,1
@@ -11089,7 +11128,7 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,location_type,parent_sta
 60007,,"Harlem/Lake (Harlem Av entry)","Main entrance on Harlem",41.8868,-87.8051,2,40020,2
 60008,,"Harlem/Lake (Marion St entry)","Accessible entrance with connection to Metra UP-W Oak Park Station",41.8868,-87.8033,2,40020,2
 60009,,"Sox-35th (33rd St entry)","Auxiliary entrance, farecard required",41.83458,-87.6307,2,40190,2
-60010,,"Sox-35th (35th St entry)","Main entrance, accessible",41.83106,-87.6307,2,40190,2
+60010,,"Sox-35th (35th St entry elevator)","Main entrance, accessible",41.83106,-87.6307,2,40190,2
 60011,,"Wilson (Wilson Av south side entry)","Main entrance on south side of Wilson, accessible via elevators",41.96528,-87.6579,2,40540,2
 60012,,"Wilson (Sunnyside Av entry)","Entrance on Sunnyside, west of B'way, accessible via ramps",41.9635,-87.6573,2,40540,2
 60013,,"Wilson (Wilson Av north side entry)","Auxiliary entrance on north side of Wilson, farecard required",41.96553,-87.658,2,40540,1

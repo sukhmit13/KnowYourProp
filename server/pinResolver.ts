@@ -1187,29 +1187,73 @@ export async function lookupAddressFromPin(pin: string): Promise<string | null> 
   }
 }
 
-// Get all unique addresses for a property's associated PINs
+// Look up ALL street addresses registered to a PIN via Cook County Address Points (78yw-iddh)
+async function lookupAddressPointsForPin(pin: string): Promise<string[]> {
+  try {
+    const cleanPin = pin.replace(/[^0-9]/g, '');
+    if (cleanPin.length !== 14) return [];
+    const url = `https://datacatalog.cookcountyil.gov/resource/78yw-iddh.json?pin=${cleanPin}&$select=cmpaddabrv&$limit=20`;
+    const response = await fetch(url, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    if (!Array.isArray(data)) return [];
+    const out: string[] = [];
+    for (const row of data) {
+      const addr = typeof row?.cmpaddabrv === 'string' ? row.cmpaddabrv.trim() : '';
+      if (addr) out.push(`${addr}, CHICAGO, IL`);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function normalizeStreetKey(addr: string): string {
+  return addr
+    .split(',')[0]
+    .toUpperCase()
+    .replace(/\s+(?:UNIT|APT|APARTMENT|SUITE|STE|FL|FLOOR)\b.*$/i, '')
+    .replace(/\s*#.*$/, '')
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+// Get all unique addresses for a property's associated PINs (including alternate street numbers on the same PIN)
 export async function getAssociatedAddresses(primaryAddress: string, associatedPins: string[]): Promise<string[]> {
-  const addresses = new Set<string>();
-  
-  // Normalize primary address for comparison
-  const normalizedPrimary = primaryAddress.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  addresses.add(primaryAddress);
-  
-  // Look up address for each associated PIN
-  const addressPromises = associatedPins.map(pin => lookupAddressFromPin(pin.trim()));
-  const results = await Promise.all(addressPromises);
-  
-  for (const addr of results) {
-    if (addr) {
-      // Check if this is a different address from primary
-      const normalizedAddr = addr.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (normalizedAddr !== normalizedPrimary) {
-        addresses.add(addr);
-      }
+  const seenKeys = new Set<string>();
+  const addresses: string[] = [];
+
+  const addIfNew = (addr: string | null | undefined) => {
+    if (!addr) return;
+    const key = normalizeStreetKey(addr);
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    addresses.push(addr);
+  };
+
+  addIfNew(primaryAddress);
+
+  const uniquePins = Array.from(new Set(associatedPins.map(p => p.replace(/[^0-9]/g, '')).filter(p => p.length === 14)));
+  const lookups = await Promise.all(
+    uniquePins.map(async (pin) => {
+      const [assessorAddr, addressPoints] = await Promise.all([
+        lookupAddressFromPin(pin),
+        lookupAddressPointsForPin(pin),
+      ]);
+      return [assessorAddr, ...addressPoints];
+    })
+  );
+
+  for (const group of lookups) {
+    for (const addr of group) {
+      if (addresses.length >= 10) break;
+      addIfNew(addr);
     }
   }
-  
-  return Array.from(addresses);
+
+  return addresses;
 }
 
 export async function resolvePinFromAddress(

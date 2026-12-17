@@ -3102,13 +3102,14 @@ export default function RunDetail() {
   const { data: nearbyConstructionData, isLoading: isLoadingNearbyConstruction } = useNearbyNewConstruction(facts?.lat, facts?.lon, facts?.communityArea);
 
   // Building permits and violations - uses combined hook to check all associated addresses
-  // Include co-parcel PIN so its permits/violations are fetched alongside the primary
-  const associatedPins = [
+  // Include the subject PIN (for multi-address parcels like 2819/2821 on one PIN) plus co-parcel PINs
+  const associatedPins = Array.from(new Set([
+    ...(pinLookupData?.pin ? [pinLookupData.pin.trim()] : []),
     ...(pinLookupData?.commercialData?.pins
-      ? pinLookupData.commercialData.pins.split(',').map((p: string) => p.trim())
+      ? pinLookupData.commercialData.pins.split(',').map((p: string) => p.trim()).filter(Boolean)
       : []),
-    ...(coParcelPin ? [coParcelPin] : []),
-  ];
+    ...(coParcelPin ? [coParcelPin.trim()] : []),
+  ]));
   const { data: combinedPermitViolations, isLoading: isLoadingPermitsViolations } = useCombinedPermitViolations(
     run?.address,
     associatedPins,
