@@ -9542,11 +9542,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const address = (req.query.address as string || '').trim();
       const lat = parseFloat(req.query.lat as string);
       const lng = parseFloat(req.query.lng as string);
+      const pin = (req.query.pin as string || '').trim();
       if (!address || isNaN(lat) || isNaN(lng)) {
         return res.status(400).json({ error: 'Valid address, lat, and lng required' });
       }
       const { getRentcastPropertyHistory } = await import('./rentcast');
-      const result = await getRentcastPropertyHistory(address, lat, lng);
+      const result = await getRentcastPropertyHistory(address, lat, lng, pin || undefined);
       if (!result) return res.status(404).json({ error: 'Property rental history unavailable' });
       res.json(result);
     } catch (err) {

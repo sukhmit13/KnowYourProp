@@ -76,3 +76,37 @@ test("filterPropertyRentHistory returns full available history, expands multi-cy
   assert.equal(unitSpecific.items[2].matchScope, "unit");
   assert.equal(unitSpecific.items[3].matchScope, "building");
 });
+
+test("filterPropertyRentHistory matches sibling street numbers on the same PIN while excluding other parcels", () => {
+  const now = Date.parse("2026-12-13T00:00:00Z");
+  const raw = [
+    {
+      formattedAddress: "2819 W Walnut St, Unit 1, Chicago, IL 60612",
+      addressLine1: "2819 W Walnut St",
+      addressLine2: "Unit 1",
+      status: "Inactive",
+      price: 3200,
+      bedrooms: 3,
+      bathrooms: 2,
+      listedDate: "2026-05-01T00:00:00.000Z",
+    },
+    {
+      formattedAddress: "2825 W Walnut St, Unit 1, Chicago, IL 60612",
+      addressLine1: "2825 W Walnut St",
+      addressLine2: "Unit 1",
+      status: "Inactive",
+      price: 2800,
+      listedDate: "2026-05-01T00:00:00.000Z",
+    },
+  ];
+  const res = filterPropertyRentHistory(
+    "2821 W Walnut St, Chicago, IL 60612",
+    raw,
+    now,
+    null,
+    ["2819 W WALNUT ST, CHICAGO, IL"],
+  );
+  assert.equal(res.items.length, 1);
+  assert.equal(res.items[0].price, 3200);
+  assert.equal(res.items[0].unit, "1");
+});

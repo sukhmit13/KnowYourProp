@@ -3005,11 +3005,12 @@ export default function RunDetail() {
     geocode.data?.lon,
     facts?.zipCode,
   );
-  // RentCast subject-property & same-building rental listing history (last 5 years)
+  // RentCast subject-property & same-building rental listing history (including sibling addresses on same PIN)
   const { data: rentcastHistoryData, isLoading: isLoadingRentcastHistory } = useRentcastHistory(
     run?.address,
     geocode.data?.lat,
     geocode.data?.lon,
+    pinLookupData?.pin,
   );
   // Only fetch Crexi commercial lease data when property is NOT purely residential zoning,
   // OR when user has selected a commercial project use.

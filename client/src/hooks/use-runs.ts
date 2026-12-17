@@ -3698,9 +3698,9 @@ export function useRentcastRadius(lat: number | undefined, lng: number | undefin
   });
 }
 
-export function useRentcastHistory(address: string | undefined, lat: number | undefined, lng: number | undefined) {
+export function useRentcastHistory(address: string | undefined, lat: number | undefined, lng: number | undefined, pin?: string | null) {
   return useQuery<any>({
-    queryKey: ['/api/rentcast/history', address, lat?.toFixed(4), lng?.toFixed(4)],
+    queryKey: ['/api/rentcast/history', address, lat?.toFixed(4), lng?.toFixed(4), pin || null],
     enabled: Boolean(address && typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng)),
     queryFn: async () => {
       const params = new URLSearchParams({
@@ -3708,6 +3708,7 @@ export function useRentcastHistory(address: string | undefined, lat: number | un
         lat: String(lat),
         lng: String(lng),
       });
+      if (pin) params.set('pin', pin);
       const res = await fetch(`/api/rentcast/history?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch property rental history');
       return await res.json();

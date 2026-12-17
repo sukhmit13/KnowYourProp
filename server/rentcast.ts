@@ -13,6 +13,7 @@ import path from 'path';
 import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
 import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
+import { getAssociatedAddresses } from "./pinResolver";
 
 const API_KEY  = process.env.RENTCAST_API_KEY || '';
 const BASE_URL = 'https://api.rentcast.io/v1';
@@ -532,9 +533,12 @@ export function filterPropertyRentHistory(
   rawListings: any[],
   nowMs = Date.now(),
   lookbackYears: number | null = null,
+  alternateAddresses: string[] = [],
 ): { unitRequested: string | null; items: PropertyRentHistoryItem[] } {
   const subject = parseStreetAndUnit(subjectAddress);
   if (!subject) return { unitRequested: null, items: [] };
+
+  const allowedBuildings = [subject, ...alternateAddresses.map(a => parseStreetAndUnit(a)).filter((x): x is NonNullable<typeof x> => Boolean(x))];
 
   const cutoffMs = lookbackYears != null
     ? nowMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000
@@ -548,11 +552,17 @@ export function filterPropertyRentHistory(
       l.addressLine2,
     );
     if (!candidate) continue;
-    if (candidate.num !== subject.num) continue;
-    if (candidate.street !== subject.street) continue;
-    if (subject.dir && candidate.dir && subject.dir !== candidate.dir) continue;
+    const matchesBuilding = allowedBuildings.some(b =>
+      candidate.num === b.num &&
+      candidate.street === b.street &&
+      (!b.dir || !candidate.dir || b.dir === candidate.dir)
+    );
+    if (!matchesBuilding) continue;
 
-    const isUnitMatch = Boolean(subject.unit && candidate.unit && subject.unit === candidate.unit);
+    const isUnitMatch = Boolean(
+      subject.unit && candidate.unit && subject.unit === candidate.unit &&
+      candidate.num === subject.num && candidate.street === subject.street
+    );
     const matchScope: 'unit' | 'building' = isUnitMatch ? 'unit' : 'building';
     const baseFormatted = l.formattedAddress || [l.addressLine1, l.addressLine2].filter(Boolean).join(', ');
     const bedrooms = typeof l.bedrooms === 'number' ? l.bedrooms : null;
@@ -599,7 +609,7 @@ export function filterPropertyRentHistory(
       if (cutoffMs != null && Number.isFinite(refMs) && refMs < cutoffMs) continue;
 
       const dateTag = (entry.listedDate || entry.removedDate || '').slice(0, 10);
-      const dedupKey = `${candidate.unit || ''}|${dateTag}|${entry.price}`;
+      const dedupKey = `${candidate.num}|${candidate.street}|${candidate.unit || ''}|${dateTag}|${entry.price}`;
       if (dedup.has(dedupKey)) continue;
       dedup.add(dedupKey);
 
@@ -633,12 +643,14 @@ export async function getRentcastPropertyHistory(
   address: string,
   lat: number,
   lng: number,
+  pin?: string,
 ): Promise<PropertyRentHistoryData | null> {
   const subject = parseStreetAndUnit(address);
   if (!subject) return null;
-  const key = `history_v2_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}`.replace(/\s+/g, '_');
+  const cleanPin = pin ? pin.replace(/[^0-9]/g, '') : '';
+  const key = `history_v3_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}_${cleanPin || 'NOPIN'}`.replace(/\s+/g, '_');
   return withRentalCacheLock(`property_history:${key}`, client =>
-    loadRentcastPropertyHistory(address, lat, lng, key, client),
+    loadRentcastPropertyHistory(address, lat, lng, key, client, cleanPin || undefined),
   );
 }
 
@@ -648,6 +660,7 @@ async function loadRentcastPropertyHistory(
   lng: number,
   key: string,
   client: PoolClient,
+  pin?: string,
 ): Promise<PropertyRentHistoryData | null> {
   const cached = await getCached<PropertyRentHistoryData>('property_history', key, client);
   if (cached) {
@@ -664,9 +677,13 @@ async function loadRentcastPropertyHistory(
   if (!(await allowRentalProviderAttempt(client, key))) return fallback;
 
   try {
+    // Resolve any sibling street addresses on the same PIN (e.g. 2819 & 2821 W Walnut)
+    // before filtering the single 0.03-mile RentCast response — zero extra RentCast calls.
+    const alternateAddresses = pin ? (await getAssociatedAddresses(address, [pin])).slice(1) : [];
+
     // Omit status filter so RentCast returns both Active and Inactive historical rental listings
     const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=0.03&limit=100`;
-    console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"`);
+    console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"${alternateAddresses.length ? ` (+${alternateAddresses.length} sibling PIN addresses)` : ''}`);
     const res = await fetch(url, {
       headers: { 'X-Api-Key': API_KEY, accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
@@ -679,6 +696,9 @@ async function loadRentcastPropertyHistory(
     const { unitRequested, items } = filterPropertyRentHistory(
       address,
       Array.isArray(rawListings) ? rawListings : [],
+      Date.now(),
+      null,
+      alternateAddresses,
     );
 
     const result: PropertyRentHistoryData = {
