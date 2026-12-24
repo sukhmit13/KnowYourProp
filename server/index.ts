@@ -156,12 +156,10 @@ async function seedTeamAccounts() {
       { email: 'test@test.com',       password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'sudinsr@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'sudinus@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'hetalsr@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'hetalus@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
+      { email: 'hetal@test.com',      password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'amandasr@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'amandaus@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'aseemsr@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
-      { email: 'aseemUS@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
+      { email: 'aseem@test.com',      password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'gaurisr@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'gaurius@test.com',    password: 'Chicago2026!', plan: 'subscriber'    },
       { email: 'mullenus@test.com',   password: 'Chicago2026!', plan: 'subscriber'    },
@@ -195,14 +193,29 @@ async function seedTeamAccounts() {
       }
     }
 
-    // Consolidate legacy Mullin accounts into mullenus@test.com without orphaning runs.
-    const legacyMullin = ['mullinsr@test.com', 'mullinus@test.com'];
+    // Consolidate legacy duplicate logins into one account without orphaning history.
+    // Runs and compare history are owned by email; chat messages by numeric user id.
+    const CONSOLIDATIONS: Record<string, string[]> = {
+      'mullenus@test.com': ['mullinsr@test.com', 'mullinus@test.com'],
+      'aseem@test.com': ['aseemsr@test.com', 'aseemus@test.com'],
+      'hetal@test.com': ['hetalsr@test.com', 'hetalus@test.com'],
+    };
     const { runs, chatMessages, compareHistory } = await import("@shared/schema");
-    for (const oldEmail of legacyMullin) {
-      await db.update(runs).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${runs.userId}) = ${oldEmail}`);
-      await db.update(chatMessages).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${chatMessages.userId}) = ${oldEmail}`);
-      await db.update(compareHistory).set({ userId: 'mullenus@test.com' }).where(sql`LOWER(${compareHistory.userId}) = ${oldEmail}`);
-      await db.delete(users).where(sql`LOWER(${users.email}) = ${oldEmail}`);
+    for (const [newEmail, oldEmails] of Object.entries(CONSOLIDATIONS)) {
+      await db.transaction(async (tx) => {
+        const [target] = await tx.select({ id: users.id }).from(users).where(sql`LOWER(${users.email}) = ${newEmail}`);
+        if (!target) return;
+        for (const oldEmail of oldEmails) {
+          const oldUsers = await tx.select({ id: users.id }).from(users).where(sql`LOWER(${users.email}) = ${oldEmail}`);
+          for (const old of oldUsers) {
+            await tx.update(chatMessages).set({ userId: String(target.id) }).where(sql`${chatMessages.userId} = ${String(old.id)}`);
+          }
+          await tx.update(runs).set({ userId: newEmail }).where(sql`LOWER(${runs.userId}) = ${oldEmail}`);
+          await tx.update(chatMessages).set({ userId: String(target.id) }).where(sql`LOWER(${chatMessages.userId}) = ${oldEmail}`);
+          await tx.update(compareHistory).set({ userId: newEmail }).where(sql`LOWER(${compareHistory.userId}) = ${oldEmail}`);
+          await tx.delete(users).where(sql`LOWER(${users.email}) = ${oldEmail}`);
+        }
+      });
     }
   } catch (err: any) {
     log(`Seed accounts error: ${err.message}`, 'express');

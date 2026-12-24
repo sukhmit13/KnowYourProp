@@ -1385,11 +1385,6 @@ export async function registerRoutes(
       if (!authUser) {
         return res.status(401).json({ message: 'You must be signed in to run a report.' });
       }
-      // Team accounts are paused from creating new reports during the redesign.
-      const { isPausedTeamMember } = await import('./teamAccounts.js');
-      if (isPausedTeamMember(authUser.email)) {
-        return res.status(403).json({ message: 'New reports are paused while the site is being redesigned. Sukhmit will reach out when it\'s ready for your feedback.' });
-      }
       req.user = authUser;
       const input = api.runs.create.input.parse(req.body);
       if (input.address && !hasUserSpecifiedUnit(input.address)) {
