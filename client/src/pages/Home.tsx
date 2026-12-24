@@ -1003,7 +1003,7 @@ export default function Home() {
         {!isPaid && <div className="hero-grid-bg" aria-hidden="true" />}
 
         {isPaid ? (
-          <div className="relative flex-1 min-h-[720px]">
+          <div className="relative flex-1 min-h-[max(720px,calc(100vh-64px))]">
             <HomeReportBackdrop />
             <div className="relative z-30 flex justify-center px-4 sm:px-8 pt-16 md:pt-24">
               <div className="w-full max-w-3xl rounded-[18px] border border-[#ddd9d0] bg-white p-6 sm:p-9 shadow-[0_18px_50px_rgba(20,20,20,0.18)]">
