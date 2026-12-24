@@ -244,3 +244,17 @@ mtime_ms = 1795066875464
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/3a1eccc5-e26e-4d43-a310-9dd183d9c757/d1dbf7f1-b1f3-47ba-b81f-9f3021ec7299"
 storage_version_token = "1795067079896504"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "-h_mB34UGfFjUZmNr-soB"
+uri = "file://screenshots/search-page-preview.png"
+type = "image"
+title = "New search page preview"
+description = "Signed-in search page before republishing"
+logical_id = "8ab5b612-c4c7-4aae-a7ad-f121bf13782a"
+content_hash = "sha256:6ed554d8ddec1fe6a37c47d4e46e6bb25d38bb1d6207d3f9cc246bc514502c67"
+size = 98933
+mtime_ms = 1798143713791
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/8ab5b612-c4c7-4aae-a7ad-f121bf13782a/ca0cee5c-7f78-4320-b74e-62d291e7252c"
+storage_version_token = "1798143720147649"
+content_type = "image/png"
