@@ -11,7 +11,7 @@ export default function HomeReportBackdrop() {
       aria-hidden="true"
       data-testid="home-report-backdrop"
     >
-      <img src={reportPage} alt="" className="h-full w-full object-cover object-left-top blur-[4px]" />
+      <img src={reportPage} alt="" className="h-full w-full object-cover object-left-top blur-[5px] scale-[1.02]" />
     </div>
   );
 }
