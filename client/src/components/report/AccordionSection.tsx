@@ -1,4 +1,4 @@
-import React, { createContext, useContext, type ReactNode, type HTMLAttributes } from "react";
+import React, { createContext, useContext, useEffect, useRef, type ReactNode, type HTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 export type AccVerdict = "good" | "watch" | "context";
@@ -62,20 +62,33 @@ export function AccordionSection({
   const cls = ["kyp-accrow", v, !collapsible && "static", off && "offrow", dragging && "dragrow", over && "overrow"]
     .filter(Boolean).join(" ");
   const bodyOpen = collapsible && open && !off;
+  // When the reader opens a section, start them at its heading. Only a click or
+  // key press does this; Expand All, printing and deep links keep their own scroll.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const openedByReader = useRef(false);
+  const toggle = () => { openedByReader.current = !bodyOpen; onToggle(); };
+  useEffect(() => {
+    if (!bodyOpen || !openedByReader.current) return;
+    openedByReader.current = false;
+    // Wait a frame so the browser's own scroll adjustment happens first.
+    const frame = requestAnimationFrame(() => rowRef.current?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [bodyOpen]);
+
   return (
-    <div className={cls} id={`section-${id}`} data-testid={`accsec-${id}`} style={{ order }} {...dragHandlers}>
+    <div ref={rowRef} className={cls} id={`section-${id}`} data-testid={`accsec-${id}`} style={{ order }} {...dragHandlers}>
       <div
         className="kyp-acchd"
         data-testid={id === "listing" ? "trigger-listing-snapshot" : undefined}
         title={info}
         {...(collapsible ? {
-          onClick: onToggle,
+          onClick: toggle,
           role: "button" as const,
           tabIndex: 0,
           onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              onToggle();
+              toggle();
             }
           },
           "aria-expanded": bodyOpen,
