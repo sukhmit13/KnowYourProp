@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import HomeReportBackdrop from "@/components/HomeReportBackdrop";
 import { LandingHeader } from "@/components/LandingHeader";
 import { Logo } from "@/components/Logo";
 import { CloserSearchBar } from "@/components/CloserSearchBar";
@@ -1002,15 +1003,18 @@ export default function Home() {
         {!isPaid && <div className="hero-grid-bg" aria-hidden="true" />}
 
         {isPaid ? (
-          <div className="flex flex-col items-center px-4 sm:px-8 z-30 relative pt-16 md:pt-24">
-            <div className="w-full max-w-4xl">
-              <div className="mb-8">
-                <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground mb-3 font-body">New Analysis</p>
-                <h1 className="text-2xl sm:text-3xl font-serif text-foreground leading-tight">
-                  Enter an address to analyze.
-                </h1>
+          <div className="relative flex-1 min-h-[720px]">
+            <HomeReportBackdrop />
+            <div className="relative z-30 flex justify-center px-4 sm:px-8 pt-16 md:pt-24">
+              <div className="w-full max-w-3xl rounded-[18px] border border-[#ddd9d0] bg-white p-6 sm:p-9 shadow-[0_18px_50px_rgba(20,20,20,0.18)]">
+                <div className="mb-6">
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground mb-3 font-body">New Analysis</p>
+                  <h1 className="text-2xl sm:text-3xl font-serif text-foreground leading-tight">
+                    Submit your address.
+                  </h1>
+                </div>
+                <div className="relative">{searchSection}</div>
               </div>
-              <div className="relative">{searchSection}</div>
             </div>
           </div>
         ) : (
