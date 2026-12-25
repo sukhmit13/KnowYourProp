@@ -8,12 +8,13 @@ import {
   Layers, Navigation, HardHat, ClipboardList, Link2, Printer, Search, CreditCard,
   Eye, Landmark,
 } from "lucide-react";
-import { yearsTile, heightTile, parkingTile, zoningMeaningBullets } from "@/lib/wardZoningDisplay";
+import { yearsTile } from "@/lib/wardZoningDisplay";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { formatAddress } from "@/lib/formatAddress";
 import { useQuery } from "@tanstack/react-query";
+import { ZoningLimits, ZoningSource, ZoningUses } from "@/components/report/ZoningBlocks";
 import { listingSnapshotAuthHeaders, useZoningInfo } from "@/hooks/use-runs";
 import { PropertyMap } from "@/components/PropertyMap";
 import { Badge } from "@/components/ui/badge";
@@ -753,63 +754,9 @@ export default function AddressPreview() {
                         </div>
                       ) : zoningInfo ? (
                         <>
-                          <div className="kyp-cxrows">
-                            {[
-                              { label: 'Residential', allowed: zoningInfo.residentialAllowed, note: zoningInfo.residentialAllowed && zoningInfo.commercialAllowed && (zoningInfo.allowedUses || []).join(' ').toLowerCase().includes('above') ? '— above ground floor' : null },
-                              { label: 'Commercial', allowed: zoningInfo.commercialAllowed, note: null },
-                              { label: 'Industrial', allowed: zoningInfo.industrialAllowed, note: null },
-                            ].map(({ label, allowed, note }) => (
-                              <div key={label} className={`kyp-cxrow${allowed ? ' on' : ''}`}>
-                                <span className="mk">{allowed ? '✓' : '✕'}</span>
-                                <span className="w">{label}</span>
-                                {note && <span className="note">{note}</span>}
-                              </div>
-                            ))}
-                          </div>
-                          <div className="kyp-cxtiles">
-                            <div className="kyp-cxtile">
-                              <div className="l">Max FAR</div>
-                              <div className="n">{zoningInfo.maxFAR || '—'}</div>
-                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile dark">
-                              <div className="l">Max Height</div>
-                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : '—'}</div>
-                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile slate">
-                              <div className="l">Parking</div>
-                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : '—'}</div>
-                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile slate">
-                              <div className="l">Min Lot Area</div>
-                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : '—'}</div>
-                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'check the zoning code'}</div>
-                            </div>
-                          </div>
-                          {zoningInfo.allowedUses?.length > 0 && (
-                            <>
-                              <div className="kyp-cxlbl">Allowed uses — as of right</div>
-                              <div className="kyp-cxuses">
-                                {zoningInfo.allowedUses.map((use: string, i: number) => (
-                                  <span key={i} className="kyp-cxuse">{use}</span>
-                                ))}
-                              </div>
-                            </>
-                          )}
-                          <div className="kyp-cxwtm">
-                            <div className="kyp-cxwtmh">What this zoning means</div>
-                            {zoningMeaningBullets(zoningInfo).map((b: { bold: string; text: string }, i: number) => (
-                              <div key={i} className="kyp-cxb"><span className="dot"></span><span><b>{b.bold}</b> {b.text}</span></div>
-                            ))}
-                          </div>
-                          <div className="kyp-cxfoot">
-                            Base limits from the Chicago Zoning Ordinance, Title 17. Overlays and bonuses may apply. Data may not reflect recent rezonings.{' '}
-                            <a href="https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning" target="_blank" rel="noopener noreferrer">Verify on the official map</a>
-                            {geo.tractGeoid ? <> — search by <span className="pin">{geo.tractGeoid}</span></> : ''}
-                          </div>
-                          <a className="kyp-cxlink" href="https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750" target="_blank" rel="noopener noreferrer">Chicago Zoning Code — Use Standards ↗</a>
+                          <ZoningLimits zoning={geo.zoning} info={zoningInfo} areas={geo.officialAreas} />
+                          <ZoningUses zoning={geo.zoning} areas={geo.officialAreas} />
+                          <ZoningSource zoning={geo.zoning} areas={geo.officialAreas} />
                         </>
                       ) : (
                         <p className="text-sm text-muted-foreground pt-4">

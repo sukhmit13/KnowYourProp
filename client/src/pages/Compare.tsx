@@ -6,8 +6,11 @@ import { useLocation } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { PrintHeader } from "@/components/PrintHeader";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
+import { applySpecialDistricts, type ZoningAnswer } from "@shared/specialDistricts";
+import { heightText } from "@shared/zoningData";
+import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
-import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useZbaWardSummary, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
+import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -98,7 +101,7 @@ interface SectionConfig {
 const ALL_SECTIONS: SectionConfig[] = [
   { id: 'location', label: 'Location', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'zoning', label: 'Zoning / FAR / Height', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
-  { id: 'zbaReps', label: 'Zoning Change History', isDefault: false, alwaysAvailable: true, group: 'Location & Zoning' },
+  { id: 'zbaReps', label: 'Zoning Attorneys in the Ward', isDefault: false, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'childcareAccess', label: 'Childcare Access', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
   { id: 'childcareEnhanced', label: 'Childcare Demographics', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
   { id: 'daycareRatios', label: 'Day Care Needs Estimator', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
@@ -198,7 +201,9 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const isLoadingFacts = geocode.isPending;
 
   const { data: zoningInfo, isLoading: isLoadingZoning } = useZoningInfo(facts?.zoning);
-  const { data: compatibility } = useZoningCompatibility(selectedProjectType, facts?.zoning || null);
+  const { data: baseCompatibility } = useZoningCompatibility(selectedProjectType, facts?.zoning || null);
+  const compatibility: ZoningAnswer | null | undefined = baseCompatibility && selectedProjectType
+    ? applySpecialDistricts(selectedProjectType, baseCompatibility, facts?.officialAreas?.lot) : baseCompatibility;
   const { data: sbifData, isLoading: isLoadingSbif } = useSbifEligibility(facts?.tifName);
   const { data: nmtcData, isLoading: isLoadingNmtc } = useNmtcEligibility(facts?.lat, facts?.lon);
   const { data: mmrpData, isLoading: isLoadingMmrp } = useMmrpEligibility(facts?.lat, facts?.lon);
@@ -215,8 +220,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: cannabisData, isLoading: isLoadingCannabis } = useCannabisDispensariesByZip(isCannabis ? facts?.zipCode : undefined, isCannabis);
   
   const wardNumber = facts?.ward ? parseInt(facts.ward.replace(/\D/g, ''), 10) : null;
-  const requiresZoningChange = compatibility && !['permitted', 'conditional'].includes(compatibility.permission);
-  const { data: zbaWardData, isLoading: isLoadingZba } = useZbaWardSummary(requiresZoningChange && wardNumber ? wardNumber : null);
+  // A special district's ban is not something a rezoning removes, so no attorney list goes with it.
+  const requiresZoningChange = compatibility && !compatibility.prohibitedBy && !['permitted', 'conditional'].includes(compatibility.permission);
+  const { data: wardFilings, isLoading: isLoadingZba } = useWardFilings(requiresZoningChange && wardNumber ? wardNumber : null);
+  const wardFiled = compatibility?.permission === 'special_use' ? wardFilings?.zba : wardFilings?.rezonings;
   
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
 
@@ -534,7 +541,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         {zoningInfo.maxHeight && (
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Max Height:</span>
-                            <span className="font-medium">{zoningInfo.maxHeight}</span>
+                            <span className="font-medium">{heightText(zoningInfo.maxHeight)}</span>
                           </div>
                         )}
                       </div>
@@ -1061,44 +1068,25 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
                   <User className="w-3 h-3" />
-                  ZBA Representatives
+                  Zoning Attorneys in the Ward
                 </h4>
                 {isLoadingZba ? (
                   <Skeleton className="h-16 w-full" />
-                ) : zbaWardData && zbaWardData.indexBuilt && zbaWardData.representatives.length > 0 ? (
-                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-2">
+                ) : wardFiled && wardFiled.people.length > 0 ? (
+                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between text-muted-foreground">
-                      <span>Ward {wardNumber} cases:</span>
-                      <span className="font-medium text-foreground">{zbaWardData.totalCases}</span>
+                      <span>{compatibility?.permission === 'special_use' ? 'Zoning Board cases' : 'Rezonings'} since {wardFilings?.since}:</span>
+                      <span className="font-medium text-foreground">{wardFiled.total}</span>
                     </div>
-                    <div className="space-y-1 max-h-24 overflow-y-auto">
-                      {zbaWardData.representatives.slice(0, 3).map((rep) => {
-                        const isSelfRep = rep.representativeNorm === 'self' || rep.representativeDisplay.toLowerCase().includes('self');
-                        return (
-                          <div key={rep.representativeNorm} className="flex items-center justify-between gap-1">
-                            <span className="truncate text-xs">{rep.representativeDisplay}</span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className="text-foreground">{rep.approvedCount}</span>
-                              <span>/</span>
-                              <span className="text-muted-foreground">{rep.deniedCount}</span>
-                              {!isSelfRep && (
-                                <a
-                                  href={`https://www.iardc.org/Lawyer/Search?LastName=${encodeURIComponent(rep.representativeDisplay.split(' ').pop() || '')}&FirstName=${encodeURIComponent(rep.representativeDisplay.split(' ')[0] || '')}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-foreground underline text-xs"
-                                >
-                                  ARDC
-                                </a>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    {wardFiled.people.slice(0, 3).map((person) => (
+                      <div key={person.name} className="flex items-center justify-between gap-2">
+                        <span className="truncate">{person.name}</span>
+                        <span className="shrink-0">{person.cases} filed</span>
+                      </div>
+                    ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No ZBA data for Ward {wardNumber}</p>
+                  <p className="text-xs text-muted-foreground">No attorney filings found for Ward {wardNumber}</p>
                 )}
               </div>
             )}

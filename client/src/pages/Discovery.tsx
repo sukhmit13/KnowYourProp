@@ -82,7 +82,6 @@ interface AttorneyData {
   totalCases: number;
   approvedCount: number;
   deniedCount: number;
-  approvalRate: number | null;
   isVerifiedAttorney: boolean | null;
   mostRecentCaseDate?: string;
 }
@@ -551,9 +550,9 @@ function AttorneyView() {
                             >
                               {attorney.totalCases} cases
                             </span>
-                            {attorney.approvalRate !== null && (
+                            {attorney.approvedCount + attorney.deniedCount > 0 && (
                               <span className="text-xs text-muted-foreground">
-                                {attorney.approvalRate.toFixed(0)}% approved
+                                {attorney.approvedCount} granted, {attorney.deniedCount} denied
                               </span>
                             )}
                           </div>
@@ -612,19 +611,11 @@ function AttorneyView() {
                             {ardcLink(attorney.name, `link-ardc-citywide-${index}`)}
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">
-                            {attorney.totalCases} cases · {attorney.approvedCount} approved
+                            {attorney.totalCases} cases · {attorney.approvedCount} granted, {attorney.deniedCount} denied
                           </div>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
-                        {attorney.approvalRate !== null && (
-                          <span
-                            className="text-xs font-medium px-2 py-0.5 rounded-full"
-                            style={{ background: NEUTRAL_PILL, color: INK2 }}
-                          >
-                            {attorney.approvalRate.toFixed(0)}% approved
-                          </span>
-                        )}
                         {attorney.mostRecentCaseDate && (
                           <span className="text-xs text-muted-foreground">
                             Last {attorney.mostRecentCaseDate}
@@ -658,7 +649,7 @@ function AttorneyView() {
           <div>
             <h3 className="font-jbmono text-xs font-bold uppercase tracking-[0.08em]" data-testid="text-attorney-info-title">About Zoning Attorney Data</h3>
             <p className="text-sm text-muted-foreground mt-1 font-body">
-              Factual public records from Chicago Zoning Board of Appeals resolutions over the past 5 years — not endorsements, rankings of quality, or predictions of outcome. Self-represented cases are excluded. Attorneys with fewer than 2 cases are not shown. Approval rates are historical and shown only for attorneys with 5+ decided cases; a high rate reflects past case mix, not a guarantee.
+              Case results come from the city's Zoning Board docket and names from its signed resolutions, over the past 5 years — not endorsements, rankings of quality, or predictions of outcome. Many resolutions name no attorney, so counts can be low. Attorneys with fewer than 2 cases are not shown. The remaining cases were withdrawn, continued or have no recorded result.
             </p>
           </div>
         </div>

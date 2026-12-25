@@ -16,8 +16,7 @@ test("competition remains in Project Use Analysis rather than a duplicate zoning
   assert.doesNotMatch(report, /data-testid="concept-scan"|data-testid="link-concept-to-competitors"/);
   assert.match(report, /id="section-google-places-inline"/, "Project Use Analysis retains nearby Google Maps results");
   assert.match(report, /section-google-places-daycare/, "daycare competition remains available");
-  assert.match(report, /data-testid="tie-note"/, "the zoning use-selection note is preserved");
-  assert.match(report, /data-testid="zba-city-table"/, "zoning's legal-record section remains intact");
+  assert.match(report, /<ZoningSection/, "zoning keeps its own section");
 });
 
 test("business rows use one name link, a place URL or Chicago Maps search, plain address, and explicit unknown distance", () => {

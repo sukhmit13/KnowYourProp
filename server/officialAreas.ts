@@ -1,4 +1,4 @@
-import type { AreaCheck, OfficialAreas, RegisterCheck, TransitServed } from "../shared/officialAreas";
+import type { AreaCheck, LotRules, OfficialAreas, RegisterCheck, TransitServed } from "../shared/officialAreas";
 
 /**
  * Live answers from the agencies' own maps. Every answer is yes, no or unknown:
@@ -54,7 +54,7 @@ const OZ2_STARTS = "2027-01-01";
 
 export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher = fetchJson, today = new Date()): Promise<OfficialAreas> {
   const day = today.toISOString().slice(0, 10);
-  const [oz1, oz2, qct, dda, tif, register, transit] = await Promise.all([
+  const [oz1, oz2, qct, dda, tif, register, { transit, lot }] = await Promise.all([
     check("HUD map of designated Opportunity Zones", OZ_PAGE, async () => {
       const inside = features(await get(pointQuery(`${HUD}/Opportunity_Zones/FeatureServer/13`, lat, lon))).length > 0;
       return { status: inside && day <= OZ1_ENDS ? "yes" : "no", detail: inside ? "New investments qualify through December 31, 2028." : undefined };
@@ -80,9 +80,9 @@ export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher
       };
     }),
     lookupRegister(lat, lon, get),
-    lookupTransit(lat, lon, get),
+    lookupZoningMap(lat, lon, get),
   ]);
-  return { oz1, oz2, qct, dda, tif, register, transit };
+  return { oz1, oz2, qct, dda, tif, register, transit, lot };
 }
 
 /** HUD's yearly tax credit maps. The year is read from the catalog title, because the addresses are mislabeled. */
@@ -119,24 +119,52 @@ async function lookupRegister(lat: number, lon: number, get: Fetcher): Promise<R
   return { ...base, place };
 }
 
-async function lookupTransit(lat: number, lon: number, get: Fetcher): Promise<TransitServed> {
-  let extra: Omit<TransitServed, keyof AreaCheck> = { cta: false, metra: false, bus: [], downtown: false };
-  const base = await check("City of Chicago zoning map, transit-served locations", "https://gisapps.cityofchicago.org/zoning/", async () => {
-    const d = 0.002;
-    const data = await get(`${CITY_ZONING}/identify?${new URLSearchParams({
-      geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:10,13,14,24", tolerance: "0",
-      mapExtent: [lon - d, lat - d, lon + d, lat + d].join(","), imageDisplay: "400,400,96", returnGeometry: "false", f: "json",
-    })}`);
+/** One request to the city's zoning map answers the transit area and every rule drawn on the lot. */
+async function lookupZoningMap(lat: number, lon: number, get: Fetcher): Promise<{ transit: TransitServed; lot: LotRules }> {
+  const d = 0.002;
+  const reply = get(`${CITY_ZONING}/identify?${new URLSearchParams({
+    geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:1,4,9,10,13,14,24", tolerance: "0",
+    mapExtent: [lon - d, lat - d, lon + d, lat + d].join(","), imageDisplay: "400,400,96", returnGeometry: "false", f: "json",
+  })}`).then((data) => {
     if (!Array.isArray(data?.results)) throw new Error("Unexpected reply");
-    const on = (id: number) => data.results.filter((r: any) => r.layerId === id);
-    const field = (r: any, name: string) => Object.entries(r.attributes ?? {}).find(([k]) => k.toLowerCase() === name)?.[1];
-    extra = {
-      cta: on(13).length > 0, metra: on(24).length > 0, downtown: on(10).length > 0,
-      bus: Array.from(new Set(on(14).map((r: any) => String(field(r, "street_nam") ?? "")).filter(Boolean))) as string[],
-    };
-    return { status: extra.cta || extra.metra || on(14).length > 0 ? "yes" : "no" };
+    return (id: number) => data.results.filter((r: any) => r.layerId === id);
   });
-  return { ...base, ...extra };
+  // The map writes the word "Null" for an empty field.
+  const field = (r: any, name: string): string | undefined => {
+    const value = String(Object.entries(r?.attributes ?? {}).find(([k]) => k.toLowerCase() === name)?.[1] ?? "").trim();
+    return value && value !== "Null" ? value : undefined;
+  };
+  let extra: Omit<TransitServed, keyof AreaCheck> = { cta: false, metra: false, bus: [], downtown: false };
+  let rules: Omit<LotRules, keyof AreaCheck> = { pedestrianStreet: false, specialDistricts: [] };
+  const [transit, lot] = await Promise.all([
+    check("City of Chicago zoning map, transit-served locations", "https://gisapps.cityofchicago.org/zoning/", async () => {
+      const on = await reply;
+      extra = {
+        cta: on(13).length > 0, metra: on(24).length > 0, downtown: on(10).length > 0,
+        bus: Array.from(new Set(on(14).map((r: any) => field(r, "street_nam") ?? "").filter(Boolean))) as string[],
+      };
+      return { status: extra.cta || extra.metra || on(14).length > 0 ? "yes" : "no" };
+    }),
+    check("City of Chicago zoning map", "https://gisapps.cityofchicago.org/zoning/", async () => {
+      const on = await reply;
+      const base = on(1)[0];
+      const [month, day, year] = (field(base, "ordinance_date") ?? "").split(" ")[0].split("/");
+      const record = field(base, "clerk_docno");
+      const names = new Map<string, string | undefined>();
+      for (const r of on(9)) {
+        const name = field(r, "sd_name");
+        if (name) names.set(name, field(r, "link"));
+      }
+      rules = {
+        district: field(base, "zone_class"), pedestrianStreet: on(4).length > 0,
+        specialDistricts: Array.from(names, ([name, link]) => ({ name, link })),
+        rezoned: year && record
+          ? { date: `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, record, url: field(base, "clerk_url") } : undefined,
+      };
+      return { status: "yes" };
+    }),
+  ]);
+  return { transit: { ...transit, ...extra }, lot: { ...lot, ...rules } };
 }
 
 const cache = new Map<string, { until: number; value: Promise<OfficialAreas> }>();

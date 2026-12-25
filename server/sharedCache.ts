@@ -33,7 +33,7 @@ export const SHARED_PATHS: ReadonlySet<string> = new Set([...AREA, ...PROPERTY])
 
 /** Extra checks for answers that can come back looking fine with a piece missing. */
 const COMPLETE: Record<string, (body: any) => boolean> = {
-  "/api/geocoding/lookup": (b) => !!b.zoning && !/unavailable/i.test(b.zoning) && !!b.officialAreas,
+  "/api/geocoding/lookup": (b) => !!b.zoning && !/unavailable/i.test(b.zoning) && !!b.officialAreas?.lot,
   "/api/pins/resolve": (b) => !!b.pin && !b.error,
   "/api/permits-violations-combined": (b) => [b.permits, b.violations].every((p) => !!p && !p.apiError && !p.parseError),
 };

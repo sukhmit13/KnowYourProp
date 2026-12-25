@@ -14,7 +14,9 @@ import { api, errorSchemas } from "@shared/routes";
 import { z } from "zod";
 import { initGIS, lookupLocation, getAldermanForWard, getAldermanStatsForWard, checkLandmarkStatus, queryLandmarkAPI, lookupAduZoneByCoordinates, loadOfficialLandmarks, refreshChrsData, refreshLandmarkDistrictsData } from "./gis";
 import * as turf from '@turf/turf';
-import { getZoningInfo } from "@shared/zoningData";
+import { getZoningInfo, heightText } from "@shared/zoningData";
+import { zoningAnswer } from "@shared/specialDistricts";
+import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages } from "./childcare";
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea, resetGroceryCache } from "./grocery-stores";
@@ -317,10 +319,10 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       lines.push(`\nZONING DETAILS:`);
       lines.push(`  Name: ${zoningInfo.name}`);
       if (zoningInfo.description) lines.push(`  Description: ${zoningInfo.description}`);
-      if (zoningInfo.allowedUses?.length) lines.push(`  Allowed Uses: ${zoningInfo.allowedUses.join(', ')}`);
       if (zoningInfo.maxFAR) lines.push(`  Max FAR: ${zoningInfo.maxFAR}`);
-      if (zoningInfo.maxHeight) lines.push(`  Max Height: ${zoningInfo.maxHeight}`);
-      if (zoningInfo.parkingMin) lines.push(`  Parking Minimum: ${zoningInfo.parkingMin}`);
+      if (zoningInfo.maxHeight) lines.push(`  Max Height: ${heightText(zoningInfo.maxHeight)}`);
+      const relief = geo.officialAreas?.transit && parkingRelief(geo.officialAreas.transit);
+      if (relief) lines.push(`  Parking near transit: ${relief}`);
       lines.push(`  Residential Allowed: ${zoningInfo.residentialAllowed ? 'Yes' : 'No'}`);
       lines.push(`  Commercial Allowed: ${zoningInfo.commercialAllowed ? 'Yes' : 'No'}`);
       lines.push(`  Industrial Allowed: ${zoningInfo.industrialAllowed ? 'Yes' : 'No'}`);
@@ -359,7 +361,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
     const conditionalUses: string[] = [];
     for (const category of getBusinessUseCategories()) {
       for (const use of getBusinessUsesByCategory(category)) {
-        const result = checkZoningCompatibility(use.name, geo.zoning);
+        const result = zoningAnswer(use.name, geo.zoning, geo.officialAreas?.lot);
         if (result.permission === 'permitted') {
           if (!permittedByCategory[category]) permittedByCategory[category] = [];
           if (permittedByCategory[category].length < 5) permittedByCategory[category].push(use.name);
@@ -1190,7 +1192,7 @@ async function generateInsightReportContent(
   // Derive requires_zoning_relief from project use vs zoning (conservative: only set true if explicit mismatch)
   let requiresZoningRelief = false;
   if (!asIs && run.lastProjectType && geo?.zoning) {
-    const compat = checkZoningCompatibility(run.lastProjectType, geo.zoning);
+    const compat = zoningAnswer(run.lastProjectType, geo.zoning, geo.officialAreas?.lot);
     requiresZoningRelief = compat.permission === 'not_allowed';
   }
   if (!asIs) funnelLines.push(`funnel.requires_zoning_relief: ${requiresZoningRelief}`);
@@ -4508,11 +4510,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   onRefresh('sba', () => {
     clearSBACache();
   });
-  onRefresh('zba', async () => {
-    const { clearCache: clearZbaCache } = await import('./zba/index');
-    clearZbaCache();
-    console.log('[data-refresh] ZBA summary cache cleared — rankings will reload from rebuilt index');
-  });
 
   let ctaRidershipData: Record<string, { name: string; stationId: string; months: Record<string, { weekday: number; saturday: number; sunday: number; total: number }> }> | null = null;
   
@@ -7732,55 +7729,36 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   // === ZBA (Zoning Board of Appeals) API ===
-  const { getWardSummary, getCitySummary, setRepVerification, isIndexBuilt, getIndexRuns, clearCache, verifyRepresentativeArdc } = await import('./zba/index');
+  const { setRepVerification, isIndexBuilt, getIndexRuns, verifyRepresentativeArdc } = await import('./zba/index');
   const { REP_VERIFICATION_STATUSES } = await import('@shared/schema');
 
-  app.get('/api/zba/ward-summary', async (req, res) => {
+  // One shared record of rezonings and Zoning Board cases, read from our own copy (server/zoningCases).
+  const { wardFilings, similarCases, attorneyRankings } = await import('./zoningCases/store');
+  const { refreshZoningCasesSoon } = await import('./zoningCases/refresh');
+  app.get('/api/zoning-cases/ward', async (req, res) => {
+    const ward = Number(req.query.ward);
+    if (!Number.isInteger(ward) || ward < 1 || ward > 50) return res.status(400).json({ message: 'Valid ward number (1-50) required' });
     try {
-      const ward = parseInt(req.query.ward as string, 10);
-      const years = req.query.years ? parseInt(req.query.years as string, 10) : 5;
-      
-      if (isNaN(ward) || ward < 1 || ward > 50) {
-        return res.status(400).json({ message: "Valid ward number (1-50) required" });
-      }
-      
-      const indexReady = await isIndexBuilt();
-      if (!indexReady) {
-        return res.status(503).json({ 
-          message: "ZBA history index not built yet—run Refresh ZBA index.",
-          indexBuilt: false 
-        });
-      }
-      
-      const summary = await getWardSummary(ward, years);
-      res.json({ ...summary, indexBuilt: true });
+      res.json(await wardFilings(ward));
+      refreshZoningCasesSoon();
     } catch (err) {
-      console.error('ZBA ward summary error:', err);
-      res.status(500).json({ message: err instanceof Error ? err.message : 'Failed to fetch ward summary' });
+      console.error('[zoning-cases] ward:', err);
+      res.status(500).json({ message: 'Ward zoning records are not available right now' });
     }
   });
-
-  app.get('/api/zba/city-summary', async (req, res) => {
+  app.get('/api/zoning-cases/similar', async (req, res) => {
+    const [lat, lon] = [Number(req.query.lat || NaN), Number(req.query.lon || NaN)];
+    if (!req.query.use || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'use, lat and lon are required' });
     try {
-      const years = req.query.years ? parseInt(req.query.years as string, 10) : 5;
-      
-      const indexReady = await isIndexBuilt();
-      if (!indexReady) {
-        return res.status(503).json({ 
-          message: "ZBA history index not built yet—run Refresh ZBA index.",
-          indexBuilt: false 
-        });
-      }
-      
-      const summary = await getCitySummary(years);
-      res.json({ ...summary, indexBuilt: true });
+      res.json(await similarCases(String(req.query.use), lat, lon));
     } catch (err) {
-      console.error('ZBA city summary error:', err);
-      res.status(500).json({ message: err instanceof Error ? err.message : 'Failed to fetch city summary' });
+      console.error('[zoning-cases] similar:', err);
+      res.status(500).json({ message: 'Zoning Board records are not available right now' });
     }
   });
 
   app.post('/api/zba/rep-verification', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       const { representativeNorm, status } = req.body;
       
@@ -7813,19 +7791,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  app.post('/api/zba/clear-cache', async (req, res) => {
-    if (!(await requireAdmin(req, res))) return;
-    try {
-      clearCache();
-      res.json({ success: true, message: "Cache cleared" });
-    } catch (err) {
-      console.error('ZBA clear cache error:', err);
-      res.status(500).json({ message: err instanceof Error ? err.message : 'Failed to clear cache' });
-    }
-  });
-
   // Trigger ARDC verification for a representative
   app.post('/api/zba/verify-ardc', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       const { representativeNorm, displayName } = req.body;
       
@@ -7835,9 +7803,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       const isAttorney = await verifyRepresentativeArdc(representativeNorm, displayName);
       
-      // Clear cache so next request gets updated status
-      clearCache();
-      
       res.json({ success: true, isAttorney });
     } catch (err) {
       console.error('ARDC verification error:', err);
@@ -7845,100 +7810,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // Attorney discovery endpoint - top attorneys by ward and citywide
+  // Attorney discovery: Zoning Board cases by ward and citywide
   app.get('/api/discovery/attorneys', async (req, res) => {
     try {
-      const attorneySearch = typeof req.query.search === 'string'
-        ? req.query.search.trim().slice(0, 200)
-        : '';
-      const normalizedAttorneySearch = attorneySearch.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
-      const attorneyMatches = (name: string) => {
-        if (!normalizedAttorneySearch) return true;
-        const normalizedName = name.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
-        return normalizedName.includes(normalizedAttorneySearch) || normalizedAttorneySearch.includes(normalizedName);
-      };
-      const indexReady = await isIndexBuilt();
-      if (!indexReady) {
-        return res.json({ 
-          indexBuilt: false,
-          byWard: [],
-          citywide: []
-        });
-      }
-
-      // Get citywide summary
-      const citySummary = await getCitySummary(5);
-      
-      // Get summaries for all 50 wards
-      const wardSummaries: Array<{
-        ward: number;
-        topAttorneys: Array<{
-          name: string;
-          totalCases: number;
-          approvedCount: number;
-          deniedCount: number;
-          approvalRate: number | null;
-          isVerifiedAttorney: boolean | null;
-        }>;
-        totalCases: number;
-      }> = [];
-
-      for (let ward = 1; ward <= 50; ward++) {
-        try {
-          const summary = await getWardSummary(ward, 5);
-          // Filter to likely attorneys (not self-rep) and take top 3
-          const eligibleAttorneys = summary.representatives
-            .filter(r => !r.isSelfRep && r.totalCases >= 2)
-            .filter(r => attorneyMatches(r.representativeDisplay));
-          const topAttorneys = (attorneySearch ? eligibleAttorneys : eligibleAttorneys.slice(0, 3))
-            .map(r => ({
-              name: r.representativeDisplay,
-              totalCases: r.totalCases,
-              approvedCount: r.approvedCount,
-              deniedCount: r.deniedCount,
-              approvalRate: r.approvalRate,
-              isVerifiedAttorney: r.isVerifiedAttorney,
-            }));
-          
-          if (topAttorneys.length > 0) {
-            wardSummaries.push({
-              ward,
-              topAttorneys,
-              totalCases: summary.totalCases,
-            });
-          }
-        } catch (err) {
-          // Skip wards with no data
-        }
-      }
-
-      // Sort wards by total cases
-      wardSummaries.sort((a, b) => b.totalCases - a.totalCases);
-
-      // Get citywide top attorneys (not self-rep, minimum 2 cases) - top 10
-      const eligibleCitywideAttorneys = citySummary.representatives
-        .filter(r => !r.isSelfRep && r.totalCases >= 2)
-        .filter(r => attorneyMatches(r.representativeDisplay));
-      const citywideAttorneys = (attorneySearch ? eligibleCitywideAttorneys : eligibleCitywideAttorneys.slice(0, 10))
-        .map(r => ({
-          name: r.representativeDisplay,
-          totalCases: r.totalCases,
-          approvedCount: r.approvedCount,
-          deniedCount: r.deniedCount,
-          approvalRate: r.approvalRate,
-          isVerifiedAttorney: r.isVerifiedAttorney,
-          mostRecentCaseDate: r.mostRecentCaseDate,
-        }));
-
-      res.json({
-        indexBuilt: true,
-        byWard: wardSummaries.slice(0, 20), // Top 20 wards by activity
-        citywide: citywideAttorneys,
-        totalCityCases: citySummary.totalCases,
-      });
+      res.json(await attorneyRankings(typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 200) : ''));
     } catch (err) {
       console.error('Attorney discovery error:', err);
-      res.status(500).json({ message: err instanceof Error ? err.message : 'Failed to fetch attorney data' });
+      res.status(500).json({ message: 'Failed to fetch attorney data' });
     }
   });
 
@@ -10027,7 +9905,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   app.get('/api/zoning-history', async (req, res) => {
     try {
       const address = (req.query.address as string) || '';
-      const ward = req.query.ward ? parseInt(req.query.ward as string, 10) : null;
+      const [lat, lon] = [req.query.lat, req.query.lon].map((v) => (v && Number.isFinite(Number(v)) ? Number(v) : null));
       if (!address) return res.status(400).json({ error: 'address required' });
       // Optional co-parcel addresses (repeated ?alt= params from verified assemblage)
       const altRaw = req.query.alt;
@@ -10038,7 +9916,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         import('./dpdApplications'),
       ]);
       const [result, dpdResult] = await Promise.all([
-        getZoningHistory({ address, ward, altAddresses }),
+        getZoningHistory({ address, lat, lon, altAddresses }),
         getDpdApplications(),
       ]);
       const targets = [address, ...altAddresses];

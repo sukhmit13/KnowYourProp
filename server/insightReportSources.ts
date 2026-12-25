@@ -70,7 +70,7 @@ export function startInsightSources({ run, geo, record }: { run: any; geo: any; 
       if (!found) throw new Error("Permit search did not answer");
       return found;
     }).then((found) => found.permits),
-    record.use<any>("/api/zoning-history", { address: run.address }, () => getZoningHistory({ address: building })),
+    record.use<any>("/api/zoning-history", { address: run.address }, () => getZoningHistory({ address: building, lat: locationKnown ? latitude : null, lon: locationKnown ? longitude : null })),
     locationKnown ? record.use("/api/rentcast/radius", { lat: latitude, lng: longitude }, () => getRentcastRadius(latitude, longitude, geo?.zipCode, 0.75)) : Promise.resolve(null),
     geo?.zipCode ? record.use("/api/rentcast", { zipCode: geo.zipCode }, () => getRentcastMarket(geo.zipCode)) : Promise.resolve(null),
   ] as const);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getZoningInfo } from "./zoningData";
+import { getZoningInfo, heightText } from "./zoningData";
 import { checkZoningCompatibility } from "./businessUses";
 
 test("each district uses its own FAR and lot area per unit", () => {
@@ -16,9 +16,8 @@ test("each district uses its own FAR and lot area per unit", () => {
 });
 
 test("limits are never borrowed from a neighboring district", () => {
-  const info = getZoningInfo("C1-3");
-  assert.equal(info?.maxHeight, null);
-  assert.equal(info?.parkingMin, "");
+  assert.equal(heightText(getZoningInfo("C1-3")?.maxHeight), "Depends on lot frontage");
+  assert.equal(getZoningInfo("PMD 11")?.maxHeight ?? null, null);
   assert.doesNotMatch(getZoningInfo("PMD 11")?.description ?? "", /Goose Island/);
 });
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ReportRecord, isFinished, sectionTitle } from "./reportRecord";
+import { NEVER_STORED, ReportRecord, isFinished, sectionTitle } from "./reportRecord";
 import { isComplete, watched, SHARED_PATHS } from "./sharedCache";
 
 const entry = (path: string, params: Record<string, unknown>, body: any) => ({ path, params, body, fetchedAt: "2026-12-01T00:00:00Z" });
@@ -35,8 +35,16 @@ test("a source that was down is told apart from a source with nothing to report"
 test("incomplete public answers are not shared for two weeks", () => {
   assert.equal(isComplete("/api/geocoding/lookup", { zoning: "Zoning unavailable", officialAreas: {} }), false);
   assert.equal(isComplete("/api/geocoding/lookup", { zoning: "B3-2", officialAreas: { tif: { status: "unknown" } } }), false);
-  assert.equal(isComplete("/api/geocoding/lookup", { zoning: "B3-2", officialAreas: { tif: { status: "no" } } }), true);
+  assert.equal(isComplete("/api/geocoding/lookup", { zoning: "B3-2", officialAreas: { tif: { status: "no" } } }), false, "lot rules are missing");
+  assert.equal(isComplete("/api/geocoding/lookup", { zoning: "B3-2", officialAreas: { tif: { status: "no" }, lot: { status: "yes" } } }), true);
   assert.equal(isComplete("/api/permits-violations-combined", { permits: {}, violations: { apiError: true } }), false);
+});
+
+test("Google content is never written to a report or shared", () => {
+  for (const path of ["/api/google-places", "/api/open-status"]) {
+    assert.ok(NEVER_STORED.has(path));
+    assert.equal(SHARED_PATHS.has(path), false);
+  }
 });
 
 test("nothing tied to a user is shared", () => {

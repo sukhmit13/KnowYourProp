@@ -31,7 +31,7 @@ import { storage } from "./storage";
 import { loadReportRecord } from "./reportRecord";
 import { readCachedCrexi } from "./crexi";
 import { checkLandmarkStatus } from "./gis";
-import { getZoningInfo } from "@shared/zoningData";
+import { getZoningInfo, heightText } from "@shared/zoningData";
 import { applyContextBatch, type ContextBatchOps } from "./propertyContext";
 import type { PropertyContext } from "@shared/propertyContext";
 import { PROPERTY_CONTEXT_SECTIONS } from "@shared/propertyContext";
@@ -316,7 +316,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         ops.addSectionFact("zoning_use", {
           field: "zoning_max_height",
           value: zoningInfo.maxHeight,
-          display_value: String(zoningInfo.maxHeight),
+          display_value: heightText(zoningInfo.maxHeight)!,
           fact_type: "confirmed_fact",
           verified: true,
           source_ref_ids: [srcZoningRef],

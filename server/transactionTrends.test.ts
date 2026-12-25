@@ -129,7 +129,7 @@ try {
   assert.equal(requestUrls.length, 3, 'shared cache avoids cold Cook County requests');
 
   const staleZip = '60615';
-  const fetchedAt = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  const fetchedAt = Date.now() - 15 * 24 * 60 * 60 * 1000;
   let saved!: () => void;
   const savedPromise = new Promise<void>((resolve) => { saved = resolve; });
   const stale = await getTransactionTrends(staleZip, {

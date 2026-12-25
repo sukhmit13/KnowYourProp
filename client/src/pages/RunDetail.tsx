@@ -19,7 +19,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -54,8 +54,11 @@ import { PropertyTaxStatusBadges } from "@/components/PropertyTaxStatusBadges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MapPin, Building2, Ruler, Map as MapIcon, Layers, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, ClipboardCheck, Baby, Info, DollarSign, ExternalLink, User, Vote, Train, Bus, RefreshCw, Receipt, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingUp, TrendingDown, Star, Users, ChevronDown, ChevronUp, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Scale, Waves, Bike, Plane, BarChart3, HardHat, Navigation, Palette, Newspaper, GraduationCap, Link2, CreditCard, Lock, Mic, Gavel, Car, Tag, Copy, BookOpen, EyeOff, Calendar } from "lucide-react";
-import { yearsTile, heightTile, parkingTile, zoningMeaningBullets } from "@/lib/wardZoningDisplay";
-import { CHICAGO_ZONING_DATA } from "@shared/zoningData";
+import { yearsTile } from "@/lib/wardZoningDisplay";
+import { applySpecialDistricts } from "@shared/specialDistricts";
+import { ZoningSection } from "@/components/report/ZoningSection";
+import { useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
+import { CHICAGO_ZONING_DATA, heightText } from "@shared/zoningData";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -200,6 +203,8 @@ function zoningHistoryDateLabel(value: unknown): string | null {
 
 function zoningHistoryDate(value: unknown, short = false): string {
   if (!value) return 'Not in the record';
+  // The docket gives only a case year for older Board cases.
+  if (/^\d{4}$/.test(String(value))) return String(value);
   const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
   if (Number.isNaN(date.getTime())) return 'Not in the record';
   return date.toLocaleDateString('en-US', short
@@ -1310,14 +1315,12 @@ export default function RunDetail() {
   // Refs so handlePrint can read latest values without being in its dep array
   const sectionStatesRef = useRef(sectionStates);
   const allSectionsExpandedRef = useRef(allSectionsExpanded);
-  const [zbaExpanded, setZbaExpanded] = useState(false);
-  // Whole-card collapse for the top Ward & Alderperson and Zoning Details cards (default expanded; collapsed = abridged one-liner)
+  // Whole-card collapse for the top Ward & Alderperson card
   const [wardCardOpen, setWardCardOpen] = useState(false);
-  const [zoningCardOpen, setZoningCardOpen] = useState(false);
   // Declared before the effect that updates it: production minification can
   // otherwise turn this harmless-looking ordering into a TDZ crash.
-  const asidesRef = useRef({ wardCardOpen: false, zoningCardOpen: false });
-  useEffect(() => { asidesRef.current = { wardCardOpen, zoningCardOpen }; }, [wardCardOpen, zoningCardOpen]);
+  const asidesRef = useRef({ wardCardOpen: false });
+  useEffect(() => { asidesRef.current = { wardCardOpen }; }, [wardCardOpen]);
   const [isCypOpen, setIsCypOpen] = useState(true);
   const [cypModalOpen, setCypModalOpen] = useState(false);
   useEffect(() => {
@@ -1326,12 +1329,12 @@ export default function RunDetail() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [cypModalOpen]);
-  const localCollapsiblesRef = useRef({ naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen, zbaExpanded });
+  const localCollapsiblesRef = useRef({ naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen });
   // accOpen + top-card asides also need print snapshot/restore (rows default closed)
   const accOpenRef = useRef<Record<string, boolean>>({});
   useEffect(() => { sectionStatesRef.current = sectionStates; }, [sectionStates]);
   useEffect(() => { allSectionsExpandedRef.current = allSectionsExpanded; }, [allSectionsExpanded]);
-  useEffect(() => { localCollapsiblesRef.current = { naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen, zbaExpanded }; }, [naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen, zbaExpanded]);
+  useEffect(() => { localCollapsiblesRef.current = { naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen }; }, [naIncOpen, isTifCardOpen, isOppZoneCardOpen, isCypOpen]);
 
   // Deep-link support: scroll to #element-id in the URL hash once content renders
   useEffect(() => {
@@ -1508,9 +1511,7 @@ export default function RunDetail() {
     setIsTifCardOpen(true);
     setIsOppZoneCardOpen(true);
     setIsCypOpen(true);
-    setZbaExpanded(true);
     setWardCardOpen(true);
-    setZoningCardOpen(true);
     setAccOpen(Object.fromEntries(ACC_DEFAULT_ORDER.map((k) => [k, true]))); // open all accordion rows (default is closed)
     setAllSectionsExpanded(true);
   }, []);
@@ -1521,9 +1522,7 @@ export default function RunDetail() {
     setIsTifCardOpen(false);
     setIsOppZoneCardOpen(false);
     setIsCypOpen(false);
-    setZbaExpanded(false);
     setWardCardOpen(false);
-    setZoningCardOpen(false);
     setAccOpen(Object.fromEntries(ACC_DEFAULT_ORDER.map((k) => [k, false]))); // collapse accordion rows
     setAllSectionsExpanded(false);
   }, []);
@@ -2929,7 +2928,7 @@ export default function RunDetail() {
 
   // For ADU types on RS zoning, override the compatibility result using the
   // pre-computed aduZone polygon lookup — RS is only permitted inside ADU-Allowed areas.
-  const effectiveCompatibility = (() => {
+  const baseCompatibility = (() => {
     // PD permissions depend on the adopted ordinance; the generic use matrix
     // returns "special_use" for every PD use and is not a ZBA determination.
     if (isPlannedDevelopment) return null;
@@ -2949,39 +2948,17 @@ export default function RunDetail() {
     }
     return compatibility;
   })();
+  const effectiveCompatibility = baseCompatibility && selectedProjectType
+    ? applySpecialDistricts(selectedProjectType, baseCompatibility, facts?.officialAreas?.lot) : null;
 
-  const requiresZoningChange = !!effectiveCompatibility && !['permitted', 'conditional'].includes(effectiveCompatibility.permission);
+  // A rezoning cannot lift a special district's ban, so no filing history is shown for one.
+  const requiresZoningChange = !!effectiveCompatibility && !effectiveCompatibility.prohibitedBy
+    && !['permitted', 'conditional'].includes(effectiveCompatibility.permission);
 
-  // Auto-open the nested ZBA history when the selected use isn't as-of-right
-  useEffect(() => {
-    if (selectedProjectType && requiresZoningChange) setZbaExpanded(true);
-  }, [selectedProjectType, requiresZoningChange]);
-  const [zbaSort, setZbaSort] = useState<'total' | 'latest'>('total');
-  function sortZbaReps<T extends { totalCases: number; mostRecentCaseDate: string | null }>(reps: T[]): T[] {
-    const sorted = [...reps];
-    if (zbaSort === 'latest') {
-      sorted.sort((a, b) => (b.mostRecentCaseDate || '').localeCompare(a.mostRecentCaseDate || '') || b.totalCases - a.totalCases);
-    } else {
-      sorted.sort((a, b) => b.totalCases - a.totalCases || (b.mostRecentCaseDate || '').localeCompare(a.mostRecentCaseDate || ''));
-    }
-    return sorted.slice(0, 10);
-  }
-
-  const { data: zbaWardData, isLoading: isLoadingZbaWard } = useZbaWardSummary(
-    requiresZoningChange ? wardNumber : null
+  const { data: wardFilings, isError: isWardFilingsError } = useWardFilings(requiresZoningChange ? wardNumber : null);
+  const { data: similarCases } = useSimilarCases(
+    effectiveCompatibility?.permission === 'special_use' ? selectedProjectType : null, facts?.lat, facts?.lon,
   );
-
-  const showCitywideContext = !!zbaWardData && (zbaWardData.totalCases < 10 || zbaWardData.totalRepresentatives < 3);
-  const { data: zbaCityData, isLoading: isLoadingZbaCity } = useZbaCitySummary(
-    requiresZoningChange && showCitywideContext
-  );
-  const zbaTopReps = zbaWardData?.representatives ? sortZbaReps(zbaWardData.representatives) : [];
-  const zbaTopCases = zbaTopReps.reduce((sum, rep) => sum + rep.totalCases, 0);
-  const zbaReportDate = run?.createdAt ? new Date(run.createdAt) : null;
-  const zbaStaleCutoff = zbaReportDate && !Number.isNaN(zbaReportDate.getTime())
-    ? new Date(Date.UTC(zbaReportDate.getUTCFullYear(), zbaReportDate.getUTCMonth() - 24, zbaReportDate.getUTCDate())) : null;
-  const isZbaLastFiledOld = (date: string | null) =>
-    !!date && !!zbaStaleCutoff && !Number.isNaN(Date.parse(date)) && Date.parse(date) < zbaStaleCutoff.getTime();
 
   // Census ACS three-tier demographics (tract + ZIP from Census Bureau API)
   const { data: censusACSData, isLoading: isLoadingCensusACS } = useCensusACS(
@@ -3084,7 +3061,7 @@ export default function RunDetail() {
     () => assemblage ? assemblage.members.filter((m) => m.role === 'companion').map((m) => m.address).filter(Boolean) : undefined,
     [assemblage],
   );
-  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, zoningHistoryAlts);
+  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, zoningHistoryAlts, facts?.lat, facts?.lon, !isLoadingFacts);
   const zoningHistoryView = useMemo(
     () => buildZoningHistoryView(zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage),
     [zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage],
@@ -3260,7 +3237,7 @@ export default function RunDetail() {
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, dobDerived, vacantBuildingsData },
     "Professional Record": { professionalRecord, dobEnrichment },
-    "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, zbaWardData, zbaCityData },
+    "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
     "Transit access and ridership": { transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
@@ -3334,11 +3311,8 @@ export default function RunDetail() {
       if (zoningInfo.name) lines.push(`  Name: ${zoningInfo.name}`);
       if (zoningInfo.description) lines.push(`  Description: ${zoningInfo.description}`);
       if (zoningInfo.maxFAR) lines.push(`  Max FAR: ${zoningInfo.maxFAR}`);
-      if (zoningInfo.maxHeight) lines.push(`  Max Height: ${zoningInfo.maxHeight}`);
+      if (zoningInfo.maxHeight) lines.push(`  Max Height: ${heightText(zoningInfo.maxHeight)}`);
       if (zoningInfo.minLotAreaPerUnit) lines.push(`  Min Lot Per Unit: ${zoningInfo.minLotAreaPerUnit} sf`);
-      lines.push(`  Residential Allowed: ${zoningInfo.residentialAllowed ? 'Yes' : 'No'}`);
-      lines.push(`  Commercial Allowed: ${zoningInfo.commercialAllowed ? 'Yes' : 'No'}`);
-      lines.push(`  Industrial Allowed: ${zoningInfo.industrialAllowed ? 'Yes' : 'No'}`);
       if (maxFAR && lSf > 0) {
         const maxBuildable = Math.floor(lSf * maxFAR);
         const curFAR = bSf > 0 ? bSf / lSf : 0;
@@ -3686,10 +3660,8 @@ export default function RunDetail() {
         setIsTifCardOpen(snapshotLocal.isTifCardOpen);
         setIsOppZoneCardOpen(snapshotLocal.isOppZoneCardOpen);
         setIsCypOpen(snapshotLocal.isCypOpen);
-        setZbaExpanded(snapshotLocal.zbaExpanded);
         setAccOpen(snapshotAccOpen);
         setWardCardOpen(snapshotAsides.wardCardOpen);
-        setZoningCardOpen(snapshotAsides.zoningCardOpen);
         setAllSectionsExpanded(wasExpanded);
         printInFlightRef.current = false;
       };
@@ -4368,6 +4340,7 @@ export default function RunDetail() {
         ? `A ${selectedProjectType} needs Special Use approval in ${facts?.zoning} — a ZBA hearing, not a rezoning.`
         : zoningPermission === 'conditional'
         ? effectiveCompatibility?.message ?? ''
+        : effectiveCompatibility?.prohibitedBy ? effectiveCompatibility.message
         : `A ${selectedProjectType} is not allowed in ${facts?.zoning} — it needs a City Council map amendment.`;
   // Only replace findings during the initial fetch, not a refresh with cached data.
   const checkingHeaders: Record<string, boolean> = {
@@ -4555,7 +4528,7 @@ export default function RunDetail() {
     const verdict: "good" | "watch" | "context" =
       scan?.verdict?.tone === "good" ? "good" : scan?.verdict?.tone === "attention" ? "watch" : "context";
     const checking = checkingHeaders[rowId] === true;
-    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'REZONING' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
+    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : effectiveCompatibility?.prohibitedBy ? 'NOT ALLOWED' : zoningPermission ? 'REZONING' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
     const fallbackBadge = fallbackSummaryBadge(headerFallbackStates[rowId]);
     const pos = accOrder.indexOf(rowId);
     return {
@@ -5246,104 +5219,36 @@ export default function RunDetail() {
                   </div>
                 )}
 
-                {/* Zoning Details context card */}
-                {facts?.zoning && (
-                  <div className="kyp-ctxc" id="print-section-zoning-details">
-                    <div className="top" role="button" tabIndex={0} aria-expanded={zoningCardOpen}
-                      onClick={() => setZoningCardOpen((o) => !o)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setZoningCardOpen((o) => !o); } }}
-                      data-testid="toggle-zoning-card">
-                      <div className="crest zone"><span className="n">{facts.zoning}</span><span className="u">Zoning</span></div>
-                      <div className="mid">
-                        <div className="k">Zoning district</div>
-                        <div className="nm">{zoningInfo?.name || facts.zoning}</div>
-                        {zoningInfo && (
+                {/* Zoning card: the header only. A click opens the zoning section. */}
+                {facts?.zoning && (() => {
+                  const open = () => {
+                    setAccHidden((m) => ({ ...m, zoning: false }));
+                    setAccOpen((m) => ({ ...m, zoning: true }));
+                    setTimeout(() => document.getElementById("print-section-project-type")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+                  };
+                  const lot = facts.officialAreas?.lot;
+                  return (
+                    <div className="kyp-ctxc" id="print-section-zoning-details">
+                      <div className="top" role="button" tabIndex={0} onClick={open}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}
+                        data-testid="toggle-zoning-card">
+                        <div className="crest zone"><span className="n">{isPlannedDevelopment ? 'PD' : facts.zoning}</span><span className="u">Zoning</span></div>
+                        <div className="mid">
+                          <div className="k">Zoning district</div>
+                          <div className="nm">{isPlannedDevelopment ? facts.zoning.replace(/^PD\s*-?\s*/i, 'Planned Development ') : zoningInfo?.name || facts.zoning}</div>
                           <div className="sub" data-testid="zoning-card-abridged">
-                            {[zoningInfo.residentialAllowed && 'residential', zoningInfo.commercialAllowed && 'commercial', zoningInfo.industrialAllowed && 'industrial'].filter(Boolean).join(' + ').replace(/^./, (c) => c.toUpperCase())}
-                            {zoningInfo.maxFAR && <> · <b>{zoningInfo.maxFAR} FAR</b></>}
+                            {isPlannedDevelopment ? 'Set by its own ordinance' : [
+                              zoningInfo?.maxFAR && `${zoningInfo.maxFAR} FAR`,
+                              lot?.pedestrianStreet && 'pedestrian street',
+                              lot?.specialDistricts.length && 'special district',
+                            ].filter(Boolean).join(' · ')}
                           </div>
-                        )}
-                      </div>
-                      <div className="chev">{zoningCardOpen ? '⌃' : '⌄'}</div>
-                    </div>
-                    <div className={`body${zoningCardOpen ? '' : ' closed'}`}>
-                      {isLoadingZoning ? (
-                        <div className="space-y-3 pt-4">
-                          <Skeleton className="h-6 w-2/3" />
-                          <Skeleton className="h-4 w-full" />
                         </div>
-                      ) : zoningInfo ? (
-                        <>
-                          <div className="kyp-cxrows">
-                            {[
-                              { label: 'Residential', allowed: zoningInfo.residentialAllowed, testId: 'badge-residential', note: zoningInfo.residentialAllowed && zoningInfo.commercialAllowed && (zoningInfo.allowedUses || []).join(' ').toLowerCase().includes('above') ? '— above ground floor' : null },
-                              { label: 'Commercial', allowed: zoningInfo.commercialAllowed, testId: 'badge-commercial', note: null },
-                              { label: 'Industrial', allowed: zoningInfo.industrialAllowed, testId: 'badge-industrial', note: null },
-                            ].map(({ label, allowed, testId, note }) => (
-                              <div key={label} className={`kyp-cxrow${allowed ? ' on' : ''}`} data-testid={testId}>
-                                <span className="mk">{allowed ? '✓' : '✕'}</span>
-                                <span className="w">{label}</span>
-                                {note && <span className="note">{note}</span>}
-                              </div>
-                            ))}
-                          </div>
-                          <div className="kyp-cxtiles">
-                            <div className="kyp-cxtile">
-                              <div className="l">Max FAR</div>
-                              <div className="n">{zoningInfo.maxFAR || '—'}</div>
-                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile dark">
-                              <div className="l">Max Height</div>
-                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : '—'}</div>
-                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile slate">
-                              <div className="l">Parking</div>
-                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : '—'}</div>
-                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'check the zoning code'}</div>
-                            </div>
-                            <div className="kyp-cxtile slate">
-                              <div className="l">Min Lot Area</div>
-                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : '—'}</div>
-                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'check the zoning code'}</div>
-                            </div>
-                          </div>
-                          {zoningInfo.allowedUses.length > 0 && (
-                            <>
-                              <div className="kyp-cxlbl">Allowed uses — as of right</div>
-                              <div className="kyp-cxuses">
-                                {zoningInfo.allowedUses.map((use, i) => (
-                                  <span key={i} className="kyp-cxuse" data-testid={`badge-use-${i}`}>{use}</span>
-                                ))}
-                              </div>
-                            </>
-                          )}
-                          <div className="kyp-cxwtm">
-                            <div className="kyp-cxwtmh">What this zoning means</div>
-                            {zoningMeaningBullets(zoningInfo).map((b, i) => (
-                              <div key={i} className="kyp-cxb"><span className="dot"></span><span><b>{b.bold}</b> {b.text}</span></div>
-                            ))}
-                          </div>
-                          <div className="kyp-src kyp-cxfoot">
-                            Base limits from the <a href="https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750" target="_blank" rel="noopener noreferrer">Chicago Zoning Ordinance, Title 17</a>. Overlays and bonuses may apply. Data may not reflect recent rezonings.{' '}
-                            <a href="https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning" target="_blank" rel="noopener noreferrer">Verify on the official map</a>
-                            {' '}— search by {submittedPin ? (
-                              <span className="pin">{submittedPin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5')}</span>
-                            ) : run?.address ? (
-                              <span className="pin">{run.address}</span>
-                            ) : 'PIN or address'}
-                          </div>
-                          <a className="kyp-cxlink" href="https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750" target="_blank" rel="noopener noreferrer" data-testid="link-zoning-code">Chicago Zoning Code — Use Standards ↗</a>
-                        </>
-                      ) : (
-                        <p className="text-sm text-muted-foreground pt-4">
-                          Zoning information not available for this code. Check with Chicago DPD for details.
-                        </p>
-                      )}
+                        <div className="chev">↓</div>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </motion.div>
           ) : null}
@@ -5498,260 +5403,25 @@ export default function RunDetail() {
                     </div>
                   )}
 
-                  {!selectedProjectType ? (
-                    <>
-                      <div className="kyp-blocks hero one">
-                        <div className="kyp-block ind count"><div className="bv">{facts.zoning}</div><div><div className="bl">Zoning district</div><div className="bd">{zoningInfo?.name || facts.zoning}</div></div></div>
-                      </div>
-                      <KypSubhead subsection={1}><span className="lbl">What {facts.zoning} allows</span></KypSubhead>
-                      <div><p className="kyp-tax-muted">Choose Project Use to check whether your intended use is allowed here. The district’s listed uses are shown in the Zoning Details card above.</p></div>
-                    </>
-                  ) : isPlannedDevelopment ? (
-                    <>
-                      <KypSubhead subsection={1}><span className="lbl">The ruling</span></KypSubhead>
-                      <div><div className="kyp-status-empty unknown">This parcel is in a Planned Development. The adopted PD ordinance controls allowed uses; this report cannot determine whether {selectedProjectType} is permitted without that ordinance.</div></div>
-                    </>
-                  ) : effectiveCompatibility && (() => {
-                    const permission = effectiveCompatibility.permission;
-                    const zone = facts.zoning;
-                    const scanData = isDaycare ? googlePlacesDaycareData : googlePlacesData;
-                    const nearbyCount = placesConfirmed && scanData?.status !== 'pending' && Array.isArray(scanData?.places)
-                      ? scanData.places.filter((p: any) => p.distanceMiles != null && p.distanceMiles <= 0.5).length : '—';
-                    return (
-                      <>
-                        <div className="kyp-blocks">
-                          <div className={`kyp-block ${permission === 'permitted' ? 'grn' : permission === 'special_use' || permission === 'conditional' ? 'orange' : 'red'}`}>
-                            <div className="bv">{permission === 'permitted' ? 'By right' : permission === 'special_use' ? 'Special use' : permission === 'conditional' ? 'Check conditions' : 'Rezoning'}</div>
-                            <div><div className="bl">Zoning check</div><div className="bd">{permission === 'permitted' ? 'No ZBA hearing, no City Council' : permission === 'special_use' ? 'Zoning Board of Appeals' : permission === 'conditional' ? 'The answer depends on the details' : 'City Council, not the ZBA'}</div></div>
-                          </div>
-                          <div className="kyp-block ind"><div className="bv">{zone}</div><div><div className="bl">Zoning district</div><div className="bd">{permission === 'permitted' || permission === 'special_use' ? 'Use listed in this district' : permission === 'conditional' ? 'Confirm with the ordinance' : 'Use not listed in this district'}</div></div></div>
-                          <div className="kyp-block dark">
-                            <div className="bv">{permission === 'permitted' || permission === 'conditional' ? nearbyCount : zbaWardData?.totalCases ?? '—'}</div>
-                            <div><div className="bl">{permission === 'permitted' || permission === 'conditional' ? 'Same use within ½ mi' : `Ward ${wardNumber ?? '—'} · last 5 years`}</div><div className="bd">{permission === 'permitted' || permission === 'conditional' ? `${selectedProjectType} · Google Maps` : 'Zoning cases on public record'}</div></div>
-                          </div>
-                        </div>
-                        <KypSubhead subsection={1}><span className="lbl">The ruling</span><span className="ct">{selectedProjectType}</span></KypSubhead>
-                      </>
-                    );
-                  })()}
-
-                  {effectiveCompatibility && selectedProjectType && (() => {
-                    const zone = facts?.zoning || 'this zoning district';
-                    const wardLabel = facts?.ward ? `Ward ${facts.ward}` : 'your ward';
-                    if (effectiveCompatibility.permission === 'permitted') {
-                      return (
-                        <div><div className="kyp-verdict ok" data-testid="verdict-permitted">
-                            <span className="vk">Allowed by right</span>
-                            <div className="vh">No zoning relief needed</div>
-                            <p className="vp">
-                              A <b>{selectedProjectType}</b> is permitted <b>as-of-right</b> in {zone} — no special-use approval or variance. Pursue it through standard permitting.
-                            </p>
-                            {isAduProjectType && <p className="vp mt-1">{effectiveCompatibility.message}</p>}
-                            <div className="kyp-yn">
-                              {!isAduProjectType && <div className="r y"><span className="m">✓</span><span>If a business license is required, no zoning-relief application is needed for this use.</span></div>}
-                              <div className="r y"><span className="m">✓</span><span>No ZBA hearing or City Council zoning approval needed.</span></div>
-                              {!isAduProjectType && useLicenseChip(selectedProjectType) && <div className="r w"><span className="m">!</span><span>Check applicable licensing: {useLicenseChip(selectedProjectType)}.</span></div>}
-                            </div>
-                        </div></div>
-                      );
-                    }
-                    if (effectiveCompatibility.permission === 'conditional') {
-                      return (
-                        <div><div className="kyp-verdict watch" data-testid="verdict-conditional">
-                            <span className="vk">Check conditions</span>
-                            <div className="vh">The answer depends on the details</div>
-                            <p className="vp">{effectiveCompatibility.message}</p>
-                        </div></div>
-                      );
-                    }
-                    if (effectiveCompatibility.permission === 'special_use') {
-                      return (
-                        <div><div className="kyp-verdict watch" data-testid="verdict-special-use">
-                            <span className="vk">Special use required</span>
-                            <div className="vh">A defined path, not a denial</div>
-                            <p className="vp">
-                              A <b>{selectedProjectType}</b> is <b>not by-right</b> in {zone} — it needs Special Use approval from the Zoning Board of Appeals. That's a defined, winnable path, not a denial.
-                            </p>
-                            <ol className="kyp-path">
-                              <li><i>1</i><span><b>Public hearing before the Zoning Board of Appeals (ZBA)</b> — the Special Use is granted or denied here.</span></li>
-                              <li><i>2</i><span><b>Aldermanic support ({wardLabel})</b> is typically decisive — line it up early.</span></li>
-                              <li><i>3</i><span><b>Engage a zoning attorney</b> to file and represent you at the hearing — see below, we have the history for this ward.</span></li>
-                            </ol>
-                        </div></div>
-                      );
-                    }
-                    return (
-                      <div><div className="kyp-verdict no" data-testid="verdict-not-permitted">
-                          <span className="vk">Not permitted as-of-right</span>
-                          <div className="vh">A map amendment, not a variance</div>
-                          <p className="vp">
-                            A <b>{selectedProjectType}</b> is not an allowed use in {zone}; it would require a <b>Map Amendment (rezoning)</b> decided by City Council, not a ZBA variance.
-                          </p>
-                          {isAduProjectType && <p className="vp mt-1">{effectiveCompatibility.message}</p>}
-                          <ol className="kyp-path">
-                            <li><i>1</i><span><b>Map Amendment (rezoning) ordinance</b> — introduced in City Council and referred to the Committee on Zoning.</span></li>
-                            <li><i>2</i><span><b>Aldermanic support ({wardLabel})</b> is effectively required — rezonings rarely pass without it.</span></li>
-                            <li><i>3</i><span><b>Engage a zoning attorney</b> to draft, file, and shepherd the amendment — see below, we have the history for this ward.</span></li>
-                          </ol>
-                      </div></div>
-                    );
-                  })()}
-
-                  {/* ZBA History & Representation — collapsible, shown when zoning relief is needed */}
-                  {requiresZoningChange && wardNumber && (
-                    <div id="print-section-zba">
-                      <KypSubhead subsection={2}><span className="lbl">Who files in Ward {wardNumber}</span><span className="ct">last 5 years</span></KypSubhead>
-                      <div><button
-                        type="button"
-                        className="kyp-zba-toggle"
-                        onClick={() => setZbaExpanded(!zbaExpanded)}
-                        aria-expanded={zbaExpanded}
-                        aria-controls={`zba-ward-panel-${wardNumber}`}
-                        data-testid="trigger-zba-history"
-                      >
-                        <span>Ward case records and representatives</span>
-                        <span aria-hidden="true">{zbaExpanded ? '▾' : '▸'}</span>
-                      </button></div>
-                {zbaExpanded && (
-                  <CardContent id={`zba-ward-panel-${wardNumber}`}>
-                    {isLoadingZbaWard ? (
-                      <div className="space-y-3">
-                        <Skeleton className="h-6 w-2/3" />
-                        <Skeleton className="h-32 w-full" />
-                      </div>
-                    ) : !zbaWardData?.indexBuilt ? (
-                      <div className="kyp-status-empty unknown">Ward case history is not available right now. No filing outcome can be inferred.</div>
-                    ) : zbaWardData.representatives.length > 0 ? (
-                      <div className="space-y-4">
-                        <div className="kyp-recgrid inline three">
-                          <div className="hi"><span className="k">Cases, 5 yrs</span><span className="v">{zbaWardData.totalCases}</span></div>
-                          <div><span className="k">In the {zbaTopReps.length} below</span><span className="v">{zbaTopCases}</span></div>
-                          <div><span className="k">Self-represented</span><span className="v">{zbaWardData.selfRepCaseCount}</span></div>
-                        </div>
-                        <div className="flex justify-end">
-                          <div className="flex items-center gap-1 no-print" data-testid="zba-sort-toggle">
-                            <span className="text-xs text-muted-foreground mr-1">Sort by</span>
-                            <button
-                              type="button"
-                              onClick={() => setZbaSort('total')}
-                              className={`text-xs px-2.5 py-1 rounded-md border ${zbaSort === 'total' ? 'bg-[#232d6e] text-white border-[#232d6e] font-semibold' : 'bg-white text-[#54544f] border-[#e7e5df] hover:bg-muted'}`}
-                              data-testid="button-zba-sort-total"
-                            >
-                              Case volume
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setZbaSort('latest')}
-                              className={`text-xs px-2.5 py-1 rounded-md border ${zbaSort === 'latest' ? 'bg-[#232d6e] text-white border-[#232d6e] font-semibold' : 'bg-white text-[#54544f] border-[#e7e5df] hover:bg-muted'}`}
-                              data-testid="button-zba-sort-latest"
-                            >
-                              Most recent
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="kyp-note" data-testid="zba-denials-note">
-                          ZBA denials are rare; some applications are withdrawn, continued, or have no recorded outcome. <b>Other</b> includes all cases not recorded as approved.
-                        </div>
-
-                        <div className="overflow-x-auto">
-                          <table className="kyp-dtab kyp-zba-table" data-testid="zba-ward-table">
-                            <thead>
-                              <tr><th>Representative</th><th>Cases</th><th>Approved</th><th>Other</th><th>Last case</th></tr>
-                            </thead>
-                            <tbody>
-                              {zbaTopReps.map((rep) => {
-                                const other = Math.max(0, rep.totalCases - rep.approvedCount);
-                                const unrecorded = Math.max(0, other - rep.deniedCount - rep.withdrawnCount);
-                                return (
-                                <tr key={rep.representativeNorm}>
-                                  <td>
-                                    <b>{rep.representativeDisplay}</b>
-                                    {rep.isSelfRep ? <span className="sm">Self-Rep</span> : (
-                                        <a
-                                          href={`https://www.iardc.org/Lawyer/Search?LastName=${encodeURIComponent(rep.representativeDisplay.split(' ').pop() || '')}&FirstName=${encodeURIComponent(rep.representativeDisplay.split(' ')[0] || '')}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => e.stopPropagation()}
-                                        >
-                                          Check ARDC ↗
-                                        </a>
-                                    )}
-                                  </td>
-                                  <td>{rep.totalCases}</td>
-                                  <td>{rep.approvedCount}</td>
-                                  <td>{other || '—'}{other > 0 && <span className="sm">{[rep.withdrawnCount && `${rep.withdrawnCount} withdrawn`, rep.deniedCount && `${rep.deniedCount} denied`, unrecorded && `${unrecorded} unrecorded`].filter(Boolean).join(' · ')}</span>}</td>
-                                  <td>
-                                    {rep.mostRecentCaseDate || '—'}{isZbaLastFiledOld(rep.mostRecentCaseDate) && <span className="vd">Over 2 years ago</span>}
-                                  </td>
-                                </tr>
-                              );})}
-                            </tbody>
-                          </table>
-                        </div>
-
-                        {/* Show citywide if ward has < 10 cases or < 3 representatives */}
-                        {showCitywideContext && zbaCityData && zbaCityData.representatives.length > 0 && (
-                          <div className="mt-6 pt-4 border-t">
-                            <div className="zba-sub mb-3">
-                              Citywide · <b>{zbaCityData.totalCases} total cases</b> · {zbaCityData.selfRepCaseCount} self-represented
-                            </div>
-                            <div className="overflow-x-auto">
-                              <table className="kyp-dtab kyp-zba-table" data-testid="zba-city-table">
-                                <thead>
-                                  <tr><th>Representative</th><th>Cases</th><th>Approved</th><th>Other</th><th>Last case</th></tr>
-                                </thead>
-                                <tbody>
-                                  {sortZbaReps(zbaCityData.representatives).map((rep) => {
-                                    const other = Math.max(0, rep.totalCases - rep.approvedCount);
-                                    const unrecorded = Math.max(0, other - rep.deniedCount - rep.withdrawnCount);
-                                    return (
-                                    <tr key={rep.representativeNorm}>
-                                      <td>
-                                        <b>{rep.representativeDisplay}</b>
-                                        {rep.isSelfRep ? <span className="sm">Self-Rep</span> : (
-                                            <a
-                                              href={`https://www.iardc.org/Lawyer/Search?LastName=${encodeURIComponent(rep.representativeDisplay.split(' ').pop() || '')}&FirstName=${encodeURIComponent(rep.representativeDisplay.split(' ')[0] || '')}`}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              onClick={(e) => e.stopPropagation()}
-                                            >
-                                              Check ARDC ↗
-                                            </a>
-                                        )}
-                                      </td>
-                                      <td>{rep.totalCases}</td>
-                                      <td>{rep.approvedCount}</td>
-                                      <td>{other || '—'}{other > 0 && <span className="sm">{[rep.withdrawnCount && `${rep.withdrawnCount} withdrawn`, rep.deniedCount && `${rep.deniedCount} denied`, unrecorded && `${unrecorded} unrecorded`].filter(Boolean).join(' · ')}</span>}</td>
-                                      <td>{rep.mostRecentCaseDate || '—'}{isZbaLastFiledOld(rep.mostRecentCaseDate) && <span className="vd">Over 2 years ago</span>}</td>
-                                    </tr>
-                                  );})}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        )}
-
-                        <p className="kyp-src mt-4">
-                          Public ZBA resolutions, Ward {wardNumber} (last 5 years). Top {zbaTopReps.length} of {zbaWardData.totalRepresentatives} representatives shown. Other includes withdrawn, denied, and unrecorded outcomes (including continued cases). Counts are factual public records — <b className="text-[#565651] font-semibold">not endorsements, rankings, or predictions of outcome</b>. Sorted by {zbaSort === 'latest' ? 'most recent case' : 'case volume'}. Click "Check ARDC" to verify an attorney's license status on IARDC.
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        No ZBA case data available for Ward {wardNumber}. Data is populated from public ZBA resolution documents.
-                      </p>
-                    )}
-                  </CardContent>
-                )}
-                    </div>
-                  )}
-
-                  {/* Tailoring hook — one source feeding Insight Report + valuation */}
-                  {selectedProjectType && (
-                    <div className="kyp-note" data-testid="tie-note">
-                      This use selection also <b>tailors your Insight Report</b> and sets the <b>valuation calculator's mode</b>.
-                    </div>
-                  )}
+                  <ZoningSection
+                    zoning={facts.zoning}
+                    info={zoningInfo}
+                    areas={facts.officialAreas}
+                    use={selectedProjectType}
+                    answer={effectiveCompatibility}
+                    isAdu={isAduProjectType}
+                    license={useLicenseChip(selectedProjectType)}
+                    nearbyCount={(() => {
+                      const scan = isDaycare ? googlePlacesDaycareData : googlePlacesData;
+                      return placesConfirmed && scan?.status !== 'pending' && Array.isArray(scan?.places)
+                        ? scan.places.filter((place: any) => place.distanceMiles != null && place.distanceMiles <= 0.5).length : '—';
+                    })()}
+                    ward={wardNumber}
+                    filings={wardFilings}
+                    filingsError={isWardFilingsError}
+                    similar={similarCases}
+                    searchBy={submittedPin ? submittedPin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5') : run?.address}
+                  />
                 </div>
 
               {/* Choose Project Use — pop-up, matches the funnel modal look */}
@@ -5777,7 +5447,7 @@ export default function RunDetail() {
                       <div>
                         <div className="chead chead-tight">Choose Project Use</div>
                         <p className="text-xs text-muted-foreground mt-1.5">
-                          Pick your intended use to see whether <b className="text-foreground">this specific use</b> is permitted here. Your pick also populates the zoning check, incentives, and the nearby-competition scan.
+                          Pick your intended use to see whether <b className="text-foreground">this specific use</b> is permitted here. Your pick also sets the zoning check, incentives, the nearby-competition scan, your Insight Report and the valuation calculator’s mode.
                         </p>
                       </div>
                       {businessUsesData && (
@@ -6219,12 +5889,13 @@ export default function RunDetail() {
                         <span className="zd">{zoningHistoryDate(date, true)}</span>
                       </div>
                       <div className="z2">{reliefFor(item)}{continued && <span className="app">{continued}</span>}</div>
+                      {(item.filedBy || item.zoningAttorney) && <div className="z2">{item.filedBy ?? `Filed by ${[item.zoningAttorney.name, item.zoningAttorney.firm].filter(Boolean).join(', ')}`}</div>}
+                      {item.matchedBy === 'map' && <div className="z2">This lot sits inside the area the city drew for this case.</div>}
                       {item === view.boardConfiguration && item.description && <div className="zquote">“{item.description}”</div>}
                       <div className="z3">
-                        {item.attachmentUrl && <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />Decision PDF ↗</a>}
-                        {item.councilmaticUrl && <><span className="sep">·</span><a href={item.councilmaticUrl} target="_blank" rel="noopener noreferrer">Councilmatic ↗</a></>}
-                        {item.legistarUrl && <><span className="sep">·</span><a href={item.legistarUrl} target="_blank" rel="noopener noreferrer">Legistar ↗</a></>}
-                        {!item.attachmentUrl && !item.councilmaticUrl && !item.legistarUrl && <span>{item.source || 'Official public record'}</span>}
+                        {item.attachmentUrl && <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />{item.type === 'zba' ? 'Decision PDF' : 'Filed PDF'} ↗</a>}
+                        {item.recordUrl && <>{item.attachmentUrl && <span className="sep">·</span>}<a href={item.recordUrl} target="_blank" rel="noopener noreferrer">City Clerk record ↗</a></>}
+                        {!item.attachmentUrl && !item.recordUrl && <span>{item.source || 'Official public record'}</span>}
                       </div>
                     </div>
                   );
@@ -6292,8 +5963,8 @@ export default function RunDetail() {
                             <KypSubhead subsection={subsection.changed} data-testid="zoning-history-district-change"><span className="lbl">What changed</span><span className="rule" /></KypSubhead>
                             <div>
                             <div className="kyp-xfer zone">
-                              <div className="col"><div className="h">Before — prior districts</div><div className="v">{filing.fromZone || 'Not stated in the checked filing'}</div>{filing.fromZone && <div className="li"><b>{filing.fromZone !== filing.toZone ? 'Split-zoned' : 'Prior district'}</b> — {filing.fromZone !== filing.toZone ? 'one lot carrying two districts, which is why it could not be divided as it stood.' : 'the checked filing records this as the prior district.'}</div>}</div>
-                              <div className="col"><div className="h">After — in force today</div><div className="v">{filing.toZone || facts?.zoning || 'Not stated in the checked filing'}</div><div className="li">{filing.toZone ? `${filing.toZone} across the whole lot.` : 'The resulting district is not stated in the checked filing.'}</div></div>
+                              <div className="col"><div className="h">Before — prior districts</div><div className="v">{filing.fromZone || 'Not stated in the checked filing'}</div>{filing.fromZone && <div className="li"><b>{/\+/.test(filing.fromZone) ? 'More than one prior district' : 'Prior district'}</b> — as the filed application states it.</div>}</div>
+                              <div className="col"><div className="h">After — in force today</div><div className="v">{filing.toZone || facts?.zoning || 'Not stated in the checked filing'}</div><div className="li">{filing.toZone ? `The city map and the filing record ${filing.toZone}.` : 'The resulting district is not stated in the checked filing.'}</div></div>
                             </div>
                             <div className="kyp-src">Introduced {zoningHistoryDate(filing.introducedDate || filing.date, true)} · passed {zoningHistoryDate(filing.passedDate || filing.date, true)}{filing.ordinanceId ? ` · Ordinance ${filing.ordinanceId}` : ''}</div>
                             </div>
@@ -6341,7 +6012,7 @@ export default function RunDetail() {
                                   && item.decision === 'Approved'
                                   && !/special\s*use/i.test(`${item.title || ''} ${item.description || ''}`),
                                 );
-                                const decisionDate = approved.map((item: any) => item.date).filter(Boolean).sort().pop();
+                                const decisionDate = approved.map((item: any) => item.date).filter((date: string) => date?.length === 10).sort().pop();
                                 const expiry = decisionDate ? new Date(`${decisionDate}T12:00:00`) : null;
                                 if (expiry) expiry.setFullYear(expiry.getFullYear() + 1);
                                 const hasPermitInWindow = expiry && permitRowsForTarget.some((permit: any) => {
@@ -6371,15 +6042,15 @@ export default function RunDetail() {
                                 <div className="ptop"><span className="prole">{role}</span><span className="pnm">{contact.name}</span><span className="pera">Named in filing</span></div>
                                 {contact.firm && <div className="pfirm">{contact.firm}</div>}
                                 <div className="phere"><b>Here</b> · <span className="n">{contactRows.length}</span> of {view.actionCount} actions — {what}{rankingDate ? ` · ${zoningHistoryDate(rankingDate, true)}` : ''}</div>
-                                <div className="pcity"><span>No citywide zoning-counsel record — showing this parcel’s filings only.</span>{contactRows[0]?.attachmentUrl && <a className="pview" href={contactRows[0].attachmentUrl} target="_blank" rel="noopener noreferrer">Filed PDF ↗</a>}</div>
+                                <div className="pcity"><span>{contact.citywide ? `Named on ${contact.citywide} zoning filing${contact.citywide === 1 ? '' : 's'} citywide since January ${contact.citywideSince}.` : 'Showing this parcel’s filings only.'}</span>{contactRows[0]?.attachmentUrl && <a className="pview" href={contactRows[0].attachmentUrl} target="_blank" rel="noopener noreferrer">Filed PDF ↗</a>}</div>
                               </div>;
                             })}
                             </div>
                           </>
                         )}
-                        <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. ZBA orders carry no attorney field, so absence is not evidence.</div>
+                        <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>
                         <div className="kyp-caveat"><b>This amendment runs with the land.</b> A map amendment permanently changes the parcel’s district and never expires. A ZBA variation or special use is different — it attaches to one proposal and can lapse.</div>
-                        <div className="kyp-src">Source: Chicago Councilmatic and Legistar for matter and ordinance records · Chicago Zoning Board of Appeals calendar and decisions · variation validity per Chicago Zoning Ordinance §17-13-1106 · current designation confirmed against the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
+                        <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions · variation validity per Chicago Zoning Ordinance §17-13-1106 · current designation confirmed against the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
                       </>
                     )}
                     {hasPending && (
@@ -8643,238 +8314,6 @@ export default function RunDetail() {
                     )}
 
 
-                    {/* Zoning History Sub-section */}
-                    {false && run?.address && (
-                      <Collapsible open={isZoningHistoryOpen} onOpenChange={setIsZoningHistoryOpen}>
-                        <CollapsibleTrigger asChild>
-                          <div className="flex items-center justify-between cursor-pointer hover-elevate rounded-lg p-3 -mx-1" data-testid="trigger-zoning-history" id="subsection-zoning-history">
-                            <h3 className="chead chead-icon">
-                              <Gavel className="w-4 h-4" />
-                              Zoning History
-                            </h3>
-                            <div className="flex items-center gap-2">
-                              {!isZoningHistoryOpen && !isLoadingZoningHistory && zoningHistoryData?.items?.length > 0 && (
-                                <span className="records-fact" data-testid="badge-zoning-history-count">
-                                  {zoningHistoryData.items.length} record{zoningHistoryData.items.length !== 1 ? 's' : ''}
-                                </span>
-                              )}
-                              <span className="text-muted-foreground text-sm">{isZoningHistoryOpen ? '▼' : '▶'}</span>
-                            </div>
-                          </div>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent>
-                          <div className="px-4 pt-2 pb-4">
-                            <p className="text-xs text-muted-foreground mb-3">Ordinances, rezonings, and ZBA cases for this address</p>
-                            {!isLoadingZoningHistory && zoningHistoryCoverage && (
-                              <p className="mb-3 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground" data-testid="zoning-history-coverage">
-                                <span className="font-medium text-foreground">Archive coverage:</span> {zoningHistoryCoverage}
-                              </p>
-                            )}
-                            {!isLoadingZoningHistory && zoningHistoryPlainLanguage && (
-                              <div className="mb-4 rounded-lg border border-[#dfe3f7] bg-[#eef0fb]/60 px-3 py-2.5" data-testid="zoning-history-summary">
-                                <p className="font-jbmono text-[10px] font-bold uppercase tracking-[0.05em] text-[#2b3a9e]">Plain-language read</p>
-                                <p className="mt-1 text-sm font-medium leading-snug text-foreground">{zoningHistoryPlainLanguage.headline}</p>
-                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{zoningHistoryPlainLanguage.detail}</p>
-                              </div>
-                            )}
-                            {isLoadingZoningHistory ? (
-                              <div className="space-y-3">
-                                <Skeleton className="h-12 w-full" />
-                                <Skeleton className="h-12 w-full" />
-                                <Skeleton className="h-10 w-2/3" />
-                              </div>
-                            ) : zoningHistoryData?.items?.length > 0 ? (
-                              <div className="space-y-0 divide-y divide-border/50">
-                                {zoningHistoryData.items.map((item: any, i: number) => (
-                                  <div key={i} className="py-3 flex items-start gap-3" data-testid={`row-zoning-history-${i}`}>
-                                    <div className="mt-0.5 shrink-0">
-                                      {item.type === 'zba' ? (
-                                        <div className={`w-2 h-2 rounded-full mt-1.5 ${
-                                          item.decision === 'Approved' ? 'bg-green-500' :
-                                          item.decision === 'Denied' ? 'bg-red-500' :
-                                          'bg-muted-foreground'
-                                        }`} />
-                                      ) : (
-                                        <div className="w-2 h-2 rounded-full bg-primary mt-1.5" />
-                                      )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex items-start justify-between gap-2 flex-wrap">
-                                        <p className="text-sm font-medium leading-snug">{item.title}</p>
-                                        {item.date && (
-                                          <span className="text-xs text-muted-foreground shrink-0">
-                                            {new Date(item.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                        {item.decision && (
-                                          <Badge
-                                            variant={item.decision === 'Approved' ? 'default' : item.decision === 'Denied' ? 'destructive' : 'secondary'}
-                                            className="text-xs"
-                                            data-testid={`badge-zh-decision-${i}`}
-                                          >
-                                            {item.decision}
-                                          </Badge>
-                                        )}
-                                        {item.fromZone && item.toZone && (
-                                          <span className="inline-flex items-center gap-1 text-xs font-jbmono font-semibold bg-muted px-1.5 py-0.5 rounded" data-testid={`badge-zh-zones-${i}`}>
-                                            <span className="text-muted-foreground">{item.fromZone}</span>
-                                            <ChevronRight className="w-3 h-3 text-muted-foreground" />
-                                            <span className="text-foreground">{item.toZone}</span>
-                                          </span>
-                                        )}
-                                        {item.ordinanceId && (
-                                          <span className="text-xs font-jbmono text-muted-foreground">{item.ordinanceId}</span>
-                                        )}
-                                        {item.matchedAddress && (
-                                          <span className="text-xs text-muted-foreground">Matched: {item.matchedAddress}</span>
-                                        )}
-                                        <span className="text-xs text-muted-foreground">{item.source}</span>
-                                      </div>
-                                      {item.description && item.description !== item.title && (
-                                        <p className="text-xs text-muted-foreground mt-0.5">{item.description}</p>
-                                      )}
-                                      {(item.zoningAttorney || item.architect) && (
-                                        <div className="mt-1.5 space-y-0.5">
-                                          {item.zoningAttorney && (
-                                            <div className="flex items-baseline gap-1.5 text-xs" data-testid={`text-zh-attorney-${i}`}>
-                                              <span className="text-muted-foreground font-medium shrink-0">Atty:</span>
-                                              <span className="text-foreground">
-                                                {item.zoningAttorney.name}
-                                                {item.zoningAttorney.firm && (
-                                                  <span className="text-muted-foreground"> · {item.zoningAttorney.firm}</span>
-                                                )}
-                                              </span>
-                                              {item.zoningAttorney.email && (
-                                                <a
-                                                  href={`mailto:${item.zoningAttorney.email}`}
-                                                  className="text-muted-foreground hover:text-foreground shrink-0"
-                                                  title={item.zoningAttorney.email}
-                                                  data-testid={`link-zh-attorney-email-${i}`}
-                                                >
-                                                  <Mail className="w-3 h-3" />
-                                                </a>
-                                              )}
-                                            </div>
-                                          )}
-                                          {item.architect && (
-                                            <div className="flex items-baseline gap-1.5 text-xs" data-testid={`text-zh-architect-${i}`}>
-                                              <span className="text-muted-foreground font-medium shrink-0">Arch:</span>
-                                              <span className="text-foreground">
-                                                {item.architect.name}
-                                                {item.architect.firm && (
-                                                  <span className="text-muted-foreground"> · {item.architect.firm}</span>
-                                                )}
-                                              </span>
-                                            </div>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div className="flex items-start gap-1.5 shrink-0 mt-1">
-                                      {item.attachmentUrl && (
-                                        <a
-                                          href={item.attachmentUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap flex items-center gap-0.5"
-                                          data-testid={`link-zh-pdf-${i}`}
-                                          title="View ordinance PDF"
-                                        >
-                                          <FileText className="w-3 h-3" />
-                                          PDF
-                                        </a>
-                                      )}
-                                      {item.councilmaticUrl && (
-                                        <a
-                                          href={item.councilmaticUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-muted-foreground hover:text-foreground"
-                                          data-testid={`link-zh-councilmatic-${i}`}
-                                          title="View on Councilmatic"
-                                        >
-                                          <Globe className="w-3.5 h-3.5" />
-                                        </a>
-                                      )}
-                                      {item.legistarUrl && (
-                                        <a
-                                          href={item.legistarUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-muted-foreground hover:text-foreground"
-                                          data-testid={`link-zh-legistar-${i}`}
-                                          title="View on Legistar"
-                                        >
-                                          <ExternalLink className="w-3.5 h-3.5" />
-                                        </a>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                <p className="text-sm text-muted-foreground">
-                                  No zoning ordinances or ZBA cases found in the official legislative record for this address.
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  Applications filed with the Dept. of Planning &amp; Development don't appear here until formally introduced to City Council — which can take months.
-                                </p>
-                                <div className="flex flex-wrap gap-2 pt-1">
-                                  <a
-                                    href={`https://chicago.councilmatic.org/search/?q=${encodeURIComponent((run?.address || '').replace(/,.*$/, '').trim())}&f-bill-type=Ordinance`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-md border border-border hover:bg-accent transition-colors"
-                                    data-testid="link-zh-councilmatic"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                    Councilmatic
-                                  </a>
-                                  <a
-                                    href="https://chicago.legistar.com/Legislation.aspx"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-md border border-border hover:bg-accent transition-colors"
-                                    data-testid="link-zh-legistar-browse"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                    Chicago Legistar
-                                  </a>
-                                  <a
-                                    href="https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-md border border-border hover:bg-accent transition-colors"
-                                    data-testid="link-zh-zoningmap"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                    Chicago Zoning Map
-                                  </a>
-                                </div>
-                              </div>
-                            )}
-                            {facts?.zoning && (
-                              <div className="mt-4 pt-3 border-t">
-                                <p className="text-xs text-muted-foreground">
-                                  Current designation: <strong className="text-foreground">{facts?.zoning}</strong>
-                                  {zoningHistoryData?.ordinanceDate && (
-                                    <> — in effect since{' '}
-                                      <strong className="text-foreground">
-                                        {new Date(zoningHistoryData.ordinanceDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-                                      </strong>
-                                    </>
-                                  )}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    )}
-
                     {false && (
                     <Collapsible open={isLandmarkSectionOpen} onOpenChange={setIsLandmarkSectionOpen}>
                       <CollapsibleTrigger asChild>
@@ -10456,7 +9895,7 @@ export default function RunDetail() {
             const landSqFt = primaryLandSqFt + coParcelLandSqFt;
             const currentStories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || null;
             const maxFAR = zoningInfo?.maxFAR || null;
-            const maxHeightStr = zoningInfo?.maxHeight || null;
+            const maxHeightStr = heightText(zoningInfo?.maxHeight);
             const maxStories = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*stories/i)?.[1] || '0') || null : null;
             const maxFeet = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*feet/i)?.[1] || '0') || null : null;
             const isVacantLand = landSqFt > 0 && !buildingSqFt;
@@ -10701,7 +10140,7 @@ export default function RunDetail() {
             const landSqFt = primaryLandSqFt + coParcelLandSqFt;
             const currentStories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || null;
             const maxFAR = zoningInfo?.maxFAR || null;
-            const maxHeightStr = zoningInfo?.maxHeight || null;
+            const maxHeightStr = heightText(zoningInfo?.maxHeight);
             const maxStories = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*stories/i)?.[1] || '0') || null : null;
             const maxFeet = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*feet/i)?.[1] || '0') || null : null;
 
@@ -11450,7 +10889,7 @@ export default function RunDetail() {
                           <div className="p-4 rounded-lg bg-muted border border-border">
                             <p className="text-sm text-muted-foreground mb-2">
                               Zoning allows a maximum FAR of <span className="font-semibold">{maxFAR}</span>
-                              {maxHeightStr && <> with a height limit of <span className="font-semibold">{maxHeightStr}</span></>}.
+                              {maxFeet && <> with a height limit of <span className="font-semibold">{maxHeightStr}</span></>}.
                             </p>
                             <p className="text-xs text-muted-foreground">
                               Enter building and lot square footage in Property Details to calculate FAR utilization.

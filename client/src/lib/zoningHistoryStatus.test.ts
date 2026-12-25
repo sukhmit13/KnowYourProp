@@ -54,22 +54,3 @@ test("the displayed commercial median rounds upward without changing the source 
   }
 });
 
-test("City Council fallback completion recovers a failed primary search, but malformed replies do not", async () => {
-  const source = ts.createSourceFile("zoningHistory.ts",
-    fs.readFileSync(new URL("../../../server/zoningHistory.ts", import.meta.url), "utf8"),
-    ts.ScriptTarget.Latest, true);
-  const fn = source.statements.find(node => ts.isFunctionDeclaration(node) &&
-    node.name?.text === "fetchLegistarOrdinances")!;
-  const code = ts.transpileModule(`${fn.getText(source)}\nfetchLegistarOrdinances;`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  for (const [reply, expected] of [[[], true], [{ error: "provider unavailable" }, false]]) {
-    const lookup = runInNewContext(code, {
-      normalizeStreetForSearch: () => ({ num: "3611", dir: "W", street: "Diversey" }),
-      fetchCouncilmaticSearch: async () => ({ rows: [], complete: false, partialReason: "Primary unavailable" }),
-      fetch: async () => ({ ok: true, json: async () => reply }),
-      LEGISTAR_BASE: "https://example.invalid", AbortSignal, console,
-    });
-    assert.equal((await lookup(["3611 W Diversey Ave"])).coverage.complete, expected);
-  }
-});

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
+import { refreshZoningCases, refreshZoningCasesSoon } from "./zoningCases/refresh";
 import { latestACSYear, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM } from "./iecamRefresh";
 import { refreshCCAP } from "./ccapRefresh";
@@ -754,6 +755,7 @@ async function refreshDemographicSources(): Promise<void> {
 }
 
 async function runAllRefreshes(): Promise<void> {
+  await refreshZoningCases().catch(e => console.error('[zoning-cases] refresh:', e.message));
   if (g.__dataRefreshing) return;
   g.__dataRefreshing = true;
   try {
@@ -816,6 +818,8 @@ function maybeRefreshForZba(): void {
 }
 
 export function scheduleDataRefresh(): void {
+  // Its own timers decide what is due, so this is a no-op when nothing is.
+  setTimeout(refreshZoningCasesSoon, 60_000).unref();
   // Independent of whether unrelated POI datasets are stale.
   void refreshDemographicSources();
   // Also catch a due monthly check on startup/hot reload when other files are fresh.

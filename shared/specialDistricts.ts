@@ -1,0 +1,67 @@
+import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
+import type { LotRules } from "./officialAreas";
+
+/** Uses a special district prohibits whatever the base district says. Each entry was read from the city's own page. */
+const PROHIBITED = [{
+  name: /Milwaukee Avenue Special Character Overlay/i,
+  uses: ["Gas Station", "Drive-Through Facility", "Car Wash", "Vehicle Sales / Rental (Outdoor)", "Self-Storage Facility"],
+  listed: ["Gas stations", "Drive-through facilities", "Car washes", "Vehicle uses with outdoor storage", "Residential storage warehouses", "Strip centers"],
+  source: "https://www.chicago.gov/city/en/sites/milwaukee-avenue/home.html",
+}];
+// These set height, sign or setback rules, not uses.
+const NOT_ABOUT_USES = /Height Overlay|Sign District|Setback/i;
+
+export interface ZoningAnswer {
+  permission: "permitted" | "special_use" | "not_allowed" | "conditional";
+  message: string;
+  /** Set when a special district, not the base district, rules the use out. */
+  prohibitedBy?: string;
+  /** A special district whose use rules have not been read. */
+  unchecked?: string;
+}
+type Lot = Pick<LotRules, "status" | "specialDistricts"> | null | undefined;
+
+export function prohibitedBySpecialDistrict(lot: Lot) {
+  return (lot?.specialDistricts ?? []).flatMap((d) => PROHIBITED.filter((p) => p.name.test(d.name)).map((p) => ({ district: d.name, ...p })));
+}
+
+export function applySpecialDistricts(use: string, base: ZoningAnswer, lot: Lot): ZoningAnswer {
+  const ban = prohibitedBySpecialDistrict(lot).find((p) => p.uses.includes(use));
+  if (ban) return { permission: "not_allowed", message: `${use} is prohibited on this lot by the ${ban.district}.`, prohibitedBy: ban.district };
+  const unread = lot?.specialDistricts?.find((d) => !NOT_ABOUT_USES.test(d.name) && !PROHIBITED.some((p) => p.name.test(d.name)));
+  return unread ? { ...base, unchecked: unread.name } : base;
+}
+
+export const zoningAnswer = (use: string, zoning: string, lot?: Lot): ZoningAnswer =>
+  applySpecialDistricts(use, checkZoningCompatibility(use, zoning), lot);
+
+export interface UseGroups { byRight: string[]; specialUse: string[]; conditional: string[] }
+
+/** Every use run through the same check the ruling uses. Null when the district sets its own uses. */
+export function groupUses(zoning: string | null | undefined, lot?: Lot): UseGroups | null {
+  if (!zoning || !/^(RS|RT|RM|B[1-3]|C[1-3]|D[CXRS]|M[1-3])-?\d/i.test(zoning.trim())) return null;
+  const groups: UseGroups = { byRight: [], specialUse: [], conditional: [] };
+  for (const { name } of BUSINESS_USES) {
+    const { permission } = zoningAnswer(name, zoning, lot);
+    if (permission === "permitted") groups.byRight.push(name);
+    if (permission === "special_use") groups.specialUse.push(name);
+    if (permission === "conditional") groups.conditional.push(name);
+  }
+  return groups;
+}
+
+const FAMILIES: [string, string][] = [
+  ["RS", "RS-1"], ["RS", "RS-2"], ["RS", "RS-3"], ["RT", "RT-3.5"], ["RT", "RT-4"], ["RM", "RM-5"], ["B1", "B1-2"], ["B2", "B2-2"], ["B3", "B3-2"],
+  ["C1", "C1-2"], ["C2", "C2-2"], ["C3", "C3-2"], ["DC", "DC-12"], ["DX", "DX-5"], ["DR", "DR-5"], ["DS", "DS-3"],
+  ["M1", "M1-1"], ["M2", "M2-1"], ["M3", "M3-1"],
+];
+
+/** District families that list a use, by right if any do, otherwise by special use. */
+export function districtsListing(use: string): { families: string[]; by: "By right" | "By special use" } | null {
+  const having = (permission: string) => Array.from(new Set(
+    FAMILIES.filter(([, code]) => checkZoningCompatibility(use, code).permission === permission).map(([name]) => name)));
+  const right = having("permitted");
+  if (right.length) return { families: right, by: "By right" };
+  const special = having("special_use");
+  return special.length ? { families: special, by: "By special use" } : null;
+}

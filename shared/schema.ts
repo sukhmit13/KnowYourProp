@@ -1,7 +1,7 @@
 import type { OfficialAreas } from "./officialAreas";
 import type { TaxBillMailing } from "./taxMailing";
 
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, jsonb, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, jsonb, primaryKey, real, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -344,10 +344,8 @@ export interface ZoningInfo {
   name: string;
   category: 'residential' | 'business' | 'commercial' | 'manufacturing' | 'downtown' | 'special';
   description: string;
-  allowedUses: string[];
   maxFAR: number | null;
   maxHeight: string | null;
-  parkingMin: string | null;
   minLotAreaPerUnit: number | null;
   residentialAllowed: boolean;
   commercialAllowed: boolean;
@@ -654,6 +652,19 @@ export const zbaCases = pgTable("zba_cases", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Every rezoning and Zoning Board case, one row each, shared by all reports (server/zoningCases)
+export const zoningCases = pgTable("zoning_cases", {
+  record: text("record").primaryKey(),
+  kind: text("kind").notNull(), // rezoning | zba
+  year: integer("year").notNull(),
+  ward: integer("ward"),
+  address: text("address"),
+  lat: real("lat"),
+  lon: real("lon"),
+  body: jsonb("body").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("zoning_cases_ward").on(t.kind, t.year, t.ward), index("zoning_cases_place").on(t.lat, t.lon)]);
+
 // Rep Verifications - user-set verification status (NOT scraped from IARDC)
 export const repVerifications = pgTable("rep_verifications", {
   representativeNorm: text("representative_norm").primaryKey(),
@@ -848,23 +859,6 @@ export interface PreTitleIssue {
   impact: string;
 }
 
-// Representative summary for API response
-export interface RepresentativeSummary {
-  representativeNorm: string;
-  representativeDisplay: string;
-  totalCases: number;
-  approvedCount: number;
-  deniedCount: number;
-  withdrawnCount: number;
-  otherCount: number;
-  approvalRate: number | null; // null if < 5 cases
-  verificationStatus: RepVerificationStatus;
-  likelyAttorneyHeuristic: 'likely_attorney' | 'likely_not_attorney' | null;
-  mostRecentCaseDate: string | null; // ISO date string of most recent case
-  isSelfRep: boolean; // true if likely self-represented (applicant = representative)
-  isVerifiedAttorney: boolean | null; // null = not checked, true = verified attorney, false = not found in ARDC
-}
-
 // ZBA Monthly PDF Cache - persists scraped approvals/upcoming to survive server restarts
 export const zbaMonthlyCache = pgTable("zba_monthly_cache", {
   id: serial("id").primaryKey(),
@@ -872,14 +866,6 @@ export const zbaMonthlyCache = pgTable("zba_monthly_cache", {
   approvalsJson: text("approvals_json").notNull(),
   upcomingJson: text("upcoming_json").notNull(),
 });
-
-// Ward/City summary response
-export interface ZbaSummaryResponse {
-  representatives: RepresentativeSummary[];
-  totalCases: number;
-  totalRepresentatives: number;
-  selfRepCaseCount: number;
-}
 
 // === USERS TABLE (for auth + Stripe payment tracking) ===
 export const users = pgTable("users", {

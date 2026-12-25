@@ -2199,74 +2199,6 @@ export function useDesignatedLandmarksNearby(lat: number | undefined, lon: numbe
 }
 
 // ============================================
-// ZBA SUMMARY HOOKS
-// ============================================
-
-export interface RepresentativeSummary {
-  representativeNorm: string;
-  representativeDisplay: string;
-  totalCases: number;
-  approvedCount: number;
-  deniedCount: number;
-  withdrawnCount: number;
-  otherCount: number;
-  approvalRate: number | null;
-  verificationStatus: 'verified_attorney' | 'not_attorney' | 'unknown';
-  likelyAttorneyHeuristic: 'likely_attorney' | 'likely_not_attorney' | null;
-  mostRecentCaseDate: string | null;
-  isSelfRep: boolean;
-  isVerifiedAttorney: boolean | null;
-}
-
-export interface ZbaSummaryResponse {
-  representatives: RepresentativeSummary[];
-  totalCases: number;
-  totalRepresentatives: number;
-  selfRepCaseCount: number;
-  indexBuilt: boolean;
-}
-
-export function useZbaWardSummary(ward: number | null | undefined) {
-  return useQuery<ZbaSummaryResponse | null>({
-    queryKey: ['/api/zba/ward-summary', ward],
-    enabled: ward !== null && ward !== undefined && ward > 0,
-    queryFn: async () => {
-      if (ward === null || ward === undefined) return null;
-      const res = await fetch(`/api/zba/ward-summary?ward=${ward}`, {
-        credentials: "include",
-      });
-      if (res.status === 503) {
-        const data = await res.json();
-        return { representatives: [], totalCases: 0, totalRepresentatives: 0, selfRepCaseCount: 0, indexBuilt: false };
-      }
-      if (!res.ok) throw new Error('Failed to fetch ZBA ward summary');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60, // 1 hour
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useZbaCitySummary(enabled: boolean = true) {
-  return useQuery<ZbaSummaryResponse | null>({
-    queryKey: ['/api/zba/city-summary'],
-    enabled: !!enabled,
-    queryFn: async () => {
-      const res = await fetch('/api/zba/city-summary', {
-        credentials: "include",
-      });
-      if (res.status === 503) {
-        return { representatives: [], totalCases: 0, totalRepresentatives: 0, selfRepCaseCount: 0, indexBuilt: false };
-      }
-      if (!res.ok) throw new Error('Failed to fetch ZBA city summary');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60, // 1 hour
-    refetchOnWindowFocus: false,
-  });
-}
-
-// ============================================
 // DEMOGRAPHICS TRENDS HOOKS
 // ============================================
 
@@ -3795,7 +3727,7 @@ export function useGooglePlaces(
       if (!res.ok) throw new Error('Failed to fetch Google Places data');
       return await res.json();
     },
-    staleTime: 0,
+    staleTime: 1000 * 60 * 60,
     refetchInterval: (query: any) =>
       query.state.status !== 'error' && (!query.state.data || query.state.data.status === 'pending') ? 20000 : false,
     refetchOnWindowFocus: false,
@@ -3882,14 +3814,16 @@ export function useSidewalkCafe(address: string | undefined) {
   });
 }
 
-export function useZoningHistory(address: string | undefined, altAddresses?: string[]) {
+/** Waits for the location, so a case drawn on the city map around this lot is found too. */
+export function useZoningHistory(address: string | undefined, altAddresses?: string[], lat?: number | null, lon?: number | null, locationReady = true) {
   return useQuery<any>({
-    queryKey: ['/api/zoning-history', address, (altAddresses || []).join('|')],
-    enabled: !!address,
+    queryKey: ['/api/zoning-history', address, (altAddresses || []).join('|'), lat, lon],
+    enabled: !!address && locationReady,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (address) params.set('address', address);
       for (const alt of altAddresses || []) params.append('alt', alt);
+      if (lat != null && lon != null) { params.set('lat', String(lat)); params.set('lon', String(lon)); }
       const res = await fetch(`/api/zoning-history?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch zoning history');
       return await res.json();

@@ -154,7 +154,7 @@ function parseCasesFromText(text: string): ParsedCase[] {
   const cases: ParsedCase[] = [];
   
   // Split on case number patterns (e.g., "123-24-S" or "CAL NO")
-  const caseBlocks = text.split(/(?=\d{2,5}-\d{2,4}-[SZV])/i);
+  const caseBlocks = text.split(/(?<!\d)(?=\d{2,5}-\d{2,4}-[SZV])/i);
   
   for (const block of caseBlocks) {
     if (block.trim().length < 200) continue;

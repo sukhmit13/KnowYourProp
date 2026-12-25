@@ -1,16 +1,17 @@
 
-import { inflateSync } from 'zlib';
 import { db } from './db';
 import { zbaCases } from '../shared/schema';
 import { ilike, or, sql } from 'drizzle-orm';
-import { fetchCouncilmaticSearch, fetchCouncilmaticHtml } from './councilmaticSearch';
-
-const LEGISTAR_BASE = 'https://webapi.legistar.com/v1/chicago';
+import { casesAt, citywideCount, coverage as sourceCoverage, windowStart } from './zoningCases/store';
+import type { Outcome, ZoningCase } from './zoningCases/sources';
 
 export interface ZoningContact {
   name: string;
   firm?: string;
   email?: string;
+  /** Filings citywide in the last five years that name this person. */
+  citywide?: number;
+  citywideSince?: number;
 }
 
 export interface ZoningHistoryItem {
@@ -24,8 +25,8 @@ export interface ZoningHistoryItem {
   title: string;
   description: string;
   ordinanceId?: string;
-  legistarUrl?: string;
-  councilmaticUrl?: string;
+  applicationNumber?: string;
+  recordUrl?: string;
   attachmentUrl?: string;
   fromZone?: string;
   toZone?: string;
@@ -46,6 +47,10 @@ export interface ZoningHistoryItem {
   decision?: string;
   /** Exact address in the source record that matched this property. */
   matchedAddress?: string;
+  /** "map" means the lot sits inside the area the city drew for the case. */
+  matchedBy?: 'address' | 'map';
+  /** Who filed, when it was not a named attorney. */
+  filedBy?: string;
   source: string;
 }
 
@@ -164,613 +169,6 @@ export function addressesMatch(a: string, b: string): boolean {
   return streetA.startsWith(streetB) || streetB.startsWith(streetA) || streetA.includes(streetB) || streetB.includes(streetA);
 }
 
-function parseActionType(title: string): string {
-  const t = title.toLowerCase();
-  if (t.includes('reclassif')) return 'Rezoning (map amendment)';
-  if (t.includes('special use')) return 'Special use permit';
-  if (t.includes('planned development') || t.includes(' pd ') || /\bpd\s*#/.test(t)) return 'Planned development';
-  if (t.includes('variance')) return 'Zoning variance';
-  if (t.includes('map amendment')) return 'Zoning map amendment';
-  if (t.includes('landmark')) return 'Landmark designation';
-  if (t.includes('text amendment')) return 'Zoning text amendment';
-  return 'Zoning ordinance';
-}
-
-const ZONE_CODE_PATTERN = '[A-Z]{1,3}[0-9lL]?[-]?[0-9]{1,2}(?:\\.[0-9])?[A-Z]?';
-
-function normalizeZoneCode(raw: string): string {
-  // Fix OCR artifact: lowercase 'l' in digit position → '1'
-  // e.g. "Bl-2" → "B1-2", "Cl-2" → "C1-2"; restore a missing OCR hyphen in "RS3".
-  return raw
-    .replace(/([A-Z])l(-?\d)/g, '$11$2')
-    .replace(/([A-Z])L(-?\d)/g, '$11$2')
-    .replace(/^([A-Z]{1,3})(\d)/, '$1-$2');
-}
-
-function extractZoneCodeList(text: string): string[] {
-  const codes = [...text.matchAll(new RegExp(`(?<![A-Z0-9])(${ZONE_CODE_PATTERN})(?![A-Z0-9])`, 'gi'))]
-    .map(m => normalizeZoneCode(m[1].toUpperCase()));
-  return Array.from(new Set(codes));
-}
-
-function extractZonesFromPdfText(text: string): { fromZone?: string; toZone?: string } {
-  // Chicago zone code pattern: 1-3 uppercase letters, optional digit/l, hyphen, 1-2 digits, optional decimal+digit, optional suffix letter
-  const ZONE_PAT = ZONE_CODE_PATTERN;
-  const fromToPattern = new RegExp(
-    `from\\s+the\\s+(${ZONE_PAT})\\s.*?to\\s+the\\s+(${ZONE_PAT})\\s`,
-    'i',
-  );
-  const m = text.match(fromToPattern);
-  if (m) {
-    return {
-      fromZone: normalizeZoneCode(m[1]),
-      toZone: normalizeZoneCode(m[2]),
-    };
-  }
-  // Fallback: look for "Present Zoning District" / "Proposed Zoning District" pattern (application form)
-  const presentMatch = text.match(/Present\s+Zoning\s+District\s+((?:[A-Z]{1,3}[0-9lL]?-[0-9]{1,2}(?:\.[0-9])?[A-Z]?))/i);
-  const proposedMatch = text.match(/Proposed\s+Zoning\s+District\s+((?:[A-Z]{1,3}[0-9lL]?-[0-9]{1,2}(?:\.[0-9])?[A-Z]?))/i);
-  if (presentMatch || proposedMatch) {
-    return {
-      fromZone: presentMatch ? normalizeZoneCode(presentMatch[1]) : undefined,
-      toZone: proposedMatch ? normalizeZoneCode(proposedMatch[1]) : undefined,
-    };
-  }
-  return {};
-}
-
-interface ZoningApplicationDetails {
-  presentZoning?: string;
-  proposedZoning?: string;
-  applicationReason?: string;
-  proposedUse?: string;
-  existingPropertyContext?: string;
-  developmentAddress?: string;
-}
-
-function extractApplicationDetails(text: string): ZoningApplicationDetails {
-  const result: ZoningApplicationDetails = {};
-  const presentMatch = text.match(
-    /\bPresent\s+Zoning\s*:?\s*(.*?)(?=\s+\bProposed\s+Zoning\s*:)/i,
-  );
-  const proposedMatch = text.match(
-    /\bProposed\s+Zoning\s*:?\s*(.*?)(?=\s+\bLot\s+size\b|\s+\bCurrent\s+Use\s+of\s+the\s+Property\b)/i,
-  );
-  const codes = (value?: string) => value ? extractZoneCodeList(value).join(' + ') || undefined : undefined;
-  result.presentZoning = codes(presentMatch?.[1]);
-  result.proposedZoning = codes(proposedMatch?.[1]);
-
-  const reasonMatch = text.match(
-    /\bReason\s+for\s+rezoning\s+the\s+property\s*:\s*(.*?)(?=\s+\bDescribe\s+the\s+proposed\s+use\b)/i,
-  );
-  result.applicationReason = reasonMatch?.[1]?.trim() || undefined;
-
-  const currentUseMatch = text.match(
-    /\bCurrent\s+Use\s+of\s+the\s+Property\s*:\s*(.*?)(?=\s+\bReason\s+for\s+rezoning\b)/i,
-  );
-  result.existingPropertyContext = currentUseMatch?.[1]?.trim() || undefined;
-
-  const proposedUseMatch = text.match(
-    /\bDescribe\s+the\s+proposed\s+use\b[^:]*:\s*(.*?)(?=\s+\bOn\s+May\s+\d{1,2},\s+\d{4}\b|\s+\bCOUNTY\s+OF\s+COOK\b)/i,
-  );
-  result.proposedUse = proposedUseMatch?.[0]?.trim() || undefined;
-
-  // The application can describe a development on the companion parcel. This
-  // must travel with the record so presentation never treats the subject
-  // parcel's later permit count as evidence about a different address.
-  const developmentMatch = text.match(
-    /\b(?:to\s+develop|development\s+of|develop)\s+(\d{3,5}\s+[NSEW]\.?\s+[\w.'-]+(?:\s+[\w.'-]+)*\s+(?:Avenue|Ave\.?|Street|St\.?|Boulevard|Blvd\.?|Drive|Dr\.?|Lane|Ln|Road|Rd|Way|Place|Pl|Court|Ct|Parkway|Pkwy)\b)/i,
-  );
-  result.developmentAddress = developmentMatch?.[1]?.replace(/\s+/g, ' ').trim();
-
-  return result;
-}
-
-function extractContactsFromPdfText(text: string): { zoningAttorney?: ZoningContact; architect?: ZoningContact } {
-  const result: { zoningAttorney?: ZoningContact; architect?: ZoningContact } = {};
-
-  // ── Zoning Attorney ────────────────────────────────────────────────────────
-  // The Chicago DPD application form has a dedicated section introduced by
-  // "representative for the rezoning". This disambiguates from other lawyers
-  // (e.g., corporate counsel, EDS preparers).
-  const attorneySection = text.match(
-    /representative for the rezoning[\s\S]{0,500}?\bATTORNEY\s*:?\s*(.*?)\s+ADDRESS/i,
-  );
-  if (attorneySection) {
-    const raw = attorneySection[1].trim();
-    // Strip trailing OCR artifacts (alphanumeric garbage before real text ends)
-    const cleaned = raw.replace(/\s*[a-z0-9,]{3,12}v\d+\s*$/, '').trim();
-    // Split on " - " or " – " to separate names from firm
-    const dashIdx = cleaned.indexOf(' - ');
-    const eName = dashIdx >= 0 ? cleaned.slice(0, dashIdx).trim() : cleaned;
-    const eFirm = dashIdx >= 0 ? cleaned.slice(dashIdx + 3).trim() : undefined;
-    // Some application forms identify the individual as a contact person
-    // immediately before "Attorney for Applicant", while the ATTORNEY field
-    // contains only the law office. Prefer the named individual in that case.
-    const contactMatch = text.match(
-      /CONTACT\s+PERSON\s*:?\s*([A-Z][^\r\n]{2,80}?)\s+Attorney\s+for\s+Applicant/i,
-    );
-    const contactName = contactMatch?.[1]
-      ?.replace(/\s+/g, ' ')
-      .replace(/\.\s*(Esq\.?)$/i, ', $1')
-      .trim();
-    const firmFromForm = cleaned.replace(/\b([A-Za-z]+)\s+([A-Za-z])$/, (match, word, repeatedLetter) =>
-      word[word.length - 1]?.toLowerCase() === repeatedLetter.toLowerCase() ? word : match,
-    );
-
-    // Extract email: look in the chunk just after ATTORNEY ... up to next major section
-    const afterAttorney = text.slice(text.indexOf(raw));
-    const emailMatch = afterAttorney.match(
-      /EMAIL\s+([\w.+%-]+@[\w.-]+\.[A-Za-z]{2,})/i,
-    );
-    const rawEmail = emailMatch?.[1]?.replace(/,/g, '') ?? undefined;
-
-    result.zoningAttorney = {
-      name: contactName || eName,
-      firm: contactName ? firmFromForm : eFirm,
-      email: rawEmail,
-    };
-  }
-
-  // ── Architect ──────────────────────────────────────────────────────────────
-  // Pattern 1: explicit ARCHITECT form field (appears in PD / complex rezonings)
-  const archField = text.match(
-    /\bARCHITECT\s+((?!OF\s+RECORD)[A-Z][^A-Z\n]{3,80}?)\s+(?:ADDRESS|PHONE|EMAIL|CONTACT)/i,
-  );
-  if (archField) {
-    const raw = archField[1].trim();
-    const dashIdx = raw.indexOf(' - ');
-    result.architect = {
-      name: dashIdx >= 0 ? raw.slice(0, dashIdx).trim() : raw,
-      firm: dashIdx >= 0 ? raw.slice(dashIdx + 3).trim() : undefined,
-    };
-  }
-
-  // Pattern 2: "architect of record" / "architect with [firm]" in narrative
-  if (!result.architect) {
-    const archNarrative = text.match(
-      /([A-Z][a-z]+(?:\s+[A-Z]\.?\s*)?[A-Z][a-z]+),?\s+(?:the\s+)?(?:project\s+)?architect(?:\s+of\s+record)?\s+(?:with|at|for)?\s+([A-Z][A-Za-z &,.']+(?:LLC|LLP|Inc|AIA|Architecture|Architects|Design|Studio)?)/i,
-    );
-    if (archNarrative) {
-      result.architect = {
-        name: archNarrative[1].trim(),
-        firm: archNarrative[2].trim(),
-      };
-    }
-  }
-
-  // Pattern 3: "Prepared by [firm]" with AIA/Architecture in the name
-  if (!result.architect) {
-    const prepBy = text.match(
-      /Prepared\s+by\s*:?\s*([A-Z][A-Za-z &,.']+(?:Architects?|Architecture|Design|AIA|Studio)[A-Za-z &,.']*)/i,
-    );
-    if (prepBy) {
-      result.architect = { name: prepBy[1].trim() };
-    }
-  }
-
-  return result;
-}
-
-async function extractZonesFromPdf(pdfUrl: string, maxBytes = 4_000_000): Promise<{
-  fromZone?: string; toZone?: string;
-  presentZoning?: string; proposedZoning?: string;
-  applicationReason?: string; proposedUse?: string; existingPropertyContext?: string; developmentAddress?: string;
-  zoningAttorney?: ZoningContact; architect?: ZoningContact;
-}> {
-  try {
-    // Check size first via HEAD to avoid downloading large agenda PDFs
-    const head = await fetch(pdfUrl, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
-    const contentLength = parseInt(head.headers.get('content-length') || '0', 10);
-    if (contentLength > 0 && contentLength > maxBytes) return {};
-
-    const resp = await fetch(pdfUrl, { signal: AbortSignal.timeout(15000) });
-    if (!resp.ok) return {};
-    const ab = await resp.arrayBuffer();
-    const buf = Buffer.from(ab);
-    if (buf.length > maxBytes) return {};
-    const bufStr = buf.toString('binary');
-
-    let allText = '';
-    let searchPos = 0;
-
-    while (searchPos < bufStr.length) {
-      const s1 = bufStr.indexOf('stream\r\n', searchPos);
-      const s2 = bufStr.indexOf('stream\n', searchPos);
-      let sPos = -1;
-      if (s1 >= 0 && s2 >= 0) sPos = s1 < s2 ? s1 + 8 : s2 + 7;
-      else if (s1 >= 0) sPos = s1 + 8;
-      else if (s2 >= 0) sPos = s2 + 7;
-      else break;
-
-      const endPos = bufStr.indexOf('endstream', sPos);
-      if (endPos < 0 || endPos - sPos > 200_000) { searchPos = sPos + 1; continue; }
-
-      const streamData = buf.slice(sPos, endPos);
-      try {
-        const decompressed = inflateSync(streamData).toString('utf8');
-        const texts = [...decompressed.matchAll(/\(([^)]{1,200})\)\s*Tj/g)].map(m => m[1]);
-        if (texts.length > 0) allText += texts.join(' ') + ' ';
-      } catch { /* stream not deflate-compressed, skip */ }
-      searchPos = sPos + 1;
-    }
-
-    if (!allText.trim()) return {};
-    // Normalize whitespace (PDF tokens can contain literal \n, \r escape sequences)
-    const normalizedText = allText.replace(/\s+/g, ' ').trim();
-    const zones = extractZonesFromPdfText(normalizedText);
-    const contacts = extractContactsFromPdfText(normalizedText);
-    return { ...zones, ...extractApplicationDetails(normalizedText), ...contacts };
-  } catch {
-    return {};
-  }
-}
-
-interface CouncilmaticResult {
-  url: string;
-  pdfUrls: string[];
-  fromZone?: string;
-  toZone?: string;
-  presentZoning?: string;
-  proposedZoning?: string;
-  applicationReason?: string;
-  proposedUse?: string;
-  existingPropertyContext?: string;
-  developmentAddress?: string;
-  zoningAttorney?: ZoningContact;
-  architect?: ZoningContact;
-}
-
-async function fetchCouncilmaticData(fileNumber: string): Promise<CouncilmaticResult | null> {
-  try {
-    const slug = fileNumber.toLowerCase().replace(/\s+/g, '-');
-    const url = `https://chicago.councilmatic.org/legislation/${slug}/`;
-    const html = await fetchCouncilmaticHtml(url, 15000);
-    if (!html) return null;
-
-    // Councilmatic's embedded legislation text can include the original
-    // zoning application even when its PDF link is missing or expired.
-    // Strip markup/entities so the same evidence-based parsers can handle it.
-    const recordText = html
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/&nbsp;|&#160;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/\s+/g, ' ')
-      .trim();
-    const htmlApplication = extractApplicationDetails(recordText);
-    const htmlZones = extractZonesFromPdfText(recordText);
-    const htmlContacts = extractContactsFromPdfText(recordText);
-    if (!htmlZones.fromZone) htmlZones.fromZone = htmlApplication.presentZoning;
-    if (!htmlZones.toZone) htmlZones.toZone = htmlApplication.proposedZoning;
-
-    // Extract PDF links from proxy.councilmatic.org
-    const pdfUrls: string[] = [];
-    const proxyPattern = /href="(https:\/\/proxy\.councilmatic\.org\/\?url=https:\/\/occprodstoragev1\.blob\.core\.usgovcloudapi\.net\/matterattachmentspublic\/[^"]+\.pdf)"/gi;
-    let m;
-    while ((m = proxyPattern.exec(html)) !== null) {
-      // Use the direct blob URL (avoids the proxy layer)
-      const directUrl = m[1].replace('https://proxy.councilmatic.org/?url=', '');
-      pdfUrls.push(directUrl);
-    }
-
-    return { url, pdfUrls, ...htmlZones, ...htmlApplication, ...htmlContacts };
-  } catch {
-    return null;
-  }
-}
-
-async function fetchMatterAttachmentUrl(matterId: number | null): Promise<string | undefined> {
-  if (!matterId) return undefined;
-  try {
-    const resp = await fetch(`${LEGISTAR_BASE}/Matters/${matterId}/Attachments`, {
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!resp.ok) return undefined;
-    const attachments: any[] = await resp.json();
-    if (!Array.isArray(attachments) || attachments.length === 0) return undefined;
-    const pdf = attachments.find(
-      (a: any) => (a.MatterAttachmentName || '').toLowerCase().endsWith('.pdf') && a.MatterAttachmentHyperlink,
-    );
-    return pdf?.MatterAttachmentHyperlink;
-  } catch {
-    return undefined;
-  }
-}
-
-interface CityCouncilLookup {
-  items: ZoningHistoryItem[];
-  coverage: ZoningHistoryCoverage['cityCouncil'];
-}
-
-async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncilLookup> {
-  // Group target addresses by street (subject + any co-parcel usually share one);
-  // each group runs ONE street query and accepts any of its house numbers.
-  const groups = new Map<string, { streetTerm: string; nums: string[] }>();
-  for (const address of addresses) {
-    const parsed = normalizeStreetForSearch(address);
-    if (!parsed) continue;
-    const streetTerm = parsed.dir ? `${parsed.dir} ${parsed.street}` : parsed.street;
-    const g = groups.get(streetTerm.toUpperCase()) || { streetTerm, nums: [] };
-    if (!g.nums.includes(parsed.num)) g.nums.push(parsed.num);
-    groups.set(streetTerm.toUpperCase(), g);
-  }
-  if (groups.size === 0) {
-    return {
-      items: [],
-      coverage: { complete: false, note: 'No searchable street address was supplied for the City Council archive.' },
-    };
-  }
-
-  // End-to-end budget across all sources/groups so a source outage can't
-  // stack serial timeouts into a multi-minute request.
-  const deadline = Date.now() + 45000;
-
-  let data: any[] = [];
-  const seen = new Set<string>();
-  let complete = true;
-  const coverageNotes: string[] = [];
-  const groupValues = Array.from(groups.values());
-  if (groupValues.length > 4) {
-    complete = false;
-    coverageNotes.push('Only the first four distinct streets could be searched.');
-  }
-  // Streets are searched at the same time and read in order.
-  const streetSearches = new Map(groupValues.slice(0, 4).map((g) => [g.streetTerm, fetchCouncilmaticSearch(g.streetTerm, deadline)]));
-  for (const { streetTerm, nums } of groupValues.slice(0, 4)) {
-    // Search by street (dir + name) only — ordinance titles often use a hyphenated
-    // range ("520-22 N Claremont Ave"), so an exact house-number substring misses.
-    // House numbers are verified locally with range-aware matching below.
-    const escaped = streetTerm.replace(/'/g, "''");
-    const filterClause = `substringof('${escaped}',MatterTitle)`;
-
-    // Councilmatic is the preferred source because its legislation page can
-    // include the original application text (zones, project purpose, existing
-    // structures, and attorney) that the Legistar matter API omits.
-    const councilmatic = await streetSearches.get(streetTerm)!;
-    let rows = councilmatic.rows;
-    let retrievalSource: 'councilmatic' | 'legistar' = 'councilmatic';
-    let groupComplete = councilmatic.complete;
-    if (!councilmatic.complete) {
-      if (councilmatic.partialReason) coverageNotes.push(councilmatic.partialReason);
-    }
-
-    // Fallback: if Councilmatic is unavailable or incomplete, search the
-    // official Legistar API so a source outage does not erase the zoning
-    // history section. Skip fallback when Councilmatic completed cleanly.
-    if (!councilmatic.complete && rows.length === 0) {
-      retrievalSource = 'legistar';
-      try {
-        let fallbackComplete = false;
-        // Fetch every available page. The shared deadline is the safety bound,
-        // and its result is reported to the user as partial coverage.
-        for (let skip = 0; ; skip += 200) {
-          const remaining = deadline - Date.now();
-          if (remaining < 2000) {
-            coverageNotes.push('The City Clerk fallback reached its time limit before every matching page could be read.');
-            break;
-          }
-          const url = `${LEGISTAR_BASE}/Matters?$filter=${encodeURIComponent(filterClause)}&$orderby=MatterIntroDate%20desc&$top=200&$skip=${skip}`;
-          const resp = await fetch(url, { signal: AbortSignal.timeout(Math.min(8000, remaining)) });
-          if (!resp.ok) {
-            coverageNotes.push(`The City Clerk fallback stopped responding while reading results for ${streetTerm}.`);
-            break;
-          }
-          const page = await resp.json();
-          if (!Array.isArray(page)) throw new Error('Unexpected City Clerk search response');
-          if (page.length === 0) {
-            fallbackComplete = true;
-            break;
-          }
-          rows = rows.concat(page);
-          if (page.length < 200) {
-            fallbackComplete = true;
-            break;
-          }
-        }
-        groupComplete = fallbackComplete;
-      } catch {
-        groupComplete = false;
-        coverageNotes.push(`The City Clerk fallback could not finish the search for ${streetTerm}.`);
-      }
-    }
-    if (!groupComplete) complete = false;
-
-    if (retrievalSource === 'councilmatic') {
-      console.log(`[zoningHistory] Using Councilmatic as primary source for "${streetTerm}"`);
-    } else if (rows.length > 0) {
-      console.warn(`[zoningHistory] Councilmatic returned no rows for "${streetTerm}"; using Legistar fallback`);
-    }
-    rows = rows.map(row => ({ ...row, retrievalSource }));
-
-    // Keep only matters whose title contains a house number (or range) covering
-    // one of ours, immediately before the searched street term.
-    const targetNums = nums.map((n) => parseInt(n, 10));
-    const numBeforeStreet = new RegExp(
-      // (?<![\d-]) guard: "1522 N Claremont" must not re-match as "522 N Claremont"
-      `(?<![\\d-])(\\d+(?:\\s*[-\\u2013\\u2014/]\\s*\\d+)?)\\s+${streetTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\b`,
-      'gi',
-    );
-    for (const m of rows) {
-      // Dedupe key: MatterId, falling back to GUID/file number, then title+date
-      const dedupeKey = m?.MatterId != null ? `id:${m.MatterId}`
-        : m?.MatterGuid ? `guid:${m.MatterGuid}`
-        : m?.MatterFile ? `file:${m.MatterFile}`
-        : `t:${String(m?.MatterTitle || '').replace(/\s+/g, ' ').trim()}|${String(m?.MatterIntroDate || '')}`;
-      if (seen.has(dedupeKey)) continue;
-      const title = String(m?.MatterTitle || '').replace(/\s+/g, ' ');
-      let match: RegExpExecArray | null;
-      let hit = false;
-      numBeforeStreet.lastIndex = 0;
-      while ((match = numBeforeStreet.exec(title)) !== null) {
-        const token = match[1].replace(/\s*[\u2013\u2014/]\s*/g, '-').replace(/\s*-\s*/g, '-');
-        if (nums.some((n, i) => houseTokensMatch(n, token) || houseNumberMatches(targetNums[i], token))) { hit = true; break; }
-      }
-      if (hit) {
-        seen.add(dedupeKey);
-        data.push(m);
-      }
-    }
-  }
-  const coverage: ZoningHistoryCoverage['cityCouncil'] = {
-    complete,
-    note: complete
-      ? 'All matching pages available from the City Council source were searched.'
-      : Array.from(new Set(coverageNotes)).join(' ') || 'The City Council archive search could not be completed.',
-  };
-  if (data.length === 0) return { items: [], coverage };
-  // Newest first across merged groups
-  data.sort((a: any, b: any) => String(b?.MatterIntroDate || '').localeCompare(String(a?.MatterIntroDate || '')));
-
-  const ZONING_KEYWORDS = [
-    'zoning', 'rezoning', 'rezone', 'map amendment', 'special use', 'variance',
-    'planned development', 'pd ', ' pd', 'use district', 'bulk', 'setback',
-  ];
-
-  const filtered = data.filter((m: any) => {
-    const title = (m.MatterTitle || '').toLowerCase();
-    return ZONING_KEYWORDS.some(kw => title.includes(kw));
-  });
-
-  const top5 = filtered.slice(0, 5);
-
-  // Fetch Legistar attachment URLs and Councilmatic data in parallel
-  const [attachmentUrlResults, councilmaticResults] = await Promise.all([
-    Promise.all(top5.map((m: any) => fetchMatterAttachmentUrl(m.MatterId))),
-    Promise.all(top5.map((m: any) => {
-      const fileNum = (m.MatterFile || '').trim();
-      return fileNum ? fetchCouncilmaticData(fileNum) : Promise.resolve(null);
-    })),
-  ]);
-
-  // For each matter with Councilmatic PDFs, extract zone codes + contacts.
-  // Limit to 3 PDF fetches to keep response time reasonable.
-  type PdfData = {
-    fromZone?: string; toZone?: string;
-    presentZoning?: string; proposedZoning?: string;
-    applicationReason?: string; proposedUse?: string; existingPropertyContext?: string; developmentAddress?: string;
-    zoningAttorney?: ZoningContact; architect?: ZoningContact;
-    enriched?: boolean;
-  };
-  const pdfResults: PdfData[] = new Array(top5.length).fill({});
-  let pdfFetches = 0;
-  const pdfPromises = top5.map(async (m: any, idx: number) => {
-    const cm = councilmaticResults[idx];
-    if (!cm) return {};
-    let combined: PdfData = {
-      fromZone: cm.fromZone,
-      toZone: cm.toZone,
-      presentZoning: cm.presentZoning,
-      proposedZoning: cm.proposedZoning,
-      applicationReason: cm.applicationReason,
-      proposedUse: cm.proposedUse,
-      existingPropertyContext: cm.existingPropertyContext,
-      developmentAddress: cm.developmentAddress,
-      zoningAttorney: cm.zoningAttorney,
-      architect: cm.architect,
-    };
-    // Councilmatic itself is a completed enrichment pass when it has no
-    // attachments. A filing beyond the PDF cap must remain visibly "not
-    // checked", rather than letting absent contacts read as a finding.
-    if (cm.pdfUrls.length === 0) return { ...combined, enriched: true };
-    if (pdfFetches >= 3) return { ...combined, enriched: false };
-    pdfFetches++;
-    // Two-pass strategy: try small PDFs first (≤1MB, likely the application form
-    // with structured attorney/zone info), then fall back to larger files.
-    for (const maxBytes of [1_000_000, 4_000_000]) {
-      const read = await Promise.all(cm.pdfUrls.map((pdfUrl: string) => extractZonesFromPdf(pdfUrl, maxBytes)));
-      for (const data of read) {
-        combined = { ...combined, ...data };
-        if (combined.fromZone && combined.toZone && combined.zoningAttorney) break;
-      }
-      if (combined.fromZone && combined.toZone && combined.zoningAttorney) break;
-    }
-    return { ...combined, enriched: true };
-  });
-  const resolvedPdf = await Promise.all(pdfPromises);
-  resolvedPdf.forEach((d, i) => { pdfResults[i] = d; });
-
-  const items = filtered.map((m: any, idx: number) => {
-    const matterId = m.MatterId;
-    const matterGuid = m.MatterGuid || '';
-    const ordinanceId = m.MatterFile || '';
-    const title = m.MatterTitle || '';
-    const statusName: string = m.MatterStatusName || m.MatterStatus || '';
-    const bodyName: string = m.MatterBodyName || '';
-    const introDate = m.MatterIntroDate ? m.MatterIntroDate.slice(0, 10) : '';
-    const passedDate = m.MatterPassedDate ? m.MatterPassedDate.slice(0, 10) : '';
-    const enactmentNumber: string = m.MatterEnactmentNumber || '';
-    const legistarUrl = matterId
-      ? `https://chicago.legistar.com/LegislationDetail.aspx?ID=${matterId}&GUID=${matterGuid}`
-      : undefined;
-
-    const isTop5 = idx < 5;
-    const legistarAttUrl = isTop5 ? attachmentUrlResults[idx] : undefined;
-    const cm = isTop5 ? councilmaticResults[idx] : null;
-    const pdfData = isTop5 ? pdfResults[idx] : {};
-
-    // Pick best PDF URL: prefer Councilmatic blob URL (more reliable than Legistar ord.legistar.com)
-    const councilmaticPdfUrl = cm?.pdfUrls?.[0];
-    const attachmentUrl = councilmaticPdfUrl || legistarAttUrl;
-    const councilmaticUrl = cm?.url;
-    const source = m.retrievalSource === 'councilmatic'
-      ? 'Chicago Councilmatic (City Council record)'
-      : 'Chicago City Clerk (Legistar)';
-
-    const actionType = parseActionType(title);
-    const fmt = (d: string) =>
-      new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-    let description = '';
-    if (enactmentNumber) {
-      description = `${actionType} enacted as ${enactmentNumber}`;
-      if (passedDate) description += ` on ${fmt(passedDate)}`;
-    } else if (passedDate) {
-      description = `${actionType} passed by City Council on ${fmt(passedDate)}`;
-    } else if (bodyName) {
-      description = statusName === 'Introduced'
-        ? `${actionType} introduced — referred to ${bodyName}`
-        : `${actionType} — ${statusName} · ${bodyName}`;
-    } else {
-      description = `${actionType} — ${statusName}`;
-    }
-
-    return {
-      type: 'legistar' as const,
-      date: introDate,
-      introducedDate: introDate || undefined,
-      passedDate: passedDate || undefined,
-      status: statusName || undefined,
-      actionType,
-      title: title.length > 120 ? title.slice(0, 117) + '…' : title,
-      description,
-      ordinanceId,
-      legistarUrl,
-      councilmaticUrl,
-      attachmentUrl,
-      fromZone: pdfData.fromZone,
-      toZone: pdfData.toZone,
-      presentZoning: pdfData.presentZoning,
-      proposedZoning: pdfData.proposedZoning,
-      applicationReason: pdfData.applicationReason,
-      proposedUse: pdfData.proposedUse,
-      existingPropertyContext: pdfData.existingPropertyContext,
-      developmentAddress: pdfData.developmentAddress,
-      zoningAttorney: pdfData.zoningAttorney,
-      architect: pdfData.architect,
-      enriched: pdfData.enriched ?? false,
-      source,
-    };
-  });
-  return { items, coverage };
-}
-
-interface ZbaLookup {
-  items: ZoningHistoryItem[];
-  coverage: ZoningHistoryCoverage['zba'];
-}
-
 function isoDate(value: unknown): string | undefined {
   if (!value) return undefined;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -803,6 +201,8 @@ function canonicalZbaAddress(address: string | null | undefined): string {
   if (parsed) return `${parsed.num}|${parsed.dir}|${parsed.street.toUpperCase()}`;
   return normalizeAddressForMatch(address);
 }
+
+interface ZbaLookup { items: ZoningHistoryItem[]; coverage: ZoningHistoryCoverage['zba'] }
 
 async function fetchAddressZba(addresses: string[]): Promise<ZbaLookup> {
   const streetTerms = Array.from(new Set(
@@ -924,54 +324,119 @@ async function fetchAddressZba(addresses: string[]): Promise<ZbaLookup> {
   };
 }
 
+const DECISIONS: Partial<Record<Outcome, string>> = { granted: 'Approved', denied: 'Denied', withdrawn: 'Withdrawn', continued: 'Continued', dismissed: 'Dismissed' };
+
+function filedBy(c: ZoningCase): string | undefined {
+  if (c.nameStatus === 'alderman') return `Filed by the alderperson${c.applicant ? `, ${c.applicant}` : ''}`;
+  if (c.nameStatus === 'unreadable') return 'The attorney line could not be read on the scanned application';
+  if (c.nameStatus === 'self') return 'Filed without an attorney';
+  return undefined;
+}
+
+/** "520 North Claremont" on the form for a case at 520-522 N Claremont Ave is 520 N Claremont Ave. */
+function dividedLot(c: ZoningCase): string | undefined {
+  const [, number, direction, name] = c.statement?.dividesLotFor?.match(/^(\d+) ([NSEW])\S* (.+)$/) ?? [];
+  const street = c.address?.match(/\b[NSEW] .+$/)?.[0];
+  return number && street?.toUpperCase().startsWith(`${direction} ${name.toUpperCase()}`) ? `${number} ${street}` : undefined;
+}
+
+function councilItem(c: ZoningCase, by: 'address' | 'map'): ZoningHistoryItem {
+  const onMapOnly = c.record.startsWith('Map change');
+  const application = c.description?.match(/App(?:lication)?\.?\s*(?:No|#)\.?\s*([\w-]+)\s*$/i)?.[1];
+  return {
+    type: 'legistar',
+    date: c.decided || c.filed || String(c.year),
+    introducedDate: c.filed ?? undefined,
+    passedDate: c.outcome === 'passed' ? c.decided ?? undefined : undefined,
+    status: { passed: 'Passed', withdrawn: 'Withdrawn', failed: 'Not passed', repealed: 'Repealed' }[c.outcome as string] ?? 'No final action recorded',
+    actionType: 'Rezoning',
+    title: 'Zoning reclassification',
+    description: `${c.toZone ? `Rezoning to ${c.toZone}` : 'Rezoning'}${c.address ? ` at ${c.address}` : ''}${onMapOnly ? ', as drawn on the city zoning map' : ''}`,
+    ordinanceId: onMapOnly ? undefined : c.record,
+    applicationNumber: application,
+    recordUrl: c.url ?? undefined,
+    attachmentUrl: c.docUrl ?? undefined,
+    fromZone: c.fromZone ?? undefined,
+    toZone: c.toZone ?? undefined,
+    zoningAttorney: c.nameStatus === 'named' ? { name: c.attorney ?? c.firm!, firm: c.attorney ? c.firm ?? undefined : undefined } : undefined,
+    applicant: c.nameStatus === 'alderman' ? undefined : c.applicant ?? undefined,
+    filedBy: filedBy(c),
+    existingPropertyContext: c.statement?.currentUse,
+    applicationReason: c.statement?.reason,
+    proposedUse: c.statement?.proposedUse,
+    developmentAddress: dividedLot(c),
+    matchedAddress: c.address ?? undefined,
+    matchedBy: by,
+    enriched: !!c.docUrl,
+    source: onMapOnly ? 'City of Chicago zoning map' : 'Office of the City Clerk',
+  };
+}
+
+/** Case numbers in the signed resolutions can lose their first digits. */
+const sameCase = (docket: string, other: string | undefined) => {
+  const [a, b] = [docket, String(other ?? '').toUpperCase().replace(/\s/g, '')].map((id) => id.match(/^(\d+)-(.+)$/));
+  return !!a && !!b && a[2] === b[2] && a[1].endsWith(b[1]);
+};
+
+/** Everything the shared city record holds for the lot, as far back as each source goes. */
 export async function getZoningHistory(params: {
   address: string;
-  /** Retained for backwards-compatible callers; ZBA history is matched by address, never by current ward. */
-  ward?: number | null;
+  lat?: number | null;
+  lon?: number | null;
   /** Co-parcel / companion addresses (verified assemblage) searched alongside the subject. */
   altAddresses?: string[];
 }): Promise<{ items: ZoningHistoryItem[]; address: string; coverage: ZoningHistoryCoverage }> {
-  const { address, altAddresses } = params;
+  const { address, altAddresses, lat, lon } = params;
   const targets = [address, ...(altAddresses || [])].filter(Boolean).slice(0, 4);
+  const places = targets.map((target, i) => (i === 0 ? { address: target, lat, lon } : { address: target }));
 
-  const [cityCouncilResult, zbaResult] = await Promise.allSettled([
-    fetchLegistarOrdinances(targets),
+  const [record, resolutions] = await Promise.allSettled([
+    Promise.all([casesAt(places), sourceCoverage()]),
     fetchAddressZba(targets),
   ]);
+  if (record.status === 'rejected') console.error('[zoning-history] shared record:', record.reason);
+  const [cases, covered] = record.status === 'fulfilled' ? record.value : [[], null];
+  const signed = resolutions.status === 'fulfilled' ? resolutions.value.items : [];
 
-  const cityCouncilCoverage: ZoningHistoryCoverage['cityCouncil'] = cityCouncilResult.status === 'fulfilled'
-    ? cityCouncilResult.value.coverage
-    : { complete: false, note: 'The City Council archive could not be searched.' };
-  const zbaCoverage: ZoningHistoryCoverage['zba'] = zbaResult.status === 'fulfilled'
-    ? zbaResult.value.coverage
-    : { complete: false, note: 'The Zoning Board of Appeals archive could not be searched.' };
+  const items: ZoningHistoryItem[] = [];
+  for (const { found: c, by } of cases) {
+    if (c.kind === 'rezoning') { items.push(councilItem(c, by)); continue; }
+    const orders = signed.filter((item) => sameCase(c.record, item.ordinanceId));
+    for (const order of orders) {
+      order.ordinanceId = c.record;
+      if (/^(Historic|Current) Zoning Board/.test(order.description) && c.description) order.description = c.description;
+      if (c.nameStatus === 'named') order.zoningAttorney = { name: c.attorney!, firm: c.firm ?? undefined };
+    }
+    // The docket's own result stands when no signed resolution was found, or only a continuance was.
+    const decision = DECISIONS[c.outcome] ?? 'Recorded';
+    if (!orders.some((order) => order.decision === decision) && (!orders.length || c.outcome !== 'not recorded')) items.push({
+      type: 'zba', date: c.decided && !orders.length ? c.decided : String(c.year), title: `ZBA Case ${c.record}`,
+      description: [c.record.endsWith('-S') ? 'Special use' : c.record.endsWith('-A') ? 'Appeal' : 'Variation', c.description].filter(Boolean).join(': '),
+      ordinanceId: c.record, decision, attachmentUrl: c.docUrl ?? undefined, enriched: true, matchedAddress: c.address ?? undefined, matchedBy: by,
+      applicant: c.applicant ?? undefined, zoningAttorney: c.nameStatus === 'named' ? { name: c.attorney!, firm: c.firm ?? undefined } : undefined,
+      source: 'City of Chicago Zoning Board docket',
+    });
+  }
+  items.push(...signed);
 
-  const deduped = new Map<string, ZoningHistoryItem>();
-  for (const item of [
-    ...(cityCouncilResult.status === 'fulfilled' ? cityCouncilResult.value.items : []),
-    ...(zbaResult.status === 'fulfilled' ? zbaResult.value.items : []),
-  ]) {
-    const key = item.type === 'zba'
-      ? `zba:${item.ordinanceId || item.title}|${item.date}|${item.matchedAddress || ''}`
-      : `council:${item.ordinanceId || item.title}|${item.date}`;
-    if (!deduped.has(key)) deduped.set(key, item);
+  const names = Array.from(new Set(items.flatMap((item) => (item.zoningAttorney ? [item.zoningAttorney.name] : []))));
+  const counts = new Map(await Promise.all(names.map(async (name) => [name, await citywideCount(name)] as const)));
+  for (const item of items) if (item.zoningAttorney) {
+    item.zoningAttorney = { ...item.zoningAttorney, citywide: counts.get(item.zoningAttorney.name), citywideSince: windowStart() };
   }
 
-  const items = Array.from(deduped.values());
-  items.sort((a, b) => {
-    if (!a.date && !b.date) return 0;
-    if (!a.date) return 1;
-    if (!b.date) return -1;
-    return b.date.localeCompare(a.date);
-  });
-
+  items.sort((a, b) => (!a.date ? 1 : !b.date ? -1 : b.date.localeCompare(a.date)));
   return {
     items,
     address,
     coverage: {
       generatedAt: new Date().toISOString(),
-      cityCouncil: cityCouncilCoverage,
-      zba: zbaCoverage,
+      cityCouncil: covered
+        ? { complete: true, note: `City Clerk records back to ${covered.council}, and changes drawn on the city zoning map back to ${covered.map}. The map keeps only the newest change for each area, so an older rezoning can be missing.` }
+        : { complete: false, note: 'The City Council record could not be searched.' },
+      zba: covered
+        ? { complete: false, checked: true, note: `city docket back to ${covered.board}. Early dockets are incomplete.` }
+        : { complete: false, checked: false, note: 'The Zoning Board docket could not be searched.' },
     },
   };
 }
