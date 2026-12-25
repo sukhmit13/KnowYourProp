@@ -4,7 +4,7 @@ description: Approved by the user. One way to display every report subsection; a
 ---
 
 **Approved by the user, December 25, 2026.** Follow it in every section reviewed
-from Valuation & Cash Flow onward. Sections finished before then get it in the full
+after December 25, 2026. Sections finished before then get it in the full
 design pass, not piecemeal.
 
 1. **Heading.** Number, name, a short count or scope, then a full-width line. Every
