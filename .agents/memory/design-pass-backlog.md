@@ -36,6 +36,9 @@ UI/UX pass follows once every section is done.
 - Some cards name the source twice: a link, then a line of text.
 - Lists use half the width when there is only one, leaving the right side empty.
 - CDG and ADU draw their own inner tables, unlike the other cards.
+- The Not Applicable list is now about 50 programs. It starts closed, but needs a shorter form.
+- The HomeGrown card is much longer than any other card when open.
+- "One Thing to Confirm" questions repeat (planned work, budget, how long empty). Three optional questions could answer most of them at once.
 - Phone: the one-liner wraps in a narrow column, type labels and badges wrap onto their own lines, and the report assistant button covers badges.
 - The left indent wastes width on phones.
 - The closing disclaimer is larger than the card text above it.

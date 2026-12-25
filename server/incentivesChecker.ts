@@ -8,6 +8,7 @@ import { INCENTIVE_RULES, propertyKind, historicMatch, type HistoricRecord } fro
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
+import { checkFit, liveFacts, type FitFacts } from "./incentiveFit";
 import { currentNote, type DatedNote } from "../shared/incentiveDates";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,7 @@ interface IncentiveProgram {
   key: string;
   name: string;
   category: string;
-  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone' | 'official_area' | 'citywide';
+  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone' | 'official_area' | 'citywide' | 'fit';
   implement: 'now' | 'needs_data' | 'stub' | 'discontinued';
   geojsonEndpoint?: string;
   featureNameProp?: string[];
@@ -88,6 +89,7 @@ export interface IncentivesCheckInput extends HistoricRecord {
   propertyClass?: string | null;
   lat: number;
   lon: number;
+  address?: string | null;
   projectCategory?: string | null;
   projectType?: string | null;
   /** Live answers for this point; missing means they could not be checked. */
@@ -195,7 +197,7 @@ function zoningMatchesPrefixes(zoningUpper: string, prefixes: string[]): boolean
   return sorted.some(p => zoningUpper.startsWith(p.toUpperCase()));
 }
 
-export async function checkIncentives(input: IncentivesCheckInput): Promise<CheckResult[]> {
+export async function checkIncentives(input: IncentivesCheckInput, facts: FitFacts = liveFacts(input)): Promise<CheckResult[]> {
   const cfg = loadConfig();
   const results: CheckResult[] = [];
   const pt = turf.point([input.lon, input.lat]);
@@ -203,10 +205,18 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
   const zoningUpper = input.zoningCode?.toUpperCase() ?? '';
   const hasZoning = zoningUpper.length > 0;
 
+  // Place checks start together, so the slowest one sets the wait instead of the sum of them all.
+  const fits = new Map(cfg.programs.filter(p => p.method === 'fit' && isVisibleIncentive(p) && !incentivePurposeAdjustment(p.key, input))
+    .map(p => [p.key, checkFit(p.key, input, facts)] as const));
+  const addressPrograms = checkAddressIncentives(input, () =>
+    fetchAndCacheGeoJSON("ssa", cfg.programs.find(p => p.key === "ssa")!.geojsonEndpoint!));
+
   for (const program of cfg.programs) {
     if (!isVisibleIncentive(program)) continue;
     const purpose = incentivePurposeAdjustment(program.key, input);
-    if (purpose) {
+    // "Needs separate work" still means nothing at a building the City's list says is no landmark.
+    const noLandmark = !!program.requiresOfficialLandmark && input.isOfficialLandmark === false;
+    if (purpose && !(purpose.state === 1 && noLandmark)) {
       results.push({
         key: program.key, name: program.name, category: program.category,
         status: purpose.state === 3 ? "not_applicable" : "manual_check",
@@ -297,6 +307,12 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
           automatic: program.automatic, actionRequired: false, priority: program.priority,
         });
       }
+
+    // ── Use, buyer and place together ─────────────────────────────────────────
+    } else if (program.method === 'fit') {
+      const { availability, ...answer } = await fits.get(program.key)!;
+      results.push({ key: program.key, name: program.name, category: program.category, ...answer,
+        automatic: false, actionRequired: answer.status === 'manual_check', priority: program.priority, applicationAvailability: availability });
 
     // ── Use-based check (project use + zoning inference + unit count) ──────────
     } else if (program.method === 'use_based' && program.implement === 'now') {
@@ -499,11 +515,9 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     }
   }
 
-  // Reuse the same SSA source as the general designation card. Specific local
-  // programs are emitted only after an exact official geographic match.
-  const ssaProgram = cfg.programs.find(p => p.key === "ssa");
-  results.push(...await checkAddressIncentives(input, () =>
-    fetchAndCacheGeoJSON("ssa", ssaProgram!.geojsonEndpoint!)));
+  // The SSA map is the same one the general designation card uses. Local programs
+  // are added only after an exact official geographic match.
+  results.push(...await addressPrograms);
 
   // Post-process: attach grantType / applicationDates / nextRoundNote from config to each result
   for (const result of results) {
@@ -519,7 +533,8 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       if (prog.nextRoundNote) result.nextRoundNote = prog.nextRoundNote;
       const dated = currentNote(prog.dates);
       if (dated) result.nextRoundNote = dated;
-      const intake = prog.applicationAvailability;
+      const intake = prog.applicationAvailability ?? result.applicationAvailability;
+      delete result.applicationAvailability;
       if (intake && currentNote([{ until: intake.until, text: intake.notice }]) && ["in_area", "potentially_eligible", "manual_check"].includes(result.status)) {
         result.applicationAvailability = intake;
         const relevance = result.status === "in_area" || result.status === "potentially_eligible"

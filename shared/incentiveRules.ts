@@ -28,6 +28,13 @@ export interface IncentiveRule {
   unitsNote?: string;
   ownerOccupantOnly?: boolean;
   confirm?: string;
+  maxUnits?: number;
+  /** The owner of the building has to apply, so a tenant cannot use it. */
+  ownerApplies?: boolean;
+  /** Building-level work or buildings, which one condo unit cannot apply for. */
+  notCondo?: boolean;
+  /** Any other requirement the answers already settle. State 1 means one fact is still open. */
+  bar?: (ctx: IncentiveContext) => { badge: string; why: string; state?: 1 } | undefined;
   /** Uses the program itself names as not eligible, although their kind of property fits. */
   notUses?: { uses: readonly string[]; why: string };
 }
@@ -69,6 +76,8 @@ export function propertyKind(ctx: IncentiveContext): { kind: PropertyKind; from:
   return null;
 }
 
+/** Renting the space or the apartment, as opposed to buying it or leasing it out. */
+export const isTenant = (ctx: IncentiveContext) => ctx.role === "renter" || /^leasing(_commercial|_residential)?$/.test(ctx.transactionType ?? "");
 const BUSINESS = ["mixed", "commercial", "industrial", "civic"] as const;
 const RENTAL = ["apartments", "mixed"] as const;
 const HOUSING = ["home", "apartments", "mixed"] as const;
@@ -80,29 +89,57 @@ const HUD_QCT = { label: "HUD", url: "https://www.huduser.gov/portal/datasets/qc
 
 const ENERGY = { label: "Peoples Gas", url: "https://www.peoplesgasdelivery.com/savings/rebates-multifamily" };
 
+const isBuyer = (ctx: IncentiveContext) => ctx.transactionType == null || ctx.transactionType === "purchasing";
+const onlyUse = (uses: readonly string[], why: string) => (ctx: IncentiveContext) =>
+  ctx.projectType && !uses.includes(ctx.projectType) ? { badge: "Not for This Use", why: `${why} You chose ${ctx.projectType}.` } : undefined;
+const GROCERY = ["Grocery Store / Supermarket"];
+// Existing buildings whose county class means fuel, vehicle service or industry was there.
+const LIKELY_CONTAMINATED = new Set(["522", "523", ...Array.from(INDUSTRIAL_CLASSES)]);
+const countyClass = (ctx: IncentiveContext) => String(ctx.propertyClass ?? "").replace(/\D/g, "").slice(0, 3);
+// Uses that can plausibly sell to the federal government. Shops, restaurants and clinics serve the public.
+const FEDERAL_SELLERS = ["Office (Professional / Business)", "Coworking Space", "Building Maintenance Services", "Business Support Services (Copy, Print, Mail)", "Communications Services (Broadcasting Studio)", "Building Materials Sales"];
+const LARGE_EMPLOYERS = ["Office (Professional / Business)"];
+/** Vacant for a year, new or rebuilt: the three routes into the county's commercial incentives. */
+const COMMERCIAL_WORK = "whether you will build new, substantially rehabilitate, or reoccupy space that has been empty for 12 months or more.";
+const AFFORDABLE_DEAL = "whether you will rent a set share of the homes to lower-income households for years.";
+const TENANT_NOTE = "The building owner has to apply. You told us you are leasing.";
+
 export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
   "enterprise-zone": { fits: ALL, why: "", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/expandrelocate/incentives/taxassistance/enterprisezone.html" } },
-  class6b: { fits: ["industrial"], why: "Class 6b is for industrial buildings only.", source: ASSESSOR },
-  class7: { fits: ["mixed", "commercial"], why: "Class 7a and 7b are for commercial projects only.", source: ASSESSOR },
-  cook_class_7c: { fits: ["mixed", "commercial"], why: "Class 7c is for commercial property only.", source: ASSESSOR },
+  class6b: { ownerApplies: true, fits: ["industrial"], why: "Class 6b is for industrial buildings only.", source: ASSESSOR },
+  class7: { ownerApplies: true, fits: ["mixed", "commercial"], why: "Class 7a and 7b are for commercial projects only.", source: ASSESSOR },
+  cook_class_7c: {
+    ownerApplies: true, fits: ["mixed", "commercial"], why: "Class 7c is for commercial property only.", source: ASSESSOR,
+    confirm: `The one thing to confirm: ${COMMERCIAL_WORK} An ordinary purchase does not qualify. The county also wants a City resolution, and proof that the property's value or taxes fell or stayed flat in three of the last six years.`,
+  },
   cook_class_8: {
-    fits: ["mixed", "commercial", "industrial"], why: "Class 8 is for commercial and industrial property only.", source: ASSESSOR,
-    confirm: "The one thing to confirm: the area must be certified as severely stagnant, and that certification is not automatic anywhere in Chicago.",
+    ownerApplies: true, fits: ["mixed", "commercial", "industrial"], why: "Class 8 is for commercial and industrial property only.", source: ASSESSOR,
+    bar: () => ({ badge: "Needs a Certified Area", why: "The City must first get the area certified as severely stagnant. That is automatic only in five south suburban townships, and nothing in the records we check shows a certified area here." }),
   },
   cook_class_c: {
-    fits: ["mixed", "commercial", "industrial"], why: "Class C is for cleaning up contaminated commercial or industrial property.", source: ASSESSOR,
-    confirm: "The one thing to confirm: the site must have documented contamination. Without it, this does not apply.",
+    ownerApplies: true, fits: ["mixed", "commercial", "industrial"], why: "Class C is for cleaning up contaminated commercial or industrial property.", source: ASSESSOR,
+    bar: (ctx) => LIKELY_CONTAMINATED.has(countyClass(ctx)) ? undefined : { badge: "No Sign of Contamination", why: "Class C is only for sites with documented contamination that get a state cleanup letter. The county does not class this property as a gas station, garage or industrial building, so nothing here points to one." },
+    confirm: "The one thing to confirm: documented contamination. The county classes this as a gas station, garage or industrial property, where it is common, but Class C needs an environmental report and a state cleanup letter.",
   },
-  cook_class_l: { fits: ["apartments", "mixed", "commercial", "industrial", "civic"], why: "Class L is for commercial, industrial, multi-family or nonprofit landmark buildings, not individual homes.", source: ASSESSOR },
-  cook_class_9: { fits: RENTAL, minUnits: 7, why: "Class 9 is for affordable multi-family rental housing.", source: ASSESSOR },
-  ahsap: { fits: RENTAL, minUnits: 7, why: "This assessment program is for multi-family rental buildings.", source: ASSESSOR },
-  lihtc: { fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This credit is for affordable rental housing developments.", source: HUD_QCT },
-  qct: { fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This map only matters for affordable rental developments using the Low-Income Housing Tax Credit.", source: HUD_QCT },
-  dda: { fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This map only matters for affordable rental developments using the Low-Income Housing Tax Credit.", source: HUD_QCT },
-  ihda_iahtc: { fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This credit is for donations to affordable housing developments.", source: { label: "IHDA", url: "https://www.ihda.org/developers/tax-credits/illinois-affordable-housing-tax-credit/" } },
-  aro: { fits: RENTAL, minUnits: 10, why: "The Affordable Requirements Ordinance covers residential projects of 10 or more units.", source: { label: "City of Chicago", url: "https://www.chicago.gov/ARO" } },
-  nmtc: { fits: BUSINESS, why: "Federal rules bar this credit for residential rental buildings, meaning those that get 80% or more of their rent from homes.", source: { label: "26 CFR 1.45D-1", url: "https://www.law.cornell.edu/cfr/text/26/1.45D-1" } },
-  hubzone: { fits: ["mixed", "commercial", "industrial"], why: "HUBZone certifies small businesses that seek federal contracts. It gives nothing to a housing or civic property.", source: { label: "SBA", url: "https://www.sba.gov/federal-contracting/contracting-assistance-programs/hubzone-program" } },
+  cook_class_l: { ownerApplies: true, fits: ["apartments", "mixed", "commercial", "industrial", "civic"], why: "Class L is for commercial, industrial, multi-family or nonprofit landmark buildings, not individual homes.", source: ASSESSOR },
+  cook_class_9: {
+    ownerApplies: true, fits: RENTAL, minUnits: 7, why: "Class 9 is for affordable multi-family rental housing.", source: ASSESSOR,
+    confirm: "The one thing to confirm: whether you will build new or do a major rehabilitation, and rent at least 35% of the homes to households at or below 80% of the area median income. If so, the assessed rate is 10%.",
+  },
+  ahsap: {
+    ownerApplies: true, fits: RENTAL, minUnits: 7, why: "This assessment program is for multi-family rental buildings.", source: ASSESSOR,
+    confirm: `The one thing to confirm: ${AFFORDABLE_DEAL} It also needs new construction or qualifying rehabilitation. Tiers 1 to 3 give different savings, and Tier 3 is only for certain areas.`,
+  },
+  lihtc: { ownerApplies: true, confirm: `The one thing to confirm: ${AFFORDABLE_DEAL} The credit is awarded to a planned affordable housing development, not to an ordinary rental purchase.`, fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This credit is for affordable rental housing developments.", source: HUD_QCT },
+  qct: { ownerApplies: true, fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This map only matters for affordable rental developments using the Low-Income Housing Tax Credit.", source: HUD_QCT },
+  dda: { ownerApplies: true, fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This map only matters for affordable rental developments using the Low-Income Housing Tax Credit.", source: HUD_QCT },
+  ihda_iahtc: { ownerApplies: true, confirm: `The one thing to confirm: ${AFFORDABLE_DEAL} The credit is awarded to a planned affordable housing development, not to an ordinary rental purchase.`, fits: RENTAL, minUnits: 7, unitsNote: AFFORDABLE_UNITS, why: "This credit is for donations to affordable housing developments.", source: { label: "IHDA", url: "https://www.ihda.org/developers/tax-credits/illinois-affordable-housing-tax-credit/" } },
+  aro: { ownerApplies: true, fits: RENTAL, minUnits: 10, why: "The Affordable Requirements Ordinance covers residential projects of 10 or more units.", confirm: "The one thing to confirm: whether your project needs a zoning change, City land, City money or a downtown planned development. The ordinance requires affordable homes only when a project of 10 or more units uses one of these, so simply buying a building does not trigger it.", source: { label: "City of Chicago", url: "https://www.chicago.gov/ARO" } },
+  nmtc: { fits: BUSINESS, why: "Federal rules bar this credit for residential rental buildings, meaning those that get 80% or more of their rent from homes.", bar: () => ({ state: 1, badge: "One Thing to Confirm", why: "The one thing to confirm: whether a lender called a CDE will take the project. CDEs hold the credits and choose which projects to fund, so being in a qualified tract is only the first step." }),
+    source: { label: "26 CFR 1.45D-1", url: "https://www.law.cornell.edu/cfr/text/26/1.45D-1" } },
+  hubzone: { fits: ["mixed", "commercial", "industrial"], why: "HUBZone certifies small businesses that seek federal contracts. It gives nothing to a housing or civic property.",
+    bar: (ctx) => !ctx.projectType || propertyKind(ctx)?.kind === "industrial" || FEDERAL_SELLERS.includes(ctx.projectType) ? undefined
+      : { badge: "Not for This Use", why: `HUBZone only helps small businesses that sell to the federal government. ${ctx.projectType} serves the public.` }, source: { label: "SBA", url: "https://www.sba.gov/federal-contracting/contracting-assistance-programs/hubzone-program" } },
   sbif: { fits: BUSINESS, why: "The City states that residential projects are not eligible for SBIF grants.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/dcd/supp_info/small_business_improvementfundsbif.html" } },
   tif: {
     fits: ["apartments", ...BUSINESS], why: "Being in a TIF district does not by itself pay anything to the owner of a small residential building.",
@@ -114,7 +151,7 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
   cdg: { fits: BUSINESS, why: "The City does not award these grants to projects that are only residential.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/community-development-grant/home/FAQs.html" } },
   mmrp: { fits: HOUSING, why: "This program is for residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html" } },
   "cha-opportunity": { fits: HOUSING, why: "This designation is for homes rented to voucher holders.", source: { label: "Chicago Housing Authority", url: "https://www.thecha.org/" } },
-  adu: { fits: HOUSING, why: "Additional dwelling units can only be added to residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home.html" } },
+  adu: { ownerApplies: true, fits: HOUSING, why: "Additional dwelling units can only be added to residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home.html" } },
   ssa: { fits: BUSINESS, why: "SSA grants and services are for storefronts and businesses. The SSA levy may still appear on the tax bill.", source: { label: "City of Chicago", url: "https://data.cityofchicago.org/d/cmr6-dn8c" } },
   industrial_corridor: { fits: ["industrial"], why: "Industrial corridor programs are for industrial businesses.", source: { label: "City of Chicago", url: "https://data.cityofchicago.org/d/3tu3-iesz" } },
   r3: { fits: ["civic"], why: "R3 grants pay organizations to deliver community services. They do not fund property purchases or private projects.", source: { label: "Illinois R3", url: "https://r3.illinois.gov/" } },
@@ -125,15 +162,100 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     source: { label: "Illinois Solar for All", url: "https://www.illinoissolarforall.org/" },
     confirm: "The one thing to confirm: household income. The people living here generally must earn 80% of the area median or less.",
   },
-  multifamily_energy: { fits: HOUSING, minUnits: 3, why: "These utility rebates are for residential buildings with three or more homes.", source: ENERGY },
-  ifa_irb: { fits: ["industrial"], why: "These bonds finance industrial and manufacturing projects.", source: { label: "Illinois Finance Authority", url: "https://www.il-fa.com/" } },
-  dceo_micro: { fits: ["industrial"], why: "This credit is for semiconductor and chip manufacturers.", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/" } },
-  ifa_cpace: { fits: ["apartments", ...BUSINESS], minUnits: 5, why: "State law limits C-PACE to commercial, industrial and nonprofit property and apartment buildings of 5 or more units.", source: { label: "50 ILCS 50/5", url: "https://ilga.gov/legislation/ilcs/documents/005000500K5.htm" } },
+  multifamily_energy: { ownerApplies: true, fits: HOUSING, minUnits: 3, why: "These utility rebates are for residential buildings with three or more homes.", source: ENERGY },
+  ifa_irb: { fits: ["industrial"], why: "These bonds finance industrial and manufacturing projects.",
+    bar: onlyUse(["Manufacturing (Light)", "Manufacturing (Heavy)", "Brewery / Distillery / Winery (Production)", "Food Production / Commercial Kitchen"], "These bonds are for manufacturers."), source: { label: "Illinois Finance Authority", url: "https://www.il-fa.com/" } },
+  dceo_micro: { fits: ["industrial"], why: "This credit is for semiconductor and chip manufacturers.",
+    bar: onlyUse(["Manufacturing (Light)", "Manufacturing (Heavy)"], "This credit is for semiconductor and chip manufacturers."),
+    confirm: "The one thing to confirm: this only fits a company making semiconductors, microchips or their parts.", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/" } },
+  ifa_cpace: { ownerApplies: true, confirm: "The one thing to confirm: whether you plan energy, renewable or water improvements. C-PACE is long-term financing for that work, repaid through the property tax bill. It is a loan, not a grant.", fits: ["apartments", ...BUSINESS], minUnits: 5, why: "State law limits C-PACE to commercial, industrial and nonprofit property and apartment buildings of 5 or more units.", source: { label: "50 ILCS 50/5", url: "https://ilga.gov/legislation/ilcs/documents/005000500K5.htm" } },
   dceo_baps: {
     fits: ["commercial", "industrial"], why: "Prime Sites grants are for companies relocating to or expanding in Illinois.",
+    bar: (ctx) => !ctx.projectType || propertyKind(ctx)?.kind === "industrial" || LARGE_EMPLOYERS.includes(ctx.projectType) ? undefined
+      : { badge: "Not for This Use", why: `Prime Sites grants, from $250,000 to $25 million, are for major company relocations and expansions. You chose ${ctx.projectType}.` },
     source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/aboutdceo/grantopportunities/2608-2023.html" },
     confirm: "The one thing to confirm: this must be a major company relocation or expansion. Awards run from $250,000 to $25 million.",
   },
+  // ── Added December 2026. Place checks for these are in server/incentiveFit.ts. ──
+  historic_freeze: {
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 6, why: "The historic home tax freeze is for owners who live in a historic home of up to six units.",
+    source: { label: "Illinois State Historic Preservation Office", url: "https://dnrhistoric.illinois.gov/preserve/taxfreeze.html" },
+  },
+  landmark_permit_waiver: { fits: ALL, why: "", source: { label: "City of Chicago, landmark incentives", url: "https://www.chicago.gov/content/dam/city/depts/dcd/general/Landmarks/Incentives_Flyer.pdf" } },
+  home_improvement: {
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 6, why: "The home improvement exemption is for homes and buildings of up to six units that the owner lives in.",
+    source: { label: "Cook County Assessor", url: "https://www.cookcountyassessoril.gov/home-improvement-exemption" },
+  },
+  ihdaccess: {
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 4, why: "IHDA's down payment loans are for people buying a home to live in.",
+    bar: (ctx) => isBuyer(ctx) ? undefined : { badge: "Buyers Only", why: "IHDA's down payment loans are for people buying a home." },
+    source: { label: "Illinois Housing Development Authority", url: "https://www.ihdamortgage.org/program-directory" },
+  },
+  bnah: {
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 4, why: "This grant is for people buying a newly built home to live in.",
+    // No record we use shows which homes these are, so it is never shown as a fit.
+    bar: () => ({ badge: "Only Certain New Homes", why: "This grant is only for a newly built home sold under a City land sale agreement, and nothing we check shows that here. If the seller says this is one, buyers earning up to 140% of the area median can get up to $100,000 and must live there for 10 years." }),
+    source: { label: "City of Chicago Department of Housing", url: "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/building-neighborhoods-and-affordable-homes-program.html" },
+  },
+  tax_debt_relief: {
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 6, why: "This pilot helps people who already own and live in a home with overdue property taxes.",
+    bar: (ctx) => ctx.transactionType === "purchasing" ? { badge: "Current Owners Only", why: "This pilot helps people who already own and live in a home with overdue property taxes. You told us you are buying." } : undefined,
+    source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/property-tax-debt-relief-program/home.html" },
+  },
+  voucher_tax_savings: {
+    ownerApplies: true, fits: HOUSING, why: "These tax savings are for owners who rent homes to Housing Choice Voucher holders.",
+    bar: (ctx) => ctx.role === "owner_primary" && (ctx.isCondo || ctx.unitCount === 1 || ["Detached House", "Townhouse"].includes(ctx.projectType ?? ""))
+      ? { badge: "Rentals Only", why: "These tax savings are for owners who rent to Housing Choice Voucher holders. You told us you will live here, and it is a single home." } : undefined,
+    source: { label: "Chicago Housing Authority", url: "https://www.thecha.org/become-cha-property-owner/benefits-renting-hcv-participants/hcv-tax-savings-program" },
+  },
+  cic_north_lawndale: { ownerApplies: true, fits: RENTAL, minUnits: 5, why: "This loan is for buying and fixing apartment buildings.", source: { label: "Community Investment Corporation", url: "https://www.cicchicago.com/4351-2/" } },
+  cic_woodlawn: {
+    ownerApplies: true, fits: HOUSING, minUnits: 2, why: "This loan is for building or fixing rental buildings, or two- to four-unit buildings for resale.",
+    bar: (ctx) => ctx.role === "owner_primary" ? { badge: "Developers Only", why: "This is a construction loan for developers, not for someone buying a home to live in." } : undefined,
+    source: { label: "Community Investment Corporation", url: "https://www.cicchicago.com/woodlawn-construction-loan-fund/" },
+  },
+  cook_class_7d: { ownerApplies: true, fits: ["mixed", "commercial"], why: "Class 7d is for grocery stores in food deserts.", bar: onlyUse(GROCERY, "Class 7d is for grocery stores in food deserts."), source: { label: "Cook County Assessor", url: "https://www.cookcountyassessoril.gov/form-document/class-7d-eligibility-application" } },
+  grocery_initiative: { fits: ["mixed", "commercial"], why: "These state grants are for grocery stores.", bar: onlyUse(GROCERY, "These state grants are for grocery stores."), source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/illinois-grocery-initiative.html" } },
+  somercor_dpap: {
+    ownerApplies: true, fits: ["mixed", "commercial", "industrial"], why: "This grant helps a business buy the commercial building it operates from.",
+    bar: (ctx) => ctx.role && ["investor", "owner_primary"].includes(ctx.role)
+      ? { badge: "Business Owners Only", why: "This grant helps a business buy the building it operates from. You told us you are not running the business here." }
+      : isBuyer(ctx) ? undefined : { badge: "Buyers Only", why: "This grant helps a business buy its first building." },
+    confirm: "The one thing to confirm: this must be your business's first commercial building and first SBA 504 loan, and the business must have operated for at least two years. If so, the grant is 5% of eligible project costs, up to $25,000.",
+    source: { label: "SomerCor", url: "https://somercor.com/dpap/" },
+  },
+  disabled_access_credit: {
+    fits: ["mixed", "commercial", "industrial"], why: "This federal credit is for small businesses that make their space accessible.",
+    bar: (ctx) => ctx.role && ["investor", "owner_primary"].includes(ctx.role) ? { badge: "Business Owners Only", why: "This federal credit is for the small business that makes its own space accessible." } : undefined,
+    confirm: "The one thing to confirm: business size. It must have had $1 million or less in receipts, or 30 or fewer full-time employees, last year. If so, half of accessibility costs between $250 and $10,250 comes back as a credit, up to $5,000 a year. Barrier removal counts only in buildings first used by November 5, 1990.",
+    source: { label: "IRS Form 8826", url: "https://www.irs.gov/newsroom/tax-benefits-for-businesses-that-accommodate-people-with-disabilities" },
+  },
+  cook_class_s: { ownerApplies: true, fits: RENTAL, why: "Class S is for apartment buildings with a federal Section 8 contract.", source: ASSESSOR },
+  cook_class_2_sro: {
+    ownerApplies: true, fits: RENTAL, why: "Class 2 SRO is for single-room occupancy buildings.",
+    bar: (ctx) => ctx.projectType === "Single-Room Occupancy (SRO)" ? undefined : { badge: "Not for This Use", why: `Class 2 SRO is for single-room occupancy buildings.${ctx.projectType ? ` You chose ${ctx.projectType}.` : ""}` },
+    confirm: "The one thing to confirm: rents. At least 90% of the units must be single rooms, a third must rent at or below 80% of HUD's fair rent for a single room, and none may rent above it.",
+    source: ASSESSOR,
+  },
+  illinois_shines: {
+    ownerApplies: true, notCondo: true, fits: ALL, why: "",
+    confirm: "The one thing to confirm: whether you will put solar panels here. If so, the state program pays for the clean power they make, through an approved installer. There can be a waiting list once a year's budget fills.",
+    source: { label: "Illinois Shines", url: "https://illinoisshines.com/" },
+  },
+  federal_geothermal: {
+    ownerApplies: true, notCondo: true, fits: ALL, why: "",
+    bar: (ctx) => ctx.role === "owner_primary" ? { badge: "Not for Your Own Home", why: "The federal credit for energy systems at a home you live in ended after 2025. The one that remains is for business and rental property." } : undefined,
+    confirm: "The one thing to confirm: whether you will install a geothermal heat pump or solar here. Geothermal keeps a federal credit if construction starts before 2035. Solar that had not started construction by July 4, 2026 must be running by the end of 2027.",
+    source: { label: "U.S. Department of Energy", url: "https://www.energy.gov/hgeo/geothermal/tax-credits-incentives-and-technical-assistance-geothermal-heat-pumps" },
+  },
+  lead_line: {
+    notCondo: true, fits: ["home", "commercial"], why: "This help is for houses, two-flats and licensed daycares.",
+    // A daycare that rents can still get it, if the building owner agrees.
+    bar: (ctx) => ctx.projectType === "Day Care Center" ? undefined : isTenant(ctx) ? { badge: "Owner Has to Apply", why: TENANT_NOTE }
+      : propertyKind(ctx)?.kind !== "commercial" ? undefined : { badge: "Not for This Use", why: `This help is for houses, two-flats and licensed daycares. You chose ${ctx.projectType}.` },
+    maxUnits: 2, source: { label: "Lead Safe Chicago", url: "https://www.leadsafechicago.org/lead-service-line-replacement" },
+  },
+  shared_sidewalk: { ownerApplies: true, notCondo: true, fits: ALL, why: "", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/cdot/provdrs/street/svcs/shared_cost_sidewalkprogram.html" } },
 };
 
 /**
@@ -146,7 +268,8 @@ export function screeningFacts(ctx: IncentiveContext): { unitCount: number | nul
   const units = ctx.unitCount ?? null;
   return {
     unitCount: business && units != null && units < 3 ? null : units,
-    propertyClass: ctx.projectCategory || ctx.projectType ? null : ctx.propertyClass ?? null,
+    // A gas station or factory class still matters after a use is chosen, for cleanup programs.
+    propertyClass: (ctx.projectCategory || ctx.projectType) && !LIKELY_CONTAMINATED.has(countyClass(ctx)) ? null : ctx.propertyClass ?? null,
   };
 }
 
@@ -159,6 +282,12 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
   if (rule.ownerOccupantOnly && ctx.role && ["investor", "owner_operator"].includes(ctx.role)) {
     return { state: 3, badge: "Owner-Occupants Only", note: `Not applicable. ${rule.why} You told us this is not your primary residence.` };
   }
+  if (rule.ownerApplies && isTenant(ctx)) {
+    return { state: 3, badge: "Owner Has to Apply", note: `Not applicable. ${rule.why ? `${rule.why} ` : ""}${TENANT_NOTE}` };
+  }
+  if (rule.notCondo && ctx.isCondo) {
+    return { state: 3, badge: "Not for Condo Unit", note: "Not applicable. This is for work on a whole building or lot, which one condo unit cannot apply for." };
+  }
   const found = propertyKind(ctx);
   if (found && !rule.fits.includes(found.kind)) {
     const basis = found.from === "use"
@@ -169,8 +298,13 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
   if (rule.notUses && ctx.projectType && rule.notUses.uses.includes(ctx.projectType)) {
     return { state: 3, badge: "Not for This Use", note: `Not applicable. ${rule.notUses.why} You chose ${ctx.projectType}.` };
   }
+  const bar = rule.bar?.(ctx);
+  if (bar && bar.state !== 1) return { state: 3, badge: bar.badge, note: `Not applicable. ${bar.why}` };
   // A chosen two-flat or house already says how many homes there are.
-  const units = ctx.unitCount ?? (key === "multifamily_energy" && HOMES.includes(ctx.projectType ?? "") ? (ctx.projectType === "Two-Flat" ? 2 : 1) : null);
+  const units = ctx.unitCount ?? ((key === "multifamily_energy" || rule.maxUnits) && HOMES.includes(ctx.projectType ?? "") ? (ctx.projectType === "Two-Flat" ? 2 : 1) : null);
+  if (rule.maxUnits && !ctx.isCondo && units != null && units > rule.maxUnits && found?.kind !== "commercial") {
+    return { state: 3, badge: `Up to ${rule.maxUnits} Units`, note: `Not applicable. ${rule.why} The limit is ${rule.maxUnits} units. This property has ${units}.` };
+  }
   // A unit minimum only says something about housing; a storefront's "0 units" is not a failure.
   if (rule.minUnits && !ctx.isCondo && units != null && Number.isFinite(units) && units > 0 &&
       units < rule.minUnits && (found?.kind === "apartments" || rule.fits === RENTAL || rule.fits === HOUSING)) {
@@ -179,7 +313,7 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
       note: `Not applicable. ${rule.unitsNote ?? `${rule.why} The minimum is ${rule.minUnits} units.`} This property has ${units}.`,
     };
   }
-  return undefined;
+  return bar ? { state: 1, badge: bar.badge, note: bar.why } : undefined;
 }
 
 export interface HistoricRecord {

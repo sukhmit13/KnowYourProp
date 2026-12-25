@@ -312,11 +312,11 @@ const COMPARISON_ROWS: {
   { feature: "TIF, TOD, SBIF & NMTC incentive eligibility",               kyp: true,    zillow: false,     loopnet: false,     cityscape: true,      ownerly: false     },
   { feature: "Open liens, title flags & building violations",              kyp: true,    zillow: false,     loopnet: false,     cityscape: 'partial', ownerly: false     },
   { feature: "Local mortgage market — HMDA lenders, rates & denial data",  kyp: true,    zillow: false,     loopnet: false,     cityscape: false,     ownerly: false     },
-  { feature: "Development potential — FAR & buildable square footage",     kyp: true,    zillow: false,     loopnet: false,     cityscape: 'partial', ownerly: false     },
+  { feature: "Development potential — FAR & buildable square footage",     kyp: true,    zillow: false,     loopnet: false,     cityscape: true,      ownerly: false     },
   { feature: "Real-time residential rental comps & active listings",       kyp: true,    zillow: 'partial', loopnet: false,     cityscape: false,     ownerly: false     },
   { feature: "Real-time commercial lease comps & active listings",         kyp: true,    zillow: false,     loopnet: 'partial', cityscape: false,     ownerly: false     },
   { feature: "Comparable sales with price-per-sqft analysis",              kyp: true,    zillow: 'partial', loopnet: 'partial', cityscape: false,     ownerly: 'partial' },
-  { feature: "Professional referrals — architects, lenders, attorneys",    kyp: true,    zillow: false,     loopnet: false,     cityscape: false,     ownerly: false     },
+  { feature: "Professional referrals — architects, lenders, attorneys",    kyp: true,    zillow: false,     loopnet: false,     cityscape: 'partial', ownerly: false     },
   { feature: "AI executive summary ready for pitch decks & OMs",           kyp: true,    zillow: false,     loopnet: false,     cityscape: false,     ownerly: false     },
 ];
 

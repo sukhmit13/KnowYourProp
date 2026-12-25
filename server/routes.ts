@@ -898,6 +898,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         lat: glat, lon: glon, role: run.lastRole, transactionType: run.lastTransactionType, projectType: run.lastProjectType,
       }, async () => { const [officialAreas, historic] = await Promise.all([located!.official, landmarkResult ?? getHistoricStatus(at, run.address)]); return { results: await checkIncentives({
         ...context,
+        address: run.address,
         lat: glat,
         lon: glon,
         officialAreas,
@@ -9724,6 +9725,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         transactionType: typeof transactionType === "string" ? transactionType : null,
         isCondo: isCondo === true,
         propertyClass: typeof propertyClass === "string" ? propertyClass : null,
+        address: typeof address === "string" ? address : null,
         lat: Number(lat),
         lon: Number(lon),
         projectCategory: projectCategory ?? null,

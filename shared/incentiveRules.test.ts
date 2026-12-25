@@ -50,7 +50,7 @@ test("the chosen use beats the county class, and the class fills in when no use 
 test("every rule-out says why and every rule names an official page", () => {
   for (const u of BUSINESS_USES) for (const k of Object.keys(INCENTIVE_RULES)) {
     const r = ruleOut(k, use(u.name));
-    if (r) assert.match(r.note, /^Not applicable\. \S.{15,}/, `${k} / ${u.name}`);
+    if (r?.state === 3) assert.match(r.note, /^Not applicable\. \S.{15,}/, `${k} / ${u.name}`);
   }
   for (const [k, r] of Object.entries(INCENTIVE_RULES)) assert.match(r.source.url, /^https:\/\//, k);
 });

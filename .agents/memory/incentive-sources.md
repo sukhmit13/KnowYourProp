@@ -22,3 +22,15 @@ Dates live in `shared/incentiveDates.ts` (hand-built cards) and in `dates` / `ap
 - **CCSA:** quarterly, 2027 deadlines Feb 19, May 21, Aug 20, Nov 19. **Adopt-A-Landmark:** City says spring 2027. **R3:** last round closed March 6, 2026.
 - **NMTC:** the project does not apply; CDEs do. **Solar for All:** an Approved Vendor applies.
 - **To confirm:** whether the County Board ended Class 7a on June 1, 2026 (Legistar file 24-3623). One news report says a committee approved it. The Assessor still had a 7a application dated January 2026.
+
+## Fit rules (added December 25, 2026)
+The order is: rulebook first (`shared/incentiveRules.ts`: buyer or tenant, use, home count, condo), then purpose (`shared/incentivePurpose.ts`), then place (`server/incentiveFit.ts`). A map is asked only if the rulebook did not already say no. All place checks run together. A program shows only if the asset, the use or both fit, with the one thing left to confirm.
+- **Food deserts:** the State's own grocery map (`IL_CensusTracts_FoodAccess_0826`, field `IS_LILA`). It also has the Census poverty rate, used for CHA voucher savings when the report's own Census figure is missing. The county checks a separate health department list for Class 7d, so it stays "one thing to confirm".
+- **CHA voucher savings:** tract poverty must be under 12%. 11% to 13% is too close to call and says so.
+- **Class S:** HUD's assisted building list, matched by street address only, never by a nearby building.
+- **Tenants:** programs only an owner can apply for say so. A renting daycare can still get a lead line replaced if the owner agrees.
+- **Class 8, HUBZone, Class C, ARO:** ruled out or held at "confirm" unless the use, county class or project points to them.
+- **BNAH:** no source we use shows which homes were built on City land, so it is never shown as a fit. Do not add a City-owned land lookup; see [Removed report subsections](removed-report-subsections.md).
+- **Left out on purpose:** CIC Opportunity Investment Fund (newest source is 2023, and its areas are not published as a map), Good Neighbor Next Door (HUD's public home list is stale), StormStore, Jackson Park Housing Pilot (not open), Landmarks Illinois small grants (who can apply is not stated).
+- **Could not be read directly:** cicchicago.com and illinoisshines.com refuse automated visits. Recheck CIC's North Lawndale and Woodlawn terms by hand.
+- **Yearly dates to refresh:** CHA voucher savings, property tax debt pilot, shared sidewalk (all have an `until` day).

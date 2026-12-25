@@ -4433,7 +4433,7 @@ export function useIncentivesCheck(
   // Leaving them out keeps the whole check from running a second time when they arrive.
   ({ unitCount, propertyClass } = screeningFacts({ projectCategory, projectType, unitCount, propertyClass }));
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
+    queryKey: ['/api/incentives', 'rulebook-v2', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,

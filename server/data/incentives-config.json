@@ -738,6 +738,263 @@
           "text": "With 9% credits, the request is due with that application, February 23, 2027"
         }
       ]
+    },
+    {
+      "key": "historic_freeze",
+      "name": "Historic Home Tax Freeze",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://dnrhistoric.illinois.gov/preserve/taxfreeze.html",
+      "dates": [
+        {
+          "text": "Contact the State before you start work"
+        }
+      ]
+    },
+    {
+      "key": "home_improvement",
+      "name": "Home Improvement Exemption",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cookcountyassessoril.gov/home-improvement-exemption"
+    },
+    {
+      "key": "voucher_tax_savings",
+      "name": "CHA Voucher Tax Savings for Landlords",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.thecha.org/become-cha-property-owner/benefits-renting-hcv-participants/hcv-tax-savings-program"
+    },
+    {
+      "key": "cook_class_7d",
+      "name": "Cook County Class 7d (Grocery in a Food Desert)",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cookcountyassessoril.gov/form-document/class-7d-eligibility-application"
+    },
+    {
+      "key": "cook_class_s",
+      "name": "Cook County Class S (Section 8 Buildings)",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cookcountyassessoril.gov/form-document/class-s-eligibility-bulletin"
+    },
+    {
+      "key": "cook_class_2_sro",
+      "name": "Cook County Class 2 SRO (Single-Room Occupancy)",
+      "category": "Property Tax",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cookcountyassessoril.gov/form-document/class-2-sro-eligibility-bulletin"
+    },
+    {
+      "key": "ihdaccess",
+      "name": "IHDA Down Payment Assistance (IHDAccess)",
+      "category": "Financing",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.ihdamortgage.org/program-directory",
+      "additionalLinks": [
+        {
+          "label": "Income and price limits",
+          "href": "https://www.ihdamortgage.org/limits"
+        }
+      ]
+    },
+    {
+      "key": "cic_north_lawndale",
+      "name": "North Lawndale Impact Program (CIC)",
+      "category": "Financing",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cicchicago.com/4351-2/"
+    },
+    {
+      "key": "cic_woodlawn",
+      "name": "Woodlawn Construction Loan Fund (CIC)",
+      "category": "Financing",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.cicchicago.com/woodlawn-construction-loan-fund/"
+    },
+    {
+      "key": "disabled_access_credit",
+      "name": "Federal Disabled Access Credit",
+      "category": "Tax Credit",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.irs.gov/newsroom/tax-benefits-for-businesses-that-accommodate-people-with-disabilities",
+      "grantType": "tax_credit"
+    },
+    {
+      "key": "bnah",
+      "name": "Building Neighborhoods and Affordable Homes (BNAH)",
+      "category": "Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/building-neighborhoods-and-affordable-homes-program.html",
+      "grantType": "grant"
+    },
+    {
+      "key": "tax_debt_relief",
+      "name": "Property Tax Debt Relief Pilot",
+      "category": "Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/city/en/sites/property-tax-debt-relief-program/home.html",
+      "grantType": "grant"
+    },
+    {
+      "key": "grocery_initiative",
+      "name": "Illinois Grocery Initiative",
+      "category": "State Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://dceo.illinois.gov/illinois-grocery-initiative.html",
+      "grantType": "grant",
+      "dates": [
+        {
+          "until": "2027-06-30",
+          "text": "Equipment and Grocery Rescue grants are open until June 30, 2027 or until funds run out. The round for new stores closed December 9, 2026"
+        }
+      ]
+    },
+    {
+      "key": "somercor_dpap",
+      "name": "SomerCor Down Payment Assistance",
+      "category": "Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://somercor.com/dpap/",
+      "grantType": "grant"
+    },
+    {
+      "key": "lead_line",
+      "name": "Lead Water Line Replacement",
+      "category": "Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.leadsafechicago.org/lead-service-line-replacement",
+      "grantType": "grant",
+      "additionalLinks": [
+        {
+          "label": "Income limits and application",
+          "href": "https://chicagowaterquality.org/lslrequity"
+        }
+      ]
+    },
+    {
+      "key": "shared_sidewalk",
+      "name": "Shared Cost Sidewalk Program",
+      "category": "Grant / Program",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/cdot/provdrs/street/svcs/shared_cost_sidewalkprogram.html",
+      "grantType": "incentive",
+      "dates": [
+        {
+          "until": "2027-04-30",
+          "text": "First come, first served. Requests for 2026 opened January 12, 2026. The City has not posted a 2027 date"
+        },
+        {
+          "text": "First come, first served. Check the City's page for this year's opening date"
+        }
+      ]
+    },
+    {
+      "key": "landmark_permit_waiver",
+      "name": "Landmark Permit Fee Waiver",
+      "category": "Grant / Fee Waiver",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/content/dam/city/depts/dcd/general/Landmarks/Incentives_Flyer.pdf",
+      "grantType": "incentive"
+    },
+    {
+      "key": "illinois_shines",
+      "name": "Illinois Shines Solar Program",
+      "category": "Clean Energy",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://illinoisshines.com/",
+      "grantType": "incentive"
+    },
+    {
+      "key": "federal_geothermal",
+      "name": "Federal Credit for Geothermal and Solar",
+      "category": "Clean Energy / Tax Credit",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.energy.gov/hgeo/geothermal/tax-credits-incentives-and-technical-assistance-geothermal-heat-pumps",
+      "grantType": "tax_credit",
+      "additionalLinks": [
+        {
+          "label": "IRS clean energy credit guide",
+          "href": "https://www.irs.gov/pub/irs-pdf/p6045.pdf"
+        }
+      ]
     }
   ]
 }
