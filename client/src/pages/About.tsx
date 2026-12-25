@@ -212,7 +212,7 @@ export default function About() {
             Back to KnowYourProp
           </Link>
           <p className="font-jbmono text-[11px] tracking-[0.04em] text-[#8b8a84] uppercase mt-4">
-            Chicago, IL · Cook County · © 2025 Know Your Property
+            Chicago, IL · Cook County · © {new Date().getFullYear()} Know Your Property
           </p>
         </div>
 

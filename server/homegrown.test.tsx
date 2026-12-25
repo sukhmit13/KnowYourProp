@@ -90,8 +90,10 @@ test("official address zones, household income caps, repayment and buyer-purpose
       assert.equal(incentivePurposeAdjustment(key, { role: "investor", isCondo: true })?.state, 3, `${key} does not apply to a condo unit`);
     }
     assert.equal(incentivePurposeAdjustment("cha-opportunity", { role: "investor", isCondo: true }), undefined, "CHA remains relevant for a condo unit");
-    assert.equal(incentivePurposeAdjustment("homegrown", { role: "investor", isCondo: true }), undefined, "HomeGrown remains condo-eligible");
-    assert.equal(incentivePurposeAdjustment("taxsmart_mcc", { role: "investor", isCondo: true }), undefined, "TaxSmart MCC remains condo-eligible");
+    // The City's HomeGrown page: "non-resident or investment properties are not eligible."
+    assert.equal(incentivePurposeAdjustment("homegrown", { role: "investor", isCondo: true })?.state, 3, "HomeGrown is for owner-occupants");
+    assert.equal(incentivePurposeAdjustment("taxsmart_mcc", { role: "investor", isCondo: true })?.state, 3, "TaxSmart is for owner-occupants");
+    for (const key of ["homegrown", "taxsmart_mcc"]) assert.equal(incentivePurposeAdjustment(key, { ...purpose, isCondo: true }), undefined, `${key} remains condo-eligible for a resident buyer`);
     assert.equal(incentivePurposeAdjustment("solar_for_all", purpose), undefined);
     assert.equal(incentivePurposeAdjustment("taxsmart_mcc", purpose), undefined);
     assert.equal(incentivePurposeAdjustment("lihtc", { role: "investor", transactionType: "purchasing" }), undefined);

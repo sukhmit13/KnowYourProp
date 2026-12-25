@@ -7,6 +7,8 @@ import { createWriteStream } from 'fs';
 import { createReadStream } from 'fs';
 import { createInterface } from 'readline';
 import AdmZip from 'adm-zip';
+import { getOfficialAreas } from './officialAreas';
+import { parkingRelief } from '../shared/officialAreas';
 import { usableTransitFeed, mergeTransitFeeds, skipTransitRefresh } from './transitFeedHealth';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -720,138 +722,42 @@ export function isTransitInitialized(): boolean {
 }
 
 // TOD (Transit-Oriented Development) Status
-interface TODQualifyingRoutes {
-  qualifying_routes: string[];
-  route_names: Record<string, string>;
-  tod_radius_miles: number;
-}
-
-let todQualifyingRoutes: TODQualifyingRoutes | null = null;
-
-function loadTODRoutes(): TODQualifyingRoutes {
-  if (todQualifyingRoutes) return todQualifyingRoutes;
-  
-  const todPath = path.join(__dirname, 'data', 'tod_qualifying_bus_routes.json');
-  if (fs.existsSync(todPath)) {
-    todQualifyingRoutes = JSON.parse(fs.readFileSync(todPath, 'utf-8'));
-    return todQualifyingRoutes!;
-  } else {
-    todQualifyingRoutes = {
-      qualifying_routes: ['9', '20', '22', '36', '49', '66', '72', '79', 'X9'],
-      route_names: {
-        '9': 'Ashland', '20': 'Madison', '22': 'Clark', '36': 'Broadway',
-        '49': 'Western', '66': 'Chicago', '72': 'North', '79': '79th Street', 'X9': 'Ashland Express'
-      },
-      tod_radius_miles: 0.25
-    };
-    return todQualifyingRoutes;
-  }
-}
-
 export interface TODStatus {
   inTOD: boolean;
+  /** True when the City's map could not be reached, so inTOD is not an answer. */
+  unavailable: boolean;
   todType: 'Rail Station' | 'High-Frequency Bus' | null;
   nearestStation: string | null;
   stationType: 'CTA Rail' | 'Metra' | null;
-  busRoute: string | null;
-  busRouteName: string | null;
   distance: number | null;
+  busCorridors: string[];
+  parkingRelief: string | null;
   closestRailStation: { name: string; type: string; distance: number } | null;
-  closestQualifyingBus: { name: string; route: string; routeName: string; distance: number } | null;
-  qualifyingBusRoutes: string[];
+  source: string;
+  sourceUrl: string;
+  lastChecked: string;
 }
 
-export function checkTODStatus(transitData: {
+/** Transit-served status comes from the City's zoning map; our stop data only names the nearest station. */
+export async function checkTODStatus(lat: number, lon: number, transitData: {
   ctaRail: TransitResult[];
-  ctaBus: TransitResult[];
   metra: TransitResult[];
-}): TODStatus {
-  const todRoutes = loadTODRoutes();
-  const TOD_RADIUS = todRoutes.tod_radius_miles;
-  
-  // Check 1: CTA Rail stations
-  const closestCTARail = transitData.ctaRail[0];
-  if (closestCTARail && closestCTARail.distance <= TOD_RADIUS) {
-    return {
-      inTOD: true,
-      todType: 'Rail Station',
-      nearestStation: closestCTARail.stopName,
-      stationType: 'CTA Rail',
-      busRoute: null,
-      busRouteName: null,
-      distance: closestCTARail.distance,
-      closestRailStation: { name: closestCTARail.stopName, type: 'CTA Rail', distance: closestCTARail.distance },
-      closestQualifyingBus: null,
-      qualifyingBusRoutes: todRoutes.qualifying_routes
-    };
-  }
-  
-  // Check 2: Metra stations
-  const closestMetra = transitData.metra[0];
-  if (closestMetra && closestMetra.distance <= TOD_RADIUS) {
-    return {
-      inTOD: true,
-      todType: 'Rail Station',
-      nearestStation: closestMetra.stopName,
-      stationType: 'Metra',
-      busRoute: null,
-      busRouteName: null,
-      distance: closestMetra.distance,
-      closestRailStation: { name: closestMetra.stopName, type: 'Metra', distance: closestMetra.distance },
-      closestQualifyingBus: null,
-      qualifyingBusRoutes: todRoutes.qualifying_routes
-    };
-  }
-  
-  // Check 3: High-frequency bus routes
-  const qualifyingBusStops = transitData.ctaBus.filter(stop =>
-    stop.routes.some(route => todRoutes.qualifying_routes.includes(route))
-  );
-  
-  const closestQualifyingBus = qualifyingBusStops[0];
-  if (closestQualifyingBus && closestQualifyingBus.distance <= TOD_RADIUS) {
-    const qualifyingRoute = closestQualifyingBus.routes.find(r => todRoutes.qualifying_routes.includes(r)) || closestQualifyingBus.routes[0];
-    return {
-      inTOD: true,
-      todType: 'High-Frequency Bus',
-      nearestStation: closestQualifyingBus.stopName,
-      stationType: null,
-      busRoute: qualifyingRoute,
-      busRouteName: todRoutes.route_names[qualifyingRoute] || qualifyingRoute,
-      distance: closestQualifyingBus.distance,
-      closestRailStation: null,
-      closestQualifyingBus: {
-        name: closestQualifyingBus.stopName,
-        route: qualifyingRoute,
-        routeName: todRoutes.route_names[qualifyingRoute] || qualifyingRoute,
-        distance: closestQualifyingBus.distance
-      },
-      qualifyingBusRoutes: todRoutes.qualifying_routes
-    };
-  }
-  
-  // Not in TOD - find closest qualifying transit for display
-  const closestRail = closestCTARail && closestMetra 
-    ? (closestCTARail.distance < closestMetra.distance ? closestCTARail : closestMetra)
-    : (closestCTARail || closestMetra);
-  
-  const railType = closestRail === closestMetra ? 'Metra' : 'CTA Rail';
-  
+}, lookup: typeof getOfficialAreas = getOfficialAreas): Promise<TODStatus> {
+  const { transit } = await lookup(lat, lon);
+  const [cta, metra] = [transitData.ctaRail[0], transitData.metra[0]];
+  const closest = cta && metra ? (cta.distance <= metra.distance ? cta : metra) : cta ?? metra;
+  const rail = transit.cta || transit.metra;
+  const station = transit.cta ? cta : transit.metra ? metra : undefined;
   return {
-    inTOD: false,
-    todType: null,
-    nearestStation: null,
-    stationType: null,
-    busRoute: null,
-    busRouteName: null,
-    distance: null,
-    closestRailStation: closestRail ? { name: closestRail.stopName, type: railType, distance: closestRail.distance } : null,
-    closestQualifyingBus: closestQualifyingBus ? {
-      name: closestQualifyingBus.stopName,
-      route: closestQualifyingBus.routes.find(r => todRoutes.qualifying_routes.includes(r)) || closestQualifyingBus.routes[0],
-      routeName: todRoutes.route_names[closestQualifyingBus.routes.find(r => todRoutes.qualifying_routes.includes(r)) || ''] || '',
-      distance: closestQualifyingBus.distance
-    } : null,
-    qualifyingBusRoutes: todRoutes.qualifying_routes
+    inTOD: transit.status === 'yes',
+    unavailable: transit.status === 'unknown',
+    todType: rail ? 'Rail Station' : transit.bus.length ? 'High-Frequency Bus' : null,
+    nearestStation: station?.stopName ?? null,
+    stationType: transit.cta ? 'CTA Rail' : transit.metra ? 'Metra' : null,
+    distance: station?.distance ?? null,
+    busCorridors: transit.bus,
+    parkingRelief: parkingRelief(transit),
+    closestRailStation: closest ? { name: closest.stopName, type: closest === metra ? 'Metra' : 'CTA Rail', distance: closest.distance } : null,
+    source: transit.source, sourceUrl: transit.sourceUrl, lastChecked: transit.checkedAt,
   };
 }

@@ -116,6 +116,17 @@ async function getSbifCache(): Promise<SbifCache | null> {
 export async function evaluateSbifEligibility(tifName: string | null): Promise<SbifEligibilityResult> {
   const verificationUrl = SBIF_URL;
 
+  if (tifName === "Couldn't check") {
+    return {
+      tif: { inTif: false, districtName: null },
+      sbif: {
+        authorized: false, status: 'unknown', statusLabel: "Couldn't check the City's TIF map", verificationUrl,
+        notes: 'The City map did not respond, so SBIF eligibility is unknown. Try again shortly.',
+      },
+      lastUpdated: null,
+    };
+  }
+
   if (!tifName || tifName === 'Not in TIF District' || tifName === 'Data not configured') {
     return {
       tif: {

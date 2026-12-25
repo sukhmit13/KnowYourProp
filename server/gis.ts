@@ -1,6 +1,8 @@
 
 import fs from 'fs';
 import path from 'path';
+import { getOfficialAreas } from './officialAreas';
+import { inOpportunityZone, tifLabel, type OfficialAreas } from '../shared/officialAreas';
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
 import { firstGeocodeMatch } from './utils/geocodeFallback';
 import * as turf from '@turf/turf';
@@ -13,7 +15,6 @@ import type { FeatureCollection, Polygon, MultiPolygon, Feature, Point } from 'g
 proj4.defs('EPSG:3435', '+proj=tmerc +lat_0=36.66666666666666 +lon_0=-88.33333333333333 +k=0.9999749999999999 +x_0=300000.0000000001 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=us-ft +no_defs');
 
 // Configuration Constants from instructions
-const TIF_NAME_FIELD = 'name'; 
 const ZONING_FIELD = 'zone_class';
 const COMMUNITY_AREA_FIELD = 'community';
 const WARD_ID_FIELD = 'ward_id';
@@ -225,7 +226,6 @@ interface AldermenData {
 }
 
 interface GeoConfig {
-  tif?: FeatureCollection<Polygon | MultiPolygon>;
   zoning?: FeatureCollection<Polygon | MultiPolygon>;
   communityAreas?: FeatureCollection<Polygon | MultiPolygon>;
   wards?: FeatureCollection<Polygon | MultiPolygon>;
@@ -294,7 +294,6 @@ export function getAldermanStatsForWard(ward: string): AldermanStats | null {
 // Initialize data
 export function initGIS() {
   aldermenStatsData = loadAldermenStatsData();
-  geoData.tif = loadGeoJSON('chicago_tif.geojson');
   geoData.zoning = loadGeoJSON('chicago_zoning.geojson');
   geoData.communityAreas = loadGeoJSON('chicago_community_areas.geojson');
   geoData.wards = loadGeoJSON('chicago_wards.geojson');
@@ -415,7 +414,8 @@ export interface GISResult {
   aldermanYearsInOffice: string | null;
   aldermanAttendance: string | null;
   aldermanCouncilmaticUrl: string | null;
-  opportunityZone: boolean;
+  opportunityZone: boolean | null;
+  officialAreas: OfficialAreas | null;
   aduZone: string | null;
   aduZoneDisplay: string | null;
   aduZoneLimitations: string | null;
@@ -621,18 +621,8 @@ export async function lookupLocation(address: string): Promise<GISResult> {
   // 2. Perform Spatial Lookups
   const point = turf.point([lon, lat]);
   
-  let tifName: string | null = "Data not configured";
-  if (geoData.tif) {
-    tifName = "Not in TIF District";
-    console.log(`Checking TIF for point: ${lat}, ${lon}`);
-    for (const feature of geoData.tif.features) {
-      if (turf.booleanPointInPolygon(point, feature)) {
-        tifName = feature.properties?.[TIF_NAME_FIELD] || "Unknown TIF";
-        console.log(`Matched TIF: ${tifName}`);
-        break;
-      }
-    }
-  }
+  const officialAreas = isLikelyPhilly ? null : await getOfficialAreas(lat, lon);
+  const tifName: string | null = officialAreas ? tifLabel(officialAreas) : null;
 
   // Use parcel centroid coordinates for more accurate zoning lookup (Chicago only)
   let zoningLat = lat;
@@ -705,15 +695,8 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     }
   }
 
-  // 5. Opportunity Zone check
-  // Common OZ tracts in Chicago (Subset for verification)
-  const OZ_TRACTS = new Set([
-    "17031242900", "17031243000", "17031250100", "17031250200", 
-    "17031250300", "17031260100", "17031260200", "17031260300",
-    "17031835700", "17031842400", "17031834400"
-  ]);
-
-  const opportunityZone = tractGeoid ? OZ_TRACTS.has(tractGeoid) : false;
+  // 5. Opportunity Zone status from the official maps; null means it could not be checked
+  const opportunityZone = officialAreas ? inOpportunityZone(officialAreas) : null;
 
   // 6. ADU Zone lookup — per Chicago Zoning Ordinance §17-7-0570
   const aduZone = await lookupAduZoneByCoordinates(lat, lon, zoning);
@@ -744,6 +727,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     aldermanAttendance: city === 'philadelphia' ? null : aldermanAttendance,
     aldermanCouncilmaticUrl: city === 'philadelphia' ? null : aldermanCouncilmaticUrl,
     opportunityZone,
+    officialAreas,
     aduZone: city === 'philadelphia' ? null : (aduZone?.zone || null),
     aduZoneDisplay: city === 'philadelphia' ? null : (aduZone?.display || null),
     aduZoneLimitations: city === 'philadelphia' ? null : (aduZone?.limitations || null),

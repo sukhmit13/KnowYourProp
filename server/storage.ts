@@ -1,3 +1,5 @@
+import { getOfficialAreas } from "./officialAreas";
+import { inOpportunityZone, tifLabel } from "@shared/officialAreas";
 import { manualPropertyColumns } from "./manualPropertyPatch";
 import { savedReportAddress } from "../shared/addressUnit";
 
@@ -131,6 +133,13 @@ export interface IStorage {
   savePeopleTakeaway(id: number, content: object): Promise<void>;
   saveInsightReport(id: number, content: object): Promise<Run | undefined>;
   getInsightReport(id: number): Promise<{ content: object; generatedAt: Date } | null>;
+}
+
+/** Saved addresses keep their location, but TIF and Opportunity Zone status always come from the official maps. */
+async function withOfficialAreas(entry: GeocodeCache): Promise<GeocodeCache> {
+  if (/philadelphia|,\s*pa\b/i.test(entry.address)) return entry;
+  const areas = await getOfficialAreas(Number(entry.lat), Number(entry.lon));
+  return { ...entry, tifName: tifLabel(areas), opportunityZone: inOpportunityZone(areas) };
 }
 
 export class DatabaseStorage implements IStorage {
@@ -309,7 +318,7 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     if (entry && entry.cachedAt && entry.cachedAt > sevenDaysAgo) {
-      return entry;
+      return withOfficialAreas(entry);
     }
     return undefined;
   }
@@ -323,7 +332,7 @@ export class DatabaseStorage implements IStorage {
       .from(geocodeCache)
       .where(eq(geocodeCache.address, address))
       .limit(1);
-    return entry;
+    return entry && withOfficialAreas(entry);
   }
 
   async cacheGeocode(data: Omit<GeocodeCache, "id" | "cachedAt">): Promise<GeocodeCache> {

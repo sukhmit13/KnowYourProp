@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
+import { INCENTIVE_RULES, propertyKind } from "../shared/incentiveRules";
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
@@ -18,17 +19,12 @@ interface IncentiveProgram {
   geojsonEndpoint?: string;
   featureNameProp?: string[];
   featureNumberProp?: string[];
-  requiresCategoryPrefix?: string[];
   requiresZoningPrefix?: string[];
   requiresProjectType?: string[];
-  zoningFallback?: boolean;
   requiresLandmark?: boolean;
   requiresOfficialLandmark?: boolean;
   isRequirement?: boolean;
-  minUnits?: number;
   maxUnits?: number;
-  skipUnitCheckForNewConstruction?: boolean;
-  residentialOnly?: boolean;
   automatic: boolean;
   priority?: string;
   tractLookupFile?: string;
@@ -46,8 +42,6 @@ interface IncentiveProgram {
     inAreaHighNeed?: string;
     notInArea?: string;
     potentiallyEligible?: string;
-    potentiallyEligibleGrandfathered?: string;
-    zoningInferred?: string;
     notApplicableUnits?: string;
     notApplicable?: string;
     pending?: string;
@@ -70,13 +64,13 @@ export interface CheckResult {
   actionRequired: boolean;
   priority?: string;
   isRequirement?: boolean;
-  zoningInferred?: boolean;
   awaitingProjectType?: boolean;
   grantType?: string;
   applicationDates?: string;
   applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
   learnMoreUrl?: string;
+  source?: { label: string; url: string };
   detailColumns?: Array<{ head: string; items: string[] }>;
   additionalLinks?: Array<{ label: string; href: string }>;
   lenders?: Array<{ name: string; contact: string; phone: string }>;
@@ -86,6 +80,8 @@ export interface IncentivesCheckInput {
   role?: string | null;
   transactionType?: string | null;
   isCondo?: boolean;
+  /** Cook County assessor class; stands in for the use until one is chosen. */
+  propertyClass?: string | null;
   isOfficialLandmark?: boolean | null;
   isLandmarkDistrict?: boolean | null;
   landmarkDistrictName?: string | null;
@@ -193,30 +189,11 @@ function zoningMatchesPrefixes(zoningUpper: string, prefixes: string[]): boolean
   return sorted.some(p => zoningUpper.startsWith(p.toUpperCase()));
 }
 
-/**
- * Return the typical maximum residential units permitted by a Chicago zoning code.
- * Used for grandfathering detection (actual units > this → likely grandfathered).
- * Returns null for zoning types where this is not a meaningful constraint.
- */
-function getZoningTypicalMaxUnits(zoningUpper: string): number | null {
-  // Normalize "RT-4", "RM-4.5", "RS 3" → "RT4", "RM45", "RS3" so hyphenated
-  // codes from the zoning API match (previously "RT-4" fell to the catch-all).
-  const z = zoningUpper.replace(/[-.\s]/g, '');
-  if (z.startsWith('RS1') || z.startsWith('RS2') || z.startsWith('RS3')) return 2;
-  if (z.startsWith('RT3')) return 3;
-  if (z.startsWith('RT4')) return 4;
-  if (z.startsWith('RM4')) return 3;   // RM4.5 — ~1,750 sq ft/unit; typical Chicago lot ~3,500 sq ft = ~2 units
-  if (z.startsWith('RM5') || z.startsWith('RM6')) return 999;
-  if (z.startsWith('R')) return 2;      // catch-all for other RS/RT variants
-  return null; // non-residential — no applicable unit cap
-}
-
 export async function checkIncentives(input: IncentivesCheckInput): Promise<CheckResult[]> {
   const cfg = loadConfig();
   const results: CheckResult[] = [];
   const pt = turf.point([input.lon, input.lat]);
 
-  const hasProjectCategory = !!(input.projectCategory);
   const zoningUpper = input.zoningCode?.toUpperCase() ?? '';
   const hasZoning = zoningUpper.length > 0;
 
@@ -231,29 +208,6 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
         priority: program.priority, isRequirement: program.isRequirement,
       });
       continue;
-    }
-
-    // ── Universal gate: residential-only programs ──────────────────────────────
-    // Suppress for clearly non-residential zoning (B, C, M, DC, DX, DS).
-    // If zoning is unknown we let the program through and rely on result phrasing.
-    if (program.residentialOnly && hasZoning && !input.isCondo) {
-      const isNonResidential = (
-        zoningUpper.startsWith('B') ||
-        zoningUpper.startsWith('C') ||
-        zoningUpper.startsWith('M') ||
-        zoningUpper.startsWith('DC') ||
-        zoningUpper.startsWith('DX') ||
-        zoningUpper.startsWith('DS')
-      ) && !zoningUpper.startsWith('DR'); // DR = Downtown Residential — keep
-      if (isNonResidential) {
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: 'not_applicable',
-          statement: program.resultPhrasing.notApplicable ?? `${program.name} is available for residential properties only. Commercial and industrial zoning designations are not eligible.`,
-          automatic: program.automatic, actionRequired: false, priority: program.priority,
-        });
-        continue;
-      }
     }
 
     // ── Universal gate: max-units cap ─────────────────────────────────────────
@@ -341,196 +295,25 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     // ── Use-based check (project use + zoning inference + unit count) ──────────
     } else if (program.method === 'use_based' && program.implement === 'now') {
 
-      const knownUnitCount = (screenedUnitCount != null && !isNaN(screenedUnitCount)) ? screenedUnitCount : null;
-      const minUnits = program.minUnits ?? null;
-      // Programs can downgrade their positive result (e.g. Class 8 is geographically
-      // limited to five south-suburban townships — in Chicago it needs manual confirmation).
-      const eligibleStatus: 'potentially_eligible' | 'manual_check' =
-        (program as any).eligibleStatus === 'manual_check' ? 'manual_check' : 'potentially_eligible';
-
-      // ── Step 0: zoning-capacity gate (when unit count is unknown) ──
-      // If the program needs a minimum unit count and the zoning district's typical
-      // maximum is below that threshold, the program is not applicable as-is —
-      // e.g. RT-4 tops out around 4 units, so LIHTC's 7+ requirement can't be met
-      // without a zoning change or an existing legal nonconforming building.
-      if (minUnits != null && knownUnitCount == null && hasZoning) {
-        const zoningCap = getZoningTypicalMaxUnits(zoningUpper);
-        if (zoningCap != null && zoningCap < minUnits) {
-          const stmt = ((program.resultPhrasing as any).notApplicableZoningCap ?? `Not applicable as-is — ${program.name} requires {minUnits}+ units, but {zoning} zoning typically allows a maximum of {zoningMax} unit(s). An existing legal nonconforming building with {minUnits}+ units or a zoning change could still qualify — verify the actual unit count.`)
-            .replace(/\{minUnits\}/g, String(minUnits))
-            .replace(/\{zoningMax\}/g, String(zoningCap))
-            .replace(/\{zoning\}/g, input.zoningCode ?? zoningUpper);
-          results.push({
-            key: program.key, name: program.name, category: program.category,
-            status: 'not_applicable', statement: stmt,
-            automatic: program.automatic, actionRequired: false,
-            priority: program.priority,
-            isRequirement: program.isRequirement,
-          });
-          continue;
-        }
-      }
-
-      // ── Step 1: unit count gate (when we have parcel data and a min-unit threshold) ──
-      // If the existing parcel unit count is known and below the program's minimum,
-      // the program is not applicable — regardless of project use or zoning.
-      // Exception: grandfathered parcels (more units than zoning normally allows)
-      // still pass through if their unit count meets the threshold.
-      if (minUnits != null && knownUnitCount != null) {
-        const zoningMax = getZoningTypicalMaxUnits(zoningUpper);
-        const isGrandfathered = zoningMax != null && knownUnitCount > zoningMax;
-
-        if (knownUnitCount < minUnits) {
-          // Unit count too low — not applicable (grandfathering doesn't help here because
-          // the parcel still doesn't have enough units to meet the program threshold)
-          const stmt = (program.resultPhrasing.notApplicableUnits ?? `Not applicable — ${program.name} requires ${minUnits}+ units; this parcel has {unitCount} unit(s).`)
-            .replace('{unitCount}', String(knownUnitCount))
-            .replace('{zoning}', input.zoningCode ?? zoningUpper);
-          results.push({
-            key: program.key, name: program.name, category: program.category,
-            status: 'not_applicable',
-            statement: stmt,
-            automatic: program.automatic, actionRequired: false,
-            priority: program.priority,
-            isRequirement: program.isRequirement,
-          });
-          continue;
-        }
-
-        // Unit count meets threshold — check category / zoning as usual, but note if grandfathered
-        if (hasProjectCategory) {
-          const cat = input.projectCategory!;
-          const categoryQualifies = (program.requiresCategoryPrefix ?? []).some(prefix =>
-            cat.toLowerCase().startsWith(prefix.toLowerCase())
-          );
-          // If program opts in with zoningFallback:true, also accept zoning match when
-          // category doesn't match (e.g. Day Care Center in B3-5 qualifies for commercial
-          // grants even though its project category is "Public and Civic", not "Commercial").
-          // NOT applied to residential programs to avoid false positives (Day Care is
-          // permitted in R zones but shouldn't qualify for Class 9 / LIHTC / ARO).
-          const zoningAlsoQualifies = program.zoningFallback === true && hasZoning && (program.requiresZoningPrefix ?? []).length > 0
-            ? zoningMatchesPrefixes(zoningUpper, program.requiresZoningPrefix!)
-            : false;
-          const qualifies = categoryQualifies || zoningAlsoQualifies;
-          let stmt: string;
-          if (qualifies) {
-            stmt = isGrandfathered
-              ? (program.resultPhrasing.potentiallyEligibleGrandfathered ?? program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`)
-                .replace('{unitCount}', String(knownUnitCount))
-                .replace('{zoning}', input.zoningCode ?? zoningUpper)
-              : (program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`);
-          } else {
-            stmt = program.resultPhrasing.notApplicable ?? `Not applicable for this project use.`;
-          }
-          results.push({
-            key: program.key, name: program.name, category: program.category,
-            status: qualifies ? eligibleStatus : 'not_applicable',
-            statement: stmt,
-            automatic: program.automatic,
-            actionRequired: qualifies ? !program.automatic : false,
-            priority: program.priority,
-            isRequirement: program.isRequirement,
-          });
-          continue;
-        }
-
-        // No project use — zoning inference with known unit count (meets threshold)
-        if (hasZoning && (program.requiresZoningPrefix ?? []).length > 0) {
-          const zoningQualifies = zoningMatchesPrefixes(zoningUpper, program.requiresZoningPrefix!);
-          let stmt: string;
-          if (zoningQualifies) {
-            stmt = isGrandfathered
-              ? (program.resultPhrasing.potentiallyEligibleGrandfathered ?? program.resultPhrasing.zoningInferred ?? `Potentially eligible for ${program.name} (grandfathered building).`)
-                .replace('{unitCount}', String(knownUnitCount))
-                .replace('{zoning}', input.zoningCode ?? zoningUpper)
-              : (program.resultPhrasing.zoningInferred ?? program.resultPhrasing.potentiallyEligible ?? `Zoning suggests ${program.name} may apply.`)
-                .replace('{zoning}', input.zoningCode ?? zoningUpper);
-          } else {
-            stmt = program.resultPhrasing.notApplicable ?? `Not applicable — zoning does not match.`;
-          }
-          results.push({
-            key: program.key, name: program.name, category: program.category,
-            status: zoningQualifies ? eligibleStatus : 'not_applicable',
-            statement: stmt,
-            automatic: program.automatic,
-            actionRequired: zoningQualifies ? !program.automatic : false,
-            priority: program.priority,
-            isRequirement: program.isRequirement,
-            zoningInferred: zoningQualifies,
-          });
-          continue;
-        }
-
-        // Meets threshold but no project use / zoning to refine further
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: eligibleStatus,
-          statement: program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`,
-          automatic: program.automatic, actionRequired: !program.automatic,
-          priority: program.priority, isRequirement: program.isRequirement,
-        });
-        continue;
-      }
-
-      // ── Step 2: standard path (no unit count constraint or unknown count) ─────
-      if (hasProjectCategory) {
-        // Project use is set — use category matching, with zoning fallback when both are configured
-        const cat = input.projectCategory!;
-        const categoryQualifies = (program.requiresCategoryPrefix ?? []).some(prefix =>
-          cat.toLowerCase().startsWith(prefix.toLowerCase())
-        );
-        // If program opts in with zoningFallback:true, also accept zoning match when
-        // category doesn't match (e.g. Day Care Center in B3-5 qualifies for commercial
-        // grants even though its project category is "Public and Civic", not "Commercial").
-        // NOT applied to residential programs to avoid false positives.
-        const zoningAlsoQualifies = program.zoningFallback === true && hasZoning && (program.requiresZoningPrefix ?? []).length > 0
-          ? zoningMatchesPrefixes(zoningUpper, program.requiresZoningPrefix!)
-          : false;
-        const qualifies = categoryQualifies || zoningAlsoQualifies;
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: qualifies ? eligibleStatus : 'not_applicable',
-          statement: qualifies
-            ? (program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`)
-            : (program.resultPhrasing.notApplicable ?? `Not applicable for this project use.`),
-          automatic: program.automatic,
-          actionRequired: qualifies ? !program.automatic : false,
-          priority: program.priority,
-          isRequirement: program.isRequirement,
-        });
-
-      } else if (hasZoning && (program.requiresZoningPrefix ?? []).length > 0) {
-        // No project use yet — infer from zoning designation
-        const zoningQualifies = zoningMatchesPrefixes(zoningUpper, program.requiresZoningPrefix!);
-        let stmt: string;
-        if (zoningQualifies) {
-          stmt = (program.resultPhrasing.zoningInferred ?? program.resultPhrasing.potentiallyEligible ?? `Zoning suggests ${program.name} may apply.`)
-            .replace('{zoning}', input.zoningCode ?? zoningUpper);
-        } else {
-          stmt = program.resultPhrasing.notApplicable ?? `Not applicable — zoning designation (${input.zoningCode}) does not match this program's requirements.`;
-        }
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: zoningQualifies ? eligibleStatus : 'not_applicable',
-          statement: stmt,
-          automatic: program.automatic,
-          actionRequired: zoningQualifies ? !program.automatic : false,
-          priority: program.priority,
-          isRequirement: program.isRequirement,
-          zoningInferred: zoningQualifies,
-        });
-
+      // Clear mismatches were already ruled out by the shared rulebook above.
+      const rule = INCENTIVE_RULES[program.key];
+      const kind = propertyKind(input);
+      const units = screenedUnitCount != null && screenedUnitCount > 0 ? screenedUnitCount : null;
+      const base = {
+        key: program.key, name: program.name, category: program.category,
+        automatic: program.automatic, priority: program.priority, isRequirement: program.isRequirement,
+      };
+      const phrase = program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`;
+      if (!kind) {
+        results.push({ ...base, status: 'data_pending', actionRequired: false, awaitingProjectType: true,
+          statement: `Choose a planned use to check ${program.name}.` });
+      } else if (rule?.minUnits && units == null && kind.kind !== 'commercial' && kind.kind !== 'industrial' && kind.kind !== 'civic') {
+        results.push({ ...base, status: 'manual_check', actionRequired: true,
+          statement: `The one thing to confirm: the number of units. ${program.name} needs ${rule.minUnits} or more, and no unit count was found for this property.` });
+      } else if (rule?.confirm) {
+        results.push({ ...base, status: 'manual_check', actionRequired: true, statement: rule.confirm });
       } else {
-        // No project use, no usable zoning — show as awaiting
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: 'data_pending',
-          statement: `Set a project use to check ${program.name} eligibility.`,
-          automatic: program.automatic, actionRequired: false,
-          priority: program.priority,
-          isRequirement: program.isRequirement,
-          awaitingProjectType: true,
-        });
+        results.push({ ...base, status: 'potentially_eligible', actionRequired: !program.automatic, statement: phrase });
       }
 
     // ── Conditional (landmark-gated) ──────────────────────────────────────────
@@ -686,7 +469,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       results.push({
         key: program.key, name: program.name, category: program.category,
         status: 'manual_check',
-        statement: program.resultPhrasing.manual ?? `Manual check required for ${program.name}.`,
+        statement: [program.resultPhrasing.manual, INCENTIVE_RULES[program.key]?.confirm].filter(Boolean).join(' ') || `Confirm ${program.name} with the program.`,
         automatic: program.automatic, actionRequired: true, priority: program.priority,
       });
     }
@@ -699,6 +482,10 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     fetchAndCacheGeoJSON("ssa", ssaProgram!.geojsonEndpoint!)));
 
   // Post-process: attach grantType / applicationDates / nextRoundNote from config to each result
+  for (const result of results) {
+    const source = INCENTIVE_RULES[result.key]?.source;
+    if (source) result.source = source;
+  }
   const programMap = new Map(cfg.programs.map(p => [p.key, p]));
   for (const result of results) {
     const prog = programMap.get(result.key);

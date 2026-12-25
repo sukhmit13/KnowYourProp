@@ -147,7 +147,7 @@ const REPORT_FEATURES = [
     icon: Landmark,
     title: "Location-Based Incentives",
     items: [
-      { bold: "TOD Eligibility", rest: "Transit-Oriented Development grants" },
+      { bold: "TOD Eligibility", rest: "parking relief near CTA and Metra stations" },
       { bold: "SBIF & NMTC", rest: "grant eligibility & tax credit status" },
       { bold: "Opportunity Zone", rest: "federal tax deferral designation" },
       { bold: "Historic & LMI", rest: "district tax credits & area benefits" },
@@ -1114,9 +1114,9 @@ export default function Home() {
                     {([
                       { k: "Last sold", v: "$4.78M", n: "April 2025", color: "text-[#141414]", num: true, cls: "border-r border-[#eae8e2]" },
                       { k: "Prior sale", v: "$5.83M", n: "2018 — took a loss", color: "text-[#d13b26]", num: true, cls: "border-[#eae8e2] border-r-0 md:border-r" },
-                      { k: "Zoning", v: "C1-3", n: "Neighborhood comm.", color: "text-[#141414]", num: false, cls: "border-r border-[#eae8e2]" },
+                      { k: "Zoning", v: "C1-5", n: "Neighborhood comm.", color: "text-[#141414]", num: false, cls: "border-r border-[#eae8e2]" },
                       { k: "Taxes", v: "$125K", n: "/yr — fully paid", color: "text-[#141414]", num: true, cls: "border-[#eae8e2] border-r-0 md:border-r" },
-                      { k: "Landmark", v: "Orange", n: "Exterior reviewed", color: "text-[#c98a12]", num: false, cls: "border-r-0" },
+                      { k: "Landmark", v: "Orange", n: "Demolition delay", color: "text-[#c98a12]", num: false, cls: "border-r-0" },
                     ]).map((s) => (
                       <div key={s.k} className={`px-4 py-[15px] ${s.cls}`} data-testid={`stat-preview-${s.k.toLowerCase().replace(/\s+/g, '-')}`}>
                         <p className="font-jbmono text-[9px] font-bold uppercase tracking-[0.06em] text-[#8b8a84]">{s.k}</p>
@@ -1133,8 +1133,8 @@ export default function Home() {
                   {/* Insight cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-5 text-left">
                     {([
-                      { tone: "red", bg: "bg-[#fbecea]", border: "border-[#f1cec8]", accent: "border-l-[#d13b26]", mk: "bg-[#d13b26]", h: "The owner is in foreclosure — 8 months after buying.", p: "J2 Hollander LLC paid $4.78M in April 2025; a foreclosure was filed by December and a mechanics lien in May. A seller in active distress — title is clouded until it resolves." },
-                      { tone: "green", bg: "bg-[#eef5ef]", border: "border-[#cfe3d3]", accent: "border-l-[#2f7d3f]", mk: "bg-[#2f7d3f]", h: "Retail on the ground floor, housing above — no special permits.", p: "C1-3 zoning permits ground-floor retail with housing above as-of-right. No hearings, zoning board, or alderman approval. Your cleanest path." },
+                      { tone: "red", bg: "bg-[#fbecea]", border: "border-[#f1cec8]", accent: "border-l-[#d13b26]", mk: "bg-[#d13b26]", h: "The owner is in foreclosure — 8 months after buying.", p: "The buyer paid $4.78M in April 2025, and a foreclosure was filed by December. A seller in active distress — title is clouded until it resolves." },
+                      { tone: "green", bg: "bg-[#eef5ef]", border: "border-[#cfe3d3]", accent: "border-l-[#2f7d3f]", mk: "bg-[#2f7d3f]", h: "Retail on the ground floor with housing above is allowed.", p: "C1-5 zoning allows ground-floor retail with housing above by right. A project that stays within the size limits does not need a zoning change." },
                       { tone: "amber", bg: "bg-[#fbf2da]", border: "border-[#eeddac]", accent: "border-l-[#c98a12]", mk: "bg-[#c98a12]", h: "The tax bill is $125K a year — and probably going up.", p: "The assessor values the property well below the last sale price; a reassessment on sale is likely. Filing a tax appeal on day one isn't optional." },
                       { tone: "green2", bg: "bg-[#eef5ef]", border: "border-[#cfe3d3]", accent: "border-l-[#2f7d3f]", mk: "bg-[#2f7d3f]", h: "Neighborhood demand is genuinely strong — this isn't hype.", p: "Logan Square ranks among Chicago's top areas for real-estate activity. Two Blue Line stops within half a mile, ridership up 20%+ over three years." },
                     ]).map((c) => (

@@ -1,0 +1,126 @@
+import type { AreaCheck, OfficialAreas, TransitServed } from "../shared/officialAreas";
+
+/**
+ * Live answers from the agencies' own maps. Every answer is yes, no or unknown:
+ * an outage is never reported as "no".
+ */
+const HUD = "https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services";
+const CITY_ZONING = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/Zoning/MapServer";
+const TIF_DATA = "https://data.cityofchicago.org/resource/eejr-xtfb.json";
+// HUD's address says 2026, but its catalog title says 2027, so the year is read from the title.
+const QCT_SERVICE = `${HUD}/QUALIFIED_CENSUS_TRACTS_2026/FeatureServer`;
+const QCT_ITEM = "https://www.arcgis.com/sharing/rest/content/items/f55f80843c9a436ba8e578a54cdd8cea?f=json";
+
+export type Fetcher = (url: string) => Promise<any>;
+
+const fetchJson: Fetcher = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  // ArcGIS reports a missing or broken layer as a normal reply with an error inside.
+  if (data?.error) throw new Error(`Service error ${data.error.code ?? ""}`);
+  return data;
+};
+
+const pointQuery = (service: string, lat: number, lon: number, fields = "*") =>
+  `${service}/query?${new URLSearchParams({
+    geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects", outFields: fields, returnGeometry: "false", f: "json",
+  })}`;
+
+const features = (data: any): any[] => {
+  if (!Array.isArray(data?.features)) throw new Error("Unexpected reply");
+  return data.features;
+};
+
+async function check(source: string, sourceUrl: string, run: () => Promise<Partial<AreaCheck> & { status: "yes" | "no" }>): Promise<AreaCheck> {
+  const checkedAt = new Date().toISOString();
+  try {
+    return { source, sourceUrl, checkedAt, ...(await run()) };
+  } catch (err) {
+    console.warn(`[officialAreas] ${source} unavailable:`, (err as Error).message);
+    return { source, sourceUrl, checkedAt, status: "unknown" };
+  }
+}
+
+const OZ_PAGE = "https://dceo.illinois.gov/oppzn.html";
+/** The first round of zones takes new investment through 2028; the second starts January 1, 2027. */
+const OZ1_ENDS = "2028-12-31";
+const OZ2_STARTS = "2027-01-01";
+
+export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher = fetchJson, today = new Date()): Promise<OfficialAreas> {
+  const day = today.toISOString().slice(0, 10);
+  const [oz1, oz2, qct, tif, transit] = await Promise.all([
+    check("HUD map of designated Opportunity Zones", OZ_PAGE, async () => {
+      const inside = features(await get(pointQuery(`${HUD}/Opportunity_Zones/FeatureServer/13`, lat, lon))).length > 0;
+      return { status: inside && day <= OZ1_ENDS ? "yes" : "no", detail: inside ? "New investments qualify through December 31, 2028." : undefined };
+    }),
+    check("HUD map of Opportunity Zones 2.0", OZ_PAGE, async () => {
+      const inside = features(await get(pointQuery(`${HUD}/OpportunityZones2/FeatureServer/0`, lat, lon))).length > 0;
+      return {
+        status: inside ? "yes" : "no",
+        detail: inside && day < OZ2_STARTS ? "This designation takes effect January 1, 2027." : undefined,
+      };
+    }),
+    check("HUD Qualified Census Tracts", "https://www.huduser.gov/portal/datasets/qct.html", async () => {
+      const [data, item] = await Promise.all([get(pointQuery(`${QCT_SERVICE}/0`, lat, lon)), get(QCT_ITEM)]);
+      const year = String(item?.title ?? "").match(/20\d\d/)?.[0];
+      if (!year) throw new Error("List year not stated");
+      const found = features(data)[0];
+      return {
+        status: found ? "yes" : "no", name: found?.attributes?.GEOID ?? undefined,
+        source: `HUD Qualified Census Tracts, ${year} list`,
+        detail: Number(year) > today.getUTCFullYear() ? `HUD's ${year} list applies to credit allocations made after December 31, ${Number(year) - 1}.` : undefined,
+      };
+    }),
+    check("City of Chicago TIF district map", "https://data.cityofchicago.org/d/eejr-xtfb", async () => {
+      const rows = await get(`${TIF_DATA}?${new URLSearchParams({
+        $select: "name,ref,expiration,repealed_d", $where: `intersects(the_geom,'POINT(${lon} ${lat})')`,
+      })}`);
+      if (!Array.isArray(rows)) throw new Error("Unexpected reply");
+      const active = rows.find((r) => !r.repealed_d && (!r.expiration || String(r.expiration).slice(0, 10) >= day));
+      return {
+        status: active ? "yes" : "no", name: active?.name,
+        expires: active?.expiration ? String(active.expiration).slice(0, 10) : undefined,
+      };
+    }),
+    lookupTransit(lat, lon, get),
+  ]);
+  return { oz1, oz2, qct, tif, transit };
+}
+
+async function lookupTransit(lat: number, lon: number, get: Fetcher): Promise<TransitServed> {
+  let extra: Omit<TransitServed, keyof AreaCheck> = { cta: false, metra: false, bus: [], downtown: false };
+  const base = await check("City of Chicago zoning map, transit-served locations", "https://gisapps.cityofchicago.org/zoning/", async () => {
+    const d = 0.002;
+    const data = await get(`${CITY_ZONING}/identify?${new URLSearchParams({
+      geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:10,13,14,24", tolerance: "0",
+      mapExtent: [lon - d, lat - d, lon + d, lat + d].join(","), imageDisplay: "400,400,96", returnGeometry: "false", f: "json",
+    })}`);
+    if (!Array.isArray(data?.results)) throw new Error("Unexpected reply");
+    const on = (id: number) => data.results.filter((r: any) => r.layerId === id);
+    const field = (r: any, name: string) => Object.entries(r.attributes ?? {}).find(([k]) => k.toLowerCase() === name)?.[1];
+    extra = {
+      cta: on(13).length > 0, metra: on(24).length > 0, downtown: on(10).length > 0,
+      bus: Array.from(new Set(on(14).map((r: any) => String(field(r, "street_nam") ?? "")).filter(Boolean))) as string[],
+    };
+    return { status: extra.cta || extra.metra || on(14).length > 0 ? "yes" : "no" };
+  });
+  return { ...base, ...extra };
+}
+
+const cache = new Map<string, { until: number; value: Promise<OfficialAreas> }>();
+
+/** Shares one lookup per location for a day. An incomplete answer is retried after five minutes. */
+export function getOfficialAreas(lat: number, lon: number): Promise<OfficialAreas> {
+  const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  const hit = cache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  if (cache.size > 5_000) cache.clear();
+  const entry = { until: Date.now() + 24 * 60 * 60_000, value: lookupOfficialAreas(lat, lon) };
+  cache.set(key, entry);
+  entry.value.then((areas) => {
+    if (Object.values(areas).some((a) => a.status === "unknown")) entry.until = Date.now() + 5 * 60_000;
+  });
+  return entry.value;
+}

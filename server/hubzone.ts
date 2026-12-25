@@ -2,6 +2,7 @@ const SBA_HUBZONE_URL = "https://maps.certify.sba.gov/arcgis/rest/services/HUBZo
 
 export interface HubZoneResult {
   eligible: boolean;
+  status: "yes" | "no" | "unknown";
   zoneName: string | null;
   source: string;
   lastChecked: string;
@@ -30,14 +31,17 @@ export async function checkHubZoneEligibility(lat: number, lon: number): Promise
     const res = await fetch(`${SBA_HUBZONE_URL}?${params}`, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; KnowYourProp/1.0)" },
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const features = data.features || [];
+    if (!Array.isArray(data.features)) throw new Error("Unexpected reply");
+    const features = data.features;
     const eligible = features.length > 0;
     const attrs = eligible ? (features[0].attributes || {}) : {};
     const zoneName = attrs.NAME || attrs.HUBZONE_ID || attrs.HUB_ZONE_ID || null;
 
     const result: HubZoneResult = {
       eligible,
+      status: eligible ? "yes" : "no",
       zoneName,
       source: "SBA HUBZone Certification Map",
       lastChecked: new Date().toISOString(),
@@ -46,6 +50,6 @@ export async function checkHubZoneEligibility(lat: number, lon: number): Promise
     return result;
   } catch (err) {
     console.error("[HUBZone] Error:", err);
-    return { eligible: false, zoneName: null, source: "SBA HUBZone Certification Map", lastChecked: new Date().toISOString() };
+    return { eligible: false, status: "unknown", zoneName: null, source: "SBA HUBZone Certification Map", lastChecked: new Date().toISOString() };
   }
 }

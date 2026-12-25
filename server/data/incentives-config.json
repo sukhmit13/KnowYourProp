@@ -52,22 +52,10 @@
       "category": "Property Tax",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Vehicular"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "T"
-      ],
-      "zoningFallback": true,
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — Class 7c provides a 5-year reduced assessment (16% of market value) for commercial rehabilitation or re-occupancy. Easier to qualify than Class 7a/7b. Requires Cook County Assessor application.",
-        "zoningInferred": "Commercial zoning ({zoning}) suggests Class 7c may apply — a 5-year reduced assessment for commercial rehabilitation. Confirm by selecting a project use.",
+        "potentiallyEligible": "Potentially eligible. Class 7c lowers the assessed rate on commercial property that is newly built, rehabilitated or reoccupied: 10% of market value for years 1 to 3, 15% in year 4 and 20% in year 5, instead of the usual 25%. It can be renewed. Requires an application to the Cook County Assessor.",
         "notApplicable": "Not applicable — commercial project use required for Class 7c."
       },
       "learnMoreUrl": "https://prodassets.cookcountyassessoril.gov/s3fs-public/2026-01/Class%207c%20Bulletin%20(revised).pdf"
@@ -78,29 +66,13 @@
       "category": "Property Tax",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Industrial",
-        "Vehicular"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "M",
-        "PMD",
-        "T"
-      ],
-      "zoningFallback": true,
       "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
         "potentiallyEligible": "Needs confirmation — Class 8 (10% assessed rate) is automatic only in Bloom, Bremen, Calumet, Rich, and Thornton townships, none of which include Chicago. Elsewhere it requires the municipality to obtain a 'severe economic depression' designation from the Assessor — Chicago generally uses the Class 7 programs instead. Treat as unlikely unless a specific designation exists for this area.",
-        "zoningInferred": "Needs confirmation — commercial/industrial zoning ({zoning}) fits Class 8's property test, but Class 8 is automatic only in five south-suburban townships (Bloom, Bremen, Calumet, Rich, Thornton) that do not include Chicago. Elsewhere it requires a municipal 'severe economic depression' designation, which Chicago generally does not pursue (Class 7a/7b/7c serve that role in the city).",
         "notApplicable": "Not applicable — commercial or industrial project use required for Class 8."
       },
-      "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives",
-      "eligibleStatus": "manual_check"
+      "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives"
     },
     {
       "key": "cook_class_9",
@@ -108,20 +80,10 @@
       "category": "Property Tax",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Residential"
-      ],
-      "requiresZoningPrefix": [
-        "R"
-      ],
-      "minUnits": 7,
       "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — Class 9 reduces the assessed rate to 10% for new or substantially rehabilitated multifamily buildings (7+ units) with an affordability commitment. Requires Cook County Assessor application.",
-        "potentiallyEligibleGrandfathered": "Potentially eligible — parcel has {unitCount} units in a {zoning} zone (likely grandfathered). Class 9 requires 7+ units with an affordability commitment. Verify nonconforming status and confirm with Cook County Assessor.",
-        "zoningInferred": "Residential zoning ({zoning}) suggests Class 9 may apply if the project will have 7+ units. Confirm by selecting a project use.",
-        "notApplicableUnits": "Not applicable — Class 9 requires 7+ units; this parcel has {unitCount} unit(s). A new-construction or addition project creating 7+ units could qualify.",
         "notApplicable": "Not applicable — multifamily residential project use required for Class 9."
       },
       "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives"
@@ -132,20 +94,10 @@
       "category": "Property Tax",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Residential"
-      ],
-      "requiresZoningPrefix": [
-        "R"
-      ],
-      "minUnits": 7,
       "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — AHSAP reduces assessed value for rental buildings (7+ units) that rent a share of units affordably. Tiers 1–3 offer different levels of relief; Tier 3 has an additional geographic requirement. Requires Cook County Assessor application.",
-        "potentiallyEligibleGrandfathered": "Potentially eligible — parcel has {unitCount} units in a {zoning} zone (likely grandfathered). AHSAP requires 7+ rental units with an affordability commitment. Verify nonconforming status and confirm with Cook County Assessor.",
-        "zoningInferred": "Residential zoning ({zoning}) suggests AHSAP may apply if the project will have 7+ rental units. Confirm by selecting a project use.",
-        "notApplicableUnits": "Not applicable — AHSAP requires 7+ units; this parcel has {unitCount} unit(s). A new-construction or addition project creating 7+ units could qualify.",
         "notApplicable": "Not applicable — multifamily rental project use required for AHSAP."
       },
       "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives"
@@ -156,24 +108,13 @@
       "category": "Tax Credit",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Residential"
-      ],
-      "requiresZoningPrefix": [
-        "R"
-      ],
-      "minUnits": 7,
       "automatic": false,
       "priority": "HIGH",
       "grantType": "tax_credit",
       "nextRoundNote": "9% competitive round: 2026 closed June 2026; 2027–28 QAP in development, expected release late 2026. 4% bond-paired credits: rolling year-round.",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — LIHTC provides equity for affordable rental housing. 9% credits are competitive (via IHDA QAP); 4% are bond-paired. A QCT or DDA location boosts the eligible basis by 30%. Allocation is competitive — not a guaranteed benefit.",
-        "potentiallyEligibleGrandfathered": "Potentially eligible — parcel has {unitCount} units in a {zoning} zone (likely grandfathered). LIHTC requires meaningful scale (typically 7+ units) for IHDA consideration. Verify nonconforming status.",
-        "zoningInferred": "Residential zoning ({zoning}) suggests LIHTC may apply for a multifamily project with 7+ affordable rental units. Confirm by selecting a project use.",
-        "notApplicableUnits": "Not applicable — LIHTC requires meaningful project scale (7+ units); this parcel has {unitCount} unit(s). A new-construction project creating sufficient units could qualify.",
-        "notApplicable": "Not applicable — affordable residential project use required for LIHTC.",
-        "notApplicableZoningCap": "Not applicable as-is — LIHTC requires meaningful project scale (7+ affordable rental units), but {zoning} zoning typically allows a maximum of {zoningMax} unit(s). A zoning change, or an existing legal nonconforming building with 7+ units, could still qualify — verify the actual unit count."
+        "notApplicable": "Not applicable — affordable residential project use required for LIHTC."
       },
       "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/low-income-tax-credit/"
     },
@@ -183,22 +124,11 @@
       "category": "Zoning / Affordability",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Residential"
-      ],
-      "requiresZoningPrefix": [
-        "R"
-      ],
-      "minUnits": 10,
-      "skipUnitCheckForNewConstruction": true,
       "automatic": true,
       "isRequirement": true,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "ARO may apply — this ordinance REQUIRES that residential projects of 10+ units with a City nexus (City financial assistance or a zoning change) include a share of affordable units or pay an in-lieu fee. This is a compliance requirement, not a benefit. Confirm the applicable ARO tier with Chicago DOH.",
-        "potentiallyEligibleGrandfathered": "ARO may apply — parcel has {unitCount} units in a {zoning} zone (likely grandfathered). If a City nexus exists, ARO compliance may be triggered. Confirm with Chicago DOH.",
-        "zoningInferred": "Residential zoning ({zoning}) — ARO may apply to residential projects of 10+ units with a City nexus. This is a compliance requirement. Confirm by selecting a project use.",
-        "notApplicableUnits": "ARO not triggered — applies to projects of 10+ units with a City nexus; this parcel has {unitCount} unit(s). Would apply to a new-construction or large addition project.",
         "notApplicable": "ARO typically applies to residential projects of 10+ units with a City nexus."
       },
       "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/supp_info/affordable_requirementsordinance.html"
@@ -209,23 +139,10 @@
       "category": "Property Tax",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Industrial"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "M",
-        "PMD"
-      ],
-      "zoningFallback": true,
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — Class C provides reduced assessment for commercial/industrial property that undergoes documented environmental remediation to IEPA 'No Further Remediation' standard. Requires Assessor application.",
-        "zoningInferred": "Commercial/industrial zoning ({zoning}) suggests Class C may apply — reduced assessment for brownfield remediation projects. Confirm by selecting a project use.",
         "notApplicable": "Not applicable — commercial or industrial project use required for Class C."
       },
       "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives"
@@ -240,7 +157,7 @@
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — Class L provides a 12-year reduced assessment (10% for years 1–8, then 15%) for substantial rehabilitation of a designated Chicago or Cook County Landmark. Rehab spend must meet the Assessor's threshold. Requires Assessor application.",
+        "potentiallyEligible": "Potentially eligible. Class L lowers the assessed rate for a substantial rehabilitation of a landmark, or of a contributing building in a landmark district: 10% of market value for the first 10 years, 15% in year 11 and 20% in year 12. It covers the building, and the land only if the property has been vacant for two years. Requires an application to the Cook County Assessor.",
         "notApplicable": "Class L applies to designated landmarks undergoing substantial rehabilitation. No landmark designation detected for this property."
       },
       "learnMoreUrl": "https://www.cookcountyassessoril.gov/incentives"
@@ -363,7 +280,6 @@
       "category": "Grant",
       "method": "official_homegrown_zone",
       "implement": "now",
-      "residentialOnly": true,
       "maxUnits": 2,
       "automatic": false,
       "priority": "HIGH",
@@ -431,7 +347,6 @@
       "method": "tract_lookup",
       "implement": "now",
       "tractLookupFile": "taxsmart_target_tracts.json",
-      "residentialOnly": true,
       "automatic": true,
       "priority": "MED",
       "lenders": [
@@ -634,21 +549,12 @@
       "category": "State Incentive / Financing",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Industrial"
-      ],
-      "requiresZoningPrefix": [
-        "M",
-        "PMD"
-      ],
-      "zoningFallback": true,
       "grantType": "incentive",
       "applicationDates": "Rolling — no deadline; apply at any time through IFA (il-fa.com)",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — the Illinois Finance Authority issues tax-exempt Industrial Revenue Bonds (IRBs) to finance land, buildings, machinery, and equipment for manufacturing companies. IRBs lower borrowing costs versus conventional financing. Apply directly to IFA (il-fa.com); rolling basis, no application deadline.",
-        "zoningInferred": "Industrial zoning ({zoning}) suggests IFA Industrial Revenue Bonds may apply — tax-exempt financing for manufacturing land, buildings, and equipment. Confirm by selecting an Industrial project use.",
         "notApplicable": "Not applicable — IFA IRBs are for manufacturing and industrial projects in M or PMD zoning."
       },
       "learnMoreUrl": "https://www.il-fa.com/programs/industrial-revenue-bonds/"
@@ -659,21 +565,12 @@
       "category": "State Tax Credit",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Industrial"
-      ],
-      "requiresZoningPrefix": [
-        "M",
-        "PMD"
-      ],
-      "zoningFallback": true,
       "grantType": "tax_credit",
       "applicationDates": "Rolling — no fixed deadline; apply through dceo.illinois.gov/micro",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — DCEO MICRO provides tax credits for semiconductor, microchip, and advanced manufacturing businesses locating or expanding in Illinois. Credits reward capital investment and job creation. Signed into law April 2022; rolling basis, no fixed deadline. Apply through dceo.illinois.gov.",
-        "zoningInferred": "Industrial zoning ({zoning}) suggests DCEO MICRO may apply — tax credits for semiconductor and advanced manufacturing businesses. Confirm by selecting an Industrial project use.",
         "notApplicable": "Not applicable — DCEO MICRO is for manufacturing and semiconductor businesses in industrial-zoned (M/PMD) locations."
       },
       "learnMoreUrl": "https://dceo.illinois.gov/micro"
@@ -684,27 +581,12 @@
       "category": "State Incentive / Financing",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Industrial",
-        "Vehicular"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "M",
-        "PMD",
-        "T"
-      ],
-      "zoningFallback": true,
       "grantType": "incentive",
       "applicationDates": "Rolling — ongoing; 3-year lookback on eligible improvements (il-fa.com/cpace)",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IFA C-PACE provides long-term, property-assessed financing for energy efficiency, renewable energy, and water conservation improvements on commercial and industrial properties. Repaid through a special assessment on the property tax bill (up to 30-year term). Not a grant — no upfront public outlay. Cook County participates. Multifamily 5+ units is also eligible. Apply through IFA's C-PACE Open Market Initiative (il-fa.com/cpace); rolling basis.",
-        "zoningInferred": "Commercial/industrial zoning ({zoning}) suggests IFA C-PACE financing may apply for energy efficiency or renewable energy improvements. Confirm by selecting a project use.",
+        "potentiallyEligible": "Potentially eligible. C-PACE is long-term financing for energy, renewable and water improvements, repaid through an assessment on the property tax bill. State law covers commercial, industrial and nonprofit property and apartment buildings of 5 or more units. It is a loan, not a grant.",
         "notApplicable": "Not applicable — C-PACE is for commercial, industrial, and multifamily (5+ units) properties. Purely residential single-family properties are not eligible."
       },
       "learnMoreUrl": "https://www.il-fa.com/programs/c-pace/"
@@ -715,24 +597,12 @@
       "category": "State Grant",
       "method": "use_based",
       "implement": "discontinued",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Vehicular"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "T"
-      ],
-      "zoningFallback": true,
       "grantType": "grant",
       "nextRoundNote": "DCEO states applications closed in April 2025 and there are no plans for future funding. Retained as a retired record only, excluded from current incentive results.",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — DCEO OE3 Small Business Capital & Infrastructure Grants ($10K–$245K, no match required) fund capital improvements for SEDI-owned businesses (≤25 employees) and very small businesses (<10 employees). Eligible costs: acquisition, construction, equipment, site improvements. 2025 cycle closed; 2026 cycle not yet announced — watch dceo.illinois.gov/oe3 for next NOFO.",
-        "zoningInferred": "Commercial zoning ({zoning}) suggests DCEO OE3 Small Business Capital Grant may apply for SEDI-owned or very small businesses. Confirm by selecting a project use.",
         "notApplicable": "Not applicable — OE3 Small Business Capital Grant is for commercial project uses with SEDI-owned or very small businesses (≤25 employees)."
       },
       "learnMoreUrl": "https://dceo.illinois.gov/oe3/small-business-capital-and-infrastructure-grant-program.html"
@@ -743,27 +613,12 @@
       "category": "State Grant",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Commercial",
-        "Industrial",
-        "Vehicular"
-      ],
-      "requiresZoningPrefix": [
-        "B",
-        "C",
-        "D",
-        "M",
-        "PMD",
-        "T"
-      ],
-      "zoningFallback": true,
       "grantType": "grant",
       "applicationDates": "Rolling — deadline June 30, 2027; apply through dceo.illinois.gov",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — DCEO Business Attraction Prime Sites grants support large-scale capital investment projects by companies relocating or expanding operations in Illinois with a commitment to significant job creation for Illinois residents. Eligible costs include infrastructure and capital equipment purchases. Rolling applications through June 30, 2027. Apply at dceo.illinois.gov.",
-        "zoningInferred": "Commercial/industrial zoning ({zoning}) suggests DCEO Business Attraction Prime Sites may apply for large-scale relocation or expansion projects with significant job creation. Confirm by selecting a project use.",
         "notApplicable": "Not applicable — Business Attraction Prime Sites is for commercial and industrial business relocations or expansions with large capital investment and job creation commitments."
       },
       "learnMoreUrl": "https://dceo.illinois.gov/aboutdceo/grantopportunities/2608-2023.html"
@@ -774,24 +629,13 @@
       "category": "State Tax Credit",
       "method": "use_based",
       "implement": "now",
-      "requiresCategoryPrefix": [
-        "Residential"
-      ],
-      "requiresZoningPrefix": [
-        "R"
-      ],
-      "minUnits": 7,
       "grantType": "tax_credit",
       "applicationDates": "Active — rolling applications; apply at ihda.org",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — IHDA IAHTC provides a 50% Illinois state tax credit to donors who make qualified contributions (cash, land, or property) to nonprofit affordable housing sponsors. The nonprofit syndicates these credits to generate additional project equity. Applicants must be IHDA-approved nonprofit affordable housing sponsors. Rolling applications at ihda.org.",
-        "potentiallyEligibleGrandfathered": "Potentially eligible — parcel has {unitCount} units in a {zoning} zone (likely grandfathered). IAHTC provides a 50% IL state credit on qualified donations to nonprofit affordable housing sponsors for meaningful-scale projects. Verify nonconforming status.",
-        "zoningInferred": "Residential zoning ({zoning}) suggests IAHTC may apply for affordable housing nonprofit projects with 7+ units. Confirm by selecting a project use.",
-        "notApplicableUnits": "Not applicable — IAHTC requires meaningful affordable housing scale (7+ units); this parcel has {unitCount} unit(s).",
-        "notApplicable": "Not applicable — IAHTC is for nonprofit affordable housing sponsors developing or rehabbing residential properties (7+ units).",
-        "notApplicableZoningCap": "Not applicable as-is — IAHTC targets meaningful affordable housing scale (7+ units), but {zoning} zoning typically allows a maximum of {zoningMax} unit(s). A zoning change, or an existing legal nonconforming building with 7+ units, could still qualify — verify the actual unit count."
+        "notApplicable": "Not applicable — IAHTC is for nonprofit affordable housing sponsors developing or rehabbing residential properties (7+ units)."
       },
       "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/illinois-affordable-housing-tax-credit/"
     }

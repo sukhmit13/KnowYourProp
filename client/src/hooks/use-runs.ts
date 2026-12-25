@@ -667,6 +667,8 @@ export function useMmrpEligibility(lat: number | null | undefined, lon: number |
 
 export interface HubZoneResult {
   eligible: boolean;
+  status: 'yes' | 'no' | 'unknown';
+  detail?: string | null;
   zoneName: string | null;
   source: string;
   lastChecked: string;
@@ -696,6 +698,8 @@ export function useHubZoneEligibility(lat: number | null | undefined, lon: numbe
 
 export interface QctResult {
   eligible: boolean;
+  status: 'yes' | 'no' | 'unknown';
+  detail?: string | null;
   tractFips: string | null;
   source: string;
   lastChecked: string;
@@ -857,15 +861,17 @@ export function useTransitProximity(lat: number | null | undefined, lon: number 
 
 export interface TODStatus {
   inTOD: boolean;
+  unavailable: boolean;
   todType: 'Rail Station' | 'High-Frequency Bus' | null;
   nearestStation: string | null;
   stationType: 'CTA Rail' | 'Metra' | null;
-  busRoute: string | null;
-  busRouteName: string | null;
   distance: number | null;
+  busCorridors: string[];
+  parkingRelief: string | null;
   closestRailStation: { name: string; type: string; distance: number } | null;
-  closestQualifyingBus: { name: string; route: string; routeName: string; distance: number } | null;
-  qualifyingBusRoutes: string[];
+  source: string;
+  sourceUrl: string;
+  lastChecked: string;
 }
 
 export function useTODStatus(lat: number | null | undefined, lon: number | null | undefined) {
@@ -4513,10 +4519,11 @@ export function useIncentivesCheck(
   unitCount?: number | null,
   role?: string | null,
   transactionType?: string | null,
-  isCondo?: boolean
+  isCondo?: boolean,
+  propertyClass?: string | null
 ) {
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'address-grants-v4', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmark, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo],
+    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmark, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
@@ -4525,7 +4532,7 @@ export function useIncentivesCheck(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo }),
+        body: JSON.stringify({ lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
       });
       if (!res.ok) throw new Error('Failed to check incentives');
       return res.json();

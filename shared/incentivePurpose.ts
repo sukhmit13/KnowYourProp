@@ -1,8 +1,6 @@
-export interface IncentivePurpose {
-  role?: string | null;
-  transactionType?: string | null;
-  isCondo?: boolean | null;
-}
+import { ruleOut, type IncentiveContext } from "./incentiveRules";
+
+export type IncentivePurpose = IncentiveContext;
 
 const CONDO_UNIT_INAPPLICABLE_RESIDENTIAL = new Set(["adu", "adopt_landmark", "solar_for_all"]);
 const RENTAL_DEVELOPMENT = new Set(["lihtc", "dda", "qct", "cook_class_9", "ahsap", "aro", "ihda_psh", "ihda_iahtc"]);
@@ -63,5 +61,5 @@ export function incentivePurposeAdjustment(key: string, purpose: IncentivePurpos
       };
     }
   }
-  return undefined;
+  return ruleOut(key, purpose);
 }

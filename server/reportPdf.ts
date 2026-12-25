@@ -20,7 +20,7 @@ import { getZoningInfo } from '@shared/zoningData';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
 import { getNearbySchools, type NearbySchoolsResult, type CpsSchool } from './schoolsNearby';
 import { getCommunityAreaChildcareAccess } from './childcare';
-import { checkIncentives, type CheckResult } from './incentivesChecker';
+import type { CheckResult } from './incentivesChecker';
 import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
 import { fetchPermitHistory, fetchViolationHistory, fetchCrimeStats, fetchCrimeTractRanking } from './permits';
@@ -28,6 +28,8 @@ import { getSBALoans } from './sbaLoans';
 import { getComparableSales, type CompsResult } from './comparableSales';
 import { getAirbnbStats, type AirbnbNeighborhoodStats } from './airbnbStats';
 import { getGroceryAccessByCommunityArea, type GroceryAccessData } from './grocery-stores';
+import { ruleOut } from '@shared/incentiveRules';
+import { BUSINESS_USES } from '@shared/businessUses';
 import { checkTODStatus, type TODStatus } from './transit';
 import { checkNmtcEligibility } from './nmtc';
 import { getUpcomingDevelopments, type UpcomingDevelopment } from './upcomingDevelopments';
@@ -65,7 +67,7 @@ interface GatheredData {
   zoningDescription: string | null;
   communityArea: string | null;
   tifName: string | null;
-  opportunityZone: boolean;
+  opportunityZone: boolean | null;
   tractGeoid: string | null;
   zipCode: string | null;
   pin: string | null;
@@ -157,10 +159,23 @@ async function readGeocodeFromCache(address: string) {
   return (await storage.getGeocodeAnyAge(stripped)) ?? (await storage.getGeocodeAnyAge(cleaned));
 }
 
+/** The project details every incentive rule needs, taken from the saved report. */
+function incentiveContext(run: Run, d: Pick<GatheredData, 'tax' | 'pinDetail'>) {
+  const use = run.lastProjectType ?? null;
+  const propertyClass = d.tax?.propertyClass ?? d.pinDetail?.characteristicsData?.propertyClass ?? null;
+  const units = parseInt(String((run.listingData as any)?.unitCount ?? d.tax?.apartments ?? ''), 10);
+  return {
+    role: run.lastRole ?? null, transactionType: run.lastTransactionType ?? null, projectType: use,
+    projectCategory: BUSINESS_USES.find((b) => b.name === use)?.category ?? null, propertyClass,
+    unitCount: Number.isFinite(units) ? units : null,
+    isCondo: d.pinDetail?.characteristicsData?.isCondo === true || /^299$/.test(String(propertyClass ?? '').replace(/\D/g, '')),
+  };
+}
+
 async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   const d: GatheredData = {
     lat: null, lon: null, zoning: null, zoningName: null, zoningDescription: null,
-    communityArea: null, tifName: null, opportunityZone: false, tractGeoid: null,
+    communityArea: null, tifName: null, opportunityZone: null, tractGeoid: null,
     zipCode: null, pin: null, tax: null, insightHtml: null, insightGeneratedAt: null,
     listing: null, transit: null, schools: null, childcare: null, incentives: null,
     contractors: null, architects: null, demographics: null, languages: null,
@@ -178,7 +193,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     d.zoning = geo.zoning ?? null;
     d.communityArea = geo.communityArea ?? null;
     d.tifName = geo.tifName ?? null;
-    d.opportunityZone = !!geo.opportunityZone;
+    d.opportunityZone = geo.opportunityZone ?? null;
     d.tractGeoid = geo.tractGeoid ?? null;
     d.zipCode = geo.zipCode ?? null;
   }
@@ -224,15 +239,12 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
       new Promise<null>((resolve) => setTimeout(() => { console.error(`[REPORT PDF] ${label} timed out after 25s`); resolve(null); }, 25_000).unref?.()),
     ]).catch((err) => { console.error(`[REPORT PDF] ${label} failed:`, (err as Error).message); return null; });
 
-  const [transit, schools, childcare, incentives, contractors, architects, demographics] = await Promise.all([
+  const [transit, schools, childcare, contractors, architects, demographics] = await Promise.all([
     d.lat != null && d.lon != null
       ? soft((async () => { if (!isTransitInitialized()) await initTransit(); return findNearestTransit(d.lat!, d.lon!, 5); })(), 'transit')
       : null,
     d.lat != null && d.lon != null ? soft(getNearbySchools(d.lat, d.lon), 'schools') : null,
     d.communityArea ? soft(getCommunityAreaChildcareAccess(d.communityArea), 'childcare') : null,
-    d.lat != null && d.lon != null
-      ? soft(checkIncentives({ lat: d.lat, lon: d.lon, tractGeoid: d.tractGeoid, zipCode: d.zipCode, zoningCode: d.zoning }), 'incentives')
-      : null,
     soft(getGeneralContractorRankings(), 'contractors'),
     soft(getArchitectRankings(), 'architects'),
     d.communityArea ? soft(getDemographicTrends(d.communityArea), 'demographics') : null,
@@ -240,7 +252,6 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
-  d.incentives = incentives;
   d.contractors = contractors;
   d.architects = architects;
   d.demographics = demographics;
@@ -273,6 +284,14 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   ]);
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank;
   d.hmda = hmda; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
+  // Same request the web report makes, with the same project details, so both always agree.
+  if (hasGeo) {
+    const purpose = incentiveContext(run, d);
+    d.incentives = (await soft(localApi<{ results: CheckResult[] }>('/api/incentives', {
+      ...purpose, lat: d.lat, lon: d.lon, tractGeoid: d.tractGeoid, zipCode: d.zipCode, zoningCode: d.zoning,
+      isLandmark: (landmark as any)?.isLandmark ?? false,
+    }), 'incentives'))?.results ?? null;
+  }
   d.nmtc = nmtc; d.sbif = sbif; d.mmrp = mmrp; d.lodes = lodes; d.elections = elections; d.traffic = traffic;
   d.developments = developments && ward?.ward
     ? developments.filter((dev) => dev.ward != null && String(dev.ward) === String(ward.ward)).slice(0, 12)
@@ -282,7 +301,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // Local-data reads
   try { if (d.communityArea) d.airbnb = await getAirbnbStats(d.communityArea); } catch (e) { console.error('[REPORT PDF] airbnb failed:', (e as Error).message); }
   try { if (d.communityArea && hasGeo) d.grocery = getGroceryAccessByCommunityArea(d.communityArea, d.lat!, d.lon!); } catch (e) { console.error('[REPORT PDF] grocery failed:', (e as Error).message); }
-  try { if (d.transit) d.tod = checkTODStatus(d.transit as any); } catch (e) { console.error('[REPORT PDF] tod failed:', (e as Error).message); }
+  try { if (d.transit) d.tod = await checkTODStatus(d.lat!, d.lon!, d.transit as any); } catch (e) { console.error('[REPORT PDF] tod failed:', (e as Error).message); }
   try { d.vehicle = getVehicleOwnership(d.communityArea); } catch (e) { console.error('[REPORT PDF] vehicle failed:', (e as Error).message); }
   try { d.seniors = getSeniorsData(d.communityArea); } catch (e) { console.error('[REPORT PDF] seniors failed:', (e as Error).message); }
   if (hasGeo) {
@@ -520,8 +539,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Ward', ward.ward ? `Ward ${ward.ward}` : '—')}
       ${fact('Alderman', ward.alderman ?? '—', ward.aldermanPhone ?? undefined)}
       ${fact('Community area', d.communityArea ?? '—')}
-      ${fact('TIF district', d.tifName ?? 'Not in a TIF district')}
-      ${fact('Opportunity Zone', d.opportunityZone ? 'Yes' : 'No')}
+      ${fact('TIF district', d.tifName ?? "Couldn't check", 'City of Chicago TIF map')}
+      ${fact('Opportunity Zone', d.opportunityZone == null ? "Couldn't check" : d.opportunityZone ? 'Yes' : 'No', 'HUD Opportunity Zone maps')}
       ${fact('Census tract', d.tractGeoid ?? '—')}
     </div>
     <div class="grid3">
@@ -755,19 +774,21 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     sections.push({ title: 'Incentives & Grants', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Incentives &amp; Grants</h2>
-    <p class="body-p">${active.length} program${active.length === 1 ? '' : 's'} available or potentially available at this location; ${manual.length} need${manual.length === 1 ? 's' : ''} project details or a manual check.</p>
+    <p class="body-p">${active.length} program${active.length === 1 ? '' : 's'} available or potentially available at this location; ${manual.length} need${manual.length === 1 ? 's' : ''} one more fact.</p>
     ${active.length ? `<h3 class="sub-h">Available / Potentially Eligible</h3>${active.map((i) => `
     <div class="inc ${i.status === 'in_area' ? 'inc-yes' : 'inc-maybe'}">
       <div class="inc-h"><span class="inc-name">${esc(i.name)}</span>${tag(i.status === 'in_area' ? 'In area' : 'Potentially eligible', i.status === 'in_area' ? 'tg-lv' : 'tg-am')}</div>
       <div class="inc-b">${esc(i.statement)}</div>
+      ${i.source ? `<div class="inc-n">Source: ${esc(i.source.label)}, ${esc(i.source.url)}</div>` : ''}
       ${i.applicationDates ? `<div class="inc-n">Application window: ${esc(i.applicationDates)}</div>` : ''}
     </div>`).join('')}` : ''}
-    ${manual.length ? `<h3 class="sub-h">Needs Project Details / Manual Check</h3>${manual.map((i) => `
+    ${manual.length ? `<h3 class="sub-h">One Thing to Confirm</h3>${manual.map((i) => `
     <div class="inc inc-manual">
       <div class="inc-h"><span class="inc-name">${esc(i.name)}</span></div>
       <div class="inc-b">${esc(i.statement)}</div>
+      ${i.source ? `<div class="inc-n">Source: ${esc(i.source.label)}, ${esc(i.source.url)}</div>` : ''}
     </div>`).join('')}` : ''}
-    ${d.sbif?.sbif ? `<h3 class="sub-h">SBIF (Small Business Improvement Fund)</h3>
+    ${d.sbif?.sbif && !ruleOut('sbif', incentiveContext(run, d)) ? `<h3 class="sub-h">SBIF (Small Business Improvement Fund)</h3>
     <div class="inc ${d.sbif.sbif.authorized ? 'inc-yes' : 'inc-manual'}">
       <div class="inc-h"><span class="inc-name">${esc(d.sbif.sbif.statusLabel ?? (d.sbif.sbif.authorized ? 'Authorized in this TIF' : 'Not currently authorized'))}</span></div>
       ${d.sbif.sbif.notes ? `<div class="inc-b">${esc(d.sbif.sbif.notes)}</div>` : ''}

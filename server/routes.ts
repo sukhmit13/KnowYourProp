@@ -21,7 +21,8 @@ import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
 import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
 import { checkHubZoneEligibility } from "./hubzone";
-import { checkQctEligibility } from "./qct";
+import { getOfficialAreas } from "./officialAreas";
+import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { checkChaOpportunityArea } from "./chaOpportunity";
 import { checkLocationIncentives } from "./locationIncentives";
 import { initTransit, findNearestTransit, isTransitInitialized, checkTODStatus } from "./transit";
@@ -226,7 +227,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pi
   if (geo?.tifName) lines.push(`TIF DISTRICT: ${geo.tifName}`);
   if (geo?.communityArea) lines.push(`COMMUNITY AREA: ${geo.communityArea}`);
   if (geo?.zipCode) lines.push(`ZIP CODE: ${geo.zipCode}`);
-  if (geo) lines.push(`OPPORTUNITY ZONE: ${geo.opportunityZone ? 'Yes' : 'No'}`);
+  if (geo) lines.push(`OPPORTUNITY ZONE: ${geo.opportunityZone == null ? 'could not be checked' : geo.opportunityZone ? 'Yes' : 'No'}`);
 
   // Run fields
   if (run.lastProjectType) lines.push(`SELECTED PROJECT USE: ${run.lastProjectType}`);
@@ -397,8 +398,8 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pi
       } else {
         lines.push(`  Metra: None within 2 miles`);
       }
-      const tod = checkTODStatus(transit);
-      lines.push(`  TOD Eligible: ${tod.inTOD ? `Yes — ${tod.todType} (${tod.nearestStation || tod.busRoute}, ${tod.distance?.toFixed(2)} mi)` : 'No'}`);
+      const tod = await checkTODStatus(lat, lon, transit);
+      lines.push(`  TOD Eligible: ${tod.unavailable ? 'could not be checked' : tod.inTOD ? `Yes, transit-served location on the City zoning map (${tod.todType}). Parking: ${tod.parkingRelief}` : 'No'}`);
     } catch (e) {
       console.error('[EVIDENCE] block failed: transit', e);
       lines.push(
@@ -806,7 +807,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     const sbif = await evaluateSbifEligibility(geo?.tifName ?? null);
     extraLines.push('\nSBIF ELIGIBILITY (Small Business Improvement Fund):');
     if (!sbif.tif.inTif) {
-      extraLines.push('  Not in a TIF district — SBIF requires a TIF location, so this property is not SBIF-eligible.');
+      extraLines.push(geo?.tifName === "Couldn't check" ? '  TIF status could not be checked. Do not state whether SBIF applies.' : '  Not in a TIF district — SBIF requires a TIF location, so this property is not SBIF-eligible.');
     } else {
       extraLines.push(`  TIF District: ${sbif.tif.districtName}`);
       extraLines.push(`  SBIF Status: ${sbif.sbif.statusLabel}${sbif.sbif.authorized ? '' : ' (TIF not currently SBIF-authorized)'}`);
@@ -872,6 +873,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         ? (BUSINESS_USES.find(b => b.name === run.lastProjectType)?.category ?? null)
         : null;
       const official = await checkOfficialLandmarkFlag(glat, glon);
+      const propertyClass = parcel?.characteristicsData?.propertyClass ?? taxEvidence?.propertyClass ?? null;
       const screenResults = await checkIncentives({
         role: run.lastRole,
         transactionType: run.lastTransactionType,
@@ -888,7 +890,20 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         zoningCode: geo?.zoning ?? null,
         unitCount: (run.listingData as any)?.unitCount ?? null,
         isCondo: scope.condoUnitPurchase,
+        propertyClass,
       });
+      const context = {
+        role: run.lastRole, transactionType: run.lastTransactionType, projectType: run.lastProjectType, projectCategory,
+        propertyClass, unitCount: (run.listingData as any)?.unitCount ?? null, isCondo: scope.condoUnitPurchase,
+      };
+      const ruledOut = Object.entries({
+        sbif: 'SBIF', nmtc: 'New Markets Tax Credit', 'enterprise-zone': 'Enterprise Zone', nof: 'Neighborhood Opportunity Fund',
+        cdg: 'Community Development Grant', tif: 'TIF', hubzone: 'HUBZone', qct: 'Qualified Census Tract',
+      }).flatMap(([key, name]) => { const out = incentivePurposeAdjustment(key, context); return out?.state === 3 ? [`${name}: ${out.note}`] : []; });
+      if (ruledOut.length) {
+        extraLines.push('\nPROGRAMS RULED OUT FOR THIS BUYER AND USE (do not present these as opportunities, even if the location qualifies):');
+        for (const line of ruledOut) extraLines.push(`  ${line}`);
+      }
       extraLines.push('\nINCENTIVE PROGRAM SCREENING (automated checker):');
       extraLines.push(`  Screened with project use: ${run.lastProjectType || 'none selected'}${projectCategory ? ` (category: ${projectCategory})` : ''}`);
       const positive = screenResults.filter(r => r.status === 'in_area' || r.status === 'potentially_eligible');
@@ -896,7 +911,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       const reqIssues = screenResults.filter(r => r.isRequirement && (r.status === 'not_in_area' || r.status === 'not_applicable'));
       if (positive.length) {
         for (const r of positive) {
-          extraLines.push(`  [${r.status === 'in_area' ? 'IN AREA' : 'POTENTIALLY ELIGIBLE'}] ${r.name}: ${r.statement}`);
+          extraLines.push(`  [${r.status === 'in_area' ? 'IN AREA' : 'POTENTIALLY ELIGIBLE'}] ${r.name}: ${r.statement}${r.source ? ` (Source: ${r.source.label}, ${r.source.url})` : ''}`);
           if (r.detailColumns) extraLines.push(`  Program conditions and household income limits: ${JSON.stringify(r.detailColumns)}`);
           if (r.key === "homegrown" && r.status === "in_area") {
             const zone = r.statement.match(/\bZone ([AB])\b/)?.[1];
@@ -3953,6 +3968,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           aldermanAttendance: cachedCity === 'philadelphia' ? null : wardInfo.aldermanAttendance,
           aldermanCouncilmaticUrl: cachedCity === 'philadelphia' ? null : wardInfo.aldermanCouncilmaticUrl,
           opportunityZone: cached.opportunityZone,
+          officialAreas: cachedCity === 'philadelphia' ? null : await getOfficialAreas(lat, lon),
           aduZone: cachedCity === 'philadelphia' ? null : (aduResult?.zone || null),
           aduZoneDisplay: cachedCity === 'philadelphia' ? null : (aduResult?.display || null),
           aduZoneLimitations: cachedCity === 'philadelphia' ? null : (aduResult?.limitations || null),
@@ -6074,7 +6090,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       res.json(result);
     } catch (err) {
       console.error('[HUBZone] route error:', err);
-      res.status(500).json({ eligible: false, zoneName: null, source: "SBA HUBZone Certification Map", lastChecked: new Date().toISOString() });
+      res.status(500).json({ eligible: false, status: 'unknown', zoneName: null, source: "SBA HUBZone Certification Map", lastChecked: new Date().toISOString() });
     }
   });
 
@@ -6083,11 +6099,14 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     try {
       const { lat, lon } = req.body;
       if (typeof lat !== 'number' || typeof lon !== 'number') return res.status(400).json({ message: "lat and lon required" });
-      const result = await checkQctEligibility(lat, lon);
-      res.json(result);
+      const { qct } = await getOfficialAreas(lat, lon);
+      res.json({
+        eligible: qct.status === 'yes', status: qct.status, tractFips: qct.name ?? null, detail: qct.detail ?? null,
+        source: qct.source, lastChecked: qct.checkedAt,
+      });
     } catch (err) {
       console.error('[QCT] route error:', err);
-      res.status(500).json({ eligible: false, tractFips: null, source: "HUD Qualified Census Tracts", lastChecked: new Date().toISOString() });
+      res.status(500).json({ eligible: false, status: 'unknown', tractFips: null, source: "HUD Qualified Census Tracts", lastChecked: new Date().toISOString() });
     }
   });
 
@@ -7149,7 +7168,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const transitData = findNearestTransit(lat, lon, 10);
-      const todStatus = checkTODStatus(transitData);
+      const todStatus = await checkTODStatus(lat, lon, transitData);
       res.json(todStatus);
     } catch (err) {
       console.error('TOD status lookup error:', err);
@@ -8393,6 +8412,22 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
   
+  // City TIF outlines, refreshed daily; the bundled copy is only a fallback for drawing the map.
+  let tifLayer: { data: any; until: number } | null = null;
+  const currentTifLayer = async () => {
+    if (tifLayer && tifLayer.until > Date.now()) return tifLayer.data;
+    try {
+      const res = await fetch('https://data.cityofchicago.org/resource/eejr-xtfb.geojson?$limit=1000', { signal: AbortSignal.timeout(15_000) });
+      const data = await res.json();
+      if (!res.ok || !data?.features?.length) throw new Error(`HTTP ${res.status}`);
+      tifLayer = { data, until: Date.now() + 24 * 60 * 60_000 };
+    } catch (err) {
+      console.warn('[TIF] Live map outlines unavailable:', (err as Error).message);
+      tifLayer = { data: tifLayer?.data ?? tifData, until: Date.now() + 5 * 60_000 };
+    }
+    return tifLayer.data;
+  };
+
   // Get TIF polygons by names (for map display)
   app.get('/api/tif-polygons', async (req, res) => {
     try {
@@ -8402,16 +8437,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
       
       const tifNames = names.split(',').map(n => n.trim().toLowerCase());
-      const features: any[] = [];
-      
-      if (tifData?.features) {
-        for (const feature of tifData.features) {
-          const tifName = (feature.properties?.name || feature.properties?.NAME || '').toLowerCase();
-          if (tifNames.includes(tifName)) {
-            features.push(feature);
-          }
-        }
-      }
+      const layer = await currentTifLayer();
+      const features = (layer?.features ?? []).filter((f: any) => tifNames.includes(String(f.properties?.name ?? '').toLowerCase()));
       
       res.json({
         type: 'FeatureCollection',
@@ -10645,7 +10672,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // POST /api/incentives — config-driven eligibility checker
   app.post('/api/incentives', async (req: Request, res: Response) => {
     try {
-      const { lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo } = req.body;
+      const { lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
       if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) {
         return res.status(400).json({ error: 'lat and lon are required numeric values' });
       }
@@ -10662,6 +10689,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         role: typeof role === "string" ? role : null,
         transactionType: typeof transactionType === "string" ? transactionType : null,
         isCondo: isCondo === true,
+        propertyClass: typeof propertyClass === "string" ? propertyClass : null,
         lat: Number(lat),
         lon: Number(lon),
         projectCategory: projectCategory ?? null,

@@ -5,6 +5,7 @@ import { ReportChat } from "@/components/ReportChat";
 import { useLocation } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { PrintHeader } from "@/components/PrintHeader";
+import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { useCompare } from "@/contexts/CompareContext";
 import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useZbaWardSummary, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, usePlacesOfWorship, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -176,6 +177,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const [, setLocation] = useLocation();
   const [selectedProjectType, setSelectedProjectType] = useState<string | null>(initialProjectType || null);
   const geocode = useGeocodeLookup();
+  const { data: savedRun } = useRun(runId);
   const updateProjectType = useUpdateProjectType();
   
   useEffect(() => {
@@ -658,35 +660,40 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 {(() => {
                   const eligibleIncentives: { name: string; detail: string; color: string }[] = [];
                   
-                  if (sbifData?.sbif.authorized && (sbifData.sbif.status === 'open' || sbifData.sbif.status === 'upcoming')) {
+                  const fits = (key: string) => incentivePurposeAdjustment(key, {
+                    role: savedRun?.lastRole, transactionType: savedRun?.lastTransactionType, projectType: selectedProjectType,
+                    projectCategory: businessUsesData?.uses.find(u => u.name === selectedProjectType)?.category ?? null,
+                    propertyClass: propertyTaxData?.propertyClass ?? null,
+                  })?.state !== 3;
+                  if (fits('sbif') && sbifData?.sbif.authorized && (sbifData.sbif.status === 'open' || sbifData.sbif.status === 'upcoming')) {
                     eligibleIncentives.push({
                       name: 'SBIF',
                       detail: sbifData.sbif.statusLabel || 'Eligible',
                       color: ''
                     });
                   }
-                  if (nmtcData?.eligible) {
+                  if (fits('nmtc') && nmtcData?.eligible) {
                     eligibleIncentives.push({
                       name: 'NMTC',
                       detail: nmtcData.distressLabel || 'Likely Eligible',
                       color: ''
                     });
                   }
-                  if (mmrpData?.inMmrpZone) {
+                  if (fits('mmrp') && mmrpData?.inMmrpZone) {
                     eligibleIncentives.push({
                       name: 'MMRP',
                       detail: mmrpData.zoneName || 'Eligible',
                       color: ''
                     });
                   }
-                  if (todData?.inTOD) {
+                  if (fits('tod') && todData?.inTOD) {
                     eligibleIncentives.push({
-                      name: 'TOD',
-                      detail: todData.todType || 'Eligible',
+                      name: 'Transit-Served',
+                      detail: todData.parkingRelief || 'City zoning map',
                       color: ''
                     });
                   }
-                  if (facts?.aduZone) {
+                  if (fits('adu') && facts?.aduZone) {
                     eligibleIncentives.push({
                       name: 'ADU',
                       detail: facts.aduZone === 'Zoning-Eligible'
@@ -1423,12 +1430,12 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <div className={`rounded-lg p-2 text-xs bg-white border border-[#eae8e2]`}>
                     {todData.inTOD ? (
                       <div className="space-y-1">
-                        <span className="font-medium">In TOD Zone</span>
+                        <span className="font-medium">Transit-served location</span>
                         {todData.todType && <p className="text-muted-foreground">{todData.todType}</p>}
                         {todData.nearestStation && <p className="text-muted-foreground truncate">Near: {todData.nearestStation}</p>}
                       </div>
                     ) : (
-                      <span className="text-muted-foreground">Not in TOD zone</span>
+                      <span className="text-muted-foreground">{todData.unavailable ? "Couldn't check" : "Not a transit-served location"}</span>
                     )}
                   </div>
                 ) : (

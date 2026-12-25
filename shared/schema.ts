@@ -1,3 +1,4 @@
+import type { OfficialAreas } from "./officialAreas";
 import type { TaxBillMailing } from "./taxMailing";
 
 import { pgTable, text, serial, integer, boolean, timestamp, numeric, jsonb, primaryKey } from "drizzle-orm/pg-core";
@@ -308,7 +309,9 @@ export interface LocationFacts {
   aldermanYearsInOffice?: string | null;
   aldermanAttendance?: string | null;
   aldermanCouncilmaticUrl?: string | null;
-  opportunityZone: boolean;
+  /** null means the official maps could not be reached */
+  opportunityZone: boolean | null;
+  officialAreas?: OfficialAreas | null;
   /** ADU eligibility zone: 'Zoning-Eligible', an RS pilot-area label, or null/undefined when not eligible */
   aduZone?: string | null;
   aduZoneDisplay?: string | null;

@@ -67,7 +67,7 @@ const SCENARIOS = [
     title: "Violations, an orange tag, and no room to build",
     situation: "You're under contract on a single-family home. The listing looked clean.",
     reveals: [
-      <>Open building-code violations, plus an <b className="font-semibold">orange historic rating</b> — no facade changes without city approval.</>,
+      <>Open building-code violations, plus an <b className="font-semibold">orange historic rating</b>. The City can hold a demolition permit for up to 90 days.</>,
       <>A <b className="font-semibold">maxed-out FAR</b> — the addition you were planning would need a costly zoning variance.</>,
     ],
     stake: (
@@ -89,13 +89,13 @@ const SCENARIOS = [
   {
     num: "Scenario 03",
     tag: "Wrong site for the use",
-    title: "“Perfect for a daycare” — until it isn't",
-    situation: "A storefront looks ideal to open a daycare center.",
+    title: "“Perfect for a tavern” — until it isn't",
+    situation: "A storefront looks ideal to open a neighborhood bar.",
     reveals: [
       <>The use needs a <b className="font-semibold">Special Use Permit</b> — a months-long Zoning Board process and thousands in fees.</>,
     ],
     stake: (
-      <><b className="text-[#141414] font-semibold">Why it matters:</b> knowing up front, you keep looking and <span className="text-[#2f7d3f] font-semibold">find a site zoned for daycare as-of-right</span> — no hearing, no delay. That use-based check is exactly what the report runs when you tell it your plan.</>
+      <><b className="text-[#141414] font-semibold">Why it matters:</b> knowing up front, you keep looking and <span className="text-[#2f7d3f] font-semibold">find a site zoned for a tavern as-of-right</span> — no hearing, no delay. That use-based check is exactly what the report runs when you tell it your plan.</>
     ),
   },
   {
@@ -276,7 +276,7 @@ export default function HowItWorks() {
         {/* Footer */}
         <div className="pt-10 pb-16 text-center">
           <p className="font-jbmono text-[11px] tracking-[0.04em] text-[#8b8a84] uppercase">
-            Chicago, IL · Cook County · © 2025 Know Your Property
+            Chicago, IL · Cook County · © {new Date().getFullYear()} Know Your Property
           </p>
         </div>
 

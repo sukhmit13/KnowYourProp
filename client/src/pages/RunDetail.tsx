@@ -1237,6 +1237,11 @@ function parseTransactionCount(value: unknown): number | null {
   return Number.isFinite(count) && count >= 0 ? count : null;
 }
 
+/** Names the official map an answer came from and when it was checked. */
+function officialSource(area?: { source: string; checkedAt: string } | null): string {
+  return area ? `${area.source}, checked ${new Date(area.checkedAt).toLocaleDateString()}` : "Official map not reached";
+}
+
 export default function RunDetail() {
   const [match, params] = useRoute("/run/:id");
   const [reportMatch, reportParams] = useRoute("/report/:id");
@@ -2166,7 +2171,7 @@ export default function RunDetail() {
   // GIS returns sentinel strings ('Not in TIF District', 'Data not configured') instead of
   // null when the parcel isn't in a TIF — treat those as "no TIF" everywhere downstream.
   const tifDistrictName: string | null =
-    facts?.tifName && facts.tifName !== 'Not in TIF District' && facts.tifName !== 'Data not configured'
+    facts?.tifName && !['Not in TIF District', 'Data not configured', "Couldn't check"].includes(facts.tifName)
       ? facts.tifName
       : null;
 
@@ -2347,7 +2352,7 @@ export default function RunDetail() {
       mmrp: mmrpData?.inMmrpZone ?? false,
       'enterprise-zone': locationIncentivesData?.enterpriseZone?.inZone ?? false,
       nof: nofEligible,
-      'invest-sw': investSwEligible,
+      'invest-sw': false,
       'hubzone': hubzoneData?.eligible ?? false,
       'qct': qctData?.eligible ?? false,
       'cha-opportunity': chaOpportunityData?.isOpportunityArea ?? false,
@@ -2575,6 +2580,7 @@ export default function RunDetail() {
 
   const isCondoUnit = (pinLookupData?.characteristicsData as any)?.isCondo === true
     || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
+  const assessorClass: string | null = String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || '') || null;
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
@@ -2584,7 +2590,8 @@ export default function RunDetail() {
     parcelUnitCount,
     run?.lastRole,
     run?.lastTransactionType,
-    isCondoUnit
+    isCondoUnit,
+    assessorClass
   );
 
   // ── Location incentives: single availability→type hierarchy (rebuild) ──
@@ -2627,9 +2634,9 @@ export default function RunDetail() {
         badge: nmtcPresentation(nmtcData).badge,
         show: true,
       },
-      'opportunity-zone': { state: facts?.opportunityZone ? 0 : 3, type: 2, idx: 2, badge: facts?.opportunityZone ? 'In Opportunity Zone' : 'Not in Zone', show: true },
-      'qct': { state: qctData?.eligible ? 0 : 3, type: 2, idx: 3, badge: qctData?.eligible ? 'QCT Tract' : 'Not Eligible', show: !isCommercialProjectType },
-      'hubzone': { state: hubzoneData?.eligible ? 0 : 3, type: 2, idx: 4, badge: hubzoneData?.eligible ? 'Eligible Tract' : 'Not Eligible', show: isCommercialProjectType },
+      'opportunity-zone': { state: facts?.opportunityZone ? 0 : facts?.opportunityZone == null ? 1 : 3, type: 2, idx: 2, badge: facts?.opportunityZone ? 'In Opportunity Zone' : facts?.opportunityZone == null ? "Couldn't Check" : 'Not in Zone', show: true },
+      'qct': { state: qctData?.status === 'yes' ? 0 : qctData?.status === 'no' ? 3 : 1, type: 2, idx: 3, badge: qctData?.status === 'yes' ? 'QCT Tract' : qctData?.status === 'no' ? 'Not in a QCT' : "Couldn't Check", show: !isCommercialProjectType },
+      'hubzone': { state: hubzoneData?.status === 'yes' ? 0 : hubzoneData?.status === 'no' ? 3 : 1, type: 2, idx: 4, badge: hubzoneData?.status === 'yes' ? 'Eligible Tract' : hubzoneData?.status === 'no' ? 'Not in Zone' : "Couldn't Check", show: isCommercialProjectType },
       'sbif': {
         // Ineligible use → NA. Otherwise: authorized TIF + known project use → likely relevant;
         // authorized TIF (or unverifiable list) without a project use → prompt user to select one.
@@ -2644,11 +2651,11 @@ export default function RunDetail() {
           : sbifData?.sbif?.authorized ? 'Authorized · TIF Open' : 'Verify Manually',
         show: true,
       },
-      'tif': { state: tifDistrictName ? 0 : 3, type: 3, idx: 2, badge: tifDistrictName ? 'In TIF District' : 'No TIF District', show: true },
+      'tif': { state: tifDistrictName ? 0 : facts?.tifName === "Couldn't check" ? 1 : 3, type: 3, idx: 2, badge: tifDistrictName ? 'In TIF District' : facts?.tifName === "Couldn't check" ? "Couldn't Check" : 'No TIF District', show: true },
       'nof': { state: nofEligible ? 0 : 3, type: 3, idx: 3, badge: nofEligible ? 'Eligible Area' : 'Not Eligible', show: true },
-      'invest-sw': { state: investSwEligible ? 0 : 3, type: 3, idx: 4, badge: investSwEligible ? (locationIncentivesData?.investSouthWest?.communityArea ?? 'Eligible Area') : 'Not in Area', show: true },
+      'invest-sw': { state: 3, type: 3, idx: 4, badge: 'Retired by the City', show: true },
       'cdg': { state: cdgEligible ? 1 : 3, type: 3, idx: 5, badge: cdgEligible ? 'Potentially Eligible' : 'Not Eligible', show: true },
-      'tod': { state: todData?.inTOD ? 0 : 3, type: 4, idx: 1, badge: todData?.inTOD ? 'TOD Eligible' : 'Not in TOD', show: true },
+      'tod': { state: todData?.inTOD ? 0 : todData?.unavailable ? 1 : 3, type: 4, idx: 1, badge: todData?.inTOD ? 'Transit-Served' : todData?.unavailable ? "Couldn't Check" : 'Not Transit-Served', show: true },
       'mmrp': { state: mmrpData?.inMmrpZone ? 0 : 3, type: 4, idx: 2, badge: mmrpData?.inMmrpZone ? 'Relevant · NHS Intake Closed' : 'Not in Zone', show: true },
       'cha-opportunity': { state: chaOpportunityData?.isOpportunityArea ? 0 : 3, type: 4, idx: 3, badge: chaOpportunityData?.isOpportunityArea ? 'Opportunity Area' : 'Not Designated', show: true },
       'adu': {
@@ -2660,6 +2667,8 @@ export default function RunDetail() {
     };
     const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
       role: run?.lastRole, transactionType: run?.lastTransactionType, isCondo: isCondoUnit,
+      projectType: selectedProjectType, projectCategory: selectedProjectCategory,
+      propertyClass: assessorClass, unitCount: parcelUnitCount,
     });
     for (const [id, item] of Object.entries(m)) {
       const adjustment = purposeFor(id);
@@ -2672,7 +2681,9 @@ export default function RunDetail() {
     const stateBase = (s: IncState) => (s === 0 ? 1000 : s === 1 ? 2000 : 3000);
     return {
       m,
-      purposeNote: (id: string) => id === "mmrp" && mmrpData?.inMmrpZone
+      purposeNote: (id: string) => id === "invest-sw"
+        ? "The City retired the INVEST South/West name and its program page is gone. Look at the Community Development Grant and Neighborhood Opportunity Fund instead."
+        : id === "mmrp" && mmrpData?.inMmrpZone
         ? [purposeFor(id)?.note, MMRP_INTAKE_NOTICE].filter(Boolean).join(" ")
         : purposeFor(id)?.note,
       counts: {
@@ -3345,7 +3356,7 @@ export default function RunDetail() {
 
     // Programs & incentives
     lines.push(`\nPROGRAMS & INCENTIVES:`);
-    if (todData) lines.push(`  TOD (Transit-Oriented Development): ${todData.inTOD ? `Eligible — ${todData.nearestStation}${todData.stationType ? ` (${todData.stationType})` : ''}${todData.distance ? `, ${todData.distance} mi` : ''}` : 'Not in TOD area'}`);
+    if (todData) lines.push(`  Transit-served location (City zoning map): ${todData.unavailable ? 'could not be checked' : todData.inTOD ? `Yes. Parking: ${todData.parkingRelief}. Extra density is not automatic.` : 'No'}`);
     if (sbifData?.sbif) lines.push(`  SBIF (Small Business Improvement Fund): ${sbifData.sbif.authorized ? `Eligible — ${sbifData.sbif.statusLabel || sbifData.sbif.status}` : 'Not eligible'}`);
     if (nmtcData) lines.push(`  NMTC (New Markets Tax Credit): ${nmtcData.statusLabel}${nmtcData.status === 'qualified' ? ` — ${nmtcData.distressLabel}. Project eligibility requires CDE review.` : ''}`);
     if (mmrpData) lines.push(`  MMRP (Micro Market Recovery Program): ${mmrpData.inMmrpZone ? `In zone${mmrpData.zoneName ? ` — ${mmrpData.zoneName}` : ''}` : 'Not in zone'}`);
@@ -4941,7 +4952,7 @@ export default function RunDetail() {
                   <Building2 className="w-3 h-3" />Opp Zone
                 </div>
                 {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}}>{facts?.opportunityZone ? "Yes" : "No"}</div>
+                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}}>{facts?.opportunityZone == null ? "Couldn't check" : facts.opportunityZone ? "Yes" : "No"}</div>
                 )}
               </div>
               <button
@@ -7182,21 +7193,25 @@ export default function RunDetail() {
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('tif')} variant={"hybrid"} id="print-section-tif" className={incMeta.hiddenCls('tif', naIncOpen)} style={{ order: incMeta.order('tif') }}
                         state={incMeta.state('tif') === 0 ? "good" : incMeta.state('tif') === 1 ? "caution" : "na"}
                         name="TIF District (Tax Increment Financing)" type="Zoning" pill_label={incMeta.badge('tif')}
-                        verdict={tifDistrictName ? <>This parcel is inside the <em>{tifDistrictName}</em> TIF district.</> : 'This parcel is not inside a TIF district.'}
+                        verdict={tifDistrictName ? <>This parcel is inside the <em>{tifDistrictName}</em> TIF district.</> : facts?.tifName === "Couldn't check" ? "The City's TIF map did not respond, so this could not be checked." : 'This parcel is not inside a TIF district.'}
                         verdict_sub={tifDistrictName ? 'TIF districts fund local improvement programs (like SBIF) and can support redevelopment agreements negotiated with the City.' : 'TIF-funded programs (like SBIF) are unavailable here.'}
-                        note={{ icon: 'clock', text: 'TIF status is a geographic fact — specific funding requires a program application or a negotiated agreement.' }}
+                        note={{ icon: 'clock', text: facts?.officialAreas?.tif.expires ? `This district is set to expire on ${facts.officialAreas.tif.expires}. Funding also needs a program application or a negotiated agreement.` : 'TIF status is a geographic fact — specific funding requires a program application or a negotiated agreement.' }}
                         links={[{ label: 'Chicago TIF districts', href: 'https://www.chicago.gov/city/en/depts/dcd/provdrs/tif.html' }]}
-                        source="Chicago DPD" />
+                        source={officialSource(facts?.officialAreas?.tif)} />
 
                     {/* Opportunity Zone card (moved out of the old takeaway list) */}
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('opportunity-zone')} variant={"hybrid"} id="print-section-opportunity-zone" className={incMeta.hiddenCls('opportunity-zone', naIncOpen)} style={{ order: incMeta.order('opportunity-zone') }}
                         state={incMeta.state('opportunity-zone') === 0 ? "good" : incMeta.state('opportunity-zone') === 1 ? "caution" : "na"}
                         name="Federal Opportunity Zone" type="Tax Credit" pill_label={incMeta.badge('opportunity-zone')}
-                        verdict={facts?.opportunityZone ? 'This parcel is inside a federal Opportunity Zone.' : 'This parcel is not inside a federal Opportunity Zone.'}
-                        verdict_sub={facts?.opportunityZone ? 'Investors may defer or reduce capital gains taxes by investing through a Qualified Opportunity Fund.' : 'Opportunity Fund capital gains benefits do not apply here.'}
+                        verdict={facts?.opportunityZone ? 'This parcel is inside a federal Opportunity Zone.' : facts?.opportunityZone == null ? 'The official maps did not respond, so this could not be checked.' : 'This parcel is not inside a federal Opportunity Zone.'}
+                        verdict_sub={facts?.opportunityZone ? <>
+                          {facts.officialAreas?.oz1.status === 'yes' && <>First-round zone. {facts.officialAreas.oz1.detail} </>}
+                          {facts.officialAreas?.oz2.status === 'yes' && <>Second-round zone. {facts.officialAreas.oz2.detail} </>}
+                          The tax benefit goes to investors who invest through a Qualified Opportunity Fund.
+                        </> : undefined}
                         note={{ icon: 'clock', text: 'Benefits accrue to investors via Qualified Opportunity Funds — consult a tax advisor for structuring.' }}
                         links={[{ label: 'Opportunity Zones (IRS)', href: 'https://www.irs.gov/credits-deductions/businesses/opportunity-zones' }]}
-                        source="U.S. Treasury / IRS" />
+                        source={officialSource(facts?.officialAreas?.oz1)} />
 
                     {/* Footer disclaimer */}
                     <p className="text-[11px] text-muted-foreground leading-relaxed border-t pt-3 mt-2" style={{ order: 9999 }}>
@@ -7208,154 +7223,32 @@ export default function RunDetail() {
                     ) : todData ? (
                       <IncentiveCard applicabilityNote={incMeta.purposeNote('tod')} variant={"hybrid"} id="print-section-tod" className={incMeta.hiddenCls('tod', naIncOpen)} style={{ order: incMeta.order('tod') }}
                         state={incMeta.state('tod') === 0 ? "good" : incMeta.state('tod') === 1 ? "caution" : "na"}
-                        name="Transit-Oriented Development (TOD)" type="Zoning" pill_label={incMeta.badge('tod')}
-                        verdict={<span data-testid="text-tod-status">{todData.inTOD ? <>Within TOD Area (<em>{todData.todType}</em>)</> : 'Not in TOD Area'}</span>}
-                        verdict_sub={todData.inTOD ? <>
-                                    Nearest {todData.todType === 'Rail Station' ? 'Station' : 'Stop'}: {todData.nearestStation}
-                                    {todData.stationType && ` (${todData.stationType})`}
-                                    {todData.busRoute && ` - Route ${todData.busRoute}`}
-                                    {todData.distance && ` • ${todData.distance} mi`}
-                                  </> : 'TOD parking waivers and density bonuses do not apply here.'}
+                        name="Transit-Served Location (TOD)" type="Zoning" pill_label={incMeta.badge('tod')}
+                        verdict={<span data-testid="text-tod-status">{todData.unavailable ? "The City's zoning map did not respond, so this could not be checked" : todData.inTOD ? "The City's zoning map marks this as a transit-served location" : "The City's zoning map does not mark this as a transit-served location"}</span>}
+                        verdict_sub={todData.inTOD ? [
+                          todData.nearestStation && `Nearest ${todData.stationType} station: ${todData.nearestStation}${todData.distance != null ? ` (${todData.distance} mi)` : ''}`,
+                          todData.busCorridors.length > 0 && `Bus corridor: ${todData.busCorridors.join(', ')}`,
+                        ].filter(Boolean).join(' · ') : undefined}
+                        keyfacts={todData.inTOD && todData.parkingRelief ? [
+                          { label: 'Parking', value: <span style={{ fontSize: 16 }}>{todData.parkingRelief.startsWith('No') ? 'No minimum' : 'Up to 50% less'}</span>, detail: todData.parkingRelief },
+                        ] : undefined}
                         columns={[
-                          { head: 'Who can apply', items: [
-                            'Property owners developing near qualifying transit',
-                            'Developers seeking reduced parking requirements',
-                            'Residential, commercial, and mixed-use projects',
+                          { head: 'What counts', items: [
+                            'Within half a mile of a CTA or Metra station',
+                            'Within a quarter mile of a bus corridor the City lists',
                           ] },
-                          { head: 'Eligibility', items: [
-                            'Property within 0.25 miles of CTA/Metra rail stations',
-                            'Property within 0.25 miles of high-frequency bus routes (#9, #20, #22, #36, #49, #66, #72, #79, X9)',
-                            'Project must comply with TOD zoning standards',
+                          { head: 'Extra units or height', items: [
+                            'Not automatic. This applies only in some business and commercial districts.',
+                            'It needs a zoning change, a planned development or on-site affordable units.',
+                            'We do not add bonus units to the unit counts in this report.',
                           ] },
                         ]}
+                        note={{ icon: 'clock', text: 'Parking rules come from City ordinance O2025-0015577, in effect since September 25, 2025. Confirm with the Zoning Department before you design around them.' }}
                         links={[
-                          { label: 'TOD Program Details', href: 'https://www.chicago.gov/city/en/depts/dcd/supp_info/tod.html' },
-                          { label: 'Parking Reduction Guidelines', href: 'https://www.chicago.gov/city/en/depts/dcd/supp_info/transit-oriented-development-parking-reductions.html' },
+                          { label: 'City zoning map', href: 'https://gisapps.cityofchicago.org/zoning/' },
+                          { label: 'City transit-oriented development', href: 'https://www.chicago.gov/city/en/sites/equitable-transit-oriented-development/home.html' },
                         ]}
-                        source="City of Chicago DPD">
-                              {/* TOD quantified benefits — only render when eligible */}
-                              {todData.inTOD && (() => {
-                                const todLandSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || coParcelLookupData?.commercialData?.landSf || 0;
-                                const mla = zoningInfo?.minLotAreaPerUnit ?? null;
-                                const hasResidential = zoningInfo?.residentialAllowed ?? false;
-                                const parkingStandard = zoningInfo?.parkingMin;
-                                const maxFAR = zoningInfo?.maxFAR ?? null;
-                                const todBuildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0;
-                                const todStories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || 1;
-
-                                // Floor space analysis
-                                const isCommercialGround = zoningInfo?.category === 'business' || zoningInfo?.category === 'commercial';
-                                const perFloorSqFt = todStories > 0 && todBuildingSqFt > 0 ? Math.round(todBuildingSqFt / todStories) : 0;
-                                const groundFloorSqFt = isCommercialGround ? perFloorSqFt : 0;
-                                const residentialSqFt = todBuildingSqFt > 0 ? Math.max(0, todBuildingSqFt - groundFloorSqFt) : 0;
-                                const remainingFarSqFt = maxFAR && todLandSqFt > 0 && todBuildingSqFt > 0 ? Math.max(0, Math.floor(maxFAR * todLandSqFt - todBuildingSqFt)) : 0;
-
-                                // MLA (lot-area) constraints
-                                const todMla = mla ? mla * 0.5 : null;
-                                const mlaStd = mla && todLandSqFt > 0 ? Math.floor(todLandSqFt / mla) : null;
-                                const mlaTod = todMla && todLandSqFt > 0 ? Math.floor(todLandSqFt / todMla) : null;
-
-                                // Scenario A: Standard units (~500 sq ft building area)
-                                const STD_SQF = 500;
-                                const stdBldgCap = residentialSqFt > 0 ? Math.floor(residentialSqFt / STD_SQF) : null;
-                                const stdWithout = mlaStd !== null && stdBldgCap !== null ? Math.min(mlaStd, stdBldgCap) : mlaStd;
-                                const stdWith = mlaTod !== null && stdBldgCap !== null ? Math.min(mlaTod, stdBldgCap) : mlaTod;
-                                const stdBinding = stdWith !== null && mlaTod !== null && stdWith < mlaTod ? 'building space' : 'MLA';
-
-                                // Scenario B: Efficiency units (~300 sq ft building area)
-                                const EFF_SQF = 300;
-                                const effBldgCap = residentialSqFt > 0 ? Math.floor(residentialSqFt / EFF_SQF) : null;
-                                const effWithout = mlaStd !== null && effBldgCap !== null ? Math.min(mlaStd, effBldgCap) : mlaStd;
-                                const effWith = mlaTod !== null && effBldgCap !== null ? Math.min(mlaTod, effBldgCap) : mlaTod;
-                                const effBinding = effWith !== null && mlaTod !== null && effWith < mlaTod ? 'building space' : 'MLA';
-
-                                const showParking = hasResidential && parkingStandard && parkingStandard !== 'None required';
-                                const showDensity = hasResidential && mla !== null && todLandSqFt > 0 && todBuildingSqFt > 0;
-                                if (!showParking && !showDensity) return null;
-                                return (
-                                  <div className="bg-muted rounded-lg border border-border p-4 space-y-4" data-testid="tod-benefits-panel">
-                                    <p className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Benefits at This Property</p>
-                                    {showParking && (
-                                      <div className="space-y-1">
-                                        <p className="text-xs font-jbmono font-semibold text-muted-foreground uppercase tracking-wider">Parking Minimum</p>
-                                        <div className="flex items-center gap-2 text-sm">
-                                          <span className="text-muted-foreground line-through">{parkingStandard}</span>
-                                          <span className="text-muted-foreground">→</span>
-                                          <span className="font-medium">0 required (TOD waiver)</span>
-                                        </div>
-                                      </div>
-                                    )}
-                                    {showDensity && (
-                                      <div className="space-y-3">
-                                        <div>
-                                          <p className="text-xs font-jbmono font-semibold text-muted-foreground uppercase tracking-wider">Density Bonus — Residential Unit Scenarios</p>
-                                          {isCommercialGround && (
-                                            <p className="text-xs text-muted-foreground mt-0.5">
-                                              Units above ground floor only ({zoningInfo!.code} zone — commercial ground floor assumed). Ground-floor residential conversion would add further capacity.
-                                            </p>
-                                          )}
-                                        </div>
-                                        <div className="grid grid-cols-4 gap-1 text-xs text-muted-foreground pb-1 border-b border-border">
-                                          <div />
-                                          <div className="text-center font-semibold">Without TOD</div>
-                                          <div className="text-center font-semibold">With TOD</div>
-                                          <div className="text-center font-semibold">Constraint</div>
-                                        </div>
-                                        <div className="grid grid-cols-4 gap-1 items-center">
-                                          <div>
-                                            <p className="text-xs font-medium">Standard</p>
-                                            <p className="text-xs text-muted-foreground">~{STD_SQF} sq ft/unit</p>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-sm font-bold" data-testid="tod-std-without">{stdWithout ?? '—'}</span>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-sm font-bold" data-testid="tod-std-with">{stdWith ?? '—'}</span>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-xs text-muted-foreground">{stdBinding}</span>
-                                          </div>
-                                        </div>
-                                        <div className="grid grid-cols-4 gap-1 items-center">
-                                          <div>
-                                            <p className="text-xs font-medium">Efficiency</p>
-                                            <p className="text-xs text-muted-foreground">~{EFF_SQF} sq ft/unit</p>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-sm font-bold" data-testid="tod-eff-without">{effWithout ?? '—'}</span>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-sm font-bold" data-testid="tod-eff-with">{effWith ?? '—'}</span>
-                                          </div>
-                                          <div className="text-center">
-                                            <span className="text-xs text-muted-foreground">{effBinding}</span>
-                                          </div>
-                                        </div>
-                                        <div className="pt-2 border-t border-border space-y-1">
-                                          <p className="text-xs font-jbmono font-semibold text-muted-foreground uppercase tracking-wider">Assumptions</p>
-                                          <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside">
-                                            {residentialSqFt > 0 && (
-                                              <li>
-                                                Residential floor area: ~{residentialSqFt.toLocaleString()} sq ft
-                                                {todBuildingSqFt > 0 && todStories > 0 ? ` (${todBuildingSqFt.toLocaleString()} sq ft ÷ ${todStories} ${todStories === 1 ? 'story' : 'stories'} ≈ ${perFloorSqFt.toLocaleString()} sq ft/floor` : ''}
-                                                {isCommercialGround && perFloorSqFt > 0 ? '; upper floor only — ground floor commercial excluded)' : todBuildingSqFt > 0 && todStories > 0 ? ')' : ''}
-                                              </li>
-                                            )}
-                                            <li>TOD MLA: {mla?.toLocaleString()} → {todMla?.toLocaleString()} sq ft of lot area per unit (50% reduction)</li>
-                                            <li>Standard unit: ~{STD_SQF} sq ft building area; efficiency unit: ~{EFF_SQF} sq ft (Chicago CBC min ~220 sq ft + circulation/bath)</li>
-                                            {remainingFarSqFt > 0 && (
-                                              <li>FAR headroom: {remainingFarSqFt.toLocaleString()} sq ft remaining at {maxFAR}× FAR — not included above</li>
-                                            )}
-                                            <li>Efficiency units permitted in TOD-eligible B/C/R zones (Chicago Zoning Ord. 17-17)</li>
-                                            <li>Subject to setbacks, egress, building code, and city review</li>
-                                          </ul>
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                    </IncentiveCard>
+                        source={`${todData.source}, checked ${new Date(todData.lastChecked).toLocaleDateString()}`} />
                     ) : null}
 
                     {/* SBIF Eligibility */}
@@ -7661,7 +7554,7 @@ export default function RunDetail() {
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('hubzone')} variant={"hybrid"} id="print-section-hubzone" className={incMeta.hiddenCls('hubzone', naIncOpen)} style={{ order: incMeta.order('hubzone') }}
                       state={incMeta.state('hubzone') === 0 ? "good" : incMeta.state('hubzone') === 1 ? "caution" : "na"}
                       name="SBA HUBZone" type="Program" pill_label={incMeta.badge('hubzone')}
-                      verdict={<span data-testid="text-hubzone-status">{isLoadingHubzone ? 'Checking HUBZone status…' : hubzoneData?.eligible ? 'This property is in an SBA HUBZone' : 'This property is not in an SBA HUBZone'}</span>}
+                      verdict={<span data-testid="text-hubzone-status">{isLoadingHubzone ? 'Checking HUBZone status…' : hubzoneData?.status === 'yes' ? 'This property is in an SBA HUBZone' : hubzoneData?.status === 'no' ? 'This property is not in an SBA HUBZone' : "The SBA map did not respond, so this could not be checked"}</span>}
                       verdict_sub={hubzoneData?.zoneName || (hubzoneData?.eligible ? 'The business must also be HUBZone-certified by the SBA and meet employee residency requirements.' : undefined)}
                       keyfacts={hubzoneData?.eligible ? [
                         { label: 'Set-aside contracts', value: <span style={{ fontSize: 16 }}>Federal</span>, detail: 'contracts reserved for HUBZone-certified small businesses' },
@@ -7695,8 +7588,8 @@ export default function RunDetail() {
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('qct')} variant={"hybrid"} id="print-section-qct" className={incMeta.hiddenCls('qct', naIncOpen)} style={{ order: incMeta.order('qct') }}
                       state={incMeta.state('qct') === 0 ? "good" : incMeta.state('qct') === 1 ? "caution" : "na"}
                       name="LIHTC Qualified Census Tract (QCT)" type="Tax Credit" pill_label={incMeta.badge('qct')}
-                      verdict={<span data-testid="text-qct-status">{isLoadingQct ? 'Checking QCT status…' : qctData?.eligible ? 'This property is in a Qualified Census Tract' : 'This property is not in a Qualified Census Tract'}</span>}
-                      verdict_sub={qctData?.tractFips ? <>Tract FIPS: <span className="font-jbmono">{qctData.tractFips}</span></> : undefined}
+                      verdict={<span data-testid="text-qct-status">{isLoadingQct ? 'Checking QCT status…' : qctData?.status === 'yes' ? 'This property is in a Qualified Census Tract' : qctData?.status === 'no' ? 'This property is not in a Qualified Census Tract' : "HUD's map did not respond, so this could not be checked"}</span>}
+                      verdict_sub={qctData?.tractFips ? <>Tract FIPS: <span className="font-jbmono">{qctData.tractFips}</span>{qctData.detail ? ` · ${qctData.detail}` : ''}</> : qctData?.detail ?? undefined}
                       keyfacts={qctData?.eligible ? [
                         { label: 'LIHTC basis boost', value: '30%', detail: 'automatic — no allocation required' },
                         { label: 'CDFI lending', value: <span style={{ fontSize: 16 }}>Priority</span>, detail: 'CDFIs target QCT areas for affordable housing loans' },
@@ -7718,7 +7611,7 @@ export default function RunDetail() {
                       ]}
                       note={{ icon: 'clock', text: 'The QCT basis boost increases the eligible basis for tax credit calculation by 30% without requiring a separate state agency allocation.' }}
                       links={[{ label: 'HUD QCT Dataset', href: 'https://www.huduser.gov/portal/datasets/qct.html' }]}
-                      source={qctData?.source ?? 'HUD Qualified Census Tracts 2024'} />
+                      source={qctData?.source ?? 'HUD Qualified Census Tracts'} />
                     )}
 
                     {/* CHA Opportunity Area */}
@@ -10922,7 +10815,6 @@ export default function RunDetail() {
                               : (!isVacantLand && !unitBulletStories && maxStories && maxStories > 1 && maxFAR && landSqFt > 0 && farStatus !== 'maxed' && farStatus !== 'overbuilt')
                                 ? { totalSqFt: Math.round(landSqFt * maxFAR), stories: maxStories, label: 'max zoning potential' }
                                 : null;
-                          let todUnitBullet = null;
                           if (usedForUnits) {
                             const floorPlate = Math.round(usedForUnits.totalSqFt / usedForUnits.stories);
                             const residentialFloors = Math.max(1, usedForUnits.stories - 1);
@@ -10943,7 +10835,7 @@ export default function RunDetail() {
                             const zoningCode = facts?.zoning ?? 'residential';
                             const needsElevator = usedForUnits.stories >= 5;
                             const elevatorNote = needsElevator ? ' · elevator required' : '';
-                            const asIsPrefix = todData?.inTOD ? 'As-Is - ' : '';
+                            const asIsPrefix = '';
                             if (zoningUnitCap !== null && zoningUnitCap <= 0) {
                               unitBulletMaxUnits = 1;
                               unitBullet = `${asIsPrefix}1 Max Unit: 1BR (~${sqft1br.toLocaleString()} SF) — zoning restricts to 1 unit (${zoningCode}, ${minLotPerUnit?.toLocaleString()} SF/unit min)`;
@@ -10964,27 +10856,6 @@ export default function RunDetail() {
                               unitBullet = `${asIsPrefix}${maxUnits} Max Unit${maxUnits !== 1 ? 's' : ''}: ${fitParts.join(' or ')}${elevatorNote}`;
                             }
 
-                            // TOD density-bonus bullet
-                            if (todData?.inTOD) {
-                              const isRailTOD = todData.todType === 'Rail Station';
-                              const todReduction = isRailTOD ? 0.5 : 0.25;
-                              const todMinLot = minLotPerUnit ? Math.round(minLotPerUnit * (1 - todReduction)) : null;
-                              const todCap = (todMinLot && landSqFt > 0) ? Math.floor(landSqFt / todMinLot) : null;
-                              const sqft0br = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 0)?.medianSqft
-                                ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 0)?.medianSqft
-                                ?? 450;
-                              const todUnits0br = Math.floor(residentialSqFt / sqft0br);
-                              const todUnits1br = Math.floor(residentialSqFt / sqft1br);
-                              const todUnits2br = Math.floor(residentialSqFt / sqft2br);
-                              const todMaxUnits = todCap ?? Math.max(todUnits0br, todUnits1br, todUnits2br);
-                              if (todMaxUnits > 0) {
-                                const todFitParts = [];
-                                if (Math.min(todUnits0br, todMaxUnits) > 0) todFitParts.push(`${Math.min(todUnits0br, todMaxUnits)} × Studio (~${sqft0br.toLocaleString()} SF)`);
-                                if (Math.min(todUnits1br, todMaxUnits) > 0) todFitParts.push(`${Math.min(todUnits1br, todMaxUnits)} × 1BR (~${sqft1br.toLocaleString()} SF)`);
-                                if (Math.min(todUnits2br, todMaxUnits) > 0) todFitParts.push(`${Math.min(todUnits2br, todMaxUnits)} × 2BR (~${sqft2br.toLocaleString()} SF)`);
-                                todUnitBullet = `As-Is TOD - ${todMaxUnits} Max Units: ${todFitParts.join(' or ')}${elevatorNote}`;
-                              }
-                            }
                           }
 
                           // --- Bullets 3–5: Per-bedroom rows (market + HUD floor combined) ---
@@ -11012,7 +10883,7 @@ export default function RunDetail() {
                           const actualBedrooms: number | null = pinLookupData?.characteristicsData?.bedrooms ?? null;
                           // SFH: suppress unit bullet only when max units ≤ 1 (no upside beyond the existing home)
                           // If FAR/lot allows 2+ units, keep the bullet — converting from SFH to multi-unit is real potential
-                          if (isSFH && (unitBulletMaxUnits === null || unitBulletMaxUnits <= 1)) { unitBullet = null; todUnitBullet = null; }
+                          if (isSFH && (unitBulletMaxUnits === null || unitBulletMaxUnits <= 1)) { unitBullet = null; }
                           // FAR-exceeds check: catches both computed farStatus and direct ratio when maxFAR is known
                           const isExceedsFAR = farStatus === 'overbuilt' || (currentFAR !== null && maxFAR !== null && currentFAR > maxFAR);
 
@@ -11145,7 +11016,7 @@ export default function RunDetail() {
                             }
                           }
 
-                          const hasBullets = farBullet || unitBullet || todUnitBullet || aduBullet || br0Bullet || br1Bullet || br2Bullet || br3Bullet || airbnbBullet;
+                          const hasBullets = farBullet || unitBullet || aduBullet || br0Bullet || br1Bullet || br2Bullet || br3Bullet || airbnbBullet;
                           if (!hasBullets) return null;
 
                           function devBold(s: string) {
@@ -11207,11 +11078,6 @@ export default function RunDetail() {
                               {unitBullet && (
                                 <div className="crm-cn n" data-testid="dev-takeaway-units">
                                   <span className="dt" />{devBold(unitBullet)}
-                                </div>
-                              )}
-                              {todUnitBullet && (
-                                <div className="crm-cn n" data-testid="dev-takeaway-tod-units">
-                                  <span className="dt" />{devBold(todUnitBullet)}
                                 </div>
                               )}
                               {aduBullet && (

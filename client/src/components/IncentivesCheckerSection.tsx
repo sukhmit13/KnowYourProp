@@ -12,13 +12,13 @@ export interface CheckResult {
   actionRequired: boolean;
   priority?: string;
   isRequirement?: boolean;
-  zoningInferred?: boolean;
   awaitingProjectType?: boolean;
   grantType?: string;
   applicationDates?: string;
   applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
   learnMoreUrl?: string;
+  source?: { label: string; url: string };
   detailColumns?: Array<{ head: string; items: string[] }>;
   additionalLinks?: Array<{ label: string; href: string }>;
   lenders?: Array<{ name: string; contact: string; phone: string }>;
@@ -67,7 +67,7 @@ function ProgramCard({ result, order, id, className, variant = "current" }: { re
     : "";
   const noteText = [datesText || null, result.actionRequired ? "Requires application / approval — not automatic." : null].filter(Boolean).join(" · ");
   return (
-    <IncentiveCard id={id} order={order} className={className} variant={variant} name={result.name} type={grantTypeLabel(result.grantType || result.category)} state={state} pill_label={checkerBadge(result)} verdict={result.statement} verdict_sub={state === "na" ? "The available location data does not establish eligibility for this program." : undefined} columns={columns} note={noteText ? { icon: datesText ? "calendar" : "clock", text: noteText } : undefined} links={[...(result.learnMoreUrl ? [{ label: "Program info", href: result.learnMoreUrl }] : []), ...(result.additionalLinks || [])]} />
+    <IncentiveCard id={id} order={order} className={className} variant={variant} name={result.name} type={grantTypeLabel(result.grantType || result.category)} state={state} pill_label={checkerBadge(result)} verdict={result.statement} columns={columns} note={noteText ? { icon: datesText ? "calendar" : "clock", text: noteText } : undefined} source={result.source ? `Source: ${result.source.label}` : undefined} links={[...(result.source && result.source.url !== result.learnMoreUrl ? [{ label: `Official source: ${result.source.label}`, href: result.source.url }] : []), ...(result.learnMoreUrl ? [{ label: "Program info", href: result.learnMoreUrl }] : []), ...(result.additionalLinks || [])]} />
   );
 }
 
@@ -97,12 +97,12 @@ function checkerBadge(r: CheckResult): string {
   if (r.applicationAvailability?.state === "closed") return "Not Accepting Applications";
   if (r.applicationAvailability?.state === "funding_exhausted") return "Funds Allotted";
   if (r.applicationAvailability?.state === "renewals_only") return "Renewals Only";
-  if (r.awaitingProjectType) return 'Awaiting Project Use';
+  if (r.awaitingProjectType) return 'Choose a Use to Check';
   if (r.isRequirement) return 'Requirement';
   if (r.status === 'in_area') return 'In Area';
   if (r.status === 'potentially_eligible') return 'Potentially Eligible';
-  if (r.status === 'manual_check') return 'Manual Check';
-  if (r.status === 'data_pending') return 'Pending Data';
+  if (r.status === 'manual_check') return 'One Thing to Confirm';
+  if (r.status === 'data_pending') return "Couldn't Check";
   return 'Not Applicable';
 }
 

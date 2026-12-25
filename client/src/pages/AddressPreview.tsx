@@ -373,7 +373,7 @@ export default function AddressPreview() {
                       <span className="font-display text-sm font-bold uppercase tracking-wider">Opp Zone</span>
                     </div>
                     <div className="font-display font-bold text-base truncate text-background">
-                      {hasGeo ? (geo.opportunityZone ? "Yes" : "No") : "—"}
+                      {!hasGeo || geo.opportunityZone == null ? "—" : geo.opportunityZone ? "Yes" : "No"}
                     </div>
                   </div>
                   <div className="border border-background/20 p-2 flex flex-col items-center justify-center opacity-30">

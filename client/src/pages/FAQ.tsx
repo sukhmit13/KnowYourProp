@@ -58,7 +58,7 @@ const SECTIONS: Section[] = [
       {
         q: "How current is the data?",
         a: (
-          <>We pull from public sources daily, so most data is current within <b className="text-[#141414] font-semibold">24–48 hours</b>. A few sources lag by nature — recorded sales and permit filings can trail <b className="text-[#141414] font-semibold">30–90 days</b> depending on how quickly the county and city post them. When something is time-sensitive, the report flags it.</>
+          <>Zoning, TIF, transit and Opportunity Zone status are checked against the official maps, at most a day old. Other sources update on the agency's own schedule, some only once a year. Recorded sales and permit filings can trail <b className="text-[#141414] font-semibold">30–90 days</b> depending on how quickly the county and city post them. When something is time-sensitive, the report flags it.</>
         ),
       },
       {
@@ -90,7 +90,7 @@ const SECTIONS: Section[] = [
         q: 'Can you tell me I\'m "definitely eligible" for a tax incentive?',
         trust: true,
         a: (
-          <>We tell you which incentive zones a property falls inside — Opportunity Zones, TOD areas, and the like — because that's a matter of public record. Whether you actually <em>qualify</em> depends on your project, your structure, and program rules, so final eligibility is a conversation for a tax advisor. <b className="text-[#141414] font-semibold">We'll show you where to look; we won't guess for you.</b></>
+          <>We tell you which incentive zones a property falls inside — Opportunity Zones, transit-served areas, and the like — because that's a matter of public record. Whether you actually <em>qualify</em> depends on your project, your structure, and program rules, so final eligibility is a conversation for a tax advisor. <b className="text-[#141414] font-semibold">We'll show you where to look; we won't guess for you.</b></>
         ),
       },
       {
@@ -201,7 +201,7 @@ export default function FAQ() {
         {/* Footer */}
         <div className="pt-10 pb-16 text-center">
           <p className="font-jbmono text-[11px] tracking-[0.04em] text-[#8b8a84] uppercase">
-            Chicago, IL · Cook County · © 2025 Know Your Property
+            Chicago, IL · Cook County · © {new Date().getFullYear()} Know Your Property
           </p>
         </div>
 

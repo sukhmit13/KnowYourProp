@@ -286,15 +286,15 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
       ops.addSectionFact("zoning_use", {
         field: "tif_district",
         value: geo.tifName ?? null,
-        display_value: geo.tifName ? String(geo.tifName) : "Not in a TIF district",
+        display_value: geo.tifName ? String(geo.tifName) : "Couldn't check the City's TIF map",
         fact_type: "confirmed_fact",
         verified: true,
         source_ref_ids: [srcGeo],
       });
       ops.addSectionFact("zoning_use", {
         field: "opportunity_zone",
-        value: Boolean(geo.opportunityZone),
-        display_value: geo.opportunityZone ? "Yes — federal Opportunity Zone" : "No",
+        value: geo.opportunityZone ?? null,
+        display_value: geo.opportunityZone == null ? "Couldn't check the official maps" : geo.opportunityZone ? "Yes — federal Opportunity Zone" : "No",
         fact_type: "confirmed_fact",
         verified: true,
         source_ref_ids: [srcGeo],
