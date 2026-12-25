@@ -258,3 +258,45 @@ mtime_ms = 1798148709424
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/8ab5b612-c4c7-4aae-a7ad-f121bf13782a/b85a6443-26ca-4811-b0ab-14d19a3ced4e"
 storage_version_token = "1798148714932160"
 content_type = "image/png"
+
+[[outputs]]
+id = "Z7DKMutka974Rh5IDpX8Z"
+uri = "file://screenshots/print-consultant.jpg"
+type = "image"
+title = "Sample A: Consultant report (portrait)"
+description = "Cover and first page, with section checkboxes. Uses made-up sample data."
+logical_id = "8b100035-5bb6-4a6b-9970-6212046ac555"
+content_hash = "sha256:fa739a89ba8269ad92c0c0baa7b1f7a364710314b714f6fbf1eecd6795c991ae"
+size = 127598
+mtime_ms = 1798162015501
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/8b100035-5bb6-4a6b-9970-6212046ac555/943b1a69-6a21-45c3-9f15-8df57d341bf7"
+storage_version_token = "1798162043658289"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "kG3XodrJsYTEVMtnMcPOk"
+uri = "file://screenshots/print-deck.jpg"
+type = "image"
+title = "Sample B: Pitch deck (landscape)"
+description = "Slide-style layout with section checkboxes. Uses made-up sample data."
+logical_id = "7fad82d2-c8e6-4326-9d9e-ea8655c10859"
+content_hash = "sha256:a0542e994b2c93d2f439ba8dfb3093254009fa2bb67efa71eb1f3a25e9fd86c6"
+size = 217717
+mtime_ms = 1798162016701
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/7fad82d2-c8e6-4326-9d9e-ea8655c10859/e996ec2e-59fd-4461-9401-775d021277c2"
+storage_version_token = "1798162044295997"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "HOcDFV0uU7dDJY_JM2Cog"
+uri = "file://generated-artifacts/print-samples/3644-claremont-print-report.pdf"
+type = "pdf"
+title = "3644 N Claremont: unconnected print PDF"
+description = "7-page document from the app's existing PDF generator, using development data. Several sections show as unavailable."
+logical_id = "e7c6f7f3-9693-4422-b623-41a948505a27"
+content_hash = "sha256:36f3e8feed409ffe1cadea6e810a086eb31c26f6948803c9843bfa84daaef17f"
+size = 213326
+mtime_ms = 1798162031779
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/e7c6f7f3-9693-4422-b623-41a948505a27/ba08dc5a-02e8-4be0-9298-d5f88b946d62"
+storage_version_token = "1798162044827089"
+content_type = "application/pdf"
