@@ -16,8 +16,14 @@ const DAY = 24 * 60 * 60 * 1000;
 const RECENT_SALE_DAYS = 365;
 /** Sites often show the closing some days either side of the deed date. */
 const DEED_SLACK_DAYS = 45;
-/** A for-sale or under-contract answer this old is looked up again when the owner opens the report. */
-export const LISTING_RECHECK_DAYS = 14;
+/** How many days an answer holds before opening the report looks it up again. */
+export const LISTING_FRESH_DAYS: Record<MarketState, number> = {
+  for_sale: 1, for_lease: 1, under_contract: 1, // can change any day
+  not_listed: 7, // could be listed
+  sold: 30, // settled, unless it is put back on the market
+};
+/** How long an on-market answer stands while later lookups find no listing at all. */
+const UNCONFIRMED_DAYS = 14;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** Listing sites give a day, or only a month. Returns the first and last day it could mean. */
@@ -48,14 +54,16 @@ export function marketStatus(snapshot: any, countySales?: Array<{ saleDate?: str
   if (!snapshot?.status) return null;
   const text = String(snapshot.statusLabel ?? "");
   const asking = money(snapshot.listPrice);
+  const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
+  const unconfirmed = snapshot.unconfirmedAt && `not found again on ${shortDay(snapshot.unconfirmedAt)}`;
   const base = { sourceName: snapshot.sourceName ?? null, sourceUrl: snapshot.sourceUrl ?? null, checkedAt: snapshot.checkedAt ?? null };
 
   if (snapshot.status === "active") {
     const lease = /\b(lease|rent)/i.test(text) && !/\bsale\b/i.test(text);
-    return { ...base, state: lease ? "for_lease" : "for_sale", label: lease ? "For lease" : "For sale", detail: asking && `asking ${asking}` };
+    return { ...base, state: lease ? "for_lease" : "for_sale", label: lease ? "For lease" : "For sale", detail: join(asking && `asking ${asking}`, unconfirmed) };
   }
   if (snapshot.status === "pending") {
-    return { ...base, state: "under_contract", label: "Under contract", detail: join(/contingent/i.test(text) && "contingent", asking && `asking ${asking}`) };
+    return { ...base, state: "under_contract", label: "Under contract", detail: join(/contingent/i.test(text) && "contingent", asking && `asking ${asking}`, unconfirmed) };
   }
 
   const sold = snapshot.status === "off_market" ? dateRange(snapshot.soldDate) ?? (/\bsold\b/i.test(text) ? dateRange(text) : null) : null;
@@ -75,8 +83,23 @@ export function marketStatus(snapshot: any, countySales?: Array<{ saleDate?: str
   return { ...base, state: "not_listed", label: "No current listing found", detail: null };
 }
 
-/** Only a property that was on the market can have moved since; a sold or unlisted one is left alone. */
+const lastLooked = (snapshot: any) => Math.max(Date.parse(snapshot?.checkedAt ?? "") || 0, Date.parse(snapshot?.unconfirmedAt ?? "") || 0);
+
 export function listingNeedsRecheck(snapshot: any, now = Date.now()): boolean {
-  if (snapshot?.status !== "active" && snapshot?.status !== "pending") return false;
-  return !(now - Date.parse(snapshot.checkedAt ?? "") < LISTING_RECHECK_DAYS * DAY);
+  const status = marketStatus(snapshot);
+  return !status || now - lastLooked(snapshot) >= LISTING_FRESH_DAYS[status.state] * DAY;
+}
+
+/** The most recently looked-up answer among reports on one address. */
+export const newestListing = (snapshots: any[]) => snapshots.filter(Boolean).sort((x, y) => lastLooked(y) - lastLooked(x))[0] ?? null;
+
+/**
+ * A web search can simply miss a page. One empty search does not erase "Under contract":
+ * the last real answer stays, says it was not found again, and lapses after two weeks.
+ */
+export function reconcileListing<T extends { status: string; checkedAt: string }>(previous: T | null, found: T): T & { unconfirmedAt?: string } {
+  const wasOnMarket = previous?.status === "active" || previous?.status === "pending";
+  if (!previous || !wasOnMarket || found.status !== "not_found") return found;
+  const age = Date.parse(found.checkedAt) - Date.parse(previous.checkedAt);
+  return age < UNCONFIRMED_DAYS * DAY ? { ...previous, unconfirmedAt: found.checkedAt } : found;
 }

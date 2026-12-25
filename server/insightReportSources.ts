@@ -49,7 +49,7 @@ export async function insightListing(run: any, refresh: boolean, save: (id: numb
     return { snapshot: null, error: "Listing lookup recently failed." };
   }
   try {
-    const snapshot = await listingForAddress(run.address, run.id);
+    const snapshot = await listingForAddress(run.address);
     await save(run.id, snapshot);
     return { snapshot, error: null };
   } catch (error) {

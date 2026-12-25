@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listingNeedsRecheck, marketStatus } from "../shared/marketStatus";
+import { listingNeedsRecheck, marketStatus, newestListing, reconcileListing } from "../shared/marketStatus";
 
 const now = Date.parse("2026-12-25T12:00:00Z");
 const snap = (s: object) => ({ statusLabel: "", checkedAt: "2026-12-24T12:00:00Z", sourceName: "Redfin", ...s });
@@ -32,9 +32,28 @@ test("old sales, withdrawn listings and impossible dates are not called sold", (
   assert.equal(marketStatus(null), null);
 });
 
-test("only an on-market answer older than two weeks is looked up again", () => {
-  const old = "2026-12-01T00:00:00Z";
-  assert.equal(listingNeedsRecheck({ status: "pending", checkedAt: old }, now), true);
-  assert.equal(listingNeedsRecheck({ status: "active", checkedAt: "2026-12-20T00:00:00Z" }, now), false);
-  assert.equal(listingNeedsRecheck({ status: "off_market", checkedAt: old }, now), false);
+test("on-market answers are looked up again daily, others less often", () => {
+  const days = (n: number) => new Date(now - n * 864e5).toISOString();
+  const due = (s: object, n: number) => listingNeedsRecheck(snap({ ...s, checkedAt: days(n) }), now);
+  for (const status of ["active", "pending"]) {
+    assert.equal(due({ status }, 0.5), false);
+    assert.equal(due({ status }, 1), true);
+  }
+  assert.equal(due({ status: "not_found" }, 6), false);
+  assert.equal(due({ status: "not_found" }, 7), true);
+  assert.equal(due({ status: "off_market", soldDate: "2026-11-01" }, 20), false);
+  assert.equal(due({ status: "off_market", soldDate: "2026-11-01" }, 30), true);
+});
+
+test("one empty search does not erase an on-market status, but two weeks of them do", () => {
+  const was = snap({ status: "pending", listPrice: 625000, checkedAt: "2026-12-20T18:00:00Z" }) as any;
+  const kept = reconcileListing(was, { status: "not_found", checkedAt: "2026-12-25T11:00:00Z" } as any);
+  assert.equal(marketStatus(kept, [], now)!.label, "Under contract");
+  assert.equal(marketStatus(kept, [], now)!.detail, "asking $625,000 · not found again on Dec 25");
+  assert.equal(listingNeedsRecheck(kept, now), false, "the empty search counts as today's look");
+  assert.equal(reconcileListing(kept, { status: "not_found", checkedAt: "2027-01-04T11:00:00Z" } as any).status, "not_found");
+  assert.equal(reconcileListing(kept, { status: "off_market", checkedAt: "2026-12-26T11:00:00Z" } as any).status, "off_market");
+  const again = reconcileListing(kept, { status: "active", checkedAt: "2026-12-26T11:00:00Z" } as any);
+  assert.equal(again.unconfirmedAt, undefined);
+  assert.equal(newestListing([null, was, kept]), kept);
 });

@@ -1767,7 +1767,7 @@ export async function registerRoutes(
     }
     try {
       const { listingForAddress } = await import('./listingLookup.js');
-      const snapshot = await listingForAddress(run.address, run.id, force);
+      const snapshot = await listingForAddress(run.address, force);
       await storage.updateRunListingSnapshot(run.id, snapshot);
       listingSnapshotLastRun.set(run.id, Date.now());
       return res.json(snapshot);

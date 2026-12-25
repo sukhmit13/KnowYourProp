@@ -4310,7 +4310,7 @@ export default function RunDetail() {
   const listingWrongChecks = listingChecks.filter((check) => check.result === "wrong");
   const listingDiffersChecks = listingChecks.filter((check) => check.result === "differs");
   const listingMaterialCheck = listingWrongChecks[0] ?? listingDiffersChecks[0] ?? null;
-  const listingTakeaway = listingChecking ? (
+  const listingTakeaway = listingChecking && !listingSnapshot ? (
     <Skeleton className="h-4 w-64" data-testid="listing-takeaway-skeleton" />
   ) : listingNeverChecked ? (
     "The listing lookup starts automatically when this report is unlocked."
@@ -4333,7 +4333,7 @@ export default function RunDetail() {
   ) : (
     "Live listing status for this address — price, status and terms."
   );
-  const listingBadge = listingStillChecking || !listingSnapshot
+  const listingBadge = !listingSnapshot
     ? undefined
     : listingSnapshot.status === "not_found"
       ? "UNLISTED"
@@ -4494,7 +4494,7 @@ export default function RunDetail() {
     businessLicenses: { loading: isLoadingBizLicenseHistory, hasData: !!bizLicenseHistoryData, emptyLabel: "Status not verified" },
     valuation: { hasData: true, label: valuationMetricBadge, emptyLabel: "Inputs needed" },
     listing: {
-      loading: listingChecking, checked: !listingNeverChecked, error: isListingSnapshotError || generateListingSnapshot.isError,
+      loading: listingChecking && !listingSnapshot, checked: !listingNeverChecked, error: isListingSnapshotError || generateListingSnapshot.isError,
       hasData: !!listingSnapshot, emptyLabel: "Listed · Checks incomplete",
     },
     countyRecord: {
@@ -5900,7 +5900,7 @@ export default function RunDetail() {
                       </div>
                     )}
 
-                    {generateListingSnapshot.isPending && (
+                    {generateListingSnapshot.isPending && !listingSnapshot && (
                       <div className="space-y-3">
                         <p className="text-sm text-muted-foreground flex items-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" /> Searching listing sites for this address…</p>
                         <Skeleton className="h-6 w-2/3" />
@@ -5909,7 +5909,7 @@ export default function RunDetail() {
                       </div>
                     )}
 
-                    {listingSnapshot && !generateListingSnapshot.isPending && (() => {
+                    {listingSnapshot && (() => {
                       const violationDates = ((violationsData as any)?.violations ?? [])
                         .map((violation: any) => new Date(violation.violationDate || violation.date || violation.openDate).getTime())
                         .filter((time: number) => Number.isFinite(time));
@@ -5965,7 +5965,7 @@ export default function RunDetail() {
                             {market?.detail && <span>{market.detail}</span>}
                             <span><b>Seller-side listing claims</b>{listingSnapshot.listedDate ? ` · listed ${listingSnapshot.listedDate}` : ''} · checked {checkedDate}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
-                            <button type="button" className="rc no-print" onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">Re-check now</button>
+                            <button type="button" className="rc no-print" disabled={listingChecking} onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">{listingChecking ? "Checking…" : "Re-check now"}</button>
                           </div>
 
                            {listingSnapshot.status === 'not_found' ? (
