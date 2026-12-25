@@ -140,8 +140,8 @@ export async function fetchGooglePlacesData(
 
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) {
-    console.log('[GPLACES] No GOOGLE_PLACES_API_KEY — returning empty');
-    return empty();
+    // A search that never ran must not look like a search that found nothing.
+    throw new Error('Google Maps search is not configured');
   }
 
   const cache = loadCache();
@@ -172,8 +172,7 @@ export async function fetchGooglePlacesData(
 
     const { status, results } = resp.data;
     if (status !== 'OK' && status !== 'ZERO_RESULTS') {
-      console.error(`[GPLACES] API returned status: ${status}`);
-      return empty();
+      throw new Error(`Google Maps replied ${status}`);
     }
 
     const items = results ?? [];
@@ -185,6 +184,6 @@ export async function fetchGooglePlacesData(
   } catch (err: any) {
     const msg = err.response?.data?.error_message ?? err.message;
     console.error(`[GPLACES] API error: ${msg}`);
-    return empty();
+    throw new Error('Google Maps search failed');
   }
 }

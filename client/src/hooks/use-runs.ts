@@ -3813,7 +3813,7 @@ export function useGooglePlaces(
     },
     staleTime: 0,
     refetchInterval: (query: any) =>
-      (!query.state.data || query.state.data.status === 'pending') ? 20000 : false,
+      query.state.status !== 'error' && (!query.state.data || query.state.data.status === 'pending') ? 20000 : false,
     refetchOnWindowFocus: false,
   });
 }

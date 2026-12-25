@@ -9478,7 +9478,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json(result);
       }
       // Multiple terms — parallel searches, merge + deduplicate
-      const results = await Promise.all(terms.map((t: string) => fetchGooglePlacesData(lat, lon, t)));
+      const settled = await Promise.allSettled(terms.map((t: string) => fetchGooglePlacesData(lat, lon, t)));
+      const results = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+      if (results.length < settled.length && !results.some((r) => r.count > 0)) throw new Error('Google Maps search failed');
       const seen = new Set<string>();
       const merged: any[] = [];
       for (const r of results) {
