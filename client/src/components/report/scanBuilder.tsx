@@ -88,6 +88,8 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     ? { takeaway: <>Your project is <em>allowed by right</em> — no variance needed.</>, verdict: { tone: "good", label: "By-right" } }
     : perm === "special_use"
       ? { takeaway: <>Your project needs <em>Special Use approval</em>.</>, verdict: { tone: "attention", label: "Special use" } }
+    : perm === "conditional"
+      ? { takeaway: <>Your project <em>depends on conditions</em> in this district.</>, verdict: { tone: "attention", label: "Check conditions" } }
       : { takeaway: <>Your project likely needs a <em>rezoning</em>.</>, verdict: { tone: "attention", label: "Rezone" } };
 
   // 4 · Ownership & Title — the same priority used inside the section.

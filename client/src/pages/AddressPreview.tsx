@@ -757,23 +757,23 @@ export default function AddressPreview() {
                           <div className="kyp-cxtiles">
                             <div className="kyp-cxtile">
                               <div className="l">Max FAR</div>
-                              <div className="n">{zoningInfo.maxFAR || 'None'}</div>
-                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'not specified'}</div>
+                              <div className="n">{zoningInfo.maxFAR || '—'}</div>
+                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile dark">
                               <div className="l">Max Height</div>
-                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : 'None'}</div>
-                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'not specified'}</div>
+                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : '—'}</div>
+                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile slate">
                               <div className="l">Parking</div>
-                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : 'None'}</div>
-                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'not specified'}</div>
+                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : '—'}</div>
+                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile slate">
                               <div className="l">Min Lot Area</div>
-                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : 'None'}</div>
-                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'not specified'}</div>
+                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : '—'}</div>
+                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'check the zoning code'}</div>
                             </div>
                           </div>
                           {zoningInfo.allowedUses?.length > 0 && (
@@ -793,7 +793,7 @@ export default function AddressPreview() {
                             ))}
                           </div>
                           <div className="kyp-cxfoot">
-                            Data may not reflect recent rezonings.{' '}
+                            Base limits from the Chicago Zoning Ordinance, Title 17. Overlays and bonuses may apply. Data may not reflect recent rezonings.{' '}
                             <a href="https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning" target="_blank" rel="noopener noreferrer">Verify on the official map</a>
                             {geo.tractGeoid ? <> — search by <span className="pin">{geo.tractGeoid}</span></> : ''}
                           </div>

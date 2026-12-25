@@ -19,9 +19,10 @@ const COMMUNITY_AREA_FIELD = 'community';
 const WARD_ID_FIELD = 'ward_id';
 
 // Chicago Zoning API Configuration
-const CHICAGO_ZONING_API_URL = 'https://gisapps.chicago.gov/arcgis/rest/services/ExternalApps/Zoning_update/MapServer/15/query';
+const CHICAGO_ZONING_API_URL = 'https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/Zoning/MapServer/1/query';
 const COOK_COUNTY_ASSESSOR_API = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
 const ZONING_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+const ZONING_FALLBACK_TTL_MS = 10 * 60 * 1000; // retry the live map soon after using the saved copy
 
 // Parcel centroid cache (address -> {lat, lon})
 interface ParcelCentroid {
@@ -197,7 +198,7 @@ async function getZoningWithCache(lat: number, lon: number, point: Feature<Point
           zoneType: null,
           ordinanceDate: null,
           updateTimestamp: null,
-          cachedAt: Date.now()
+          cachedAt: Date.now() - ZONING_CACHE_TTL_MS + ZONING_FALLBACK_TTL_MS
         };
         zoningCache.set(cacheKey, entry);
         return zoneClass;

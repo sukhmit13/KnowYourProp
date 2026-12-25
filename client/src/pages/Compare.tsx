@@ -215,7 +215,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: cannabisData, isLoading: isLoadingCannabis } = useCannabisDispensariesByZip(isCannabis ? facts?.zipCode : undefined, isCannabis);
   
   const wardNumber = facts?.ward ? parseInt(facts.ward.replace(/\D/g, ''), 10) : null;
-  const requiresZoningChange = compatibility && compatibility.permission !== 'permitted';
+  const requiresZoningChange = compatibility && !['permitted', 'conditional'].includes(compatibility.permission);
   const { data: zbaWardData, isLoading: isLoadingZba } = useZbaWardSummary(requiresZoningChange && wardNumber ? wardNumber : null);
   
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
@@ -550,6 +550,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 <div className={`rounded-lg p-2 flex items-center gap-2 border ${
                   !selectedProjectType ? 'bg-white border-[#eae8e2]' :
                   compatibility?.permission === 'permitted' ? 'bg-green-50 border-green-300' :
+                  compatibility?.permission === 'conditional' ? 'bg-orange-50 border-orange-300' :
                   'bg-red-50 border-red-300'
                 }`}>
                   {!selectedProjectType ? (
@@ -558,6 +559,11 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     <>
                       <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
                       <span className="text-xs font-medium text-green-700">Permitted</span>
+                    </>
+                  ) : compatibility?.permission === 'conditional' ? (
+                    <>
+                      <AlertTriangle className="w-4 h-4 text-orange-700 shrink-0" />
+                      <span className="text-xs font-medium text-orange-800">Check conditions. {compatibility.message}</span>
                     </>
                   ) : compatibility?.permission === 'special_use' ? (
                     <>

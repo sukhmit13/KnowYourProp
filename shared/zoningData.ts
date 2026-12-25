@@ -1,4 +1,5 @@
 import type { ZoningInfo } from './schema';
+import { ZONING_LIMITS } from './zoningLimits';
 
 export const CHICAGO_ZONING_DATA: Record<string, ZoningInfo> = {
   'RS-1': {
@@ -407,6 +408,62 @@ export const CHICAGO_ZONING_DATA: Record<string, ZoningInfo> = {
     commercialAllowed: true,
     industrialAllowed: false,
   },
+  'C3-1': {
+    code: 'C3-1',
+    name: 'Commercial, Manufacturing and Employment',
+    category: 'commercial',
+    description: 'Commercial and light industrial uses, no housing',
+    allowedUses: ['Retail', 'Restaurants', 'Offices', 'Light manufacturing', 'Warehouses', 'Auto repair'],
+    maxFAR: null,
+    maxHeight: null,
+    parkingMin: '',
+    minLotAreaPerUnit: null,
+    residentialAllowed: false,
+    commercialAllowed: true,
+    industrialAllowed: true,
+  },
+  'DR-3': {
+    code: 'DR-3',
+    name: 'Downtown Residential',
+    category: 'downtown',
+    description: 'Downtown housing',
+    allowedUses: ['Multi-unit residential buildings', 'Townhouses', 'Two-flats', 'Detached homes', 'Daycare', 'Religious assembly'],
+    maxFAR: null,
+    maxHeight: null,
+    parkingMin: '',
+    minLotAreaPerUnit: null,
+    residentialAllowed: true,
+    commercialAllowed: false,
+    industrialAllowed: false,
+  },
+  'DS-3': {
+    code: 'DS-3',
+    name: 'Downtown Service',
+    category: 'downtown',
+    description: 'Commercial and service uses that support downtown, no housing',
+    allowedUses: ['Retail', 'Restaurants', 'Offices', 'Hotels', 'Light manufacturing', 'Warehouses', 'Auto repair'],
+    maxFAR: null,
+    maxHeight: null,
+    parkingMin: '',
+    minLotAreaPerUnit: null,
+    residentialAllowed: false,
+    commercialAllowed: true,
+    industrialAllowed: true,
+  },
+  'T': {
+    code: 'T',
+    name: 'Transportation',
+    category: 'special',
+    description: 'Transportation corridors, such as rail lines',
+    allowedUses: ['Check the zoning code for allowed uses'],
+    maxFAR: null,
+    maxHeight: null,
+    parkingMin: '',
+    minLotAreaPerUnit: null,
+    residentialAllowed: false,
+    commercialAllowed: false,
+    industrialAllowed: false,
+  },
   'POS-1': {
     code: 'POS-1',
     name: 'Parks and Open Space',
@@ -439,24 +496,28 @@ export const CHICAGO_ZONING_DATA: Record<string, ZoningInfo> = {
 
 export function getZoningInfo(code: string): ZoningInfo | null {
   if (!code) return null;
-  
-  const normalizedCode = code.toUpperCase().trim();
-  
-  if (CHICAGO_ZONING_DATA[normalizedCode]) {
-    return CHICAGO_ZONING_DATA[normalizedCode];
+  // The city map has a few codes written without the dash, such as "RM5.5".
+  const normalized = code.toUpperCase().trim().replace(/^(RS|RT|RM|DX|DC|DR|DS)(\d)/, '$1-$2');
+  const limits = ZONING_LIMITS[normalized];
+  const exact = CHICAGO_ZONING_DATA[normalized];
+  if (exact) {
+    return limits ? { ...exact, maxFAR: limits.far, minLotAreaPerUnit: limits.lotAreaPerUnit } : exact;
   }
-  
-  const baseCode = normalizedCode.replace(/-\d+$/, '');
-  const matchingCodes = Object.keys(CHICAGO_ZONING_DATA).filter(k => k.startsWith(baseCode));
-  
-  if (matchingCodes.length > 0) {
-    const template = CHICAGO_ZONING_DATA[matchingCodes[0]];
-    return {
-      ...template,
-      code: normalizedCode,
-      name: template.name,
-    };
+
+  if (/^PD\b|^PD\d/.test(normalized)) return { ...CHICAGO_ZONING_DATA.PD, code: normalized }; // e.g. "PD 1609"
+  if (normalized.startsWith('PMD')) {
+    return { ...CHICAGO_ZONING_DATA['PMD-2'], code: normalized, description: 'Planned Manufacturing District. Rules vary by district.', parkingMin: '' };
   }
-  
-  return null;
+  const family = normalized.split('-')[0];
+  const sibling = Object.keys(CHICAGO_ZONING_DATA).find(k => k.startsWith(`${family}-`));
+  if (!sibling) return null;
+  // Uses are shared across a family. Bulk limits are NOT: never copy them from a sibling.
+  return {
+    ...CHICAGO_ZONING_DATA[sibling],
+    code: normalized,
+    maxFAR: limits?.far ?? null,
+    minLotAreaPerUnit: limits?.lotAreaPerUnit ?? null,
+    maxHeight: null,
+    parkingMin: '',
+  };
 }

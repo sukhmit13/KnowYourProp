@@ -2935,7 +2935,7 @@ export default function RunDetail() {
     return compatibility;
   })();
 
-  const requiresZoningChange = !!effectiveCompatibility && effectiveCompatibility.permission !== 'permitted';
+  const requiresZoningChange = !!effectiveCompatibility && !['permitted', 'conditional'].includes(effectiveCompatibility.permission);
 
   // Auto-open the nested ZBA history when the selected use isn't as-of-right
   useEffect(() => {
@@ -4338,6 +4338,8 @@ export default function RunDetail() {
       ? `A ${selectedProjectType} is allowed by right in ${facts?.zoning}.`
       : zoningPermission === 'special_use'
         ? `A ${selectedProjectType} needs Special Use approval in ${facts?.zoning} — a ZBA hearing, not a rezoning.`
+        : zoningPermission === 'conditional'
+        ? effectiveCompatibility?.message ?? ''
         : `A ${selectedProjectType} is not allowed in ${facts?.zoning} — it needs a City Council map amendment.`;
   // Only replace findings during the initial fetch, not a refresh with cached data.
   const checkingHeaders: Record<string, boolean> = {
@@ -4525,7 +4527,7 @@ export default function RunDetail() {
     const verdict: "good" | "watch" | "context" =
       scan?.verdict?.tone === "good" ? "good" : scan?.verdict?.tone === "attention" ? "watch" : "context";
     const checking = checkingHeaders[rowId] === true;
-    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission ? 'REZONING' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
+    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'REZONING' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
     const fallbackBadge = fallbackSummaryBadge(headerFallbackStates[rowId]);
     const pos = accOrder.indexOf(rowId);
     return {
@@ -5239,23 +5241,23 @@ export default function RunDetail() {
                           <div className="kyp-cxtiles">
                             <div className="kyp-cxtile">
                               <div className="l">Max FAR</div>
-                              <div className="n">{zoningInfo.maxFAR || 'None'}</div>
-                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'not specified'}</div>
+                              <div className="n">{zoningInfo.maxFAR || '—'}</div>
+                              <div className="s">{zoningInfo.maxFAR ? 'floor-area ratio' : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile dark">
                               <div className="l">Max Height</div>
-                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : 'None'}</div>
-                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'not specified'}</div>
+                              <div className="n">{zoningInfo.maxHeight ? heightTile(zoningInfo.maxHeight).n : '—'}</div>
+                              <div className="s">{zoningInfo.maxHeight ? (heightTile(zoningInfo.maxHeight).sub || 'max height') : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile slate">
                               <div className="l">Parking</div>
-                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : 'None'}</div>
-                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'not specified'}</div>
+                              <div className="n">{zoningInfo.parkingMin ? parkingTile(zoningInfo.parkingMin).n : '—'}</div>
+                              <div className="s">{zoningInfo.parkingMin ? (parkingTile(zoningInfo.parkingMin).sub || 'minimum') : 'check the zoning code'}</div>
                             </div>
                             <div className="kyp-cxtile slate">
                               <div className="l">Min Lot Area</div>
-                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : 'None'}</div>
-                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'not specified'}</div>
+                              <div className="n">{zoningInfo.minLotAreaPerUnit != null ? zoningInfo.minLotAreaPerUnit.toLocaleString() : '—'}</div>
+                              <div className="s">{zoningInfo.minLotAreaPerUnit != null ? 'sq ft per unit' : 'check the zoning code'}</div>
                             </div>
                           </div>
                           {zoningInfo.allowedUses.length > 0 && (
@@ -5275,7 +5277,7 @@ export default function RunDetail() {
                             ))}
                           </div>
                           <div className="kyp-src kyp-cxfoot">
-                            Data may not reflect recent rezonings.{' '}
+                            Base limits from the <a href="https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750" target="_blank" rel="noopener noreferrer">Chicago Zoning Ordinance, Title 17</a>. Overlays and bonuses may apply. Data may not reflect recent rezonings.{' '}
                             <a href="https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning" target="_blank" rel="noopener noreferrer">Verify on the official map</a>
                             {' '}— search by {submittedPin ? (
                               <span className="pin">{submittedPin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5')}</span>
@@ -5469,14 +5471,14 @@ export default function RunDetail() {
                     return (
                       <>
                         <div className="kyp-blocks">
-                          <div className={`kyp-block ${permission === 'permitted' ? 'grn' : permission === 'special_use' ? 'orange' : 'red'}`}>
-                            <div className="bv">{permission === 'permitted' ? 'By right' : permission === 'special_use' ? 'Special use' : 'Rezoning'}</div>
-                            <div><div className="bl">Zoning check</div><div className="bd">{permission === 'permitted' ? 'No ZBA hearing, no City Council' : permission === 'special_use' ? 'Zoning Board of Appeals' : 'City Council, not the ZBA'}</div></div>
+                          <div className={`kyp-block ${permission === 'permitted' ? 'grn' : permission === 'special_use' || permission === 'conditional' ? 'orange' : 'red'}`}>
+                            <div className="bv">{permission === 'permitted' ? 'By right' : permission === 'special_use' ? 'Special use' : permission === 'conditional' ? 'Check conditions' : 'Rezoning'}</div>
+                            <div><div className="bl">Zoning check</div><div className="bd">{permission === 'permitted' ? 'No ZBA hearing, no City Council' : permission === 'special_use' ? 'Zoning Board of Appeals' : permission === 'conditional' ? 'The answer depends on the details' : 'City Council, not the ZBA'}</div></div>
                           </div>
-                          <div className="kyp-block ind"><div className="bv">{zone}</div><div><div className="bl">Zoning district</div><div className="bd">{permission === 'permitted' || permission === 'special_use' ? 'Use listed in this district' : 'Use not listed in this district'}</div></div></div>
+                          <div className="kyp-block ind"><div className="bv">{zone}</div><div><div className="bl">Zoning district</div><div className="bd">{permission === 'permitted' || permission === 'special_use' ? 'Use listed in this district' : permission === 'conditional' ? 'Confirm with the ordinance' : 'Use not listed in this district'}</div></div></div>
                           <div className="kyp-block dark">
-                            <div className="bv">{permission === 'permitted' ? nearbyCount : zbaWardData?.totalCases ?? '—'}</div>
-                            <div><div className="bl">{permission === 'permitted' ? 'Same use within ½ mi' : `Ward ${wardNumber ?? '—'} · last 5 years`}</div><div className="bd">{permission === 'permitted' ? `${selectedProjectType} · Google Maps` : 'Zoning cases on public record'}</div></div>
+                            <div className="bv">{permission === 'permitted' || permission === 'conditional' ? nearbyCount : zbaWardData?.totalCases ?? '—'}</div>
+                            <div><div className="bl">{permission === 'permitted' || permission === 'conditional' ? 'Same use within ½ mi' : `Ward ${wardNumber ?? '—'} · last 5 years`}</div><div className="bd">{permission === 'permitted' || permission === 'conditional' ? `${selectedProjectType} · Google Maps` : 'Zoning cases on public record'}</div></div>
                           </div>
                         </div>
                         <KypSubhead subsection={1}><span className="lbl">The ruling</span><span className="ct">{selectedProjectType}</span></KypSubhead>
@@ -5501,6 +5503,15 @@ export default function RunDetail() {
                               <div className="r y"><span className="m">✓</span><span>No ZBA hearing or City Council zoning approval needed.</span></div>
                               {!isAduProjectType && useLicenseChip(selectedProjectType) && <div className="r w"><span className="m">!</span><span>Check applicable licensing: {useLicenseChip(selectedProjectType)}.</span></div>}
                             </div>
+                        </div></div>
+                      );
+                    }
+                    if (effectiveCompatibility.permission === 'conditional') {
+                      return (
+                        <div><div className="kyp-verdict watch" data-testid="verdict-conditional">
+                            <span className="vk">Check conditions</span>
+                            <div className="vh">The answer depends on the details</div>
+                            <p className="vp">{effectiveCompatibility.message}</p>
                         </div></div>
                       );
                     }

@@ -1,4 +1,6 @@
-export type ZoningPermission = 'permitted' | 'special_use' | 'not_allowed';
+import { getOrdinanceUse } from './zoningUses';
+
+export type ZoningPermission = 'permitted' | 'special_use' | 'not_allowed' | 'conditional';
 
 export interface BusinessUse {
   name: string;
@@ -2534,26 +2536,19 @@ export function checkZoningCompatibility(
   
   let permission: ZoningPermission = 'not_allowed';
   
-  if (normalizedCode.startsWith('RS') || normalizedCode.startsWith('RT') || normalizedCode.startsWith('RM')) {
-    permission = use.permissions.residential;
-  } else if (normalizedCode.startsWith('B1')) {
-    permission = use.permissions.b1;
-  } else if (normalizedCode.startsWith('B2')) {
-    permission = use.permissions.b2;
-  } else if (normalizedCode.startsWith('B3')) {
-    permission = use.permissions.b3;
-  } else if (normalizedCode.startsWith('C1')) {
-    permission = use.permissions.c1;
-  } else if (normalizedCode.startsWith('C2')) {
-    permission = use.permissions.c2;
-  } else if (normalizedCode.startsWith('C3')) {
-    permission = use.permissions.c3;
-  } else if (normalizedCode.startsWith('DC')) {
-    permission = use.permissions.dc;
-  } else if (normalizedCode.startsWith('DX')) {
-    permission = use.permissions.dx;
-  } else if (normalizedCode.startsWith('DS')) {
-    permission = use.permissions.ds;
+  if (/^(RS|RT|RM|B|C|DC|DX|DR|DS)-?\d/.test(normalizedCode)) {
+    const listed = getOrdinanceUse(use.name, normalizedCode);
+    const family = /^[BCD]/.test(normalizedCode) ? normalizedCode.slice(0, 2).toLowerCase() : 'residential';
+    const existing = use.permissions[family as keyof typeof use.permissions];
+    if (listed?.code === 'C') {
+      return { permission: 'conditional', message: `${use.name} may be allowed in ${zoningCode} zoning. ${listed.condition}` };
+    }
+    if (!listed && existing !== 'not_allowed') {
+      return { permission: 'conditional', message: `Our zoning table does not settle ${use.name} in ${zoningCode}. Confirm with the Zoning Ordinance.` };
+    }
+    if (listed) permission = listed.code === 'P' ? 'permitted' : listed.code === 'S' ? 'special_use' : 'not_allowed';
+  } else if (normalizedCode === 'T') {
+    return { permission: 'conditional', message: `Allowed uses in ${zoningCode} are not loaded. Confirm with the Zoning Ordinance.` };
   } else if (normalizedCode.startsWith('M1')) {
     permission = use.permissions.m1;
   } else if (normalizedCode.startsWith('M2')) {
@@ -2572,6 +2567,7 @@ export function checkZoningCompatibility(
     permitted: `${use.name} is permitted as-of-right in ${zoningCode} zoning.`,
     special_use: `${use.name} requires Special Use approval in ${zoningCode} zoning.`,
     not_allowed: `${use.name} is not allowed in ${zoningCode} zoning.`,
+    conditional: `${use.name} may be allowed in ${zoningCode} zoning.`,
   };
 
   return { permission, message: messages[permission] };

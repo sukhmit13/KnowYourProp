@@ -340,6 +340,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pi
     // Build use-compatibility table grouped by category (in-memory, fast)
     const permittedByCategory: Record<string, string[]> = {};
     const specialByCategory: Record<string, string[]> = {};
+    const conditionalUses: string[] = [];
     for (const category of getBusinessUseCategories()) {
       for (const use of getBusinessUsesByCategory(category)) {
         const result = checkZoningCompatibility(use.name, geo.zoning);
@@ -349,6 +350,8 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pi
         } else if (result.permission === 'special_use') {
           if (!specialByCategory[category]) specialByCategory[category] = [];
           if (specialByCategory[category].length < 4) specialByCategory[category].push(use.name);
+        } else if (result.permission === 'conditional' && conditionalUses.length < 12) {
+          conditionalUses.push(result.message);
         }
       }
     }
@@ -361,6 +364,10 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { pi
     if (specialEntries.length > 0) {
       lines.push(`USES REQUIRING SPECIAL USE PERMIT:`);
       for (const [cat, uses] of specialEntries) lines.push(`  ${cat}: ${uses.join(', ')}`);
+    }
+    if (conditionalUses.length > 0) {
+      lines.push(`USES THAT DEPEND ON CONDITIONS (never state these as by right or prohibited):`);
+      for (const message of conditionalUses) lines.push(`  ${message}`);
     }
   } else if (!geo?.zoning) {
     lines.push(
