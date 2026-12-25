@@ -14,7 +14,7 @@ const DDA_ITEM = "https://www.arcgis.com/sharing/rest/content/items/87d645f21602
 
 export type Fetcher = (url: string) => Promise<any>;
 
-const fetchJson: Fetcher = async (url) => {
+export const fetchJson: Fetcher = async (url) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
@@ -23,18 +23,18 @@ const fetchJson: Fetcher = async (url) => {
   return data;
 };
 
-const pointQuery = (service: string, lat: number, lon: number, fields = "*") =>
+export const pointQuery = (service: string, lat: number, lon: number, fields = "*") =>
   `${service}/query?${new URLSearchParams({
     geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326",
     spatialRel: "esriSpatialRelIntersects", outFields: fields, returnGeometry: "false", f: "json",
   })}`;
 
-const features = (data: any): any[] => {
+export const features = (data: any): any[] => {
   if (!Array.isArray(data?.features)) throw new Error("Unexpected reply");
   return data.features;
 };
 
-async function check(source: string, sourceUrl: string, run: () => Promise<Partial<AreaCheck> & { status: "yes" | "no" }>): Promise<AreaCheck> {
+export async function check(source: string, sourceUrl: string, run: () => Promise<Partial<AreaCheck> & { status: "yes" | "no" }>): Promise<AreaCheck> {
   const checkedAt = new Date().toISOString();
   try {
     return { source, sourceUrl, checkedAt, ...(await run()) };

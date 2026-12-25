@@ -8,6 +8,7 @@ import { INCENTIVE_RULES, propertyKind, historicMatch, type HistoricRecord } fro
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
+import { currentNote, type DatedNote } from "../shared/incentiveDates";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -15,7 +16,7 @@ interface IncentiveProgram {
   key: string;
   name: string;
   category: string;
-  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone' | 'official_area';
+  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone' | 'official_area' | 'citywide';
   implement: 'now' | 'needs_data' | 'stub' | 'discontinued';
   geojsonEndpoint?: string;
   featureNameProp?: string[];
@@ -33,6 +34,8 @@ interface IncentiveProgram {
   applicationDates?: string;
   applicationAvailability?: ApplicationAvailability;
   nextRoundNote?: string;
+  /** Published dates that stop showing by themselves once they pass. */
+  dates?: DatedNote[];
   learnMoreUrl?: string;
   detailColumns?: Array<{ head: string; items: string[] }>;
   detailColumnsHighNeed?: Array<{ head: string; items: string[] }>;
@@ -96,7 +99,8 @@ export interface IncentivesCheckInput extends HistoricRecord {
 }
 
 let config: IncentivesConfig | null = null;
-const geojsonCache = new Map<string, any>();
+const geojsonCache = new Map<string, { data: any; until: number }>();
+const LAYER_MS = 24 * 60 * 60_000;
 let initPromise: Promise<void> | null = null;
 
 function loadConfig(): IncentivesConfig {
@@ -139,27 +143,30 @@ function getFeatureProp(props: Record<string, any>, candidates: string[]): strin
 }
 
 async function fetchAndCacheGeoJSON(key: string, endpoint: string): Promise<any> {
-  if (geojsonCache.has(key)) return geojsonCache.get(key);
+  const saved = geojsonCache.get(key);
+  if (saved && saved.until > Date.now()) return saved.data;
   // Support local file paths (relative to server/data/) as well as remote URLs
   const isLocal = !endpoint.startsWith('http://') && !endpoint.startsWith('https://');
   if (isLocal) {
     const filePath = path.join(__dirname, 'data', endpoint.replace(/^\.?\/?data\//, ''));
     console.log(`[incentivesChecker] Loading local GeoJSON for ${key}`);
     const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    geojsonCache.set(key, data);
+    geojsonCache.set(key, { data, until: Infinity });
     console.log(`[incentivesChecker] Cached ${data.features?.length ?? 0} features for ${key} (local)`);
     return data;
   }
   console.log(`[incentivesChecker] Fetching GeoJSON for ${key}`);
   try {
-    const res = await fetch(endpoint, { signal: AbortSignal.timeout(45000) });
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(saved ? 8_000 : 45_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    geojsonCache.set(key, data);
+    geojsonCache.set(key, { data, until: Date.now() + LAYER_MS });
     console.log(`[incentivesChecker] Cached ${data.features?.length ?? 0} features for ${key}`);
     return data;
   } catch (err: any) {
     console.warn(`[incentivesChecker] Failed to fetch GeoJSON for ${key}: ${err.message}`);
+    // Yesterday's boundaries are still the City's boundaries; try again in an hour.
+    if (saved) { saved.until = Date.now() + 60 * 60_000; return saved.data; }
     throw err;
   }
 }
@@ -408,6 +415,18 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
         });
       }
 
+    // ── Open to buyers anywhere in the city ───────────────────────────────────
+    } else if (program.method === 'citywide' && program.implement === 'now') {
+      const tract = input.tractGeoid?.match(/^\d{5}(\d{4})(\d{2})$/);
+      results.push({
+        key: program.key, name: program.name, category: program.category, status: 'potentially_eligible',
+        statement: tract
+          ? program.resultPhrasing.potentiallyEligible!.replace('{tract}', `${Number(tract[1])}${tract[2] === '00' ? '' : `.${tract[2]}`}`)
+          : program.resultPhrasing.manual!,
+        detailColumns: program.detailColumns, lenders: program.lenders,
+        automatic: program.automatic, actionRequired: true, priority: program.priority,
+      });
+
     // ── Zoning-only check ─────────────────────────────────────────────────────
     } else if (program.method === 'zoning_check' && program.implement === 'now') {
       const prefixes = program.requiresZoningPrefix ?? [];
@@ -498,12 +517,15 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
       if (prog.grantType) result.grantType = prog.grantType;
       if (prog.applicationDates) result.applicationDates = prog.applicationDates;
       if (prog.nextRoundNote) result.nextRoundNote = prog.nextRoundNote;
-      if (prog.applicationAvailability && ["in_area", "potentially_eligible", "manual_check"].includes(result.status)) {
-        result.applicationAvailability = prog.applicationAvailability;
+      const dated = currentNote(prog.dates);
+      if (dated) result.nextRoundNote = dated;
+      const intake = prog.applicationAvailability;
+      if (intake && currentNote([{ until: intake.until, text: intake.notice }]) && ["in_area", "potentially_eligible", "manual_check"].includes(result.status)) {
+        result.applicationAvailability = intake;
         const relevance = result.status === "in_area" || result.status === "potentially_eligible"
           ? "Likely relevant to your project, but not currently accepting new applications. "
           : "";
-        result.statement = `${relevance}${prog.applicationAvailability.notice} ${result.statement}`;
+        result.statement = `${relevance}${intake.notice} ${result.statement}`;
         result.automatic = false;
         result.actionRequired = false;
       }

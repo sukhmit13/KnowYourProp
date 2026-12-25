@@ -41,8 +41,8 @@
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
-        "inArea": "This property is within the {name} Industrial Corridor (#{number}). Chicago's Industrial Corridors are protected employment districts with expedited permitting, infrastructure investment priority, and retention support from the Department of Planning and Development. Industrial uses are strongly preferred — residential conversion requires City Council approval.",
-        "notInArea": "Not within a Chicago Industrial Corridor — industrial corridors are protected employment districts with expedited permitting and business retention support."
+        "inArea": "This property is within the {name} Industrial Corridor (#{number}), one of the areas the City has set aside for industry.",
+        "notInArea": "Not within a Chicago Industrial Corridor."
       },
       "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/supp_info/industrial_corridors.html"
     },
@@ -111,12 +111,20 @@
       "automatic": false,
       "priority": "HIGH",
       "grantType": "tax_credit",
-      "nextRoundNote": "9% competitive round: 2026 closed June 2026; 2027–28 QAP in development, expected release late 2026. 4% bond-paired credits: rolling year-round.",
       "resultPhrasing": {
         "potentiallyEligible": "Potentially eligible — LIHTC provides equity for affordable rental housing. 9% credits are competitive (via IHDA QAP); 4% are bond-paired. A QCT or DDA location boosts the eligible basis by 30%. Allocation is competitive — not a guaranteed benefit.",
         "notApplicable": "Not applicable — affordable residential project use required for LIHTC."
       },
-      "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/low-income-tax-credit/"
+      "learnMoreUrl": "https://www.ihda.org/developers/tax-credits/low-income-tax-credit/",
+      "dates": [
+        {
+          "until": "2027-02-23",
+          "text": "9% credits: 2027 applications are due February 23, 2027, and only for projects that passed IHDA's preliminary review, which closed September 16, 2026. 4% credits: rolling"
+        },
+        {
+          "text": "4% credits: rolling. Check IHDA for the next 9% round"
+        }
+      ]
     },
     {
       "key": "aro",
@@ -190,7 +198,17 @@
         "potentiallyEligible": "Potentially eligible — Illinois offers a 25% state credit for certified rehabilitation of historic structures, stackable with the 20% federal credit. Requires IL SHPO certification and is subject to an annual statewide cap. Confirm current availability with IL DNR/SHPO.",
         "notApplicable": "Not applicable — requires a certified historic structure undergoing rehabilitation. No landmark designation detected."
       },
-      "learnMoreUrl": "https://dnrhistoric.illinois.gov/preserve/statecredit.html"
+      "learnMoreUrl": "https://dnrhistoric.illinois.gov/preserve/statecredit.html",
+      "dates": [
+        {
+          "until": "2027-03-10",
+          "text": "2027 Round 1 applications are due March 10, 2027"
+        },
+        {
+          "until": "2027-09-08",
+          "text": "2027 Round 2 applications are due September 8, 2027"
+        }
+      ]
     },
     {
       "key": "dda",
@@ -334,10 +352,9 @@
       "key": "taxsmart_mcc",
       "name": "TaxSmart Mortgage Credit Certificate (MCC)",
       "category": "Tax Credit",
-      "method": "tract_lookup",
+      "method": "citywide",
       "implement": "now",
-      "tractLookupFile": "taxsmart_target_tracts.json",
-      "automatic": true,
+      "automatic": false,
       "priority": "MED",
       "lenders": [
         {
@@ -377,11 +394,40 @@
         }
       ],
       "resultPhrasing": {
-        "inArea": "This property is in an IRS-designated targeted area, making TaxSmart MCC more accessible. Eligible homebuyers can claim a federal income-tax credit of up to 25% of annual mortgage interest (max $2,000/yr). Targeted-area limits: income $143,880 (1–2 person) / $167,860 (3+), purchase price $665,173. First-time buyer requirement is waived in targeted areas. Apply before closing through a 2026 participating lender listed below.",
-        "notInArea": "This property is not in an IRS-designated targeted area. TaxSmart MCC is still available to first-time homebuyers meeting standard limits: income $119,900 (1–2 person) / $137,885 (3+), purchase price $544,232. The MCC provides a federal income-tax credit of up to 25% of annual mortgage interest. Apply before closing through a 2026 participating lender listed below.",
-        "manual": "TaxSmart MCC census tract could not be determined — check eligibility at chicago.gov/doh or contact a 2026 participating lender listed below."
+        "potentiallyEligible": "Homebuyers can use TaxSmart anywhere in Chicago. It gives a federal income tax credit worth 25% of the mortgage interest paid each year, up to $2,000 a year. The income and price limits are higher in the City's target areas, and buyers there do not have to be first-time buyers. This property is in census tract {tract}: look for that number on the City's target area list, or ask a participating lender. Apply before closing.",
+        "manual": "Homebuyers can use TaxSmart anywhere in Chicago. It gives a federal income tax credit worth 25% of the mortgage interest paid each year, up to $2,000 a year. The income and price limits are higher in the City's target areas, and buyers there do not have to be first-time buyers. Ask a participating lender whether this address is in one. Apply before closing."
       },
-      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/taxsmart.html"
+      "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/taxsmart.html",
+      "detailColumns": [
+        {
+          "head": "2026 limits, most of Chicago",
+          "items": [
+            "Income, 1 to 2 people: $119,900",
+            "Income, 3 or more people: $137,885",
+            "Purchase price, one existing home: $544,232",
+            "First-time homebuyers"
+          ]
+        },
+        {
+          "head": "2026 limits, target areas",
+          "items": [
+            "Income, 1 to 2 people: $143,880",
+            "Income, 3 or more people: $167,860",
+            "Purchase price, one existing home: $665,173",
+            "First-time buyer rule is waived"
+          ]
+        }
+      ],
+      "additionalLinks": [
+        {
+          "label": "City target area list",
+          "href": "https://www.chicago.gov/content/dam/city/depts/doh/taxsmart/taxsmart-target-areas.pdf"
+        },
+        {
+          "label": "2026 limits, City notice",
+          "href": "https://www.chicago.gov/content/dam/city/depts/doh/taxsmart/Public%20Notice%20MCC%20Series%202026.pdf"
+        }
+      ]
     },
     {
       "key": "solar_for_all",
@@ -400,9 +446,10 @@
       "key": "idhs_smart_start",
       "name": "Smart Start Illinois Workforce Grants",
       "applicationAvailability": {
-        "state": "renewals_only",
-        "notice": "FY27 Round 3 accepts renewals only; no new programs can apply. Existing recipients must complete renewal requirements by November 13, 2026. A new-applicant round has not been verified.",
-        "verifiedOn": "2026-11-09"
+        "state": "upcoming",
+        "notice": "New applicants can apply in FY27 Round 4, which opens January 25, 2027 at 10 a.m. with limited funding.",
+        "verifiedOn": "2026-12-25",
+        "until": "2027-01-24"
       },
       "category": "State Operating Grant",
       "method": "project_type_check",
@@ -411,14 +458,23 @@
         "Day Care Center"
       ],
       "grantType": "grant",
-      "applicationDates": "FY27 Round 3: renewals only; renewal deadline November 13, 2026",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
         "potentiallyEligible": "Smart Start Workforce Grants support eligible licensed child care providers' workforce costs. The FY27 program is funded by the Illinois Department of Early Childhood and administered by INCCRRA through Gateways; operator eligibility alone does not establish access to a current funding round.",
         "notApplicable": "Not applicable — IDHS Smart Start Illinois is for licensed Day Care Center operators only."
       },
-      "learnMoreUrl": "https://www.ilgateways.com/smart-start/smart-start-workforce-grants"
+      "learnMoreUrl": "https://www.ilgateways.com/smart-start/smart-start-workforce-grants",
+      "dates": [
+        {
+          "until": "2027-01-24",
+          "text": "FY27 Round 4 opens January 25, 2027"
+        },
+        {
+          "until": "2027-06-30",
+          "text": "FY27 Round 4 for new applicants opened January 25, 2027 with limited funding. Confirm that funds remain"
+        }
+      ]
     },
     {
       "key": "idhs_esg",
@@ -431,7 +487,7 @@
         "Interim Housing"
       ],
       "grantType": "grant",
-      "applicationDates": "FY26 active — sub-awarded through Chicago DFSS; contact DFSS for local application",
+      "applicationDates": "Awarded in Chicago through DFSS; contact DFSS for the local application",
       "automatic": false,
       "priority": "MED",
       "resultPhrasing": {
@@ -450,11 +506,11 @@
         "Emergency Shelter"
       ],
       "grantType": "grant",
-      "nextRoundNote": "FY27 is continuation-only for existing grantees; new competitive NOFO expected spring 2027 — monitor idhs.state.il.us",
+      "nextRoundNote": "FY27 is for existing grantees only; a new competitive round has not been verified",
       "automatic": false,
       "priority": "LOW",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IDHS Homeless Youth grants (CSFA #711) fund transitional and supportive services for youth experiencing homelessness. FY27 is a continuation cycle for existing grantees; new competitive applications expected in a future NOFO. Monitor idhs.state.il.us for the FY28 competitive round.",
+        "potentiallyEligible": "Potentially eligible — IDHS Homeless Youth grants (CSFA #711) fund transitional and supportive services for youth experiencing homelessness. FY27 is a continuation cycle for existing grantees.",
         "notApplicable": "Not applicable — IDHS Homeless Youth grant targets emergency shelter and youth housing service providers."
       },
       "learnMoreUrl": "https://www.dhs.state.il.us/page.aspx?item=102660"
@@ -472,14 +528,23 @@
         "Residential Support Services"
       ],
       "grantType": "grant",
-      "nextRoundNote": "IHDA announces Round XIII will open November 18, 2026; confirm the application timeline and requirements with IHDA.",
       "automatic": false,
       "priority": "HIGH",
       "resultPhrasing": {
-        "potentiallyEligible": "Potentially eligible — IHDA PSH provides loans and forgivable grants for permanent supportive housing serving people with disabilities, experiencing homelessness, or at risk of housing instability. For-profit and nonprofit developers may be eligible. IHDA announces Round XIII will open November 18, 2026; verify the application requirements and dates before relying on funding.",
+        "potentiallyEligible": "Potentially eligible — IHDA PSH provides loans and forgivable grants for permanent supportive housing serving people with disabilities, experiencing homelessness, or at risk of housing instability. For-profit and nonprofit developers may be eligible.",
         "notApplicable": "Not applicable — IHDA PSH funds permanent supportive housing developments (shelter, DV housing, interim housing, residential support services)."
       },
-      "learnMoreUrl": "https://www.ihda.org/developers/supportive-housing/"
+      "learnMoreUrl": "https://www.ihda.org/developers/supportive-housing/",
+      "dates": [
+        {
+          "until": "2027-01-13",
+          "text": "2027 round: preliminary application due January 13, 2027; full application due April 21, 2027"
+        },
+        {
+          "until": "2027-04-21",
+          "text": "2027 round: full application due April 21, 2027, for projects that filed a preliminary application by January 13"
+        }
+      ]
     },
     {
       "key": "iaca_gos",

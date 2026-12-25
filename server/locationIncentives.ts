@@ -1,107 +1,101 @@
-const CHICAGO_ARCGIS = "https://gisapps.chicago.gov/arcgis/rest/services/ExternalApps/operational/MapServer";
-const LAYER_INDUSTRIAL_CORRIDORS = 70;
-const LAYER_ENTERPRISE_COMMUNITY = 71;
-const LAYER_EMPOWERMENT_ZONE = 72;
-const LAYER_ENTERPRISE_ZONES = 73;
-const LAYER_INVEST_SW = 143;
-const LAYER_NOF_ELIGIBLE = 144;
+import { check, features, fetchJson, pointQuery, type Fetcher } from "./officialAreas";
 
-interface ArcGISQueryResult {
-  features?: Array<{ attributes: Record<string, any> }>;
-  error?: { message: string };
-}
+/**
+ * City program areas, asked of the same live maps the City's own lookup pages use.
+ * Every answer is yes, no or unknown: a map that did not respond is never a "no".
+ */
+const CITY_MAP = "https://gisapps.chicago.gov/arcgis/rest/services/ExternalApps/operational/MapServer";
+const CITY_LAYERS = "https://services7.arcgis.com/A03QrhyHnDaUmK0W/arcgis/rest/services";
+const NOF_PRIORITY = `${CITY_LAYERS}/NOF_PriorityCorridor_20241112/FeatureServer/10`;
+const NOF_ELIGIBLE = `${CITY_LAYERS}/NOF_EligibleCorridor_20241112/FeatureServer/10`;
+export const NOF_LOOKUP = "https://chicago.maps.arcgis.com/apps/instant/lookup/index.html?appid=27d32392f70945c68d2d008a2808ca5c";
+const MMRP_AREAS = `${CITY_LAYERS}/MMRP/FeatureServer/0`;
+const MMRP_PAGE = "https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html";
 
-const incentivesCache = new Map<string, { result: LocationIncentivesResult; cachedAt: number }>();
-const CACHE_MS = 24 * 60 * 60 * 1000;
-
+type Status = "yes" | "no" | "unknown";
 export interface LocationIncentivesResult {
-  industrialCorridor: { inCorridor: boolean; name: string | null; region: string | null };
-  enterpriseZone: { inZone: boolean; zoneName: string | null };
-  empowermentZone: { inZone: boolean; zoneName: string | null };
-  enterpriseCommunity: { inCommunity: boolean; name: string | null; type: string | null };
-  investSouthWest: { inArea: boolean; communityArea: string | null; areaNumber: string | null };
-  nofEligibleArea: { inEligibleArea: boolean; ward: string | null; zip: string | null; censusTract: string | null };
+  industrialCorridor: { status: Status; inCorridor: boolean; name: string | null; region: string | null };
+  enterpriseZone: { status: Status; inZone: boolean; zoneName: string | null };
+  empowermentZone: { status: Status; inZone: boolean; zoneName: string | null };
+  enterpriseCommunity: { status: Status; inCommunity: boolean; name: string | null; type: string | null };
+  nof: { status: Status; corridor: "priority" | "eligible" | null; lookupUrl: string };
   checkedAt: string;
 }
 
-async function queryLayer(layerId: number, lat: number, lon: number): Promise<ArcGISQueryResult> {
-  const geometry = JSON.stringify({ x: lon, y: lat, spatialReference: { wkid: 4326 } });
-  const params = new URLSearchParams({
-    geometry,
-    geometryType: "esriGeometryPoint",
-    spatialRel: "esriSpatialRelIntersects",
-    inSR: "4326",
-    outFields: "*",
-    returnGeometry: "false",
-    f: "json",
-  });
-  const url = `${CHICAGO_ARCGIS}/${layerId}/query?${params.toString()}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`ArcGIS layer ${layerId} HTTP ${res.status}`);
-  return res.json();
+export interface MmrpResult {
+  status: Status;
+  inMmrpZone: boolean;
+  zoneName: string | null;
+  zoneType: null;
+  source: string;
+  learnMoreUrl: string;
 }
 
-export async function checkLocationIncentives(lat: number, lon: number): Promise<LocationIncentivesResult> {
-  const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-  const cached = incentivesCache.get(key);
-  if (cached && Date.now() - cached.cachedAt < CACHE_MS) return cached.result;
+export async function lookupLocationIncentives(lat: number, lon: number, get: Fetcher = fetchJson): Promise<LocationIncentivesResult> {
+  const d = 0.002;
+  // One request answers all four zone maps.
+  const zones = get(`${CITY_MAP}/identify?${new URLSearchParams({
+    geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:70,71,72,73", tolerance: "0",
+    mapExtent: [lon - d, lat - d, lon + d, lat + d].join(","), imageDisplay: "400,400,96", returnGeometry: "false", f: "json",
+  })}`).then((data) => {
+    if (!Array.isArray(data?.results)) throw new Error("Unexpected reply");
+    return data.results as any[];
+  });
+  const zone = async (id: number) => {
+    let hit: any;
+    const { status } = await check(`City of Chicago zone map, layer ${id}`, CITY_MAP, async () => {
+      hit = (await zones).find((r) => r.layerId === id);
+      return { status: hit ? "yes" : "no" };
+    });
+    return { status, is: status === "yes", at: (hit?.attributes ?? {}) as Record<string, string | undefined> };
+  };
+  const corridor = (layer: string) => check("City of Chicago NOF corridor map", NOF_LOOKUP, async () =>
+    ({ status: features(await get(pointQuery(layer, lat, lon, "FID"))).length ? "yes" : "no" }));
 
-  const [icRes, ecRes, ezRes, entRes, iswRes, nofRes] = await Promise.allSettled([
-    queryLayer(LAYER_INDUSTRIAL_CORRIDORS, lat, lon),
-    queryLayer(LAYER_ENTERPRISE_COMMUNITY, lat, lon),
-    queryLayer(LAYER_EMPOWERMENT_ZONE, lat, lon),
-    queryLayer(LAYER_ENTERPRISE_ZONES, lat, lon),
-    queryLayer(LAYER_INVEST_SW, lat, lon),
-    queryLayer(LAYER_NOF_ELIGIBLE, lat, lon),
+  const [industrial, community, empowerment, enterprise, priority, eligible] = await Promise.all([
+    zone(70), zone(71), zone(72), zone(73), corridor(NOF_PRIORITY), corridor(NOF_ELIGIBLE),
   ]);
-
-  const icData = icRes.status === "fulfilled" ? icRes.value : null;
-  const ecData = ecRes.status === "fulfilled" ? ecRes.value : null;
-  const ezData = ezRes.status === "fulfilled" ? ezRes.value : null;
-  const entData = entRes.status === "fulfilled" ? entRes.value : null;
-  const iswData = iswRes.status === "fulfilled" ? iswRes.value : null;
-  const nofData = nofRes.status === "fulfilled" ? nofRes.value : null;
-
-  const icFeature = icData?.features?.[0]?.attributes;
-  const ecFeature = ecData?.features?.[0]?.attributes;
-  const ezFeature = ezData?.features?.[0]?.attributes;
-  const entFeature = entData?.features?.[0]?.attributes;
-  const iswFeature = iswData?.features?.[0]?.attributes;
-  const nofFeature = nofData?.features?.[0]?.attributes;
-
-  const result: LocationIncentivesResult = {
-    industrialCorridor: {
-      inCorridor: !!icFeature,
-      name: icFeature?.NAME ?? null,
-      region: icFeature?.REGION ?? null,
-    },
-    enterpriseZone: {
-      inZone: !!entFeature,
-      zoneName: entFeature?.NAME ? `Enterprise Zone ${entFeature.NAME}` : entFeature ? "Enterprise Zone" : null,
-    },
-    empowermentZone: {
-      inZone: !!ezFeature,
-      zoneName: ezFeature?.NAME ?? (ezFeature ? "Chicago Empowerment Zone" : null),
-    },
-    enterpriseCommunity: {
-      inCommunity: !!ecFeature,
-      name: ecFeature?.NAME ?? (ecFeature ? "Enterprise Community" : null),
-      type: ecFeature?.TYPE ?? null,
-    },
-    investSouthWest: {
-      inArea: !!iswFeature,
-      communityArea: iswFeature?.COMMUNITY ?? null,
-      areaNumber: iswFeature?.AREA_NUMBE ?? null,
-    },
-    nofEligibleArea: {
-      inEligibleArea: !!nofFeature,
-      ward: nofFeature?.BLOCK_WARD ? String(nofFeature.BLOCK_WARD) : null,
-      zip: nofFeature?.BLOCK_ZIP ?? null,
-      censusTract: nofFeature?.CENSUS_TRA ?? null,
+  const on = priority.status === "yes" ? "priority" : eligible.status === "yes" ? "eligible" : null;
+  return {
+    industrialCorridor: { status: industrial.status, inCorridor: industrial.is, name: industrial.at.NAME ?? null, region: industrial.at.REGION ?? null },
+    enterpriseZone: { status: enterprise.status, inZone: enterprise.is, zoneName: enterprise.is ? ["Enterprise Zone", enterprise.at.NAME].filter(Boolean).join(" ") : null },
+    empowermentZone: { status: empowerment.status, inZone: empowerment.is, zoneName: empowerment.is ? empowerment.at.NAME ?? "Chicago Empowerment Zone" : null },
+    enterpriseCommunity: { status: community.status, inCommunity: community.is, name: community.is ? community.at.NAME ?? "Enterprise Community" : null, type: community.at.TYPE ?? null },
+    nof: {
+      status: on ? "yes" : priority.status === "unknown" || eligible.status === "unknown" ? "unknown" : "no",
+      corridor: on, lookupUrl: NOF_LOOKUP,
     },
     checkedAt: new Date().toISOString(),
   };
-
-  incentivesCache.set(key, { result, cachedAt: Date.now() });
-  return result;
 }
+
+/** The City's current list of 11 areas. The open-data file of the same name is from October 2013 and lists 13 different ones. */
+export async function lookupMmrp(lat: number, lon: number, get: Fetcher = fetchJson): Promise<MmrpResult> {
+  const area = await check("City of Chicago MMRP area map", MMRP_PAGE, async () => {
+    const hit = features(await get(pointQuery(MMRP_AREAS, lat, lon, "NAME")))[0];
+    return { status: hit ? "yes" : "no", name: hit?.attributes?.NAME };
+  });
+  return {
+    status: area.status, inMmrpZone: area.status === "yes",
+    // The map misspells this one.
+    zoneName: area.name?.replace("Garfeild", "Garfield") ?? null, zoneType: null,
+    source: area.source, learnMoreUrl: MMRP_PAGE,
+  };
+}
+
+/** One lookup per location a day. An answer with a piece missing is tried again after five minutes. */
+function daily<T>(run: (lat: number, lon: number) => Promise<T>) {
+  const cache = new Map<string, { until: number; value: Promise<T> }>();
+  return (lat: number, lon: number): Promise<T> => {
+    const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+    const hit = cache.get(key);
+    if (hit && hit.until > Date.now()) return hit.value;
+    if (cache.size > 5_000) cache.clear();
+    const entry = { until: Date.now() + 24 * 60 * 60_000, value: run(lat, lon) };
+    cache.set(key, entry);
+    entry.value.then((v) => { if (JSON.stringify(v).includes('"status":"unknown"')) entry.until = Date.now() + 5 * 60_000; });
+    return entry.value;
+  };
+}
+export const checkLocationIncentives = daily((lat, lon) => lookupLocationIncentives(lat, lon));
+export const checkMmrp = daily((lat, lon) => lookupMmrp(lat, lon));

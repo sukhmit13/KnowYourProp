@@ -29,8 +29,8 @@ import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
 import { checkHubZoneEligibility } from "./hubzone";
 import { getOfficialAreas } from "./officialAreas";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
-import { checkChaOpportunityArea } from "./chaOpportunity";
-import { checkLocationIncentives } from "./locationIncentives";
+import { lookupChaMobilityArea } from "./chaOpportunity";
+import { checkLocationIncentives, checkMmrp } from "./locationIncentives";
 import { initTransit, findNearestTransit, isTransitInitialized, checkTODStatus } from "./transit";
 import { getPropertyTax, PAGE_WAIT_MS } from "./propertyTax";
 import {
@@ -865,16 +865,22 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       const li = await located!.areas;
       extraLines.push('\nLOCATION INCENTIVE AREAS:');
       const inAreas: string[] = [];
+      const unchecked: string[] = [];
+      for (const [name, area] of [['industrial corridor', li.industrialCorridor], ['Illinois Enterprise Zone', li.enterpriseZone], ['federal Empowerment Zone', li.empowermentZone], ['federal Enterprise Community', li.enterpriseCommunity], ['Neighborhood Opportunity Fund corridor', li.nof]] as const) {
+        // Reports saved before December 2026 used a wrong grant map, so their answer is not repeated.
+        if (!area || area.status === 'unknown') unchecked.push(name);
+      }
       if (li.industrialCorridor.inCorridor) inAreas.push(`Industrial Corridor: ${li.industrialCorridor.name}${li.industrialCorridor.region ? ` (${li.industrialCorridor.region})` : ''}`);
       if (li.enterpriseZone.inZone) inAreas.push(`Enterprise Zone: ${li.enterpriseZone.zoneName || 'yes'}`);
       if (li.empowermentZone.inZone) inAreas.push(`Empowerment Zone: ${li.empowermentZone.zoneName || 'yes'}`);
       if (li.enterpriseCommunity.inCommunity) inAreas.push(`Enterprise Community: ${li.enterpriseCommunity.name || 'yes'}`);
-      if (li.nofEligibleArea.inEligibleArea) inAreas.push(`Neighborhood Opportunity Fund (NOF) Eligible Area${li.nofEligibleArea.ward ? ` (Ward ${li.nofEligibleArea.ward})` : ''}`);
+      if (li.nof?.status === 'yes') inAreas.push(`Neighborhood Opportunity Fund (NOF) ${li.nof.corridor} corridor, on the City's corridor map`);
       if (inAreas.length) {
         for (const a of inAreas) extraLines.push(`  In ${a}`);
       } else {
-        extraLines.push('  Not in any special incentive area (industrial corridor, enterprise/empowerment zone, or NOF eligible area).');
+        extraLines.push(`  Not in any ${unchecked.length ? 'of the areas that could be checked' : 'special incentive area (industrial corridor, enterprise or empowerment zone, or NOF corridor)'}.`);
       }
+      if (unchecked.length) extraLines.push(`  Could not be checked, do not state yes or no: ${unchecked.join(', ')}.`);
     } catch (e) {
       console.error('[EVIDENCE] block failed: locationIncentives', e);
       extraLines.push('\nLOCATION INCENTIVE AREAS: [EXTRACTION FAILED — location incentive data could not be read from the source. Do not state or imply anything about incentive areas.]');
@@ -5421,17 +5427,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // === CHA OPPORTUNITY AREA ===
+  // === CHA MOBILITY AREA ===
   app.post('/api/cha-opportunity/check', async (req, res) => {
-    try {
-      const { tractFips } = req.body;
-      if (!tractFips || typeof tractFips !== 'string') return res.status(400).json({ message: "tractFips required" });
-      const result = await checkChaOpportunityArea(tractFips);
-      res.json(result);
-    } catch (err) {
-      console.error('[CHA Opportunity] route error:', err);
-      res.status(500).json({ isOpportunityArea: false, povertyRate: null, tractFips: null, source: "ACS 5-Year Estimates", lastChecked: new Date().toISOString() });
-    }
+    const { lat, lon } = req.body;
+    if (typeof lat !== 'number' || typeof lon !== 'number') return res.status(400).json({ message: "lat and lon required" });
+    res.json(await lookupChaMobilityArea(lat, lon));
   });
 
   // === LOCATION INCENTIVES (Industrial Corridors, Enterprise Zones, etc.) ===
@@ -5451,34 +5451,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === MICRO-MARKET RECOVERY PROGRAM (MMRP) ELIGIBILITY ===
   
-  // Cache for MMRP zone data
-  let mmrpZonesCache: { data: any; timestamp: number } | null = null;
-  const MMRP_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
-
-  async function getMmrpZones() {
-    const now = Date.now();
-    if (mmrpZonesCache && (now - mmrpZonesCache.timestamp) < MMRP_CACHE_TTL) {
-      return mmrpZonesCache.data;
-    }
-
-    try {
-      const response = await fetch('https://data.cityofchicago.org/resource/d3i8-zirn.json');
-      if (!response.ok) {
-        throw new Error(`MMRP API returned ${response.status}`);
-      }
-      const data = await response.json();
-      mmrpZonesCache = { data, timestamp: now };
-      return data;
-    } catch (err) {
-      console.error('Error fetching MMRP zones:', err);
-      // Return cached data if available, even if stale
-      if (mmrpZonesCache) {
-        return mmrpZonesCache.data;
-      }
-      throw err;
-    }
-  }
-
   app.post('/api/mmrp/check', async (req, res) => {
     try {
       const { lat, lon } = req.body;
@@ -5487,52 +5459,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.status(400).json({ message: "lat and lon are required as numbers" });
       }
 
-      const zones = await getMmrpZones();
-      const point = turf.point([lon, lat]);
-      
-      // Check if point is within any MMRP zone
-      for (const zone of zones) {
-        if (zone.the_geom && zone.the_geom.coordinates) {
-          try {
-            // Create a GeoJSON feature from the zone geometry
-            const zoneFeature = turf.multiPolygon(zone.the_geom.coordinates);
-            if (turf.booleanPointInPolygon(point, zoneFeature)) {
-              return res.json({
-                inMmrpZone: true,
-                zoneName: zone.name || 'Unknown',
-                zoneType: zone.type || 'Unknown',
-                source: 'Chicago Data Portal - Micro-Market Recovery Program',
-                description: 'The City of Chicago launched the Micro-Market Recovery Program (MMRP), a coordinated effort among the City, not-for-profit intermediaries, and non-profit and for-profit capital sources to improve conditions, strengthen property values, and create environments supportive of private investment in targeted markets throughout the city.',
-                benefits: [
-                  'Strategic deployment of public and private capital',
-                  'Access to specialized tools and resources',
-                  'Support for property value improvement',
-                  'Coordinated assistance from non-profit intermediaries',
-                  'Targeted investment in well-defined micro-markets'
-                ],
-                learnMoreUrl: 'https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html'
-              });
-            }
-          } catch (geoErr) {
-            // Skip zones with invalid geometry
-            console.warn(`Invalid geometry for MMRP zone ${zone.name}:`, geoErr);
-          }
-        }
-      }
-
-      // Not in any MMRP zone
-      res.json({
-        inMmrpZone: false,
-        zoneName: null,
-        zoneType: null,
-        source: 'Chicago Data Portal - Micro-Market Recovery Program',
-        description: null,
-        benefits: null,
-        learnMoreUrl: 'https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html'
-      });
+      res.json(await checkMmrp(lat, lon));
     } catch (err) {
       console.error('MMRP check error:', err);
       res.status(500).json({ 
+        status: 'unknown',
         inMmrpZone: false,
         zoneName: null,
         zoneType: null,

@@ -668,7 +668,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     projectCategory: businessUsesData?.uses.find(u => u.name === selectedProjectType)?.category ?? null,
                     propertyClass: propertyTaxData?.propertyClass ?? null,
                   })?.state !== 3;
-                  if (fits('sbif') && sbifData?.sbif.authorized && (sbifData.sbif.status === 'open' || sbifData.sbif.status === 'upcoming')) {
+                  if (fits('sbif') && sbifData?.sbif.authorized) {
                     eligibleIncentives.push({
                       name: 'SBIF',
                       detail: sbifData.sbif.statusLabel || 'Eligible',
@@ -1616,7 +1616,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     <div className="flex justify-between"><span className="text-muted-foreground">TIF District:</span><span className="font-medium truncate ml-1">{facts?.tifName || 'N/A'}</span></div>
                     <div className="flex justify-between"><span className="text-muted-foreground">Status:</span><span className="font-medium">{sbifData.sbif.statusLabel || sbifData.sbif.status || 'N/A'}</span></div>
                     <div className="flex justify-between"><span className="text-muted-foreground">Authorized:</span>
-                      <span className={`font-medium ${sbifData.sbif.authorized ? 'text-foreground' : 'text-muted-foreground'}`}>{sbifData.sbif.authorized ? 'Yes' : 'No'}</span>
+                      <span className={`font-medium ${sbifData.sbif.authorized ? 'text-foreground' : 'text-muted-foreground'}`}>{sbifData.sbif.authorized ? 'Yes' : sbifData.sbif.status === 'unknown' ? "Couldn't check" : 'No'}</span>
                     </div>
                   </div>
                 ) : (
@@ -1665,7 +1665,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 {isLoadingMmrp ? <Skeleton className="h-10 w-full" /> : mmrpData ? (
                   <div className={`rounded-lg p-2 text-xs bg-white border border-[#eae8e2]`}>
                     <div className="flex justify-between"><span className="text-muted-foreground">In Zone:</span>
-                      <span className={`font-medium ${mmrpData.inMmrpZone ? 'text-foreground' : 'text-muted-foreground'}`}>{mmrpData.inMmrpZone ? 'Yes' : 'No'}</span>
+                      <span className={`font-medium ${mmrpData.inMmrpZone ? 'text-foreground' : 'text-muted-foreground'}`}>{mmrpData.inMmrpZone ? 'Yes' : mmrpData.status === 'unknown' ? "Couldn't check" : 'No'}</span>
                     </div>
                     {mmrpData.zoneName && (
                       <div className="flex justify-between mt-1"><span className="text-muted-foreground">Zone:</span><span className="font-medium truncate ml-1">{mmrpData.zoneName}</span></div>

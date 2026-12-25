@@ -9,7 +9,7 @@ const BUSINESS_INVESTMENT = new Set([
   "historic_fed", "historic_il", "nob", "r3", "idhs_smart_start", "idhs_esg",
   "idhs_homeless_youth", "iaca_gos", "iaca_cpg", "ifa_irb", "dceo_micro", "ifa_cpace",
   "dceo_oe3", "dceo_baps", "enterprise-zone", "class6b", "class7", "nmtc",
-  "opportunity-zone", "hubzone", "sbif", "tif", "nof", "invest-sw", "cdg", "tod",
+  "opportunity-zone", "hubzone", "sbif", "tif", "nof", "cdg", "tod",
 ]);
 
 /** Buyer purpose takes precedence over the containing building's zoning or unit count.

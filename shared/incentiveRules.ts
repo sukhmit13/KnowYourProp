@@ -28,12 +28,16 @@ export interface IncentiveRule {
   unitsNote?: string;
   ownerOccupantOnly?: boolean;
   confirm?: string;
+  /** Uses the program itself names as not eligible, although their kind of property fits. */
+  notUses?: { uses: readonly string[]; why: string };
 }
 
 const HOMES = ["Detached House", "Townhouse", "Two-Flat", "Accessory Dwelling Unit (ADU)", "Additional Dwelling Unit"];
 // For-profit operators listed under "Public and Civic" that occupy ordinary commercial space.
 const COMMERCIAL_CIVIC = ["Day Care Center", "Nursing Home / Skilled Nursing Care", "Assisted Living (Elderly Custodial Care)"];
 const INDUSTRIAL_CLASSES = new Set(["550", "580", "581", "583", "587", "589", "593", "663", "670", "679"]);
+
+const NOF_EXCLUDED = ["Day Care Center", "School (Private K-12)", "Religious Assembly (Church, Temple, Mosque)", "Emergency Shelter", "Domestic Violence Residence / Shelter", "Interim Housing", "Residential Support Services"];
 
 const KIND_LABEL: Record<PropertyKind, string> = {
   home: "a one- to six-unit home", apartments: "an apartment building", mixed: "a mixed-use building",
@@ -77,7 +81,7 @@ const HUD_QCT = { label: "HUD", url: "https://www.huduser.gov/portal/datasets/qc
 const ENERGY = { label: "Peoples Gas", url: "https://www.peoplesgasdelivery.com/savings/rebates-multifamily" };
 
 export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
-  "enterprise-zone": { fits: ALL, why: "", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/dcd/supp_info/enterprise_zone_program.html" } },
+  "enterprise-zone": { fits: ALL, why: "", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/expandrelocate/incentives/taxassistance/enterprisezone.html" } },
   class6b: { fits: ["industrial"], why: "Class 6b is for industrial buildings only.", source: ASSESSOR },
   class7: { fits: ["mixed", "commercial"], why: "Class 7a and 7b are for commercial projects only.", source: ASSESSOR },
   cook_class_7c: { fits: ["mixed", "commercial"], why: "Class 7c is for commercial property only.", source: ASSESSOR },
@@ -104,9 +108,11 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     fits: ["apartments", ...BUSINESS], why: "Being in a TIF district does not by itself pay anything to the owner of a small residential building.",
     source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/dcd/provdrs/tif.html" },
   },
-  nof: { fits: ["mixed", "commercial", "civic"], why: "The City does not award these grants for residential, manufacturing or industrial uses.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html" } },
+  nof: { fits: ["mixed", "commercial", "civic"], why: "The City does not award these grants for residential, manufacturing or industrial uses.",
+    notUses: { uses: NOF_EXCLUDED, why: "The City does not award these grants to social service organizations, schools, daycare centers or places of worship." },
+    source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html" } },
   cdg: { fits: BUSINESS, why: "The City does not award these grants to projects that are only residential.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/community-development-grant/home/FAQs.html" } },
-  mmrp: { fits: HOUSING, why: "This program is for residential buildings.", source: { label: "City of Chicago", url: "https://data.cityofchicago.org/d/d3i8-zirn" } },
+  mmrp: { fits: HOUSING, why: "This program is for residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html" } },
   "cha-opportunity": { fits: HOUSING, why: "This designation is for homes rented to voucher holders.", source: { label: "Chicago Housing Authority", url: "https://www.thecha.org/" } },
   adu: { fits: HOUSING, why: "Additional dwelling units can only be added to residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home.html" } },
   ssa: { fits: BUSINESS, why: "SSA grants and services are for storefronts and businesses. The SSA levy may still appear on the tax bill.", source: { label: "City of Chicago", url: "https://data.cityofchicago.org/d/cmr6-dn8c" } },
@@ -130,6 +136,20 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
   },
 };
 
+/**
+ * Only the property facts that can change an answer. The county class stands in until a use is
+ * chosen, and for a business or civic use a unit count matters only from three homes up.
+ */
+export function screeningFacts(ctx: IncentiveContext): { unitCount: number | null; propertyClass: string | null } {
+  const found = propertyKind({ projectCategory: ctx.projectCategory, projectType: ctx.projectType });
+  const business = !!found && ["commercial", "industrial", "civic"].includes(found.kind);
+  const units = ctx.unitCount ?? null;
+  return {
+    unitCount: business && units != null && units < 3 ? null : units,
+    propertyClass: ctx.projectCategory || ctx.projectType ? null : ctx.propertyClass ?? null,
+  };
+}
+
 export interface RuleOutcome { state: 1 | 3; badge: string; note: string }
 
 /** Rules a program out for this buyer and property, or returns undefined when it can stay. */
@@ -145,6 +165,9 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
       ? `You chose ${ctx.projectType || ctx.projectCategory}.`
       : `The county classes this as ${KIND_LABEL[found.kind]}. Pick a different planned use if that will change.`;
     return { state: 3, badge: "Not for This Use", note: `Not applicable. ${rule.why} ${basis}` };
+  }
+  if (rule.notUses && ctx.projectType && rule.notUses.uses.includes(ctx.projectType)) {
+    return { state: 3, badge: "Not for This Use", note: `Not applicable. ${rule.notUses.why} You chose ${ctx.projectType}.` };
   }
   // A chosen two-flat or house already says how many homes there are.
   const units = ctx.unitCount ?? (key === "multifamily_energy" && HOMES.includes(ctx.projectType ?? "") ? (ctx.projectType === "Two-Flat" ? 2 : 1) : null);

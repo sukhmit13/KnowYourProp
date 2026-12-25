@@ -97,6 +97,7 @@ function checkerBadge(r: CheckResult): string {
   if (r.applicationAvailability?.state === "closed") return "Not Accepting Applications";
   if (r.applicationAvailability?.state === "funding_exhausted") return "Funds Allotted";
   if (r.applicationAvailability?.state === "renewals_only") return "Renewals Only";
+  if (r.applicationAvailability?.state === "upcoming") return "Not Open Yet";
   if (r.awaitingProjectType) return 'Choose a Use to Check';
   if (r.isRequirement) return 'Requirement';
   if (r.status === 'in_area') return 'In Area';

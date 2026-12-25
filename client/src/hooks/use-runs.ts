@@ -11,6 +11,7 @@ import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligibilityResult } from "@shared/schema";
 import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
+import { screeningFacts } from "@shared/incentiveRules";
 import type { NoParcel } from "@shared/parcelSuggestion";
 import { forgetPin, searchedPin } from "@/lib/pinSearch";
 import { geocodingErrorMessage } from "@/lib/geocodingErrors";
@@ -610,13 +611,13 @@ export function useNmtcEligibility(lat: number | null | undefined, lon: number |
 // LOCATION INCENTIVES (Industrial Corridors, Enterprise Zones, etc.)
 // ============================================
 
+type AreaStatus = 'yes' | 'no' | 'unknown';
 export interface LocationIncentivesResult {
-  industrialCorridor: { inCorridor: boolean; name: string | null; region: string | null };
-  enterpriseZone: { inZone: boolean; zoneName: string | null };
-  empowermentZone: { inZone: boolean; zoneName: string | null };
-  enterpriseCommunity: { inCommunity: boolean; name: string | null; type: string | null };
-  investSouthWest: { inArea: boolean; communityArea: string | null; areaNumber: string | null };
-  nofEligibleArea: { inEligibleArea: boolean; ward: string | null; zip: string | null; censusTract: string | null };
+  industrialCorridor: { status: AreaStatus; inCorridor: boolean; name: string | null; region: string | null };
+  enterpriseZone: { status: AreaStatus; inZone: boolean; zoneName: string | null };
+  empowermentZone: { status: AreaStatus; inZone: boolean; zoneName: string | null };
+  enterpriseCommunity: { status: AreaStatus; inCommunity: boolean; name: string | null; type: string | null };
+  nof: { status: AreaStatus; corridor: 'priority' | 'eligible' | null; lookupUrl: string };
   checkedAt: string;
 }
 
@@ -643,12 +644,11 @@ export function useLocationIncentives(lat: number | null | undefined, lon: numbe
 // ============================================
 
 export interface MmrpEligibilityResult {
+  status: AreaStatus;
   inMmrpZone: boolean;
   zoneName: string | null;
   zoneType: string | null;
   source: string;
-  description: string | null;
-  benefits: string[] | null;
   learnMoreUrl: string;
   error?: string;
 }
@@ -734,30 +734,28 @@ export function useQctEligibility(lat: number | null | undefined, lon: number | 
 }
 
 // ============================================
-// CHA OPPORTUNITY AREA HOOKS
+// CHA MOBILITY AREA HOOKS
 // ============================================
 
-export interface ChaOpportunityResult {
-  isOpportunityArea: boolean;
-  povertyRate: number | null;
-  tractFips: string | null;
+export interface ChaMobilityResult {
+  status: AreaStatus;
+  isMobilityArea: boolean;
   source: string;
   lastChecked: string;
 }
 
-export function useChaOpportunityArea(tractGeoid: string | null | undefined) {
-  return useQuery<ChaOpportunityResult | null>({
-    queryKey: ['/api/cha-opportunity/check', tractGeoid],
-    enabled: !!tractGeoid,
+export function useChaMobilityArea(lat: number | null | undefined, lon: number | null | undefined) {
+  return useQuery<ChaMobilityResult | null>({
+    queryKey: ['/api/cha-opportunity/check', lat, lon],
+    enabled: lat != null && lon != null,
     queryFn: async () => {
-      if (!tractGeoid) return null;
       const res = await fetch('/api/cha-opportunity/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tractFips: tractGeoid }),
+        body: JSON.stringify({ lat, lon }),
         credentials: 'include',
       });
-      if (!res.ok) throw new Error('Failed to check CHA Opportunity Area');
+      if (!res.ok) throw new Error('Failed to check the CHA Mobility Area map');
       return await res.json();
     },
   });
@@ -4431,11 +4429,16 @@ export function useIncentivesCheck(
   isCondo?: boolean,
   propertyClass?: string | null
 ) {
+  // The county's class and small unit counts change nothing once a business use is chosen.
+  // Leaving them out keeps the whole check from running a second time when they arrive.
+  ({ unitCount, propertyClass } = screeningFacts({ projectCategory, projectType, unitCount, propertyClass }));
   return useQuery<{ results: any[] }>({
     queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
+    // Same property and use, better facts: keep the first answer on screen until the second one lands.
+    placeholderData: (previous, query) => query?.queryKey[2] === lat && query?.queryKey[3] === lon && query?.queryKey[5] === (projectType ?? null) ? previous : undefined,
     queryFn: async () => {
       const res = await fetch('/api/incentives', {
         method: 'POST',

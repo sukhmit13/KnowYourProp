@@ -22,3 +22,20 @@ UI/UX pass follows once every section is done.
 
 - Phone width: long section one-liners wrap to one word per line beside the badge.
 - Several different expand/collapse styles are in use across the report.
+
+### Incentives (noted December 25, 2026; not fixed)
+
+- Groups use a colored count box and capital-letter label, not numbered subsection headings.
+- Each group and card has its own open/close arrow, separate from the shared control.
+- The three number cards have uneven insides: two carry a chip ("Verify to claim", "No fit"), one does not.
+- Every program is its own tall bordered card with a colored edge, so 44 programs make a long scroll.
+- Badges say the same thing in different words: "Eligible Tract", "In Zone", "In TIF District", "Potentially Eligible".
+- The header badge counts "eligible" while the line beside it says "likely relevant".
+- "Couldn't Check" cards sit under "Needs confirmation, may qualify". A failed lookup deserves its own message.
+- Sources are repeated on every card instead of once at the end of the section.
+- Some cards name the source twice: a link, then a line of text.
+- Lists use half the width when there is only one, leaving the right side empty.
+- CDG and ADU draw their own inner tables, unlike the other cards.
+- Phone: the one-liner wraps in a narrow column, type labels and badges wrap onto their own lines, and the report assistant button covers badges.
+- The left indent wastes width on phones.
+- The closing disclaimer is larger than the card text above it.

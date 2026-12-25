@@ -121,7 +121,7 @@ export const addressIncentiveCatalog: AddressIncentive[] = [
       "Requires ownership or owner permission, eligible business activity and good standing with Illinois and Chicago.",
       "Show funding for at least 25% of project costs. Previously completed work cannot be reimbursed.",
       "National chains/franchises and several business types are excluded. Bars, taverns and liquor stores generally require at least two years under the current owners; administrator review is required.",
-      "The official page reviewed November 9, 2026 lists a November 20, 2026, 5 p.m. quarterly evaluation deadline. Confirm current intake on the program page; no later round is assumed.",
+      "Applications are taken year-round and reviewed each quarter. The November 20, 2026 review has passed; check the program page for the next date.",
     ],
     learnMoreUrl: "https://www.chicago.gov/city/en/sites/storefront-activation/home.html",
     additionalLinks: [

@@ -51,10 +51,11 @@ test("eligible cyclical programs stay likely relevant with explicit intake warni
     assert.match(html, /August 7, 2026/);
     const daycare = await checkIncentives({ ...base, projectType: "Day Care Center" });
     const smartStart = daycare.find(row => row.key === "idhs_smart_start")!;
-    assert.equal(smartStart.applicationAvailability?.state, "renewals_only");
+    const beforeRound4 = new Date().toISOString().slice(0, 10) < "2027-01-24";
+    assert.equal(smartStart.applicationAvailability?.state, beforeRound4 ? "upcoming" : undefined, "the notice ends when the round opens");
     assert.equal(smartStart.status, "potentially_eligible");
     assert.equal(checkerAvail(smartStart), 0);
-    assert.match(renderToStaticMarkup(<IncentiveCheckerCards results={[smartStart]} isLoading={false} naOpen={true} />), /Renewals Only/);
+    if (beforeRound4) assert.match(renderToStaticMarkup(<IncentiveCheckerCards results={[smartStart]} isLoading={false} naOpen={true} />), /Not Open Yet/);
     const primary = await checkIncentives({ ...base, role: "owner_primary", projectType: "Performing Arts Venue / Live Theater" });
     assert.equal(primary.find(row => row.key === "iaca_cpg")!.status, "not_applicable", "closed intake must not override purchase-purpose exclusion");
     assert.ok(arts.some(row => row.key === "taxsmart_mcc"), "an old broken link does not mean TaxSmart ended");

@@ -27,11 +27,13 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
 import { nmtcPresentation } from "@shared/nmtcPresentation";
+import { cdgFit } from "@shared/cdg";
+import { currentNote, NOF_DATES, CDG_DATES } from "@shared/incentiveDates";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
@@ -442,7 +444,7 @@ function ValuationMetricBridge({
 }
 
 // Incentive sub-section IDs that have an eligibility gate — used in handlePrint to exclude non-eligible ones
-const INCENTIVE_SUBSECTION_IDS = ['tod', 'sbif', 'nmtc', 'mmrp', 'enterprise-zone', 'nof', 'invest-sw', 'hubzone', 'qct', 'cha-opportunity', 'class6b', 'class7', 'cdg', 'adu'] as const;
+const INCENTIVE_SUBSECTION_IDS = ['tod', 'sbif', 'nmtc', 'mmrp', 'enterprise-zone', 'nof', 'hubzone', 'qct', 'cha-opportunity', 'class6b', 'class7', 'cdg', 'adu'] as const;
 
 // SBIF ineligible business uses (SomerCor / Chicago DPD): national chains, liquor stores, gas stations,
 // employment agencies, hotels/motels, places of worship, currency exchanges, adult uses, smoke shops,
@@ -589,10 +591,9 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'nmtc', label: 'NMTC Eligibility', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'mmrp', label: 'MMRP Zone', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'nof', label: 'Neighborhood Opportunity Fund (NOF)', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
-  { id: 'invest-sw', label: 'Invest South/West', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'hubzone', label: 'SBA HUBZone', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'qct', label: 'LIHTC Qualified Census Tract (QCT)', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
-  { id: 'cha-opportunity', label: 'CHA Opportunity Area', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
+  { id: 'cha-opportunity', label: 'CHA Mobility Area', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'class6b', label: 'Class 6(b) Industrial Tax Incentive', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'class7', label: 'Class 7(a)/(b) Commercial Tax Incentive', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'cdg', label: 'Community Development Grant (CDG)', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
@@ -1979,9 +1980,8 @@ export default function RunDetail() {
   const { data: mmrpData, isLoading: isLoadingMmrp } = useMmrpEligibility(facts?.lat, facts?.lon);
   const { data: hubzoneData, isLoading: isLoadingHubzone } = useHubZoneEligibility(facts?.lat, facts?.lon);
   const { data: qctData, isLoading: isLoadingQct } = useQctEligibility(facts?.lat, facts?.lon);
-  const { data: chaOpportunityData, isLoading: isLoadingChaOpportunity } = useChaOpportunityArea(facts?.tractGeoid);
+  const { data: chaOpportunityData, isLoading: isLoadingChaOpportunity } = useChaMobilityArea(facts?.lat, facts?.lon);
   const { data: locationIncentivesData, isLoading: isLoadingLocationIncentives } = useLocationIncentives(facts?.lat, facts?.lon);
-  const nofEligible = locationIncentivesData?.nofEligibleArea?.inEligibleArea ?? false;
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
   const { data: trafficData, isLoading: isLoadingTraffic } = useTrafficCount(facts?.lat, facts?.lon);
   const { data: lodesData, isLoading: isLoadingLodes } = useLodesData(facts?.tractGeoid);
@@ -2103,33 +2103,6 @@ export default function RunDetail() {
     : null;
   const isCommercialProjectType = selectedProjectCategory !== null && selectedProjectCategory !== 'Residential';
 
-
-  // Keep incentive eligibility ref current so handlePrint can exclude non-eligible sections
-  useEffect(() => {
-    incentiveEligibilityRef.current = {
-      tod: todData?.inTOD ?? false,
-      sbif: sbifData?.sbif?.authorized ?? false,
-      nmtc: nmtcData?.eligible ?? false,
-      mmrp: mmrpData?.inMmrpZone ?? false,
-      'enterprise-zone': locationIncentivesData?.enterpriseZone?.inZone ?? false,
-      nof: nofEligible,
-      'invest-sw': false,
-      'hubzone': hubzoneData?.eligible ?? false,
-      'qct': qctData?.eligible ?? false,
-      'cha-opportunity': chaOpportunityData?.isOpportunityArea ?? false,
-      'class6b': !!(facts?.zoning?.toUpperCase().startsWith('M') || facts?.zoning?.toUpperCase().startsWith('PMD')),
-      'class7': !!(tifDistrictName || locationIncentivesData?.enterpriseZone?.inZone),
-      'cdg': (() => {
-        const z = facts?.zoning?.toUpperCase() ?? '';
-        const zl = z.charAt(0);
-        if (['B','C','D'].includes(zl) || z.startsWith('M1') || z.startsWith('PMD')) return true;
-        if (z.startsWith('M2') || z.startsWith('M3')) return true;
-        if (selectedProjectCategory && selectedProjectCategory !== 'Residential') return true;
-        return false;
-      })(),
-      adu: !!(facts?.aduZone),
-    };
-  }, [todData, sbifData, nmtcData, mmrpData, locationIncentivesData, nofEligible, hubzoneData, qctData, chaOpportunityData, facts?.zoning, facts?.tifName, selectedProjectCategory, facts?.aduZone]);
 
   // Business location hooks - fetch when relevant project use is selected
   const isGasStation = selectedProjectType === 'Gas Station';
@@ -2394,34 +2367,33 @@ export default function RunDetail() {
   // SBIF: selected project use is on SomerCor's ineligible-use list → not applicable regardless of TIF status
   const sbifIneligibleUse = !!selectedProjectType && SBIF_INELIGIBLE_PROJECT_TYPES.includes(selectedProjectType);
 
+  // Class 7a and 7b need a prior area designation. These are the ones the City publishes as maps.
+  const class7 = (() => {
+    const maps = [
+      { status: tifDistrictName ? 'yes' : facts?.tifName === 'Not in TIF District' ? 'no' : 'unknown', name: `${tifDistrictName} TIF district` },
+      { status: locationIncentivesData?.empowermentZone?.status ?? 'unknown', name: 'federal Empowerment Zone' },
+      { status: locationIncentivesData?.enterpriseCommunity?.status ?? 'unknown', name: 'federal Enterprise Community' },
+    ];
+    const areas = maps.filter(m => m.status === 'yes').map(m => m.name);
+    return { areas, status: areas.length ? 'yes' as const : maps.some(m => m.status === 'unknown') ? 'unknown' as const : 'no' as const };
+  })();
+
   const incMeta = (() => {
     const zUp = facts?.zoning?.toUpperCase() ?? '';
-    const ezIn = locationIncentivesData?.enterpriseZone?.inZone ?? false;
-    // CDG eligibility (mirrors the CDG section logic)
-    const zl = zUp.charAt(0);
-    const cdgCommZoning = ['B','C','D'].includes(zl);
-    const cdgLightInd = zUp.startsWith('M1') || zUp.startsWith('PMD');
-    const cdgHeavyInd = zUp.startsWith('M2') || zUp.startsWith('M3');
-    const isCdgCultural = ['Cultural Exhibit / Library / Museum','Movie Theater','Performing Arts Venue / Live Theater'].includes(selectedProjectType ?? '');
-    const isCdgHealthcare = selectedProjectCategory === 'Commercial - Medical' || ['Hospital','Assisted Living (Elderly Custodial Care)','Nursing Home / Skilled Nursing Care','Residential Care Home'].includes(selectedProjectType ?? '');
-    const isCdgSocialService = ['Day Care Center','Emergency Shelter','Domestic Violence Residence / Shelter','Community Center / Recreation Building','Interim Housing','Residential Support Services'].includes(selectedProjectType ?? '');
-    const isCdgIndustrial = selectedProjectCategory === 'Industrial';
-    const isCdgCommercial = !!(selectedProjectCategory?.startsWith('Commercial') || selectedProjectCategory === 'Vehicular');
-    let cdgSmall = false, cdgMedLarge = false;
-    if (cdgCommZoning || cdgLightInd) { cdgSmall = true; cdgMedLarge = true; }
-    else if (cdgHeavyInd) { cdgMedLarge = true; }
-    else if (zl !== 'R' || isCommercialProjectType) { cdgSmall = isCdgCommercial; cdgMedLarge = isCommercialProjectType; }
-    if (isCdgCultural || isCdgHealthcare || isCdgSocialService) { cdgSmall = false; if (!cdgMedLarge) cdgMedLarge = true; }
-    if (isCdgIndustrial && !cdgLightInd && !cdgCommZoning) { cdgSmall = false; cdgMedLarge = true; }
-    if (selectedProjectCategory === 'Residential' && !cdgCommZoning && !cdgLightInd && !cdgHeavyInd) { cdgSmall = false; cdgMedLarge = false; }
-    const cdgEligible = cdgSmall || cdgMedLarge;
+    // A map answer: yes, no, or not known because the map has not replied. Never read the last as a no.
+    const area = (status: 'yes' | 'no' | 'unknown' | undefined, loading: boolean, yes: string, no: string): { state: 0 | 1 | 3; badge: string } =>
+      status === 'yes' ? { state: 0, badge: yes } : status === 'no' ? { state: 3, badge: no } : { state: 1, badge: loading ? 'Checking' : "Couldn't Check" };
+    const enterprise = area(locationIncentivesData?.enterpriseZone?.status, isLoadingLocationIncentives, 'In Enterprise Zone', 'Not in Zone');
+    const cdg = cdgFit(facts?.zoning, selectedProjectCategory, selectedProjectType);
+    const cdgEligible = cdg.small || cdg.mediumLarge;
+    const industrial = zUp.startsWith('M') || zUp.startsWith('PMD') || selectedProjectCategory === 'Industrial';
 
     type IncState = 0 | 1 | 3;
     // type: 1 Property Tax · 2 Financing & Investor Credits · 3 Grants & Direct Funding · 4 Zoning & Development Rights
     const m: Record<string, { state: IncState; type: 1 | 2 | 3 | 4; idx: number; badge: string; show: boolean }> = {
-      'enterprise-zone': { state: ezIn ? 0 : 3, type: 1, idx: 1, badge: ezIn ? 'In Enterprise Zone' : 'Not in Zone', show: true },
-      'class6b': { state: (zUp.startsWith('M') || zUp.startsWith('PMD')) ? 1 : 3, type: 1, idx: 2, badge: (zUp.startsWith('M') || zUp.startsWith('PMD')) ? 'Zoning Match — Verify' : 'Not Eligible', show: true },
-      'class7': { state: (!!tifDistrictName || ezIn) ? 1 : 3, type: 1, idx: 3, badge: (!!tifDistrictName || ezIn) ? 'In Qualifying Zone' : 'Not Eligible', show: isCommercialProjectType },
+      'enterprise-zone': { ...enterprise, type: 2, idx: 5, show: true },
+      'class6b': { state: industrial ? 1 : 3, type: 1, idx: 2, badge: industrial ? 'One Thing to Confirm' : 'Not Eligible', show: true },
+      'class7': { state: 1, type: 1, idx: 3, badge: class7.status !== 'unknown' ? 'One Thing to Confirm' : isLoadingLocationIncentives ? 'Checking' : "Couldn't Check", show: isCommercialProjectType },
       'nmtc': {
         state: nmtcPresentation(nmtcData).state,
         type: 2, idx: 1,
@@ -2442,16 +2414,15 @@ export default function RunDetail() {
         badge: sbifIneligibleUse ? 'Ineligible Use'
           : !sbifData?.sbif?.authorized && sbifData?.sbif?.status !== 'unknown' ? 'Not Eligible'
           : !selectedProjectType ? 'Select Project Use'
-          : sbifData?.sbif?.authorized ? 'Authorized · TIF Open' : "Couldn't Check",
+          : sbifData?.sbif?.authorized ? sbifData.sbif.status === 'open' ? 'In District · Open Now' : 'In SBIF District' : "Couldn't Check",
         show: true,
       },
       'tif': { state: tifDistrictName ? 0 : facts?.tifName === "Couldn't check" ? 1 : 3, type: 3, idx: 2, badge: tifDistrictName ? 'In TIF District' : facts?.tifName === "Couldn't check" ? "Couldn't Check" : 'No TIF District', show: true },
-      'nof': { state: nofEligible ? 0 : 3, type: 3, idx: 3, badge: nofEligible ? 'Eligible Area' : 'Not Eligible', show: true },
-      'invest-sw': { state: 3, type: 3, idx: 4, badge: 'Retired by the City', show: true },
+      'nof': { ...area(locationIncentivesData?.nof?.status, isLoadingLocationIncentives, locationIncentivesData?.nof?.corridor === 'priority' ? 'On a Priority Corridor' : 'On an Eligible Corridor', 'Not on a Corridor'), type: 3, idx: 3, show: true },
       'cdg': { state: cdgEligible ? 1 : 3, type: 3, idx: 5, badge: cdgEligible ? 'Potentially Eligible' : 'Not Eligible', show: true },
       'tod': { state: todData?.inTOD ? 0 : todData?.unavailable ? 1 : 3, type: 4, idx: 1, badge: todData?.inTOD ? 'Transit-Served' : todData?.unavailable ? "Couldn't Check" : 'Not Transit-Served', show: true },
-      'mmrp': { state: mmrpData?.inMmrpZone ? 0 : 3, type: 4, idx: 2, badge: mmrpData?.inMmrpZone ? 'Relevant · NHS Intake Closed' : 'Not in Zone', show: true },
-      'cha-opportunity': { state: chaOpportunityData?.isOpportunityArea ? 0 : 3, type: 4, idx: 3, badge: chaOpportunityData?.isOpportunityArea ? 'Opportunity Area' : 'Not Designated', show: true },
+      'mmrp': { ...area(mmrpData?.status, isLoadingMmrp, 'Relevant · NHS Intake Closed', 'Not in Zone'), type: 4, idx: 2, show: true },
+      'cha-opportunity': { ...area(chaOpportunityData?.status, isLoadingChaOpportunity, 'Mobility Area', 'Not a Mobility Area'), type: 4, idx: 3, show: !isCommercialProjectType },
       'adu': {
         state: facts?.aduZone === 'Zoning-Eligible' ? 0 : facts?.aduZone || aduUnchecked ? 1 : 3,
         type: 4, idx: 4,
@@ -2475,9 +2446,7 @@ export default function RunDetail() {
     const stateBase = (s: IncState) => (s === 0 ? 1000 : s === 1 ? 2000 : 3000);
     return {
       m,
-      purposeNote: (id: string) => id === "invest-sw"
-        ? "The City retired the INVEST South/West name and its program page is gone. Look at the Community Development Grant and Neighborhood Opportunity Fund instead."
-        : id === "mmrp" && mmrpData?.inMmrpZone
+      purposeNote: (id: string) => id === "mmrp" && mmrpData?.inMmrpZone
         ? [purposeFor(id)?.note, MMRP_INTAKE_NOTICE].filter(Boolean).join(" ")
         : purposeFor(id)?.note,
       counts: {
@@ -2503,6 +2472,9 @@ export default function RunDetail() {
       typeHas: (s: IncState, t: 1 | 2 | 3 | 4 | 5) => all.some(p => p.state === s && p.type === t),
     };
   })();
+
+  // Printing leaves out programs the cards call not applicable.
+  incentiveEligibilityRef.current = Object.fromEntries(INCENTIVE_SUBSECTION_IDS.map(id => [id, incMeta.state(id) !== 3]));
 
   // Co-parcel derived variables (support first co-parcel only for now)
   const coParcelCurrentOwner = coParcel?.ownerName || null;
@@ -3094,10 +3066,10 @@ export default function RunDetail() {
     // Programs & incentives
     lines.push(`\nPROGRAMS & INCENTIVES:`);
     if (todData) lines.push(`  Transit-served location (City zoning map): ${todData.unavailable ? 'could not be checked' : todData.inTOD ? `Yes. Parking: ${todData.parkingRelief}. Extra density is not automatic.` : 'No'}`);
-    if (sbifData?.sbif) lines.push(`  SBIF (Small Business Improvement Fund): ${sbifData.sbif.authorized ? `Eligible — ${sbifData.sbif.statusLabel || sbifData.sbif.status}` : 'Not eligible'}`);
+    if (sbifData?.sbif) lines.push(`  SBIF (Small Business Improvement Fund): ${sbifData.sbif.authorized ? `District takes part. ${sbifData.sbif.notes ?? ''}` : sbifData.sbif.status === 'unknown' ? 'could not be checked' : 'Not eligible'}`);
     if (nmtcData) lines.push(`  NMTC (New Markets Tax Credit): ${nmtcData.statusLabel}${nmtcData.status === 'qualified' ? ` — ${nmtcData.distressLabel}. Project eligibility requires CDE review.` : ''}`);
-    if (mmrpData) lines.push(`  MMRP (Micro Market Recovery Program): ${mmrpData.inMmrpZone ? `In zone${mmrpData.zoneName ? ` — ${mmrpData.zoneName}` : ''}` : 'Not in zone'}`);
-    if (locationIncentivesData?.enterpriseZone) lines.push(`  Enterprise Zone: ${locationIncentivesData.enterpriseZone.inZone ? 'Eligible' : 'Not in zone'}`);
+    if (mmrpData) lines.push(`  MMRP (Micro Market Recovery Program): ${mmrpData.inMmrpZone ? `In zone${mmrpData.zoneName ? ` — ${mmrpData.zoneName}` : ''}` : mmrpData.status === 'no' ? 'Not in zone' : 'could not be checked'}`);
+    if (locationIncentivesData?.enterpriseZone) lines.push(`  Illinois Enterprise Zone: ${{ yes: 'In zone', no: 'Not in zone', unknown: 'could not be checked' }[locationIncentivesData.enterpriseZone.status]}`);
     if (facts.opportunityZone) lines.push(`  Opportunity Zone: Yes — federal capital gains tax incentives available`);
 
     // Rental market
@@ -6641,7 +6613,7 @@ export default function RunDetail() {
                     {/* TIF District card (moved out of the old takeaway list) */}
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('tif')} variant={"hybrid"} id="print-section-tif" className={incMeta.hiddenCls('tif', naIncOpen)} style={{ order: incMeta.order('tif') }}
                         state={incMeta.state('tif') === 0 ? "good" : incMeta.state('tif') === 1 ? "caution" : "na"}
-                        name="TIF District (Tax Increment Financing)" type="Zoning" pill_label={incMeta.badge('tif')}
+                        name="TIF District (Tax Increment Financing)" type="Area Funding" pill_label={incMeta.badge('tif')}
                         verdict={tifDistrictName ? <>This parcel is inside the <em>{tifDistrictName}</em> TIF district.</> : facts?.tifName === "Couldn't check" ? "The City's TIF map did not respond, so this could not be checked." : 'This parcel is not inside a TIF district.'}
                         verdict_sub={tifDistrictName ? 'TIF districts fund local improvement programs (like SBIF) and can support redevelopment agreements negotiated with the City.' : 'TIF-funded programs (like SBIF) are unavailable here.'}
                         note={{ icon: 'clock', text: facts?.officialAreas?.tif.expires ? `This district is set to expire on ${new Date(facts.officialAreas.tif.expires).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. Funding also needs a program application or a negotiated agreement.` : 'TIF status is a geographic fact — specific funding requires a program application or a negotiated agreement.' }}
@@ -6712,7 +6684,7 @@ export default function RunDetail() {
                           : (incMeta.badge('sbif') === 'Select Project Use' ? <>Select a project use to verify SBIF eligibility</> : sbifData.sbif.statusLabel)}
                         verdict_sub={incMeta.badge('sbif') === 'Select Project Use' ? <>
                           {sbifData.tif.districtName ? <>The property is in the <em>{sbifData.tif.districtName}</em> TIF{sbifData.sbif.authorized ? ', which is SBIF-authorized' : ''}. </> : null}
-                          SBIF excludes certain business types (national chains, liquor stores, gas stations, hotels, banks, and others) — choose a project use in Project Context above and we'll check it for you.
+                          SBIF excludes certain business types (national chains, liquor stores, gas stations, hotels, banks, and others). Choose a project use in Project Context above to check yours.
                         </> : sbifIneligibleUse ? <>
                           The selected project use (<em>{selectedProjectType}</em>) is on the SBIF ineligible-use list (national chains, liquor stores, gas stations, hotels/motels, places of worship, currency exchanges, pawn shops, banks, storage warehouses, K-12 schools, start-up bars/taverns, and similar uses).
                           {sbifData.tif.districtName ? <> The property itself is in the <em>{sbifData.tif.districtName}</em> TIF{sbifData.sbif.authorized ? ', which is SBIF-authorized' : ''} — a different business use here could qualify.</> : null}
@@ -6722,7 +6694,7 @@ export default function RunDetail() {
                         </>}
                         columns={[
                           { head: 'Who can apply', items: [
-                            'Commercial businesses with up to $9M gross annual sales',
+                            'Commercial businesses averaging up to $9M in yearly sales',
                             'Property owners with up to $9M net worth',
                             'Industrial businesses with up to 200 employees',
                           ] },
@@ -6732,12 +6704,17 @@ export default function RunDetail() {
                             'Interior remodeling and ADA improvements',
                           ] },
                         ]}
-                        note={{ icon: 'x', text: 'National chains, franchises, and certain business types are not eligible.' }}
+                        keyfacts={sbifData.sbif.authorized && !sbifIneligibleUse ? [
+                          { label: 'Commercial', value: 'Up to $150K', detail: 'per property' },
+                          { label: 'Industrial', value: 'Up to $250K', detail: 'per property' },
+                        ] : undefined}
+                        note={{ icon: 'x', text: 'Work done before the City approves the grant is not paid back. National chains and certain business types are not eligible.' }}
                         links={[
+                          { label: 'City SBIF district map', href: 'https://chicago.maps.arcgis.com/apps/instant/lookup/index.html?appid=1ea43ce978184501895de887cc0c299a' },
                           { label: 'Full Eligibility Details', href: 'https://www.chicago.gov/city/en/sites/small-business-improvement-fund/home/eligibility.html' },
-                          ...(sbifData.sbif.verificationUrl ? [{ label: 'SomerCor Rollout Calendar', href: sbifData.sbif.verificationUrl }] : []),
+                          ...(sbifData.sbif.verificationUrl ? [{ label: 'Application calendar', href: sbifData.sbif.verificationUrl }] : []),
                         ]}
-                        source={sbifData.lastUpdated ? `Chicago DPD · SomerCor · Updated ${new Date(sbifData.lastUpdated).toLocaleDateString()}` : 'Chicago DPD · SomerCor'} />
+                        source={`City of Chicago SBIF district map${sbifData.lastUpdated ? `, checked ${new Date(sbifData.lastUpdated).toLocaleDateString()}` : ''}`} />
                     ) : (
                       <p className={`text-sm text-muted-foreground ${incMeta.hiddenCls('sbif', naIncOpen)}`} style={{ order: incMeta.order('sbif') }}>
                         Unable to check SBIF eligibility for this location.
@@ -6842,8 +6819,8 @@ export default function RunDetail() {
                         state={incMeta.state('mmrp') === 3 ? "na" : "caution"}
                         name="Micro-Market Recovery Program (MMRP)" type="Grant" pill_label={incMeta.badge('mmrp')}
                         verdict={<span data-testid="text-mmrp-status">{mmrpData.inMmrpZone
-                          ? <>Within MMRP Zone: <em>{mmrpData.zoneName}</em>{mmrpData.zoneType && <> ({mmrpData.zoneType})</>}</>
-                          : 'Not in MMRP Zone'}</span>}
+                          ? <>Within MMRP Zone: <em>{mmrpData.zoneName}</em></>
+                          : mmrpData.status === 'no' ? 'Not in MMRP Zone' : "The City's MMRP map did not respond, so this could not be checked."}</span>}
                         verdict_sub={MMRP_INTAKE_NOTICE}
                         columns={[
                           { head: 'Who can apply', items: [
@@ -6876,28 +6853,22 @@ export default function RunDetail() {
                     ) : locationIncentivesData ? (
                       <IncentiveCard applicabilityNote={incMeta.purposeNote('enterprise-zone')} variant={"hybrid"} id="print-section-enterprise-zone" className={incMeta.hiddenCls('enterprise-zone', naIncOpen)} style={{ order: incMeta.order('enterprise-zone') }}
                         state={incMeta.state('enterprise-zone') === 0 ? "good" : incMeta.state('enterprise-zone') === 1 ? "caution" : "na"}
-                        name="Illinois Enterprise Zone" type="Property Tax" pill_label={incMeta.badge('enterprise-zone')}
+                        name="Illinois Enterprise Zone" type="State Tax" pill_label={incMeta.badge('enterprise-zone')}
                         verdict={<span data-testid="text-enterprise-zone-status">{locationIncentivesData.enterpriseZone.inZone
                           ? <>Within Enterprise Zone{locationIncentivesData.enterpriseZone.zoneName && <>: <em>{locationIncentivesData.enterpriseZone.zoneName}</em></>}</>
-                          : 'Not in an Illinois Enterprise Zone'}</span>}
-                        verdict_sub="Illinois Enterprise Zones offer a package of state and local tax incentives to businesses that locate or expand within designated areas, with the goal of stimulating investment and job creation."
+                          : locationIncentivesData.enterpriseZone.status === 'no' ? 'Not in an Illinois Enterprise Zone' : "The City's zone map did not respond, so this could not be checked."}</span>}
+                        verdict_sub="The state gives these tax breaks to projects inside a zone. Most need an application, and some need a minimum investment or number of jobs."
                         columns={[
-                          { head: 'Tax incentives available', items: [
-                            'State sales tax exemption on building materials',
-                            'Utility tax exemptions (gas, electric, telephone)',
-                            'Corporate income tax investment credits',
-                            'Property tax abatements (local, by ordinance)',
-                            'Job creation / workforce training credits',
-                          ] },
-                          { head: 'Who can benefit', items: [
-                            'Businesses locating or expanding in the zone',
-                            'Developers constructing or rehabilitating buildings',
-                            'Manufacturers and industrial users',
-                            'Retailers and commercial operators',
+                          { head: 'Tax breaks the state lists', items: [
+                            'Sales tax exemption on building materials',
+                            'Sales tax exemption on manufacturing and pollution control equipment',
+                            'State utility tax exemption on electricity and natural gas',
+                            'Illinois Commerce Commission charge and telecommunications tax exemption',
+                            'Construction jobs tax credit',
                           ] },
                         ]}
-                        links={[{ label: 'DCEO Enterprise Zone Program', href: 'https://dceo.illinois.gov/communityservices/economicdevelopment/enterprisezone.html' }]}
-                        source="City of Chicago Open Data" />
+                        links={[{ label: 'DCEO Enterprise Zone Program', href: 'https://dceo.illinois.gov/expandrelocate/incentives/taxassistance/enterprisezone.html' }]}
+                        source="City of Chicago zone map · Illinois DCEO" />
                     ) : (
                       <p className={`text-sm text-muted-foreground ${incMeta.hiddenCls('enterprise-zone', naIncOpen)}`} style={{ order: incMeta.order('enterprise-zone') }}>
                         Unable to check Enterprise Zone eligibility for this location.
@@ -6905,76 +6876,54 @@ export default function RunDetail() {
                     )}
 
                     {/* Neighborhood Opportunity Fund (NOF) */}
-                    {facts?.communityArea ? (
+                    {isLoadingLocationIncentives ? (
+                      <div id="print-section-nof" className={incMeta.hiddenCls('nof', naIncOpen)} style={{ order: incMeta.order('nof') }}><Skeleton className="h-16 w-full rounded-lg" /></div>
+                    ) : (() => {
+                      const nof = locationIncentivesData?.nof;
+                      return (
                       <IncentiveCard applicabilityNote={incMeta.purposeNote('nof')} variant={"hybrid"} id="print-section-nof" className={incMeta.hiddenCls('nof', naIncOpen)} style={{ order: incMeta.order('nof') }}
                         state={incMeta.state('nof') === 0 ? "good" : incMeta.state('nof') === 1 ? "caution" : "na"}
                         name="Neighborhood Opportunity Fund (NOF)" type="Grant" pill_label={incMeta.badge('nof')}
-                        verdict={<span data-testid="text-nof-status">{nofEligible
-                          ? <><em>{facts.communityArea}</em> is a designated NOF community area</>
-                          : <><em>{facts.communityArea}</em> is not a NOF designated community area</>}</span>}
-                        verdict_sub={nofEligible
-                          ? 'NOF grants are available on specific commercial corridors within this community area — not the entire neighborhood. Verify this address falls on an eligible corridor using the city\'s NOF map before pursuing an application.'
-                          : 'NOF grants are targeted at historically underinvested neighborhoods on the South and West sides. This community area is not in the designated receiving area list.'}
-                        keyfacts={nofEligible ? [
-                          { label: 'Grant range', value: '$250K', detail: 'up to, per project (commercial use)' },
-                          { label: 'Program type', value: <span style={{ fontSize: 16 }}>Forgivable Grant</span>, detail: 'funded by downtown density bonuses' },
+                        verdict={<span data-testid="text-nof-status">{nof?.status === 'yes'
+                          ? <>This property is on an NOF <em>{nof.corridor}</em> corridor</>
+                          : nof?.status === 'no' ? 'This property is not on an NOF corridor'
+                          : "The City's NOF corridor map did not respond, so this could not be checked."}</span>}
+                        verdict_sub={nof?.status === 'no' ? 'The City only awards these grants on the priority and eligible commercial corridors it has mapped.' : undefined}
+                        keyfacts={nof?.status === 'yes' ? [
+                          { label: 'Grant', value: 'Up to $250K', detail: 'per project' },
+                          { label: 'Covers', value: 'Up to 75%', detail: 'of eligible costs, paid back after the work or through escrow' },
                         ] : undefined}
-                        columns={nofEligible ? [
-                          { head: 'Who can apply', items: [
-                            "For-profit and non-profit developers on Chicago's South and West sides",
-                            'Property owners rehabilitating commercial or mixed-use buildings',
-                            'Small businesses and entrepreneurs creating neighborhood-serving uses',
-                            'Eligible uses: façade, interior rehab, new construction, tenant improvements',
-                            'Must include ground-floor commercial space',
+                        columns={[
+                          { head: 'What it pays for', items: [
+                            'Building or rehabilitating commercial space, such as shops and offices',
+                            'Cultural venues, and nonprofits with a commercial space on site',
+                            'Only work started after the City issues a conditional award letter',
                           ] },
-                          { head: 'Program conditions', items: [
-                            'Project located in a designated NOF receiving area community',
-                            'Project must be a revenue-generating commercial or mixed-use development',
-                            'National chains, franchises, and residential-only projects are not eligible',
-                            'Minimum project cost thresholds apply by grant tier',
-                            'Competitive — DPD pre-application required before full application',
-                          ] },
-                        ] : [
-                          { head: 'Who can apply', items: [
-                            "For-profit and non-profit developers on Chicago's South and West sides",
-                            'Property owners rehabilitating commercial or mixed-use buildings',
-                            'Small businesses and entrepreneurs creating neighborhood-serving uses',
-                          ] },
-                          { head: 'Eligibility', items: [
-                            'Project located in a designated NOF receiving area community',
-                            'Project must be a revenue-generating commercial or mixed-use development',
-                            'National chains, franchises, and residential-only projects are not eligible',
-                            'Minimum project cost thresholds apply by grant tier',
+                          { head: 'Not eligible', items: [
+                            'Residential, manufacturing and industrial projects',
+                            'Social service organizations, schools and daycare centers',
+                            'Buying a property with no construction project',
                           ] },
                         ]}
-                        note={{ icon: 'clock', text: 'NOF is funded by Affordable Requirements Ordinance (ARO) payments from downtown developments. Grant funds are disbursed on a reimbursement basis.' }}
-                        links={[{ label: 'NOF Program Details', href: 'https://www.chicago.gov/city/en/depts/dcd/supp_info/neighborhood-opportunity-fund.html' }]}
-                        source="City of Chicago DPD" />
-                    ) : (
-                      <p className={`text-sm text-muted-foreground ${incMeta.hiddenCls('nof', naIncOpen)}`} style={{ order: incMeta.order('nof') }}>Community area data unavailable for this property.</p>
-                    )}
-
-                    {/* Invest South/West */}
-                    <IncentiveCard applicabilityNote={incMeta.purposeNote('invest-sw')} variant={"hybrid"} id="print-section-invest-sw" className={incMeta.hiddenCls('invest-sw', naIncOpen)} style={{ order: incMeta.order('invest-sw') }}
-                      state={incMeta.state('invest-sw') === 0 ? "good" : incMeta.state('invest-sw') === 1 ? "caution" : "na"}
-                      name="Invest South/West" type="Grant" pill_label={incMeta.badge('invest-sw')}
-                      verdict="The City no longer runs a program under this name"
-                      links={[
-                        { label: 'Community Development Grant', href: 'https://www.chicago.gov/city/en/sites/community-development-grant/home.html' },
-                        { label: 'Neighborhood Opportunity Fund', href: 'https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html' },
-                      ]}
-                      source="City of Chicago" />
+                        note={{ icon: 'clock', text: `${currentNote(NOF_DATES)} The fund is paid for by downtown developers who buy extra building size.` }}
+                        links={[
+                          { label: 'City NOF corridor map', href: nof?.lookupUrl ?? 'https://chicago.maps.arcgis.com/apps/instant/lookup/index.html?appid=27d32392f70945c68d2d008a2808ca5c' },
+                          { label: 'NOF Program Details', href: 'https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html' },
+                        ]}
+                        source="City of Chicago NOF corridor map" />
+                      );
+                    })()}
 
                     {/* SBA HUBZone */}
                     {isCommercialProjectType && (
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('hubzone')} variant={"hybrid"} id="print-section-hubzone" className={incMeta.hiddenCls('hubzone', naIncOpen)} style={{ order: incMeta.order('hubzone') }}
                       state={incMeta.state('hubzone') === 0 ? "good" : incMeta.state('hubzone') === 1 ? "caution" : "na"}
-                      name="SBA HUBZone" type="Program" pill_label={incMeta.badge('hubzone')}
+                      name="SBA HUBZone" type="Federal Contracts" pill_label={incMeta.badge('hubzone')}
                       verdict={<span data-testid="text-hubzone-status">{isLoadingHubzone ? 'Checking HUBZone status…' : hubzoneData?.status === 'yes' ? 'This property is in an SBA HUBZone' : hubzoneData?.status === 'no' ? 'This property is not in an SBA HUBZone' : "The SBA map did not respond, so this could not be checked"}</span>}
                       verdict_sub={hubzoneData?.eligible ? [hubzoneData.zoneName, hubzoneData.detail].filter(Boolean).join('. ') || undefined : undefined}
                       keyfacts={hubzoneData?.eligible ? [
                         { label: 'Set-aside contracts', value: <span style={{ fontSize: 16 }}>Federal</span>, detail: 'contracts reserved for HUBZone-certified small businesses' },
-                        { label: 'Sole-source awards', value: '$4.5M', detail: 'limit without competition; $7M for manufacturing' },
+                        { label: 'Sole-source awards', value: '$5.5M', detail: 'limit without competition; $8.5M for manufacturing' },
                         { label: 'Price preference', value: '10%', detail: 'against larger firms in open bidding' },
                       ] : undefined}
                       columns={[
@@ -7007,10 +6956,7 @@ export default function RunDetail() {
                       verdict={<span data-testid="text-qct-status">{isLoadingQct ? 'Checking QCT status…' : qctData?.status === 'yes' ? 'This property is in a Qualified Census Tract' : qctData?.status === 'no' ? 'This property is not in a Qualified Census Tract' : "HUD's map did not respond, so this could not be checked"}</span>}
                       verdict_sub={qctData?.tractFips ? <>Tract FIPS: <span className="font-jbmono">{qctData.tractFips}</span>{qctData.detail ? ` · ${qctData.detail}` : ''}</> : qctData?.detail ?? undefined}
                       keyfacts={qctData?.eligible ? [
-                        { label: 'LIHTC basis boost', value: '30%', detail: 'automatic — no allocation required' },
-                        { label: 'CDFI lending', value: <span style={{ fontSize: 16 }}>Priority</span>, detail: 'CDFIs target QCT areas for affordable housing loans' },
-                        { label: 'HOME program', value: <span style={{ fontSize: 16 }}>Preference</span>, detail: 'HUD HOME funds prioritize QCT locations' },
-                        { label: 'NMTC stacking', value: <span style={{ fontSize: 16 }}>Likely</span>, detail: 'often overlaps with NMTC eligibility' },
+                        { label: 'LIHTC basis boost', value: '30%', detail: 'on tax credit projects, no separate application' },
                       ] : undefined}
                       columns={[
                         { head: 'Who can apply', items: [
@@ -7030,52 +6976,43 @@ export default function RunDetail() {
                       source={qctData?.source ?? 'HUD Qualified Census Tracts'} />
                     )}
 
-                    {/* CHA Opportunity Area */}
+                    {/* CHA Mobility Area */}
                     {!isCommercialProjectType && (
-                    <IncentiveCard variant={"hybrid"} id="print-section-cha-opportunity" className={incMeta.hiddenCls('cha-opportunity', naIncOpen)} style={{ order: incMeta.order('cha-opportunity') }}
+                    <IncentiveCard variant={"hybrid"} applicabilityNote={incMeta.purposeNote('cha-opportunity')} id="print-section-cha-opportunity" className={incMeta.hiddenCls('cha-opportunity', naIncOpen)} style={{ order: incMeta.order('cha-opportunity') }}
                       state={incMeta.state('cha-opportunity') === 0 ? "good" : incMeta.state('cha-opportunity') === 1 ? "caution" : "na"}
-                      name="CHA Opportunity Area" type="Program" pill_label={incMeta.badge('cha-opportunity')}
-                      verdict={<span data-testid="text-cha-opportunity-status">{isLoadingChaOpportunity ? 'Checking CHA Opportunity Area status…' : chaOpportunityData?.isOpportunityArea ? 'This census tract is a CHA Opportunity Area' : 'This census tract is not a CHA Opportunity Area'}</span>}
-                      verdict_sub={<>{chaOpportunityData?.povertyRate != null && <>
-                        Tract poverty rate: <span className="font-jbmono font-bold">{chaOpportunityData.povertyRate.toFixed(1)}%</span>
-                        {chaOpportunityData.isOpportunityArea ? ' (below 20% threshold)' : ' (at or above 20% threshold)'}
-                      </>}<div>Potentially relevant if you later lease the condo to a Housing Choice Voucher household. This is rental-market context, not an owner-occupant purchase subsidy; CHA approval, inspections, rent approval and any grant occupancy restrictions still apply.</div></>}
-                      keyfacts={chaOpportunityData?.isOpportunityArea ? [
-                        { label: 'Housing Choice Vouchers', value: <span style={{ fontSize: 16 }}>Attractive</span>, detail: 'enhanced mobility counseling support draws HCV tenants' },
-                        { label: 'Mobility counseling', value: <span style={{ fontSize: 16 }}>Prioritized</span>, detail: 'clients steered toward Opportunity Area moves' },
-                        { label: 'Move incentives', value: <span style={{ fontSize: 16 }}>Available</span>, detail: 'relocation assistance for moves into Opportunity Areas' },
-                        { label: 'Tenant pipeline', value: <span style={{ fontSize: 16 }}>Stronger</span>, detail: 'landlord outreach actively recruits Opportunity Area units' },
+                      name="CHA Mobility Area" type="Rental Program" pill_label={incMeta.badge('cha-opportunity')}
+                      verdict={<span data-testid="text-cha-opportunity-status">{isLoadingChaOpportunity ? 'Checking the CHA Mobility Area map…' : chaOpportunityData?.status === 'yes' ? 'This property is in a CHA Mobility Area' : chaOpportunityData?.status === 'no' ? 'This property is not in a CHA Mobility Area' : "The housing authority's map did not respond, so this could not be checked."}</span>}
+                      verdict_sub={<>Mobility Areas are neighborhoods the Chicago Housing Authority (CHA) lists as having low poverty and low crime. They matter if you rent to a household with a Housing Choice Voucher.{isCondoUnit && ' That includes renting out a condo you once lived in. It is not help with buying the condo.'}</>}
+                      keyfacts={chaOpportunityData?.status === 'yes' ? [
+                        { label: 'Rent limit', value: 'Up to 150%', detail: 'of HUD Fair Market Rent, when CHA approves the exception' },
+                        { label: 'First-time owners', value: '1 month', detail: 'of contract rent, paid once on a new voucher move-in' },
                       ] : undefined}
                       columns={[
-                        { head: 'Who can apply', items: [
-                          'Landlords and property owners with rental units',
-                          'Real estate investors developing or rehabbing rental properties',
-                          'Property managers seeking Section 8 / HCV tenants',
-                        ] },
-                        { head: 'Eligibility', items: [
-                          'Property in a census tract with poverty rate below 20%',
-                          'Units must meet HCV program rent and inspection standards',
-                          'Landlord must participate in the Housing Choice Voucher program',
-                          'Property must pass HQS (Housing Quality Standards) inspection',
+                        { head: 'What it takes', items: [
+                          'Renting the unit through the Housing Choice Voucher program',
+                          'Passing the CHA inspection',
+                          'CHA approval of the rent',
                         ] },
                       ]}
-                      note={{ icon: 'clock', text: 'CHA Opportunity Area status is updated annually based on ACS 5-Year poverty rate data. Landlord participation in the HCV program is voluntary.' }}
-                      links={[{ label: 'CHA Opportunity Areas', href: 'https://www.thecha.org/housing-authority/moving-work/opportunity-areas' }]}
-                      source={chaOpportunityData?.source ?? 'ACS 5-Year Estimates'} />
+                      links={[
+                        { label: 'CHA address lookup', href: 'https://www.thecha.org/mobility' },
+                        { label: 'CHA property owner guidebook', href: 'https://www.thecha.org/sites/default/files/2025-05/Property-Owner-Guidebook-05.25_HCV.pdf' },
+                        { label: 'CHA voucher rules, 2026', href: 'https://www.thecha.org/sites/default/files/2025-10/2026AdministrativePlan_10.25_BoardApprovedPolicies_0.pdf' },
+                      ]}
+                      source={chaOpportunityData?.source ?? 'Chicago Housing Authority Mobility Area map'} />
                     )}
 
                     {/* Class 6(b) Industrial Property Tax Incentive */}
                     {(() => {
                       const zoningUp = facts?.zoning?.toUpperCase() ?? '';
-                      const class6bEligible = zoningUp.startsWith('M') || zoningUp.startsWith('PMD');
+                      const class6bEligible = zoningUp.startsWith('M') || zoningUp.startsWith('PMD') || selectedProjectCategory === 'Industrial';
                       return (
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('class6b')} variant={"hybrid"} id="print-section-class6b" className={incMeta.hiddenCls('class6b', naIncOpen)} style={{ order: incMeta.order('class6b') }}
                         state={incMeta.state('class6b') === 0 ? "good" : incMeta.state('class6b') === 1 ? "caution" : "na"}
                         name="Class 6(b) Industrial Tax Incentive" type="Property Tax" pill_label={incMeta.badge('class6b')}
                         verdict={<span data-testid="text-class6b-status">{class6bEligible
-                          ? <>This property's <em>{facts?.zoning}</em> zoning may qualify for the Class 6(b) incentive</>
-                          : <>This property's <em>{facts?.zoning ?? 'non-industrial'}</em> zoning does not qualify for Class 6(b)</>}</span>}
-                        verdict_sub="Class 6(b) requires industrial use and either new construction, substantial rehabilitation, or rescue of an abandoned building."
+                          ? 'The one thing to confirm: an industrial building with new construction, a substantial rehabilitation, or reuse after standing vacant.'
+                          : 'Class 6(b) is for industrial buildings. This property is not zoned for industry and no industrial use is chosen.'}</span>}
                         keyfacts={class6bEligible ? [
                           { label: 'Years 1–10', value: '10%', detail: 'instead of the standard 25% industrial rate' },
                           { label: 'Year 11', value: '15%', detail: 'assessment level' },
@@ -7086,123 +7023,69 @@ export default function RunDetail() {
                             'Industrial property owners and developers',
                             'Businesses undertaking new industrial construction',
                             'Owners rehabilitating existing industrial or vacant buildings',
-                            ...(class6bEligible ? ['Rescuing an abandoned industrial building (vacant 24+ months) also qualifies'] : []),
+                            'Buyers of an industrial building that stood vacant and unused for at least 12 months in a row',
                           ] },
                           { head: 'Eligibility', items: [
                             'Property must be used for industrial purposes',
                             'Project involves new construction, substantial rehab, or rescue of an abandoned building',
                             'Application must be filed before or within the defined window after construction',
                             'Property must retain industrial use for the full 12-year incentive term',
-                            ...(class6bEligible ? ['Renewable for an additional 12 years'] : []),
+                            'Can be renewed',
                           ] },
                         ]}
-                        note={{ icon: 'clock', text: 'Class 6(b) is administered by the Cook County Assessor in partnership with Chicago DPD. Apply through Submittable at FID_Intake@cityofchicago.org.' }}
+                        note={{ icon: 'clock', text: 'The Cook County Assessor decides. File before construction or before moving in. City support comes from the Department of Planning and Development.' }}
                         links={[
-                          { label: 'Cook County Class 6(b) Program', href: 'https://www.cookcountyassessor.com/class-6b' },
-                          { label: 'Apply via DPD', href: 'mailto:FID_Intake@cityofchicago.org' },
+                          { label: 'Cook County Class 6(b) Program', href: 'https://www.cookcountyassessoril.gov/form-document/class-6' },
+                          { label: 'Email the City', href: 'mailto:FID_Intake@cityofchicago.org' },
                         ]}
-                        source="Cook County Assessor / Chicago DPD" />
+                        source="Cook County Assessor · City of Chicago zoning map" />
                       );
                     })()}
 
                     {/* Class 7(a)/(b) Commercial Property Tax Incentive */}
-                    {isCommercialProjectType && (() => {
-                      const inTif = !!tifDistrictName;
-                      const inEnterpriseZone = locationIncentivesData?.enterpriseZone?.inZone ?? false;
-                      const class7Eligible = inTif || inEnterpriseZone;
-                      const qualifyingZones: string[] = [];
-                      if (inTif) qualifyingZones.push(`TIF: ${tifDistrictName}`);
-                      if (inEnterpriseZone) qualifyingZones.push('Enterprise Zone');
-                      return (
+                    {isCommercialProjectType && (
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('class7')} variant={"hybrid"} id="print-section-class7" className={incMeta.hiddenCls('class7', naIncOpen)} style={{ order: incMeta.order('class7') }}
                         state={incMeta.state('class7') === 0 ? "good" : incMeta.state('class7') === 1 ? "caution" : "na"}
                         name="Class 7(a)/(b) Commercial Tax Incentive" type="Property Tax" pill_label={incMeta.badge('class7')}
-                        verdict={<span data-testid="text-class7-status">{class7Eligible
-                          ? <>This property is in a qualifying zone for Class 7 (<em>{qualifyingZones.join(', ')}</em>)</>
-                          : 'This property is not in a TIF district, Enterprise Zone, or other qualifying area'}</span>}
-                        verdict_sub="Class 7 requires a commercial project in a Redevelopment Area (TIF), Federal Enterprise Zone, or Empowerment Zone."
-                        keyfacts={class7Eligible ? [
+                        verdict={<span data-testid="text-class7-status">{class7.status === 'yes'
+                          ? <>The area requirement looks met (<em>{class7.areas.join(', ')}</em>). The one thing to confirm: whether the project meets the other four.</>
+                          : class7.status === 'no' ? 'The one thing to confirm: whether this area has a conservation, blight or renewal designation. It is not in a TIF district, federal Empowerment Zone or federal Enterprise Community on the City\'s maps.'
+                          : 'A City map did not respond, so the area requirement could not be checked.'}</span>}
+                        verdict_sub="All five requirements must be met. The area must be designated by a federal, state or local agency as a conservation, blighted or renewal area, or have a redevelopment plan."
+                        keyfacts={class7.status === 'yes' ? [
                           { label: 'Years 1–10', value: '10%', detail: 'instead of the standard 25% commercial rate' },
                           { label: 'Year 11', value: '15%', detail: 'assessment level' },
                           { label: 'Year 12', value: '20%', detail: 'before returning to standard rate' },
                         ] : undefined}
                         columns={[
-                          { head: 'Who can apply', items: [
-                            'Commercial property owners and developers',
-                            'Businesses investing in commercial buildings in qualifying zones',
-                            'Mixed-use developers with ground-floor commercial components',
+                          { head: 'What the county requires', items: [
+                            'A designated area in need of redevelopment',
+                            'Property taxes that fell, stalled or did not reach their potential',
+                            'A project that is viable and likely to go ahead',
+                            'A project that would not happen without the incentive',
+                            'A project expected to raise tax revenue and jobs',
                           ] },
-                          { head: 'Eligibility', items: [
-                            'Property in a TIF district, Enterprise Zone, or Empowerment Zone',
-                            'Project must be commercial use (office, retail, or mixed-use)',
-                            'Class 7(a): total project cost under $2 million',
-                            'Class 7(b): total project cost over $2 million — requires City Council approval',
+                          { head: 'Which one', items: [
+                            'Class 7(a): total development cost of $2 million or less, not counting land',
+                            'Class 7(b): total development cost over $2 million, not counting land',
+                            'Both need a City Council resolution of support',
                           ] },
                         ]}
-                        note={{ icon: 'clock', text: 'Class 7 incentives require a City of Chicago resolution. Apply through Chicago DPD before construction begins.' }}
+                        note={{ icon: 'clock', text: 'Apply to the Cook County Assessor before construction begins.' }}
                         links={[
-                          { label: 'Cook County Class 7 Program', href: 'https://www.cookcountyassessor.com/class-7' },
-                          { label: 'Apply via DPD', href: 'mailto:FID_Intake@cityofchicago.org' },
+                          { label: 'Cook County incentives', href: 'https://www.cookcountyassessoril.gov/incentives-special-properties' },
+                          { label: 'Email the City', href: 'mailto:FID_Intake@cityofchicago.org' },
                         ]}
-                        source="Cook County Assessor / Chicago DPD">
-                        {class7Eligible && qualifyingZones.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5" style={{ marginTop: 12 }}>
-                            {qualifyingZones.map(z => (
-                              <SectionDetailChip key={z}>{z}</SectionDetailChip>
-                            ))}
-                          </div>
-                        )}
-                      </IncentiveCard>
-                      );
-                    })()}
+                        source="Cook County Assessor · City of Chicago maps" />
+                    )}
 
                     {/* Community Development Grant (CDG) */}
                     {(() => {
-                      const z = facts?.zoning?.toUpperCase() ?? '';
-                      const zl = z.charAt(0);
-                      const isCommercialZoning = ['B','C','D'].includes(zl);
-                      const isLightIndustrialZoning = z.startsWith('M1') || z.startsWith('PMD');
-                      const isHeavyIndustrialZoning = z.startsWith('M2') || z.startsWith('M3');
-                      const isResidentialZoning = zl === 'R';
-
-                      const isCdgCultural = ['Cultural Exhibit / Library / Museum','Movie Theater','Performing Arts Venue / Live Theater'].includes(selectedProjectType ?? '');
-                      const isCdgHealthcare = selectedProjectCategory === 'Commercial - Medical' || ['Hospital','Assisted Living (Elderly Custodial Care)','Nursing Home / Skilled Nursing Care','Residential Care Home'].includes(selectedProjectType ?? '');
-                      const isCdgSocialService = ['Day Care Center','Emergency Shelter','Domestic Violence Residence / Shelter','Community Center / Recreation Building','Interim Housing','Residential Support Services'].includes(selectedProjectType ?? '');
-                      const isCdgIndustrial = selectedProjectCategory === 'Industrial';
-                      const isCdgCommercial = !!(selectedProjectCategory?.startsWith('Commercial') || selectedProjectCategory === 'Vehicular');
-
-                      let smallEligible = false;
-                      let medLargeEligible = false;
-
-                      if (isCommercialZoning || isLightIndustrialZoning) {
-                        smallEligible = true;
-                        medLargeEligible = true;
-                      } else if (isHeavyIndustrialZoning) {
-                        medLargeEligible = true;
-                      } else if (!isResidentialZoning || isCommercialProjectType) {
-                        smallEligible = isCdgCommercial;
-                        medLargeEligible = isCommercialProjectType;
-                      }
-
-                      if (isCdgCultural || isCdgHealthcare || isCdgSocialService) {
-                        smallEligible = false;
-                        if (!medLargeEligible) medLargeEligible = true;
-                      }
-                      if (isCdgIndustrial && !isLightIndustrialZoning && !isCommercialZoning) {
-                        smallEligible = false;
-                        medLargeEligible = true;
-                      }
-                      if (selectedProjectCategory === 'Residential' && !isCommercialZoning && !isLightIndustrialZoning && !isHeavyIndustrialZoning) {
-                        smallEligible = false;
-                        medLargeEligible = false;
-                      }
+                      const { small: smallEligible, mediumLarge: medLargeEligible, use: cdgUse } = cdgFit(facts?.zoning, selectedProjectCategory, selectedProjectType);
 
                       const cdgEligible = smallEligible || medLargeEligible;
 
-                      const allTiers = smallEligible && medLargeEligible;
                       const medLargeOnly = !smallEligible && medLargeEligible;
-
-                      const tierLabel = !cdgEligible ? 'Not Eligible' : allTiers ? 'All Tiers (S/M/L)' : 'Medium & Large Only';
 
                       const tiers = [
                         {
@@ -7220,7 +7103,7 @@ export default function RunDetail() {
                           id: 'medium',
                           label: 'CDG — Medium',
                           amount: '$300,001 – $5,000,000',
-                          coverage: 'Up to 50% of eligible costs',
+                          coverage: 'Base of 50% of eligible costs, up to 75% with bonuses',
                           funding: 'TIF, NOF, HED Bond',
                           eligible: medLargeEligible,
                           uses: 'Commercial, cultural, industrial/manufacturing, institutional (healthcare), mixed-use (10+ units, 100% ground-floor commercial), social services',
@@ -7231,7 +7114,7 @@ export default function RunDetail() {
                           id: 'large',
                           label: 'CDG — Large',
                           amount: 'Over $5,000,000',
-                          coverage: '~25% of eligible costs',
+                          coverage: 'Set project by project',
                           funding: 'TIF, HED Bond',
                           eligible: medLargeEligible,
                           uses: 'Same as Medium — commercial, cultural, industrial, institutional, mixed-use, social services',
@@ -7265,7 +7148,7 @@ export default function RunDetail() {
                             'National chains, franchises, and purely residential projects are not eligible',
                           ] },
                         ]}
-                        note={{ icon: 'clock', text: 'Applications are reviewed semi-annually (February and August). CDG-Small hosts monthly informational webinars every second Wednesday at 10am.' }}
+                        note={{ icon: 'clock', text: currentNote(CDG_DATES) }}
                         keyfacts={tiers.map(tier => ({
                           label: <span style={tier.eligible ? undefined : { textDecoration: 'line-through' }}>{tier.label}</span>,
                           value: tier.id === 'small' ? '≤ $250K' : tier.id === 'medium' ? '$300K–$5M' : '$5M+',
@@ -7282,17 +7165,11 @@ export default function RunDetail() {
                                     <Info className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
                                     <p className="text-xs text-muted-foreground">
                                       <span className="font-semibold text-foreground">Project use classification: </span>
-                                      {isCdgSocialService
-                                        ? 'Social service uses (day care, emergency shelter, community center, interim housing) are eligible for CDG Medium and Large only. CDG Small is limited to commercial and light industrial uses.'
-                                        : isCdgCultural
-                                        ? 'Cultural uses (museum, library, movie theater, performing arts) are eligible for CDG Medium and Large only.'
-                                        : isCdgHealthcare
-                                        ? 'Healthcare / institutional uses (hospital, assisted living, nursing home, residential care) are eligible for CDG Medium and Large only.'
-                                        : isCdgIndustrial
-                                          ? (isLightIndustrialZoning || isCommercialZoning)
-                                            ? 'Industrial use in commercial or M1/PMD zoning — all tiers including CDG Small are eligible.'
-                                            : 'Industrial use in M2/M3 zoning — CDG Medium and Large only. CDG Small requires commercial or light industrial (M1/PMD) zoning.'
-                                          : 'Commercial or mixed-use project use — all tiers including CDG Small are eligible.'}
+                                      {cdgUse === 'industrial'
+                                        ? smallEligible ? 'Industrial use in commercial, M1 or PMD zoning: all grant sizes.' : 'Industrial use outside commercial, M1 or PMD zoning: Medium and Large grants only.'
+                                        : cdgUse === 'commercial or mixed-use'
+                                          ? smallEligible ? 'Commercial or mixed-use project: all grant sizes.' : 'Commercial or mixed-use project in this zoning: Medium and Large grants only.'
+                                          : `This is a ${cdgUse} use: Medium and Large grants only.`}
                                     </p>
                                   </div>
                                 )}
@@ -7317,10 +7194,9 @@ export default function RunDetail() {
                                 <div className="bg-background border border-border rounded p-3 space-y-1.5">
                                   <p className="text-xs font-bold">Labor &amp; Contractor Requirements</p>
                                   <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
-                                    <li><span className="font-semibold text-foreground">Prevailing wage is mandatory for all CDG tiers.</span> Because CDG is publicly funded (HED bonds, TIF, NOF), the Illinois Prevailing Wage Act applies — all contractors and subcontractors must pay state-set wage rates by trade, equivalent to union scale.</li>
-                                    <li>MBE/WBE contractor goals required (Minority Business Enterprise and Women Business Enterprise).</li>
-                                    <li>Local hiring policy compliance required.</li>
-                                    <li>Factor prevailing wage into project cost modeling — labor overhead typically runs 20–40% above non-union market rates and can significantly affect net grant benefit.</li>
+                                    <li><span className="font-semibold text-foreground">Prevailing wage applies to Medium and Large grants.</span> Contractors must pay the wage rates the Illinois Department of Labor sets for each trade. Confirm with the City for a Small grant.</li>
+                                    <li>Minority-owned and women-owned business goals: at least 26% and 6% of construction costs on Large grants.</li>
+                                    <li>City residents must work half of all construction hours on Medium grants.</li>
                                   </ul>
                                 </div>
                               </div>

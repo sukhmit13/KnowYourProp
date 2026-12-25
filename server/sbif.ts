@@ -1,236 +1,67 @@
-import * as cheerio from 'cheerio';
-import type { SbifEligibilityResult } from '@shared/schema';
+import type { SbifEligibilityResult } from "@shared/schema";
+import { features, fetchJson, type Fetcher } from "./officialAreas";
 
-const SBIF_URL = 'https://somercor.com/sbif/';
-const CACHE_DURATION_MS = 6 * 60 * 60 * 1000;
+/** The City's own list of TIF districts that take part in SBIF, behind its SBIF map. Names match its TIF map exactly. */
+const SBIF_DISTRICTS = "https://services7.arcgis.com/A03QrhyHnDaUmK0W/arcgis/rest/services/SBIF_TIFS_public/FeatureServer/0";
+export const SBIF_MAP = "https://chicago.maps.arcgis.com/apps/instant/lookup/index.html?appid=1ea43ce978184501895de887cc0c299a";
+const CALENDAR = "https://somercor.com/sbif/";
+/** The City lists about 70. Far fewer means the reply was cut short. */
+const FEWEST = 40;
 
-interface SbifCache {
-  authorizedDistricts: Set<string>;
-  rolloutInfo: string | null;
-  lastFetched: Date;
-  rawDistrictNames: string[];
+/** Application months published for 2027 so far. A month that has passed is never shown. */
+export const SBIF_WINDOWS: { opens: string; closes: string; districts: string[] }[] = [
+  { opens: "2027-01-01", closes: "2027-01-30", districts: ["43rd Street/Cottage Grove Avenue", "63rd/Ashland", "Armitage/Pulaski", "Hollywood/Sheridan", "Roosevelt/Cicero"] },
+  { opens: "2027-02-01", closes: "2027-03-02", districts: ["79th/Vincennes", "95th & Western", "Avondale", "Devon/Sheridan", "Galewood/Armitage Industrial"] },
+  { opens: "2027-03-01", closes: "2027-03-30", districts: ["67th and Wentworth", "Addison South", "Kennedy/Kimball", "Ogden/Pulaski", "Western Avenue/Rock Island"] },
+];
+
+const plain = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+export async function readSbifDistricts(get: Fetcher = fetchJson): Promise<string[]> {
+  const data = await get(`${SBIF_DISTRICTS}/query?${new URLSearchParams({ where: "SBIF='Y'", outFields: "NAME", returnGeometry: "false", f: "json" })}`);
+  const names = features(data).map((f) => String(f.attributes?.NAME ?? "").trim()).filter(Boolean);
+  if (names.length < FEWEST || data.exceededTransferLimit) throw new Error(`Only ${names.length} SBIF districts returned`);
+  return names;
 }
 
-let sbifCache: SbifCache | null = null;
-
-function normalizeDistrictName(name: string): string {
-  return name
-    .toUpperCase()
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/\bTIF\b/gi, '')
-    .replace(/\bREDEVELOPMENT\s+PROJECT\s+AREA\b/gi, '')
-    .replace(/\bRPA\b/gi, '')
-    .trim();
+/** Read once a day for everyone. */
+async function savedDistricts(): Promise<string[]> {
+  const { remember } = await import("./sharedCache");
+  return remember("sbif-districts", "v1", 1, () => readSbifDistricts());
 }
 
-async function fetchAndParseSbifPage(): Promise<SbifCache | null> {
-  try {
-    console.log('Fetching SBIF data from SomerCor...');
-    const response = await fetch(SBIF_URL, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; ChicagoEligibilityScreener/1.0)',
-      },
-    });
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-    if (!response.ok) {
-      console.error(`Failed to fetch SBIF page: ${response.status} ${response.statusText}`);
-      return null;
-    }
-
-    const html = await response.text();
-    const $ = cheerio.load(html);
-
-    const authorizedDistricts = new Set<string>();
-    const rawDistrictNames: string[] = [];
-
-    $('select option, .tif-list li, .district-list li, [data-tif], .sbif-district').each((_, el) => {
-      const text = $(el).text().trim();
-      if (text && text.length > 2 && !text.toLowerCase().includes('select')) {
-        rawDistrictNames.push(text);
-        authorizedDistricts.add(normalizeDistrictName(text));
-      }
-    });
-
-    $('option').each((_, el) => {
-      const text = $(el).text().trim();
-      const value = $(el).attr('value');
-      if (text && text.length > 2 && value && value !== '' && !text.toLowerCase().includes('select')) {
-        rawDistrictNames.push(text);
-        authorizedDistricts.add(normalizeDistrictName(text));
-      }
-    });
-
-    $('ul li, ol li').each((_, el) => {
-      const text = $(el).text().trim();
-      if (text.match(/TIF|redevelopment|district/i) && text.length < 100) {
-        rawDistrictNames.push(text);
-        authorizedDistricts.add(normalizeDistrictName(text));
-      }
-    });
-
-    let rolloutInfo: string | null = null;
-    $('p, div, span').each((_, el) => {
-      const text = $(el).text().trim();
-      if (text.match(/rollout|schedule|open|accepting|application/i) && text.length < 500) {
-        if (!rolloutInfo || text.length > rolloutInfo.length) {
-          rolloutInfo = text;
-        }
-      }
-    });
-
-    console.log(`Parsed ${authorizedDistricts.size} unique SBIF-authorized districts from SomerCor`);
-    if (authorizedDistricts.size > 0) {
-      console.log('Sample districts:', Array.from(authorizedDistricts).slice(0, 5));
-    }
-
-    const uniqueRawNames = rawDistrictNames.filter((name, index, arr) => arr.indexOf(name) === index);
-    
-    return {
-      authorizedDistricts,
-      rolloutInfo,
-      lastFetched: new Date(),
-      rawDistrictNames: uniqueRawNames,
-    };
-  } catch (err) {
-    console.error('Error fetching/parsing SBIF page:', err);
-    return null;
-  }
-}
-
-async function getSbifCache(): Promise<SbifCache | null> {
-  const now = new Date();
-  
-  if (sbifCache && (now.getTime() - sbifCache.lastFetched.getTime()) < CACHE_DURATION_MS) {
-    return sbifCache;
-  }
-
-  const newCache = await fetchAndParseSbifPage();
-  if (newCache) {
-    sbifCache = newCache;
-  }
-  
-  return sbifCache;
-}
-
-export async function evaluateSbifEligibility(tifName: string | null): Promise<SbifEligibilityResult> {
-  const verificationUrl = SBIF_URL;
+export async function evaluateSbifEligibility(
+  tifName: string | null,
+  districts: () => Promise<string[]> = savedDistricts,
+  today = new Date(),
+): Promise<SbifEligibilityResult> {
+  const answer = (authorized: boolean, status: SbifEligibilityResult["sbif"]["status"], statusLabel: string, notes: string | null, name: string | null): SbifEligibilityResult => ({
+    tif: { inTif: !!name, districtName: name },
+    sbif: { authorized, status, statusLabel, verificationUrl: CALENDAR, notes },
+    lastUpdated: status === "unknown" || !name ? null : today.toISOString(),
+  });
 
   if (tifName === "Couldn't check") {
-    return {
-      tif: { inTif: false, districtName: null },
-      sbif: {
-        authorized: false, status: 'unknown', statusLabel: "Couldn't check the City's TIF map", verificationUrl,
-        notes: 'The City map did not respond, so SBIF eligibility is unknown. Try again shortly.',
-      },
-      lastUpdated: null,
-    };
+    return answer(false, "unknown", "Couldn't check the City's TIF map", "The City map did not respond, so SBIF eligibility is unknown. Try again shortly.", null);
   }
-
-  if (!tifName || tifName === 'Not in TIF District' || tifName === 'Data not configured') {
-    return {
-      tif: {
-        inTif: false,
-        districtName: null,
-      },
-      sbif: {
-        authorized: false,
-        status: 'not_scheduled',
-        statusLabel: 'Not eligible (not in a TIF district)',
-        verificationUrl,
-        notes: 'SBIF is only available for properties within designated TIF districts.',
-      },
-      lastUpdated: null,
-    };
+  if (!tifName || tifName === "Not in TIF District" || tifName === "Data not configured") {
+    return answer(false, "not_scheduled", "Not eligible (not in a TIF district)", "SBIF is only available for properties inside certain TIF districts.", null);
   }
-
-  const cache = await getSbifCache();
-  
-  if (!cache || cache.authorizedDistricts.size === 0) {
-    return {
-      tif: {
-        inTif: true,
-        districtName: tifName,
-      },
-      sbif: {
-        authorized: false,
-        status: 'unknown',
-        statusLabel: 'Unable to verify SBIF authorization',
-        verificationUrl,
-        notes: 'Could not fetch current SBIF-authorized districts from SomerCor. Please verify manually.',
-      },
-      lastUpdated: null,
-    };
+  let names: string[];
+  try { names = await districts(); }
+  catch (err) {
+    console.error("[SBIF] District list unavailable:", (err as Error).message);
+    return answer(false, "unknown", "Couldn't check the City's SBIF list", "This property is in a TIF district, but the City's list of SBIF districts did not respond.", tifName);
   }
-
-  const normalizedTifName = normalizeDistrictName(tifName);
-  
-  let isAuthorized = cache.authorizedDistricts.has(normalizedTifName);
-  const districtsArray = Array.from(cache.authorizedDistricts);
-  
-  if (!isAuthorized) {
-    for (const district of districtsArray) {
-      if (district.includes(normalizedTifName) || normalizedTifName.includes(district)) {
-        isAuthorized = true;
-        break;
-      }
-    }
+  if (!names.some((n) => plain(n) === plain(tifName))) {
+    return answer(false, "not_scheduled", "Not eligible (this TIF district does not take part in SBIF)", `The City runs SBIF in ${names.length} TIF districts, and this is not one of them.`, tifName);
   }
-
-  if (!isAuthorized) {
-    const tifWords = normalizedTifName.split(' ').filter(w => w.length > 3);
-    for (const district of districtsArray) {
-      const matchCount = tifWords.filter(word => district.includes(word)).length;
-      if (matchCount >= 2 || (tifWords.length === 1 && matchCount === 1)) {
-        isAuthorized = true;
-        break;
-      }
-    }
-  }
-
-  let status: 'open' | 'upcoming' | 'not_scheduled' = 'not_scheduled';
-  let statusLabel = '';
-  
-  if (isAuthorized) {
-    if (cache.rolloutInfo?.match(/now\s+open|currently\s+accepting|open\s+for/i)) {
-      status = 'open';
-      statusLabel = 'SBIF Authorized - Currently Open';
-    } else if (cache.rolloutInfo?.match(/upcoming|scheduled|coming\s+soon/i)) {
-      status = 'upcoming';
-      statusLabel = 'SBIF Authorized - Upcoming Rollout';
-    } else {
-      status = 'open';
-      statusLabel = 'SBIF Authorized';
-    }
-  } else {
-    status = 'not_scheduled';
-    statusLabel = 'Not eligible (SBIF not authorized for this TIF)';
-  }
-
-  return {
-    tif: {
-      inTif: true,
-      districtName: tifName,
-    },
-    sbif: {
-      authorized: isAuthorized,
-      status,
-      statusLabel,
-      verificationUrl,
-      notes: isAuthorized 
-        ? cache.rolloutInfo || 'Verify current application windows on SomerCor website.'
-        : `This TIF district is not currently on the SBIF-authorized list. ${cache.authorizedDistricts.size} districts are currently authorized.`,
-    },
-    lastUpdated: cache.lastFetched.toISOString(),
-  };
-}
-
-export async function refreshSbifCache(): Promise<void> {
-  sbifCache = null;
-  await getSbifCache();
-}
-
-export async function getSbifAuthorizedDistricts(): Promise<string[]> {
-  const cache = await getSbifCache();
-  return cache ? cache.rawDistrictNames : [];
+  const now = today.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const window = SBIF_WINDOWS.find((w) => w.closes >= now && w.districts.some((d) => plain(d) === plain(tifName)));
+  if (!window) return answer(true, "not_scheduled", "This TIF district takes part in SBIF", "Each district takes applications in set months. See the calendar for this district's next one.", tifName);
+  const open = window.opens <= now;
+  return answer(true, open ? "open" : "upcoming", "This TIF district takes part in SBIF",
+    open ? `Applications are open for this district through ${day(window.closes)}.` : `Applications for this district are taken from ${day(window.opens)} to ${day(window.closes)}.`, tifName);
 }
