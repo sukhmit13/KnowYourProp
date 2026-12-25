@@ -50,6 +50,8 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - **User:** What triggers this reading is a transaction after the lien or lis
   pendens, not a fixed number of years.
 - **User:** A refinance also requires clean title.
+- **User:** Building violations follow the same rule: one that predates a sale is
+  read like a lien before a sale, as long as the sale was not all cash.
 - **User:** Keep property tax liens and tax sales, state or federal tax liens,
   and mechanics liens apart. Some attach to the person, others to the property.
 - **User:** For a condo, a violation on the building can show on title even

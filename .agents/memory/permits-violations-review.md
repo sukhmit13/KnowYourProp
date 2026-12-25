@@ -10,6 +10,12 @@ Checked live against the City datasets on December 25, 2026. Nothing built yet.
   months. The City publishes no status for 303,471 permits (easy permits, signs,
   elevators, scaffolding, porches). Its real statuses (Active, Expired, Suspended,
   Cancelled, Revoked, Phased permitting) are not shown.
+- **User's rule (December 25, 2026):** a violation followed by a sale is read like a
+  foreclosure or lis pendens filing followed by one, unless the sale was all cash.
+  Use the sale and mortgage matching in `shared/recorderFilingDetails.ts`, not the
+  five-year cutoff. Keep the City's own status visible beside it.
+- **Example of the status guess:** permit 100691297 at 522 N Claremont (easy permit,
+  2017) has no City status, yet the page labels it "Expired · not closed".
 - **Old open violations are called "not a current problem"** and a record with only
   those reads "clean". The City defines Open as open; about 1.0 of 1.16 million open
   ones are over five years old. The City also warns the data is historical and may
