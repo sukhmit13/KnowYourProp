@@ -78,6 +78,14 @@ test("the county PIN is asked for a lot only when the first look leaves a questi
   assert.deepEqual([asked, h.survey.status], [1, "yes"]);
 });
 
+test("a lot drawn somewhere else cannot hide the building the City lists at this address", async () => {
+  const seen: string[] = [];
+  const get: Fetcher = async (url) => { seen.push(url); return { features: [] }; };
+  await lookupHistoricStatus(AT, "2158 W Ohio St", get, async () => ({ at: AT, lot: box(400, 0, 410, 30) }));
+  const [west] = new URL(seen.find((u) => u.includes("MapServer/5"))!).searchParams.get("geometry")!.split(",").map(Number);
+  assert.ok(west < AT.lon);
+});
+
 test("a National Register district is told apart from a listed building", async () => {
   const h = await look({ 8: [box(-200, -200, 200, 200, { NAME: "Logan Square Boulevards", TYPE_MAIN: "2:NR - District" })] });
   assert.equal(historicRecord(h).register!.place, "district");
@@ -99,6 +107,11 @@ test("reads the City's address text and dates", () => {
   assert.ok(!names("1538-1542 S. Clark St.", "1540 N Clark St"));
   assert.ok(names("3335 W 63RD ST", "3335 W 63rd St"));
   assert.ok(!names("3335 W 63RD PL", "3335 W 63rd St"));
+  assert.ok(names("4237 S DR MARTIN LUTHER DR", "4237 S King Dr"));
+  assert.ok(names("4237 S Dr. Martin Luther King Jr. Dr.", "4237 S Dr Martin Luther King Jr Dr"));
+  // South Shore is the street's own name, not a direction.
+  assert.ok(names("7059 South Shore Dr", "7059 S South Shore Dr"));
+  assert.ok(!names("7059 South Halsted St", "7059 S South Shore Dr"));
   assert.equal(isoDate(1039000000000), "2002-12-04");
   assert.equal(isoDate("Null"), null);
 });

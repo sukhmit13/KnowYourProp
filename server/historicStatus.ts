@@ -75,20 +75,24 @@ const recordedStreets = (recorded: string | null) =>
     low: Number(from),
     // "1538-42" means 1538 to 1542.
     high: Math.max(Number(from), to ? Number(to.length < from.length ? from.slice(0, from.length - to.length) + to : to) : 0),
-    street: rest.replace(/@.*/, "").trim(),
+    // The survey leaves "King" out of King Drive: "S DR MARTIN LUTHER DR".
+    street: rest.replace(/@.*/, "").replace(/\b(?:DR\.? )?MARTIN LUTHER(?: KING)?(?: JR\.?)?(?= DR\b|\s*$)/i, "KING").trim(),
   }));
+/** The City writes "7059 South Shore Dr" for a street whose own name is South Shore. */
+const sameStreet = (house: string | number, recorded: string, street: CountyStreet) =>
+  sameCountyStreet(`${house} ${recorded}`, street) === "same" || sameCountyStreet(`${house} ${street.direction} ${recorded}`, street) === "same";
 export function namesAddress(recorded: string | null, street: CountyStreet | null): boolean {
   if (!street?.direction) return false;
   const asked = Number(street.houseNumber);
   return recordedStreets(recorded).some((r) => asked >= r.low && asked <= r.high && (asked - r.low) % 2 === 0
-    && sameCountyStreet(`${asked} ${r.street}`, street) === "same");
+    && sameStreet(asked, r.street, street));
 }
 const onSameStreet = (recorded: string | null, street: CountyStreet | null) => {
   const found = recordedStreets(recorded);
-  return !!street?.direction && found.length > 0 && found.every((r) => sameCountyStreet(`${street.houseNumber} ${r.street}`, street) === "same");
+  return !!street?.direction && found.length > 0 && found.every((r) => sameStreet(street.houseNumber, r.street, street));
 };
 
-type LotFinder = (address: string | undefined, spot: Spot, get: Fetcher) => Promise<{ at: Spot; lot: Shape | null; byPin?: () => Promise<Shape | null> }>;
+type LotFinder = (address: string | undefined, spot: Spot, get: Fetcher) => Promise<{ at: Spot; street?: string; lot: Shape | null; byPin?: () => Promise<Shape | null> }>;
 /** The City's own building point finds the lot at once. The county PIN takes longer, so it is asked only when needed. */
 const findLot: LotFinder = async (address, spot, get) => {
   if (!address) return { at: spot, lot: null };
@@ -99,11 +103,13 @@ const findLot: LotFinder = async (address, spot, get) => {
   const lot = point ? await ask({ geometry: `${point.lon},${point.lat}`, geometryType: "esriGeometryPoint", inSR: "4326" }).catch(() => null) : null;
   return {
     at: point ?? (city?.kind === "one" ? city.match : spot), lot,
+    // "7059 South Shore Dr" is 7059 S South Shore Dr. Only the City's list knows that.
+    street: city?.kind === "one" ? city.match.street : undefined,
     byPin: async () => {
       const found = await resolvePinFromAddress(address, spot.lat, spot.lon).catch(() => null);
       const pin = String(found?.pin ?? "").replace(/\D/g, "");
-      // A neighbor's PIN is only a stand-in for this address, so its lot is not this lot.
-      if (!/^\d{14}$/.test(pin) || found?.source === "address_neighbor") return null;
+      // A neighbor's PIN, or the nearest parcel to the point, only stands in for this address. Its lot is not this lot.
+      if (!/^\d{14}$/.test(pin) || found?.source === "address_neighbor" || found?.source === "geo_fallback") return null;
       // A condo has its own PIN, but the lot is drawn once under the building's first ten digits.
       return ask({ where: `PIN14 LIKE '${pin.slice(0, 10)}%'` }).catch(() => null);
     },
@@ -111,8 +117,9 @@ const findLot: LotFinder = async (address, spot, get) => {
 };
 
 export async function lookupHistoricStatus(spot: Spot, address?: string, get: Fetcher = fetchJson, lotFinder: LotFinder = findLot): Promise<HistoricStatus> {
-  const { at, lot, byPin } = await lotFinder(address, spot, get);
-  const street = address ? countyStreet(address) : null;
+  const { at, lot, byPin, street: known } = await lotFinder(address, spot, get);
+  const typed = known ?? address;
+  const street = typed ? countyStreet(typed) : null;
   const first = await compare(at, lot, street, get);
   if (lot || !first.open || !byPin) return first.answer;
   const parcel = await byPin();
@@ -122,7 +129,12 @@ export async function lookupHistoricStatus(spot: Spot, address?: string, get: Fe
 /** "open" means an outline is near and nothing says whose it is. */
 async function compare(at: Spot, lot: Shape | null, street: CountyStreet | null, get: Fetcher): Promise<{ answer: HistoricStatus; open: boolean }> {
   let anyOpen = false;
-  const around = turf.buffer(lot ?? turf.point([at.lon, at.lat]), lot ? REACH_METERS : REACH_WITHOUT_LOT, { units: "meters" })!;
+  const point = turf.point([at.lon, at.lat]);
+  // Always search around the address too, so a lot drawn elsewhere can never hide the building the City lists here.
+  const around = turf.featureCollection([
+    turf.buffer(point, lot ? REACH_METERS : REACH_WITHOUT_LOT, { units: "meters" })!,
+    ...(lot ? [turf.buffer(lot, REACH_METERS, { units: "meters" })!] : []),
+  ] as any[]);
   const close = turf.circle([at.lon, at.lat], REACH_METERS, { units: "meters", steps: 16 });
   const [west, south, east, north] = turf.bbox(around);
   const map = (id: number) => get(`${layer(id)}?${new URLSearchParams({
