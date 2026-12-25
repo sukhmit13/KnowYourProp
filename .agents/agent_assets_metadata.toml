@@ -300,3 +300,59 @@ mtime_ms = 1798162384552
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/e7c6f7f3-9693-4422-b623-41a948505a27/9b1ea200-ba84-474e-94fc-fe316fae1632"
 storage_version_token = "1798162396400402"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "OKmArDNwQ0xz2qg7hMaxl"
+uri = "file://generated-artifacts/print-samples/old-sample-A-consultant.pdf"
+type = "pdf"
+title = "Old A: Consultant report"
+description = "5 portrait pages, one topic per page. Made-up data."
+logical_id = "24fa7027-90ec-4685-8922-bb1a26d33ba1"
+content_hash = "sha256:5e271252a1c6157647af58767ebf12a8915a48ecb40b59ea0d1a513953977752"
+size = 236692
+mtime_ms = 1798162474773
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/24fa7027-90ec-4685-8922-bb1a26d33ba1/00238a44-28cb-4286-b78d-c1a107862886"
+storage_version_token = "1798162487998090"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "4gA8Aci-wW4lPCbjQHTOx"
+uri = "file://generated-artifacts/print-samples/old-sample-B-pitch-deck.pdf"
+type = "pdf"
+title = "Old B: Pitch deck"
+description = "5 landscape slides. Made-up data."
+logical_id = "6111fae0-9bcb-4ec7-a45d-85aea7cc9e89"
+content_hash = "sha256:6da849efc6fd90afe3a1446b822f74067331d82e50b6fc494bd1bf16825c8433"
+size = 153181
+mtime_ms = 1798162474775
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/6111fae0-9bcb-4ec7-a45d-85aea7cc9e89/111b6922-ec71-45cb-96b6-9b6cf73ba380"
+storage_version_token = "1798162488547418"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "qyws_z_-9iK40yi9PDR_X"
+uri = "file://generated-artifacts/print-samples/old-sample-C-full-report-milwaukee.pdf"
+type = "pdf"
+title = "Old C: Full report outline"
+description = "25 pages built around 1254 N Milwaukee, with many topics marked not reviewed."
+logical_id = "3bf55a73-a631-4bd9-91fc-baa1a1e90b7d"
+content_hash = "sha256:f2604da2c8fc2e9d17c5cafbff24e028d6de09644cfc4af4d983ae422edb743b"
+size = 468072
+mtime_ms = 1798162474777
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/3bf55a73-a631-4bd9-91fc-baa1a1e90b7d/87cd1b2d-7f07-4f00-8575-3c3dcc284901"
+storage_version_token = "1798162489138150"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "7Mur-WWHtopgAp9ieWgcS"
+uri = "file://generated-artifacts/print-samples/old-sample-D-milwaukee-40-page.pdf"
+type = "pdf"
+title = "Old D: Summary page plus full data report"
+description = "40 pages for 2410-2420 N Milwaukee, opening with a one-page card summary."
+logical_id = "165e80a6-9cce-47f9-aac8-1bcd105ccdcb"
+content_hash = "sha256:4b5dcca55934f63811ec14413944d2062634082b8d32593c0b609e1f24197570"
+size = 11090629
+mtime_ms = 1798162486069
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:d6afcb4e-b803-4561-aac8-68143f4d63b0/165e80a6-9cce-47f9-aac8-1bcd105ccdcb/d938ca84-3889-427a-a6cf-b89922654538"
+storage_version_token = "1798162489849419"
+content_type = "application/pdf"
