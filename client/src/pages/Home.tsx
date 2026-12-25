@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "wouter";
 import { listingSnapshotAuthHeaders, useGeocodeLookup, useCreateRun, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
+import { ConfirmAddressError, resolveListing } from "@/lib/listingLink";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -17,8 +18,7 @@ import { LandingHeader } from "@/components/LandingHeader";
 import { Logo } from "@/components/Logo";
 import { CloserSearchBar } from "@/components/CloserSearchBar";
 import { trackEvent } from "@/lib/analytics";
-import { preserveAddressUnit, addressFromRedfinUrl } from "@shared/addressUnit";
-import { addressUnit } from "@shared/addressUnit";
+import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
@@ -64,6 +64,8 @@ const SUPPORTED_LISTING_DOMAINS: Record<string, string> = {
   'compass.com': 'Compass',
   'trulia.com': 'Trulia'
 };
+
+const UNSUPPORTED_SITE = "Unsupported website. Supported sites: LoopNet, Redfin, Zillow, Crexi, Realtor.com, and major MLS platforms.";
 
 function isListingUrl(input: string): boolean {
   try {
@@ -393,41 +395,21 @@ export default function Home() {
   const condoUnits = useCondoUnitSearch();
   const searchInFlight = useRef(false);
   
-  interface ExtractedPropertyDetails {
-    buildingSqFt?: number;
-    landSqFt?: number;
-    stories?: number;
-    yearBuilt?: number;
-    propertyType?: string;
-  }
-  
-  interface ExtractAddressResponse {
-    address: string;
-    source: string;
-    extractedFromUrl?: boolean;
-    propertyDetails?: ExtractedPropertyDetails;
-  }
-  
   const extractAddress = useMutation({
-    mutationFn: async (url: string) => {
-      const response = await fetch('/api/extract-address', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to extract address');
-      }
-      return data as ExtractAddressResponse;
-    },
+    mutationFn: (url: string) => resolveListing(
+      url,
+      listingAddress => geocode.mutateAsync({ address: listingAddress }),
+      condoUnits.verifyAddress,
+    ),
     onSuccess: (data) => {
-      setExtractedAddress(data.address);
+      setExtractedAddress(data?.runAddress ?? null);
       setExtractError(null);
     },
     onError: (error: Error) => {
-      setExtractError(error.message || 'Failed to extract address');
       setExtractedAddress(null);
+      if (error instanceof OutsideChicagoError) return; // has its own message
+      if (error instanceof ConfirmAddressError) setAddress(error.suggestion);
+      setExtractError(error.message || 'Could not read this link. Please type the address.');
     }
   });
 
@@ -509,13 +491,9 @@ export default function Home() {
     if (isUrl(searchInput)) {
       if (isListingUrl(searchInput)) {
         try {
-          const result = await extractAddress.mutateAsync(searchInput);
-          const listingAddress = preserveAddressUnit(result.address, addressFromRedfinUrl(searchInput) || result.address);
-          const selectedAddress = await condoUnits.verifyAddress(listingAddress);
-          if (!selectedAddress) return;
-          const facts = await geocode.mutateAsync({ address: selectedAddress });
-          const runAddress = preserveAddressUnit(facts.formattedAddress, selectedAddress);
-          const listingUnitMatches = addressUnit(listingAddress) === addressUnit(selectedAddress);
+          const resolved = await extractAddress.mutateAsync(searchInput);
+          if (!resolved) return;
+          const { listing: result, runAddress, unitMatches: listingUnitMatches } = resolved;
           const run = await createRun.mutateAsync({ 
             address: runAddress 
           });
@@ -571,6 +549,7 @@ export default function Home() {
           setLocation(`/run/${run.id}`);
         } catch (err) {
           console.error(err);
+          if (err instanceof ConfirmAddressError) return; // shown under the search box
           if (err instanceof OutsideChicagoError) {
             setShowOutsideChicago(true);
           } else if (err instanceof RunCreateError && err.status === 401) {
@@ -580,7 +559,7 @@ export default function Home() {
           }
         }
       } else {
-        setExtractError("Unsupported website. Supported sites: LoopNet, Redfin, Zillow, Crexi, Realtor.com, and major MLS platforms.");
+        setExtractError(UNSUPPORTED_SITE);
       }
     } else {
       try {
@@ -667,7 +646,26 @@ export default function Home() {
       }
     }
 
-    setLocation(`/preview?address=${encodeURIComponent(searchInput)}`);
+    let listingParam = '';
+    if (isUrl(searchInput)) {
+      if (!isListingUrl(searchInput)) {
+        setExtractError(UNSUPPORTED_SITE);
+        return;
+      }
+      // Read and check the link before the preview, so nobody is offered a report
+      // on a link we can't read or a property outside Chicago.
+      try {
+        const resolved = await extractAddress.mutateAsync(searchInput);
+        if (!resolved) return;
+        if (resolved.unitMatches) listingParam = `&listing=${encodeURIComponent(searchInput)}`;
+        searchInput = resolved.runAddress;
+      } catch (err) {
+        if (err instanceof OutsideChicagoError) setShowOutsideChicago(true);
+        return;
+      }
+    }
+
+    setLocation(`/preview?address=${encodeURIComponent(searchInput)}${listingParam}`);
     } finally { searchInFlight.current = false; }
   };
 

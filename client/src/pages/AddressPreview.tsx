@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { formatAddress } from "@/lib/formatAddress";
 import { useQuery } from "@tanstack/react-query";
-import { useZoningInfo } from "@/hooks/use-runs";
+import { listingSnapshotAuthHeaders, useZoningInfo } from "@/hooks/use-runs";
 import { PropertyMap } from "@/components/PropertyMap";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,6 +82,9 @@ export default function AddressPreview() {
   const params = new URLSearchParams(search);
   const rawAddress = params.get("address") || "";
   const address = rawAddress ? formatAddress(rawAddress) : "";
+  // The listing the address came from, when a link was pasted. The address is already checked.
+  const listingUrl = params.get("listing") || "";
+  const pendingSearch = listingUrl || rawAddress;
 
   const [, setLocation] = useLocation();
   const { user, login, register } = useAuth();
@@ -102,7 +105,7 @@ export default function AddressPreview() {
   // home page, which creates the run for the carried-over address immediately.
   useEffect(() => {
     if (user && user.plan !== 'free') {
-      if (rawAddress) sessionStorage.setItem('pendingAddress', rawAddress);
+      if (rawAddress) sessionStorage.setItem('pendingAddress', pendingSearch);
       setLocation('/');
     }
   }, [user, rawAddress]);
@@ -153,7 +156,7 @@ export default function AddressPreview() {
     setSubmitting(true);
     try {
       await login(email, password);
-      if (rawAddress) sessionStorage.setItem('pendingAddress', rawAddress);
+      if (rawAddress) sessionStorage.setItem('pendingAddress', pendingSearch);
       setLocation('/');
     } catch (err: any) {
       toast({ title: err.message || "Sign in failed.", variant: "destructive" });
@@ -172,7 +175,7 @@ export default function AddressPreview() {
     setSubmitting(true);
     try {
       await register(email, password);
-      if (rawAddress) sessionStorage.setItem('pendingAddress', rawAddress);
+      if (rawAddress) sessionStorage.setItem('pendingAddress', pendingSearch);
       setLocation('/');
     } catch (err: any) {
       toast({ title: err.message || "Registration failed.", variant: "destructive" });
@@ -183,7 +186,7 @@ export default function AddressPreview() {
 
   const handleLoggedInCheckout = async (type: 'report' | 'subscription') => {
     if (type === 'subscription') {
-      if (rawAddress) sessionStorage.setItem('pendingAddress', rawAddress);
+      if (rawAddress) sessionStorage.setItem('pendingAddress', pendingSearch);
       setLocation('/checkout?type=subscription');
       return;
     }
@@ -200,6 +203,15 @@ export default function AddressPreview() {
         throw new Error(body?.message || 'Could not create run');
       }
       const run = await res.json();
+      if (listingUrl) {
+        // Keeps the "view listing" link on the report; the purchase must not depend on it.
+        await fetch(`/api/runs/${run.id}/manual-property`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
+          credentials: 'include',
+          body: JSON.stringify({ sourceListingUrl: listingUrl }),
+        }).catch(() => {});
+      }
       const checkoutParams = new URLSearchParams({
         type: 'report',
         runId: String(run.id),
@@ -214,7 +226,7 @@ export default function AddressPreview() {
   };
 
   const goToCheckout = (type: 'report' | 'subscription') => {
-    if (rawAddress) sessionStorage.setItem('pendingAddress', rawAddress);
+    if (rawAddress) sessionStorage.setItem('pendingAddress', pendingSearch);
     const p = new URLSearchParams({ type, ...(rawAddress ? { address: rawAddress } : {}) });
     setLocation(`/checkout?${p.toString()}`);
   };

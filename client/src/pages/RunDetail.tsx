@@ -6441,9 +6441,9 @@ export default function RunDetail() {
                 buildingType={propertyTaxData?.buildingType ?? null}
                 landSqFt={run?.manualLandSqFt ?? propertyTaxData?.landSquareFeet ?? pinLookupData?.commercialData?.landSf ?? coParcelLookupData?.commercialData?.landSf ?? null}
                 stories={run?.manualStories ?? propertyTaxData?.stories ?? null}
-                buildingSource={run?.manualBuildingSqFt != null ? "Manual entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.bldgSf != null || coParcelLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : undefined}
-                landSource={run?.manualLandSqFt != null ? "Manual entry" : propertyTaxData?.landSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.landSf != null || coParcelLookupData?.commercialData?.landSf != null ? "Commercial property record" : undefined}
-                storiesSource={run?.manualStories != null ? "Manual entry" : propertyTaxData?.stories != null ? "Cook County Assessor" : undefined}
+                buildingSource={run?.manualBuildingSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.bldgSf != null || coParcelLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : undefined}
+                landSource={run?.manualLandSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.landSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.landSf != null || coParcelLookupData?.commercialData?.landSf != null ? "Commercial property record" : undefined}
+                storiesSource={run?.manualStories != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.stories != null ? "Cook County Assessor" : undefined}
                 updateProperty={({ id: propertyId, data }) => updateManualProperty.mutateAsync({ id: propertyId, data: data as any })}
                 updatePending={updateManualProperty.isPending}
                 runId={run?.id}

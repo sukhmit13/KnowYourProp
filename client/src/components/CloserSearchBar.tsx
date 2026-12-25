@@ -4,6 +4,7 @@ import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { useLocation } from "wouter";
 import { useGeocodeLookup, OutsideChicagoError } from "@/hooks/use-runs";
+import { ConfirmAddressError, resolveListing } from "@/lib/listingLink";
 import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
 import { Button } from "@/components/ui/button";
 import { MapPin, Loader2, X } from "lucide-react";
@@ -27,6 +28,8 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
   const [address, setAddress] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showOutsideChicago, setShowOutsideChicago] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [readingLink, setReadingLink] = useState(false);
   const [, setLocation] = useLocation();
   const containerRef = useRef<HTMLDivElement>(null);
   // Guards against double-firing when both mousedown and click handlers run.
@@ -68,8 +71,27 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
     let searchInput = (typeof e === "string" ? e : address).trim();
     if (!searchInput) return;
     setShowSuggestions(false);
+    setLinkError(null);
 
-    if (!isUrl(searchInput)) {
+    let listingParam = "";
+    if (isUrl(searchInput)) {
+      setReadingLink(true);
+      try {
+        const resolved = await resolveListing(searchInput, a => geocode.mutateAsync({ address: a }), condoUnits.verifyAddress);
+        if (!resolved) return;
+        if (resolved.unitMatches) listingParam = `&listing=${encodeURIComponent(searchInput)}`;
+        searchInput = resolved.runAddress;
+      } catch (err) {
+        if (err instanceof OutsideChicagoError) setShowOutsideChicago(true);
+        else {
+          if (err instanceof ConfirmAddressError) setAddress(err.suggestion);
+          setLinkError(err instanceof Error ? err.message : "Could not read this link. Please type the address.");
+        }
+        return;
+      } finally {
+        setReadingLink(false);
+      }
+    } else {
       const selectedAddress = await condoUnits.verifyAddress(searchInput);
       if (!selectedAddress) return;
       searchInput = selectedAddress;
@@ -85,7 +107,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
       }
     }
 
-    setLocation(`/preview?address=${encodeURIComponent(searchInput)}`);
+    setLocation(`/preview?address=${encodeURIComponent(searchInput)}${listingParam}`);
     } finally { searchInFlight.current = false; }
   };
 
@@ -107,6 +129,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
             value={address}
             onChange={(e) => {
               setAddress(e.target.value);
+              setLinkError(null);
               if (e.target.value.length >= 3 && !isUrl(e.target.value)) {
                 setShowSuggestions(true);
               } else {
@@ -122,10 +145,10 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
         <Button
           type="submit"
           className="h-11 sm:h-12 px-5 sm:px-6 text-sm font-semibold font-body bg-[#2b3a9e] hover:bg-[#3446bd] text-white rounded-[10px] border-0 transition-colors whitespace-nowrap"
-          disabled={geocode.isPending || condoUnits.isVerifying}
+          disabled={readingLink || geocode.isPending || condoUnits.isVerifying}
           data-testid={`button-closer-run-${page}`}
         >
-          {geocode.isPending ? (
+          {readingLink || geocode.isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               <span className="hidden sm:inline">Checking</span>
@@ -135,6 +158,13 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
           )}
         </Button>
       </form>
+
+      {linkError && (
+        <p role="alert" data-testid={`text-closer-link-error-${page}`}
+          className={`font-body text-[13px] text-center mt-3 mb-0 ${variant === "dark" ? "text-white" : "text-[#141414]"}`}>
+          {linkError}
+        </p>
+      )}
 
       {variant === "dark" && (
         <p className="font-body text-[13px] text-white/50 text-center mt-3 mb-0">

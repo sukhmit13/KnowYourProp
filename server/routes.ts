@@ -6,6 +6,7 @@ import { getOfficialCCAP } from "./ccapRefresh";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Run } from "@shared/schema";
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
+import { isOutsideChicago, savedLookupIsOutsideChicago } from "./chicagoGate";
 import { preserveAddressUnit, withoutAddressUnit } from "../shared/addressUnit";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -1447,6 +1448,9 @@ export async function registerRoutes(
       }
       req.user = authUser;
       const input = api.runs.create.input.parse(req.body);
+      if (/^\s*https?:\/\//i.test(input.address ?? '')) {
+        return res.status(400).json({ message: 'Please enter the street address rather than a link.' });
+      }
       if (input.address && !hasUserSpecifiedUnit(input.address)) {
         input.address = stripCensusUnitArtifact(input.address);
       }
@@ -3261,138 +3265,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === URL ADDRESS EXTRACTION ===
   
-  // Helper function to extract address from URL path (works even when page fetch fails)
-  function extractAddressFromUrl(parsedUrl: URL): string | null {
-    const urlPath = parsedUrl.pathname;
-    const hostname = parsedUrl.hostname.toLowerCase();
-    
-    // LoopNet pattern: /Listing/1140-W-Washington-Blvd-Chicago-IL/33458855/
-    if (hostname.includes('loopnet.com')) {
-      const loopnetMatch = urlPath.match(/\/Listing\/([^\/]+)/i);
-      if (loopnetMatch) {
-        const slug = loopnetMatch[1];
-        // Convert slug: "1140-W-Washington-Blvd-Chicago-IL" to "1140 W Washington Blvd Chicago IL"
-        const address = slug
-          .replace(/-/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        // Verify it looks like an address (starts with a number)
-        if (/^\d+\s+/.test(address)) {
-          return address;
-        }
-      }
-    }
-    
-    // Redfin pattern: /IL/Chicago/3212-W-Armitage-Ave-60647/home/147294862
-    // With unit: /IL/Chicago/520-N-Oakley-Blvd-60612/unit-3N/home/171316392
-    if (hostname.includes('redfin.com')) {
-      // Extract city, address, and optional unit from path
-      const redfinMatch = urlPath.match(/\/([A-Z]{2})\/([^\/]+)\/([^\/]+?)(?:\/(unit-[^\/]+))?\/home/i);
-      if (redfinMatch) {
-        const state = redfinMatch[1].toUpperCase();
-        const city = redfinMatch[2].replace(/-/g, ' ');
-        const addressSlug = redfinMatch[3];
-        const unitSlug = redfinMatch[4]; // e.g., "unit-3N"
-        // Remove zip code from end (5 digits)
-        const addressWithoutZip = addressSlug.replace(/-\d{5}$/, '');
-        const address = addressWithoutZip
-          .replace(/-/g, ' ')
-          .replace(/\s+/g, ' ')
-          .split(' ')
-          .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-          .join(' ')
-          .trim();
-        if (/^\d+\s+/.test(address)) {
-          // Append unit number if present (e.g., "unit-3N" -> "Unit 3N")
-          const unitSuffix = unitSlug 
-            ? ` Unit ${unitSlug.replace(/^unit-/i, '').toUpperCase()}`
-            : '';
-          return `${address}${unitSuffix}, ${city}, ${state}`;
-        }
-      }
-    }
-    
-    // Crexi patterns:
-    // Pattern 1: /properties/{id}/{state}-{address}
-    // Example: /properties/2080151/illinois-2252-n-milwaukee-avenue
-    // Pattern 2: /property-records/{ADDRESS-CITY-STATE-ZIP}/{hash}
-    // Example: /property-records/2252-MILWAUKEE-CHICAGO-IL-60647/27e6ccc...
-    if (hostname.includes('crexi.com')) {
-      // Pattern 2: property-records format (newer format)
-      // /property-records/2252-MILWAUKEE-CHICAGO-IL-60647/...
-      const propertyRecordsMatch = urlPath.match(/\/property-records\/([^\/]+)/i);
-      if (propertyRecordsMatch) {
-        const slug = propertyRecordsMatch[1];
-        // Convert "2252-MILWAUKEE-CHICAGO-IL-60647" to "2252 Milwaukee Chicago IL 60647"
-        const address = slug
-          .replace(/-/g, ' ')
-          .replace(/\s+/g, ' ')
-          .split(' ')
-          .map(word => {
-            // Keep state abbreviations and zip codes uppercase/as-is
-            if (/^[A-Z]{2}$/.test(word) || /^\d{5}$/.test(word)) {
-              return word.toUpperCase();
-            }
-            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-          })
-          .join(' ')
-          .trim();
-        if (/^\d+\s+/.test(address)) {
-          return address;
-        }
-      }
-      
-      // Pattern 1: /properties/{id}/{state}-{address}
-      const crexiMatch = urlPath.match(/\/properties\/\d+\/[a-z]+-(\d+[-a-z0-9]+)/i);
-      if (crexiMatch) {
-        const addressSlug = crexiMatch[1];
-        const address = addressSlug
-          .replace(/-/g, ' ')
-          .replace(/\s+/g, ' ')
-          .split(' ')
-          .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-          .join(' ')
-          .trim();
-        if (/^\d+\s+/.test(address)) {
-          return address;
-        }
-      }
-      // Fallback: try to get the full second segment
-      const fallbackMatch = urlPath.match(/\/properties\/\d+\/([^\/]+)/i);
-      if (fallbackMatch) {
-        const slug = fallbackMatch[1];
-        // Remove state prefix (e.g., "illinois-")
-        const withoutState = slug.replace(/^[a-z]+-/i, '');
-        const address = withoutState
-          .replace(/-/g, ' ')
-          .replace(/\s+/g, ' ')
-          .split(' ')
-          .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-          .join(' ')
-          .trim();
-        if (/^\d+\s+/.test(address)) {
-          return address;
-        }
-      }
-    }
-    
-    // Generic pattern for URLs with address-like slugs
-    // Match patterns like: 123-main-st-chicago-il or 123-w-main-street-chicago-il
-    const genericMatch = urlPath.match(/(\d+[-_](?:[news][-_])?[a-z0-9-]+[-_](?:st|street|ave|avenue|blvd|boulevard|dr|drive|rd|road|ln|lane|way|ct|court|pl|place|cir|circle)[-_][a-z0-9-]+)/i);
-    if (genericMatch) {
-      const slug = genericMatch[1];
-      const address = slug
-        .replace(/[-_]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .split(' ')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-        .join(' ');
-      return address;
-    }
-    
-    return null;
-  }
-  
   // Extract address from property listing URLs (LoopNet, Redfin, Zillow, Crexi, MLS)
   app.post('/api/extract-address', async (req, res) => {
     try {
@@ -3442,309 +3314,22 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         });
       }
 
-      // Fetch the page content with browser-like headers
-      let fetchResponse: globalThis.Response;
-      try {
-        fetchResponse = await fetch(url, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9',
-            'Accept-Encoding': 'gzip, deflate, br',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache',
-            'Sec-Ch-Ua': '"Chromium";v="122", "Not(A:Brand";v="24", "Google Chrome";v="122"',
-            'Sec-Ch-Ua-Mobile': '?0',
-            'Sec-Ch-Ua-Platform': '"Windows"',
-            'Sec-Fetch-Dest': 'document',
-            'Sec-Fetch-Mode': 'navigate',
-            'Sec-Fetch-Site': 'none',
-            'Sec-Fetch-User': '?1',
-            'Upgrade-Insecure-Requests': '1',
-          },
-          signal: AbortSignal.timeout(15000), // 15 second timeout
-          redirect: 'follow',
-        });
-      } catch (fetchError: any) {
-        console.error('Fetch error:', fetchError.message);
-        return res.status(400).json({ 
-          message: "Could not connect to the listing site. The site may be blocking automated requests. Try copying the address manually." 
-        });
+      const { resolveListingLink } = await import('./listingLink.js');
+      const result = await resolveListingLink(parsedUrl);
+      if (result.kind === 'outside') return res.status(422).json({ message: 'OUTSIDE_CHICAGO' });
+      if (result.kind === 'confirm') return res.status(422).json({ message: result.message, suggestion: result.suggestion });
+      if (result.kind === 'none') {
+        return res.status(404).json({ message: "We couldn't find an address in this link. Please type the address instead." });
       }
-
-      if (!fetchResponse.ok) {
-        console.error(`Fetch failed with status ${fetchResponse.status}`);
-        // Try to extract address from URL before giving up
-        let urlAddress = extractAddressFromUrl(parsedUrl);
-        if (urlAddress) {
-          // Ensure Chicago, IL is included for geocoding
-          const hasChicagoInUrl = /chicago/i.test(urlAddress);
-          const hasILInUrl = /\bIL\b|\bIllinois\b/i.test(urlAddress);
-          if (!hasChicagoInUrl || !hasILInUrl) {
-            urlAddress = urlAddress
-              .replace(/,\s*[A-Za-z\s]+,\s*[A-Z]{2}\s*\d*$/i, '')
-              .trim();
-            urlAddress = `${urlAddress}, Chicago, IL`;
-          }
-          return res.json({ 
-            address: urlAddress,
-            source: hostname,
-            extractedFromUrl: true
-          });
-        }
-        return res.status(400).json({ 
-          message: "The listing site returned an error. Try copying the address directly from the page." 
-        });
-      }
-
-      const html = await fetchResponse.text();
-      let extractedAddress: string | null = null;
-      
-      // Property details to extract from listings
-      let propertyDetails: {
-        buildingSqFt?: number;
-        landSqFt?: number;
-        stories?: number;
-        yearBuilt?: number;
-        propertyType?: string;
-      } = {};
-
-      // Try multiple extraction methods
-
-      // Method 1: Look for JSON-LD structured data (most reliable)
-      const jsonLdMatch = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
-      if (jsonLdMatch) {
-        for (const match of jsonLdMatch) {
-          try {
-            const jsonContent = match.replace(/<script[^>]*>|<\/script>/gi, '');
-            const data = JSON.parse(jsonContent);
-            
-            // Handle array of JSON-LD objects
-            const items = Array.isArray(data) ? data : [data];
-            for (const item of items) {
-              if (item.address) {
-                const addr = item.address;
-                if (typeof addr === 'string') {
-                  extractedAddress = addr;
-                  break;
-                } else if (addr.streetAddress) {
-                  const parts = [addr.streetAddress];
-                  if (addr.addressLocality) parts.push(addr.addressLocality);
-                  if (addr.addressRegion) parts.push(addr.addressRegion);
-                  if (addr.postalCode) parts.push(addr.postalCode);
-                  extractedAddress = parts.join(', ');
-                  break;
-                }
-              }
-              // Also check for RealEstateListing or Product types
-              if (item['@type'] === 'RealEstateListing' || item['@type'] === 'Product') {
-                if (item.name && item.name.match(/\d+\s+\w+/)) {
-                  extractedAddress = item.name;
-                  break;
-                }
-              }
-              // Extract property details from JSON-LD
-              if (item.floorSize) {
-                const sqftMatch = String(item.floorSize).match(/[\d,]+/);
-                if (sqftMatch) propertyDetails.buildingSqFt = parseInt(sqftMatch[0].replace(/,/g, ''));
-              }
-              if (item.lotSize) {
-                const lotMatch = String(item.lotSize).match(/[\d,]+/);
-                if (lotMatch) propertyDetails.landSqFt = parseInt(lotMatch[0].replace(/,/g, ''));
-              }
-              if (item.numberOfFloors) propertyDetails.stories = parseInt(item.numberOfFloors);
-              if (item.yearBuilt) propertyDetails.yearBuilt = parseInt(item.yearBuilt);
-            }
-            if (extractedAddress) break;
-          } catch {
-            // JSON parse failed, continue to next match
-          }
-        }
-      }
-      
-      // Extract property details from common HTML patterns
-      // Building/Floor Area patterns
-      if (!propertyDetails.buildingSqFt) {
-        const sqftPatterns = [
-          /(?:building|floor|interior|rentable|usable|gross|net)\s*(?:area|size|sf|sq\.?\s*ft\.?|square\s*feet?)[\s:]*[\s]*([\d,]+)/i,
-          /([\d,]+)\s*(?:sf|sq\.?\s*ft\.?|square\s*feet?)\s*(?:building|floor|interior|rentable|usable)/i,
-          /(?:size|area)[\s:]*[\s]*([\d,]+)\s*(?:sf|sq\.?\s*ft\.?|square\s*feet?)/i,
-          /"(?:building_?size|floor_?area|square_?feet|sqft)"[\s:]*[\s]*"?([\d,]+)/i,
-        ];
-        for (const pattern of sqftPatterns) {
-          const match = html.match(pattern);
-          if (match) {
-            const val = parseInt(match[1].replace(/,/g, ''));
-            if (val > 100 && val < 10000000) { // Reasonable building size
-              propertyDetails.buildingSqFt = val;
-              break;
-            }
-          }
-        }
-      }
-      
-      // Land/Lot Size patterns
-      if (!propertyDetails.landSqFt) {
-        const lotPatterns = [
-          /(?:lot|land|site|parcel)\s*(?:area|size|sf|sq\.?\s*ft\.?|square\s*feet?)[\s:]*[\s]*([\d,]+)/i,
-          /([\d,]+)\s*(?:sf|sq\.?\s*ft\.?|square\s*feet?)\s*(?:lot|land|site)/i,
-          /"(?:lot_?size|land_?area|site_?size)"[\s:]*[\s]*"?([\d,]+)/i,
-          /(?:lot|land)[\s:]+approximately\s*([\d,]+)/i,
-        ];
-        for (const pattern of lotPatterns) {
-          const match = html.match(pattern);
-          if (match) {
-            const val = parseInt(match[1].replace(/,/g, ''));
-            if (val > 100 && val < 100000000) { // Reasonable lot size
-              propertyDetails.landSqFt = val;
-              break;
-            }
-          }
-        }
-        // Check for acres and convert
-        const acresMatch = html.match(/(?:lot|land|site)\s*(?:area|size)?[\s:]*[\s]*([\d.]+)\s*acres?/i);
-        if (acresMatch && !propertyDetails.landSqFt) {
-          const acres = parseFloat(acresMatch[1]);
-          if (acres > 0 && acres < 1000) {
-            propertyDetails.landSqFt = Math.round(acres * 43560);
-          }
-        }
-      }
-      
-      // Stories patterns
-      if (!propertyDetails.stories) {
-        const storiesPatterns = [
-          /(\d+)\s*(?:stor(?:y|ies)|floor(?:s)?|level(?:s)?)/i,
-          /(?:stor(?:y|ies)|floor(?:s)?|level(?:s)?)[\s:]*[\s]*(\d+)/i,
-          /"(?:stories|floors|levels|num_?stories)"[\s:]*[\s]*"?(\d+)/i,
-        ];
-        for (const pattern of storiesPatterns) {
-          const match = html.match(pattern);
-          if (match) {
-            const val = parseInt(match[1]);
-            if (val > 0 && val < 200) { // Reasonable story count
-              propertyDetails.stories = val;
-              break;
-            }
-          }
-        }
-      }
-      
-      // Year Built patterns
-      if (!propertyDetails.yearBuilt) {
-        const yearPatterns = [
-          /(?:year\s*built|built\s*in|constructed)[\s:]*[\s]*(19\d{2}|20\d{2})/i,
-          /"(?:year_?built|built_?year|construction_?year)"[\s:]*[\s]*"?(19\d{2}|20\d{2})/i,
-        ];
-        for (const pattern of yearPatterns) {
-          const match = html.match(pattern);
-          if (match) {
-            propertyDetails.yearBuilt = parseInt(match[1]);
-            break;
-          }
-        }
-      }
-      
-      console.log('Extracted property details:', propertyDetails);
-
-      // Method 2: Look for Open Graph meta tags
-      if (!extractedAddress) {
-        const ogStreetMatch = html.match(/<meta[^>]*property=["']og:street-address["'][^>]*content=["']([^"']+)["']/i);
-        if (ogStreetMatch) {
-          extractedAddress = ogStreetMatch[1];
-        }
-      }
-
-      // Method 3: Look for common address patterns in title or h1
-      if (!extractedAddress) {
-        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-        if (titleMatch) {
-          // Look for address patterns like "123 Main St" in title
-          const addressPattern = /(\d+\s+[A-Za-z0-9\s]+(?:St|Street|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Rd|Road|Ln|Lane|Way|Ct|Court|Pl|Place|Cir|Circle)[^,|]*)/i;
-          const addrMatch = titleMatch[1].match(addressPattern);
-          if (addrMatch) {
-            extractedAddress = addrMatch[1].trim();
-          }
-        }
-      }
-
-      // Method 4: Look for specific site selectors (data attributes, specific classes)
-      if (!extractedAddress) {
-        // Zillow specific
-        const zillowMatch = html.match(/data-test=["']homedetails-chip-container["'][^>]*>([^<]+)/i) ||
-                           html.match(/"streetAddress"\s*:\s*"([^"]+)"/);
-        if (zillowMatch) {
-          extractedAddress = zillowMatch[1];
-        }
-      }
-
-      // Method 5: Look for address in URL slug (many sites encode address in URL)
-      if (!extractedAddress) {
-        // LoopNet, Crexi often have address in URL like /listing/123-main-st-chicago-il
-        const urlPath = parsedUrl.pathname;
-        const slugMatch = urlPath.match(/(\d+[-\s]?[a-z0-9-]+(?:st|street|ave|avenue|blvd|dr|rd|ln|way|ct|pl|cir)[-\s][a-z0-9-]+)/i);
-        if (slugMatch) {
-          // Convert slug to address
-          extractedAddress = slugMatch[1]
-            .replace(/-/g, ' ')
-            .replace(/\s+/g, ' ')
-            .split(' ')
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-            .join(' ');
-        }
-      }
-
-      if (!extractedAddress) {
-        return res.status(404).json({ 
-          message: "Could not find address on the listing page. Please enter the address manually." 
-        });
-      }
-
-      // Clean up the address
-      extractedAddress = extractedAddress
-        .replace(/\s+/g, ' ')
-        .replace(/[|–—]/g, ',')
-        .trim();
-
-      // Make sure it looks like a Chicago address (or at least has an address pattern)
-      const hasAddressPattern = /\d+\s+[A-Za-z]/.test(extractedAddress);
-      if (!hasAddressPattern) {
-        return res.status(404).json({ 
-          message: "Could not identify a valid address. Please enter the address manually." 
-        });
-      }
-
-      // Ensure Chicago, IL is included for geocoding to work
-      const hasChicago = /chicago/i.test(extractedAddress);
-      const hasIL = /\bIL\b|\bIllinois\b/i.test(extractedAddress);
-      if (!hasChicago || !hasIL) {
-        // Remove any trailing city/state that's not Chicago
-        extractedAddress = extractedAddress
-          .replace(/,\s*[A-Za-z\s]+,\s*[A-Z]{2}\s*\d*$/i, '')
-          .trim();
-        // Append Chicago, IL
-        extractedAddress = `${extractedAddress}, Chicago, IL`;
-      }
-
-      // Return address and any extracted property details
-      const response: any = { 
-        address: extractedAddress,
-        source: hostname
-      };
-      
-      // Include property details if any were extracted
-      if (Object.keys(propertyDetails).length > 0) {
-        response.propertyDetails = propertyDetails;
-        console.log(`Extracted property details from ${hostname}:`, propertyDetails);
-      }
-      
-      res.json(response);
+      return res.json({
+        address: result.address,
+        source: hostname,
+        ...(result.fromLink ? { extractedFromUrl: true } : {}),
+        ...(result.propertyDetails ? { propertyDetails: result.propertyDetails } : {}),
+      });
 
     } catch (err) {
       console.error('Extract address error:', err);
-      if (err instanceof Error && err.name === 'AbortError') {
-        return res.status(408).json({ message: "Request timed out. The listing site took too long to respond." });
-      }
       res.status(500).json({ message: "Failed to extract address from listing" });
     }
   });
@@ -3926,6 +3511,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       if (cached) {
         console.log(`Cache hit for ${address}`);
+        if (savedLookupIsOutsideChicago(cached.communityArea, cached.address)) {
+          return res.status(422).json({ message: "OUTSIDE_CHICAGO" });
+        }
         // Extract ZIP from address if not in cache (backwards compatibility for old entries)
         let zipCode = cached.zipCode;
         if (!zipCode) {
@@ -4009,7 +3597,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         const result = await lookupLocation(address);
 
         // Chicago-only gate: reject addresses outside Chicago
-        if (!result.communityArea && !/chicago/i.test(result.formattedAddress || '')) {
+        if (isOutsideChicago(result.communityArea, result.formattedAddress)) {
           return res.status(422).json({ message: "OUTSIDE_CHICAGO" });
         }
         
