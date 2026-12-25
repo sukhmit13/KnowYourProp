@@ -105,6 +105,8 @@ export function sectionTitle(path: string): string | null {
 export function isFinished(body: any): boolean {
   if (body == null) return false;
   if (typeof body !== "object" || Array.isArray(body)) return true;
+  // Older reports saved the nearest parcel as if it were the property. Never read that again.
+  if (body.source === "geo_fallback" || body.source === "address_neighbor") return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

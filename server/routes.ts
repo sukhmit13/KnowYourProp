@@ -41,6 +41,8 @@ import {
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { NEIGHBORHOOD_NEWS_DAYS, hasCurrentNeighborhoodWindow } from "@shared/newsWindows";
 import { findPin, resolvePinFromAddress, getAssociatedAddresses, fetchProximityData } from "./pinResolver";
+import { chicagoPin } from "./pinSearch";
+import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
 import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
@@ -250,10 +252,8 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   }
 
   if (!buildingSf || !landSf) {
-    // Try to get PIN from cache and fetch from assessor API
-    // Key format must match pinResolver's createCacheKey: toUpperCase, strip non-alphanumeric
-    const addressHash = run.address.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const pin = reportOptions ? reportOptions.pin : await storage.getPinForAddress(addressHash).catch(() => null);
+    // The PIN the user confirmed, or the one already found for this address
+    const pin = reportOptions ? reportOptions.pin : run.confirmedPin ?? await storage.getPinForAddress(run.address).catch(() => null);
     if (pin) {
       // The same record the report page shows, already saved if anyone has opened this parcel.
       const building = await assessorBuilding(pin).catch(() => null);
@@ -627,7 +627,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const crexiRequest = geo?.zipCode ? start(readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon))) : null;
 
   // Verify the unit identity using the website's current parcel resolver.
-  const parcelRequest = record.use('/api/pins/resolve', { address: run.address }, () => resolvePinFromAddress(run.address, hasCoords ? glat : undefined, hasCoords ? glon : undefined)).catch((e): any => {
+  const parcelRequest = record.use('/api/pins/resolve', { address: run.address, pin: run.confirmedPin ?? null }, () => resolvePinFromAddress(run.address, hasCoords ? glat : undefined, hasCoords ? glon : undefined, run.confirmedPin)).catch((e): any => {
     console.error('[EVIDENCE] Verified parcel lookup failed:', e);
     return null;
   });
@@ -650,6 +650,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   let taxEvidence: any = null;
   let lienEvidence: any = null;
 
+  if (!pin && parcel?.noParcel) {
+    extraLines.push(`\nPARCEL: No parcel found at this address in the county records. ${parcel.noParcel.why.join(' ')} The user has not confirmed a PIN. Do not name a likely parcel as the property.`);
+  }
   if (!pin) {
     extraLines.push(
       '\nPROPERTY TAX DATA: [EXTRACTION FAILED — no PIN resolved for this address, so tax data could not be read from the source. Do not state or imply anything about its contents.]'
@@ -1424,6 +1427,7 @@ export async function registerRoutes(
       }
       // Auto-label duplicate-address runs so scenarios are distinguishable in the sidebar/header.
       // Count+insert run atomically (advisory lock) so concurrent creates can't get the same number.
+      if (!/^\d{14}$/.test(input.confirmedPin ?? "")) input.confirmedPin = null;
       const run = await storage.createRunWithAutoLabel({ ...input, userId: req.user!.email });
 
       // Auto-create the empty property memory context for this run.
@@ -1543,6 +1547,10 @@ export async function registerRoutes(
     if (!owned) return;
     const parsed = manualPropertyPatchSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Invalid property measurements", errors: parsed.error.flatten() });
+    if (parsed.data.confirmedPin) {
+      const known = await chicagoPin(parsed.data.confirmedPin);
+      if ("message" in known) return res.status(known.status).json({ message: known.message });
+    }
     const run = await storage.updateRunManualProperty(owned.id, parsed.data);
     if (!run) return res.status(404).json({ message: "Run not found" });
     
@@ -3331,6 +3339,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const q = req.query.q as string;
       if (!q || q.length < 3) {
         return res.json([]);
+      }
+
+      // A PIN works in place of an address.
+      const typedPin = asPin(q);
+      if (typedPin) {
+        const known = await chicagoPin(typedPin);
+        return res.json("address" in known && known.address ? [{ address: known.address, pin: known.pin }] : []);
       }
 
       // Detect Philadelphia address early to bypass Chicago-specific lookups
@@ -6106,6 +6121,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     res.json(result);
   });
 
+  // What a typed PIN belongs to, for searching by PIN.
+  app.get('/api/pins/identify', async (req, res) => {
+    const pin = asPin(String(req.query.pin ?? ''));
+    if (!pin) return res.status(400).json({ message: 'A Cook County PIN has 14 digits.' });
+    const known = await chicagoPin(pin);
+    if ("message" in known) return res.status(known.status).json({ message: known.message });
+    res.json(known);
+  });
+
   // Only the parcel number, so the page can ask for the tax bill and recorded documents
   // while the slower parts of the county record are still on their way.
   app.post('/api/pins/find', async (req, res) => {
@@ -6123,7 +6147,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   app.post('/api/pins/resolve', async (req, res) => {
     try {
-      const { address, lat, lon, city } = req.body;
+      const { address, lat, lon, city, pin } = req.body;
       
       if (!address || typeof address !== 'string') {
         return res.status(400).json({ 
@@ -6149,7 +6173,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const result = await resolvePinFromAddress(
         address,
         typeof lat === 'number' ? lat : undefined,
-        typeof lon === 'number' ? lon : undefined
+        typeof lon === 'number' ? lon : undefined,
+        /^\d{14}$/.test(String(pin ?? '')) ? String(pin) : null
       );
       
       res.json(result);

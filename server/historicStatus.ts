@@ -109,7 +109,7 @@ const findLot: LotFinder = async (address, spot, get) => {
       const found = await resolvePinFromAddress(address, spot.lat, spot.lon).catch(() => null);
       const pin = String(found?.pin ?? "").replace(/\D/g, "");
       // A neighbor's PIN, or the nearest parcel to the point, only stands in for this address. Its lot is not this lot.
-      if (!/^\d{14}$/.test(pin) || found?.source === "address_neighbor" || found?.source === "geo_fallback") return null;
+      if (!/^\d{14}$/.test(pin)) return null;
       // A condo has its own PIN, but the lot is drawn once under the building's first ten digits.
       return ask({ where: `PIN14 LIKE '${pin.slice(0, 10)}%'` }).catch(() => null);
     },

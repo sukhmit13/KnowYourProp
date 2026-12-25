@@ -22,7 +22,7 @@ import { trackEvent } from "@/lib/analytics";
 import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
-import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
+import { usePropertyAutocomplete, keepParcel, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
 
 interface AreaSuggestion {
   type: 'zip' | 'community';
@@ -374,6 +374,7 @@ export default function Home() {
     if (suggestionPickedRef.current) return;
     suggestionPickedRef.current = true;
     setTimeout(() => { suggestionPickedRef.current = false; }, 800);
+    keepParcel(suggestion);
     const selectedAddress = suggestion.kind === "unit"
       ? suggestion.address
       : preserveAddressUnit(suggestion.address, address);
@@ -617,7 +618,8 @@ export default function Home() {
     let searchInput = (typeof e === 'string' ? e : address).trim();
     if (!searchInput) return;
     if (!isUrl(searchInput)) {
-      const complete = await completeTypedAddress(searchInput);
+      const complete = await completeTypedAddress(searchInput).catch((error: Error) => { setExtractError(error.message); return undefined; });
+      if (complete === undefined) return;
       if (!complete) {
         setExtractError(CHOOSE_ADDRESS);
         setShowSuggestions(true);
@@ -742,7 +744,7 @@ export default function Home() {
           )}
           <input
             ref={addressInputRef}
-            placeholder="Enter a Chicago address or paste a listing URL…"
+            placeholder="Enter a Chicago address, a PIN, or a listing URL…"
             autoComplete="off"
             name="kyp-address-query"
             className="w-full pl-10 pr-4 h-11 sm:h-12 text-[15px] bg-transparent outline-none placeholder:text-[#8b8a84] font-body text-[#141414]"
@@ -834,7 +836,7 @@ export default function Home() {
                   data-testid={`suggestion-${index}`}
                 >
                   <MapPin className="h-4 w-4 text-[#8b8a84] shrink-0" />
-                  <span className="text-sm text-[#141414]">{suggestion.address}</span>
+                  <span className="text-sm text-[#141414]">{suggestion.address}{suggestion.detail && <span className="block text-xs text-[#6b6a64]">{suggestion.detail}</span>}</span>
                 </button>
               ))}
             </div>

@@ -1,12 +1,17 @@
+import { isVacantClass } from "../shared/assessorClasses";
 import { addressUnit, buildingAddressKey, normalizedStreetAddress, withoutAddressUnit } from "../shared/addressUnit";
 
 export interface UnitCandidate { unit: string; pin: string; address: string }
+/** One of several parcels filed under one address, such as a house, its side lot or a townhouse. */
+export interface ParcelChoice { pin: string; unit: string | null; vacant: boolean }
 export interface UnitIdentity {
   applies: boolean;
   pin?: string;
   matchedUnit?: string;
   unitCandidates?: UnitCandidate[];
   error?: string;
+  /** Set when the address is not a condo but has more than one parcel. */
+  parcels?: ParcelChoice[];
 }
 type Row = { pin: string; prop_address_full: string; year: string };
 
@@ -36,6 +41,25 @@ export function selectCondoUnit(candidates: UnitCandidate[], unit: string | null
       ? `Unit ${unit} could not be uniquely verified in the county's condo property addresses. No parcel was selected. Confirm the unit's PIN; mailing addresses are not proof of the property unit.`
       : "This address has separately assessed condo units. Select a county-listed unit before loading parcel records.",
   };
+}
+
+/** The parcels in use under exactly this address. Asks the county again only when there is more than one PIN to tell apart. */
+async function parcelsHere(rows: Row[], building: string): Promise<ParcelChoice[]> {
+  const latest = new Map<string, Row>();
+  for (const row of rows) {
+    if (/^\d{14}$/.test(row.pin) && !(Number(latest.get(row.pin)?.year) >= Number(row.year))) latest.set(row.pin, row);
+  }
+  const here = Array.from(latest.values()).filter(row => buildingAddressKey(withoutAddressUnit(row.prop_address_full.trim())) === buildingAddressKey(building));
+  if (here.length < 2 || here.length > 50) return [];
+  const response = await fetch(`https://datacatalog.cookcountyil.gov/resource/pabr-t5kh.json?${new URLSearchParams({
+    "$select": "pin,class", "$where": `pin in (${here.map(row => `'${row.pin}'`).join(",")})`, "$limit": "100",
+  })}`, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) return [];
+  const active = new Map((await response.json() as { pin: string; class?: string }[]).map(row => [row.pin, row.class]));
+  const inUse = here.filter(row => active.has(row.pin));
+  return inUse.length < 2 ? [] : inUse
+    .map(row => ({ pin: row.pin, unit: addressUnit(row.prop_address_full), vacant: isVacantClass(active.get(row.pin)) }))
+    .sort((a, b) => Number(a.vacant) - Number(b.vacant) || (a.unit ?? "").localeCompare(b.unit ?? "", undefined, { numeric: true }) || a.pin.localeCompare(b.pin));
 }
 
 const cache = new Map<string, { expires: number; value: UnitIdentity }>();
@@ -84,7 +108,8 @@ export async function resolveCondoUnitIdentity(address: string): Promise<UnitIde
             applies: true, error: `A separate property parcel for Unit ${unit} could not be verified. No parcel was selected.`,
           };
         }
-        return { applies: false };
+        const parcels = unit ? [] : await parcelsHere(rows, base).catch(() => []);
+        return { applies: false, ...(parcels.length ? { parcels } : {}) };
       }
       // Only show unit choices where the county condo characteristics confirm condo PINs.
       const pinSet = Array.from(new Set(candidates.map(row => row.pin)));
@@ -94,9 +119,14 @@ export async function resolveCondoUnitIdentity(address: string): Promise<UnitIde
       const condoRows = await condoResponse.json() as { pin: string }[];
       const condoPins = new Set(condoRows.map(row => row.pin));
       const condos = candidates.filter(row => condoPins.has(row.pin));
-      if (!condos.length) return unit
-        ? { applies: true, error: `A separate condo parcel for Unit ${unit} could not be verified. No parcel was selected.` }
-        : { applies: false };
+      if (!condos.length) {
+        const parcels = await parcelsHere(rows, base).catch(() => []);
+        if (!unit) return { applies: false, ...(parcels.length ? { parcels } : {}) };
+        // "HSE", or a townhouse's own number, names one parcel even though it is not a condo.
+        const exact = parcels.filter(parcel => parcel.unit === unit);
+        if (exact.length === 1) return { applies: true, pin: exact[0].pin, matchedUnit: unit };
+        return { applies: true, error: `A separate condo parcel for Unit ${unit} could not be verified. No parcel was selected.` };
+      }
       return selectCondoUnit(condos, unit);
     } catch (error) {
       console.warn("[CONDO UNIT] Address verification unavailable:", error instanceof Error ? error.message : "Unknown error");

@@ -26,6 +26,7 @@
  * bump `updated_at`, and persist — so the stored object is always coherent.
  */
 
+import { pinCacheKey } from "./pinCacheKey";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
@@ -68,15 +69,13 @@ export function normalizeAddressForPropertyId(address: string): string {
  * Best-effort property_id resolution at run-creation time:
  * use the cached Cook County PIN if one exists for this address,
  * otherwise fall back to the normalized address.
- * (The PIN cache key is uppercase alphanumeric — same scheme as pinResolver.)
  */
 export async function resolvePropertyIdForAddress(address: string): Promise<{ propertyId: string; pin: string | null }> {
   try {
-    const cacheKey = address.toUpperCase().replace(/[^A-Z0-9]/g, "");
     const [cached] = await db
       .select({ pin: pinLookupCache.pin })
       .from(pinLookupCache)
-      .where(eq(pinLookupCache.addressHash, cacheKey))
+      .where(eq(pinLookupCache.addressHash, pinCacheKey(address)))
       .limit(1);
     if (cached?.pin) return { propertyId: cached.pin, pin: cached.pin };
   } catch (err) {

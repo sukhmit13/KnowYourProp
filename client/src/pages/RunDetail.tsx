@@ -72,6 +72,7 @@ import { Label } from "@/components/ui/label";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
 import { savedReportAddress } from "@shared/addressUnit";
+import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
@@ -1076,9 +1077,7 @@ export default function RunDetail() {
   const [placesConfirmed, setPlacesConfirmed] = useState(false);
   const [confirmedFreeform, setConfirmedFreeform] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [propertyPin, setPropertyPin] = useState<string>("");
   const [pinSubmission, setPinSubmission] = useState<{ runKey: string; pin: string | null } | null>(null);
-  const [pinManuallyEdited, setPinManuallyEdited] = useState(false);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
   const [mobileFactsCollapsed, setMobileFactsCollapsed] = useState(false);
   const reportLastScrollTopRef = useRef(0);
@@ -1465,7 +1464,8 @@ export default function RunDetail() {
     ...storedRun, address: savedReportAddress(storedRun.address, storedRun.sourceListingUrl),
   } : storedRun, [storedRun]);
   const pinRunKey = `unit-identity-v1:${run?.id ?? ""}:${run?.address ?? ""}`;
-  const submittedPin = pinSubmission?.runKey === pinRunKey ? pinSubmission.pin : null;
+  const confirmedPin: string | null = run?.confirmedPin ?? null;
+  const submittedPin = confirmedPin ?? (pinSubmission?.runKey === pinRunKey ? pinSubmission.pin : null);
   const setSubmittedPin = useCallback((pin: string | null) => {
     setPinSubmission({ runKey: pinRunKey, pin });
   }, [pinRunKey]);
@@ -1616,9 +1616,7 @@ export default function RunDetail() {
 
   // An unlock/auth update is not a new parcel; do not clear a resolved or manual PIN.
   useEffect(() => {
-    setPropertyPin("");
     setSubmittedPin(null);
-    setPinManuallyEdited(false);
   }, [run?.id, run?.address]);
 
   // Restore project use and concept state when the run loads or its saved
@@ -2237,7 +2235,10 @@ export default function RunDetail() {
     submittedPin,
     facts?.city,
     geocode.isPending || (geocode.isIdle && isReportUnlocked),
+    confirmedPin,
   );
+  // Saved with the report, so the page, PDF, chat and Insight Report all read the same parcel.
+  const confirmPin = isStandaloneReport ? undefined : (pin: string | null) => { if (id) updateManualProperty.mutate({ id, data: { confirmedPin: pin } }); };
   const isLoadingPinLookup = countyRecords.isLoadingPin;
   const pinLookupData = countyRecords.lookupData;
   const { data: propertyTaxData, isLoading: isLoadingPropertyTax } = countyRecords.propertyTax;
@@ -2389,10 +2390,10 @@ export default function RunDetail() {
   const permitsData = combinedPermitViolations?.permits || null;
   const violationsData = combinedPermitViolations?.violations || null;
 
-  // One count of homes for incentives, projections and the listing check. A nearest-parcel match is another building.
+  // One count of homes for incentives, projections and the listing check.
   const unitInputs = {
     chosen: run?.manualUnits,
-    county: pinLookupData?.source === "geo_fallback" || pinLookupData?.source === "address_neighbor" ? null : countyUnits(propertyTaxData, pinLookupData),
+    county: countyUnits(propertyTaxData, pinLookupData),
     listing: listingUnits(listingSnapshot, listingData),
     listingDate: listingSnapshot?.listedDate ?? null,
     permits: permitsAt([run?.address, pinLookupData?.source === "address_matcher" ? pinLookupData.filedAs : null], permitsData),
@@ -3289,14 +3290,10 @@ export default function RunDetail() {
     zbaApprovalsData, wardNumber,
   ]);
 
-  // Auto-populate PIN when lookup succeeds
+  // Carry the found PIN to the lookups that wait for it
   useEffect(() => {
-    if (pinLookupData?.pin && !pinManuallyEdited) {
-      const formattedPin = pinLookupData.pin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5');
-      setPropertyPin(formattedPin);
-      setSubmittedPin(pinLookupData.pin);
-    }
-  }, [pinLookupData?.pin, pinManuallyEdited, run?.id]);
+    setSubmittedPin(pinLookupData?.pin ?? null);
+  }, [pinLookupData?.pin, confirmedPin, run?.id]);
 
   // Auto-open Nearby Competitors (Google Places) when a search fires or data arrives
   useEffect(() => {
@@ -5013,9 +5010,17 @@ export default function RunDetail() {
             address={run.address}
             pin={countyRecords.pin || undefined}
             matchedUnit={pinLookupData?.matchedUnit}
-            error={submittedPin ? undefined : pinLookupData?.error}
+            error={submittedPin || pinLookupData?.noParcel ? undefined : pinLookupData?.error}
             unitCandidates={pinLookupData?.unitCandidates}
             isLoading={isLoadingPinLookup}
+          />}
+          {run && <ParcelNotice
+            address={run.address}
+            pin={countyRecords.pin}
+            noParcel={pinLookupData?.noParcel}
+            alsoHere={pinLookupData?.alsoHere}
+            saving={updateManualProperty.isPending}
+            onConfirm={confirmPin}
           />}
           {isReportUnlocked && run?.id && (() => {
             const useType = selectedProjectType || (run as any)?.lastProjectType || null;
@@ -8506,9 +8511,8 @@ export default function RunDetail() {
               isLoadingPinLookup={isLoadingPinLookup}
               refreshPropertyTax={refreshPropertyTax}
               submittedPin={countyRecords.pin}
-              propertyPin={propertyPin}
-              setPropertyPin={setPropertyPin}
-              setSubmittedPin={setSubmittedPin}
+              confirmedPin={confirmedPin}
+              onConfirmPin={confirmPin}
               lookupState={countyRecords.state}
               onRetryLookup={retryCountyLookup}
               run={run}

@@ -6,12 +6,13 @@ import { PlusCircle, History, Trash2, MapPin, Star, Filter, Scale, X, ChevronDow
 import { FunnelModal, type FunnelAnswers } from "@/components/FunnelModal";
 import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
+import { addressForPin } from "@/lib/pinSearch";
 import { listingSnapshotAuthHeaders, useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRun, useGeocodeLookup } from "@/hooks/use-runs";
 import { formatStreetAddress } from "@/lib/formatAddress";
 import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
-import { usePropertyAutocomplete } from "@/hooks/usePropertyAutocomplete";
+import { usePropertyAutocomplete, keepParcel } from "@/hooks/usePropertyAutocomplete";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -228,7 +229,13 @@ export function Sidebar() {
     if (!input) return;
     isSubmittingRef.current = true;
     setShowSuggestions(false);
-    const trimmed = await condoUnits.verifyAddress(input);
+    let typed = input;
+    try { typed = await addressForPin(input) ?? input; } catch (error) {
+      toast({ title: "PIN not found", description: (error as Error).message, variant: "destructive" });
+      isSubmittingRef.current = false;
+      return;
+    }
+    const trimmed = await condoUnits.verifyAddress(typed);
     if (!trimmed) { isSubmittingRef.current = false; return; }
     setAddressValue(trimmed);
     // Non-subscribers (logged-out or single-report) go to preview, no run created
@@ -265,6 +272,7 @@ export function Sidebar() {
     const active = highlighted?.selectable
       ? highlighted.address
       : addressValue;
+    if (highlighted?.selectable) keepParcel(highlighted);
     submitAddress(active, highlighted?.selectable ? highlighted.kind : undefined);
   };
 
@@ -322,7 +330,7 @@ export function Sidebar() {
               setShowSuggestions(false);
             }
           }}
-          placeholder="Enter address..."
+          placeholder="Address or PIN…"
           disabled={geocode.isPending || createRun.isPending || condoUnits.isVerifying}
           className="w-full h-12 pl-9 pr-8 font-body text-sm focus:outline-none"
           style={{background:'#fff', border:'1px solid var(--sb-line-2)', color:'var(--sb-ink)', borderRadius:'8px'}}
@@ -349,6 +357,7 @@ export function Sidebar() {
                   setAddressValue(selected);
                   setShowSuggestions(false);
                   setHighlightedIdx(-1);
+                  keepParcel(s);
                   submitAddress(s.address, s.kind);
                 }}
                 className={cn(
@@ -362,7 +371,7 @@ export function Sidebar() {
                 data-testid={`suggestion-${i}`}
               >
                 <MapPin className="w-3 h-3 mt-0.5 shrink-0" style={{color:'var(--sb-muted)'}} />
-                <span className="leading-snug">{s.address}</span>
+                <span className="leading-snug">{s.address}{s.detail && <span className="block" style={{color:'var(--sb-muted)'}}>{s.detail}</span>}</span>
               </button>
             ))}
           </div>

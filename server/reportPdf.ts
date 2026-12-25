@@ -206,7 +206,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // incentives (property class) wait, because they need those answers.
   const parcelReady = (async () => {
   try {
-    const pinResult = await record.use('/api/pins/resolve', { address: run.address }, () => resolvePinFromAddress(run.address, d.lat ?? undefined, d.lon ?? undefined));
+    const pinResult = await record.use('/api/pins/resolve', { address: run.address, pin: run.confirmedPin ?? null }, () => resolvePinFromAddress(run.address, d.lat ?? undefined, d.lon ?? undefined, run.confirmedPin));
     d.pin = (pinResult as any)?.pin ?? null;
     d.pinDetail = pinResult ?? null;
   } catch (err) {
@@ -425,7 +425,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Property Snapshot</h2>
     <div class="grid3">
-      ${fact('Parcel (PIN)', d.pin ? fmtPin(d.pin) : 'Unavailable')}
+      ${fact('Parcel (PIN)', d.pin ? fmtPin(d.pin) : d.pinDetail?.noParcel ? 'No parcel found at this address' : 'Unavailable')}
       ${fact('Owner of record', 'Unavailable', 'Tax mailing information is not ownership evidence')}
       ${fact('Property class', t?.propertyClass ?? '—')}
       ${fact('Building sq ft', fmtNum(t?.buildingSquareFeet))}

@@ -43,6 +43,7 @@ export const runs = pgTable("runs", {
   manualBuildingSqFt: integer("manual_building_sq_ft"),
   manualLandSqFt: integer("manual_land_sq_ft"),
   manualStories: numeric("manual_stories"),
+  confirmedPin: text("confirmed_pin"), // 14-digit PIN the user confirmed or searched with; every record is read from it
   manualUnits: integer("manual_units"), // Homes on the property, when the user picks or enters the count
   sourceListingUrl: text("source_listing_url"), // Original listing URL if pasted
   askingPrice: integer("asking_price"), // Property asking price from listing
@@ -223,6 +224,7 @@ export const pinLookupCache = pgTable("pin_lookup_cache", {
   propertyType: text("property_type"),
   commercialData: jsonb("commercial_data"),
   filedAs: text("filed_as"),
+  noParcel: jsonb("no_parcel").$type<import("./parcelSuggestion").NoParcel>(), // Likely parcels and why none was found, to confirm
   cachedAt: timestamp("cached_at").defaultNow(),
 });
 
@@ -548,12 +550,15 @@ export interface PinLookupResult {
   matchedUnit?: string;
   unitCandidates?: Array<{ unit: string; pin: string; address: string }>;
   pin: string | null;
-  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'address_matcher' | 'address_neighbor' | 'geo_fallback' | 'cache' | 'none';
+  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'address_matcher' | 'confirmed' | 'cache' | 'none';
   confidence: 'high' | 'medium' | 'low' | 'none';
   error?: string;
   propertyType?: string;
   units?: CountyUnits;
-  nearestAddress?: string;
+  /** Set when the county has no parcel at the address: what it probably is, and what the records show about why. */
+  noParcel?: import("./parcelSuggestion").NoParcel;
+  /** Other parcels the county files under this same address, such as a side lot. */
+  alsoHere?: { pin: string; address: string }[];
   /** The address the county files the lot under, when it is not the one typed. */
   filedAs?: string;
   note?: string;

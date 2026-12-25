@@ -96,6 +96,7 @@ export const api = {
       responses: {
         200: z.array(z.object({
           address: z.string(),
+          pin: z.string().optional(),
         })),
         400: errorSchemas.validation,
       },

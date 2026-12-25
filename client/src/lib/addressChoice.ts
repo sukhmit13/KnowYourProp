@@ -1,4 +1,5 @@
 import { preserveAddressUnit, propertyStreetAddress } from "@shared/addressUnit";
+import { addressForPin } from "@/lib/pinSearch";
 import { api } from "@shared/routes";
 
 export const CHOOSE_ADDRESS = "More than one Chicago address matches. Pick yours from the list.";
@@ -9,8 +10,11 @@ const hasDirection = (address: string) =>
 /**
  * Picking from the dropdown always carries N, S, E or W. This covers an address typed
  * without one: the full address when there is only one, or null when the user must pick.
+ * A PIN becomes the address it belongs to; one that cannot be used throws the reason.
  */
 export async function completeTypedAddress(typed: string): Promise<string | null> {
+  const fromPin = await addressForPin(typed);
+  if (fromPin) return fromPin;
   if (!/^\d/.test(typed) || hasDirection(typed)) return typed;
   try {
     const response = await fetch(`${api.geocoding.autocomplete.path}?q=${encodeURIComponent(typed)}&exact=1`, { credentials: "include" });

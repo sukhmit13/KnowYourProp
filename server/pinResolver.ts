@@ -4,7 +4,10 @@ import { ASSESSOR_APPEALS_SINCE, readAssessorAppeals, type AssessorAppeal } from
 import { db } from './db';
 import { pinLookupCache, type PinLookupResult } from '@shared/schema';
 import { eq } from 'drizzle-orm';
-import { filedCondoAddress, matchAddress } from './addressMatcher';
+import { filedCondoAddress, filedParcels, identifyPin, mainParcels, matchAddress, type Place } from './addressMatcher';
+import { findCityAddress } from './cityAddress';
+import { lotIsNear, suggestParcels } from './parcelSuggestions';
+import { pinCacheKey } from './pinCacheKey';
 import { parseExemptionHistory } from './exemptionHistory';
 import { watched, withBackup } from './sharedCache';
 import { askCounty } from './askCounty';
@@ -24,11 +27,6 @@ const APPEAL_HISTORY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/7
 const ASSESSED_VALUES_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/uzyt-m557.json';
 const PROXIMITY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/ydue-e5u3.json';
 
-function createCacheKey(address: string): string {
-  const normalized = "whole_street_v3_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return normalized;
-}
-
 async function lookupPinFromAssessor(
   street: CountyStreet,
   lat?: number,
@@ -46,13 +44,14 @@ async function lookupPinFromAssessor(
     if (!Array.isArray(rows)) return none;
     const pinOf = (row: any): string | null => row.pin || row.pin14 || null;
     const matches = rows.map(row => ({ row, match: sameCountyStreet(String(row.property_address ?? ''), street) }));
-    const same = matches.filter(item => item.match === 'same').map(item => item.row);
+    let same = matches.filter(item => item.match === 'same').map(item => item.row);
 
     if (unitNumber && same.length > 1) {
       const unit = unitNumber.toUpperCase().replace(/^(UNIT|APT|STE|SUITE|#)\s*/i, '').trim();
       const row = same.find((r: any) => (r.property_apt_no || '').trim().toUpperCase() === unit);
       return row ? { pin: pinOf(row), confidence: 'high' } : none;
     }
+    same = await mainParcels(same, pinOf, row => String(row.property_apt_no ?? '').trim().toUpperCase() === 'HSE');
     if (same.length === 1) return { pin: pinOf(same[0]), confidence: 'high' };
 
     const nearest = (candidates: any[]) => {
@@ -80,9 +79,6 @@ async function lookupPinFromAssessor(
 
 // Exempt parcels API (non-profits, government, religious, etc.)
 const EXEMPT_PARCELS_API = 'https://datacatalog.cookcountyil.gov/resource/vgzx-68gb.json';
-
-// Geo-based fallback: find nearest parcel by lat/lon
-const PARCEL_UNIVERSE_API = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
 
 interface ExemptParcelResult {
   pin: string | null;
@@ -130,76 +126,15 @@ async function lookupExemptParcel(street: CountyStreet): Promise<ExemptParcelRes
   }
 }
 
-async function lookupPinByLocation(
-  lat: number,
-  lon: number
-): Promise<{ pin: string | null; nearestAddress: string | null }> {
-  try {
-    // Search within ~200 meters using lat/lon bounding box
-    const latDelta = 0.002; // ~220 meters
-    const lonDelta = 0.002;
-    
-    const params = new URLSearchParams();
-    params.set('$limit', '10');
-    params.set('$select', 'pin,property_address,latitude,longitude');
-    params.set('$where', `latitude between ${lat - latDelta} and ${lat + latDelta} AND longitude between ${lon - lonDelta} and ${lon + lonDelta}`);
-    
-    const url = `${PARCEL_UNIVERSE_API}?${params.toString()}`;
-    console.log(`[GEO FALLBACK] Querying parcels near ${lat}, ${lon}`);
-    
-    const response = await askCounty(url);
-    
-    if (!response.ok) {
-      console.error(`[GEO FALLBACK] API error: ${response.status}`);
-      return { pin: null, nearestAddress: null };
-    }
-    
-    const data = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      console.log('[GEO FALLBACK] No parcels found in area');
-      return { pin: null, nearestAddress: null };
-    }
-    
-    // Find the closest parcel by distance
-    let closestPin: string | null = null;
-    let closestAddress: string | null = null;
-    let closestDist = Infinity;
-    
-    for (const record of data) {
-      const recLat = parseFloat(record.latitude);
-      const recLon = parseFloat(record.longitude);
-      if (isNaN(recLat) || isNaN(recLon)) continue;
-      
-      const dist = Math.sqrt(Math.pow(recLat - lat, 2) + Math.pow(recLon - lon, 2));
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestPin = record.pin;
-        closestAddress = record.property_address;
-      }
-    }
-    
-    if (closestPin) {
-      console.log(`[GEO FALLBACK] Found nearest parcel: ${closestAddress} (PIN: ${closestPin})`);
-      return { pin: closestPin, nearestAddress: closestAddress };
-    }
-    
-    return { pin: null, nearestAddress: null };
-  } catch (error) {
-    console.error('[GEO FALLBACK] Error:', error);
-    return { pin: null, nearestAddress: null };
-  }
-}
-
 /** Finds a parcel only through its commercial valuation. The building's facts are read by parcel number afterwards. */
-async function lookupPinFromCommercial(street: CountyStreet): Promise<{ pin: string | null; confidence: 'high' | 'medium' | 'low' }> {
+async function lookupPinFromCommercial(street: CountyStreet): Promise<{ pin: string | null; confidence: 'high' | 'medium' | 'low'; endingUnknown?: boolean }> {
   const response = await askCounty(`${COMMERCIAL_API_BASE}?${new URLSearchParams({ $where: countyStreetFilter('address', street), $order: 'year DESC', $limit: '100' })}`);
   const data = response.ok ? await response.json() : [];
   const pins = Array.isArray(data) ? Array.from(new Set(data.filter(row => sameCountyStreet(String(row.address ?? ''), street) === 'same')
     .map(row => String(row.keypin ?? row.pins?.split(',')[0] ?? '').replace(/\D/g, '')).filter(pin => pin.length === 14))) : [];
   // These records leave off the ending, so "63rd" could be the Street or the Place.
-  const certain = pins.length === 1 && !/^\d/.test(street.name);
-  return pins.length ? { pin: pins[0], confidence: certain ? 'high' : 'medium' } : { pin: null, confidence: 'low' };
+  const endingUnknown = /^\d/.test(street.name);
+  return pins.length ? { pin: pins[0], confidence: pins.length === 1 && !endingUnknown ? 'high' : 'medium', endingUnknown } : { pin: null, confidence: 'low' };
 }
 
 export interface SaleRecord {
@@ -494,6 +429,7 @@ interface CacheResult {
   commercialData: any | null;
   isNegativeCache: boolean;
   filedAs: string | null;
+  noParcel?: PinLookupResult['noParcel'] | null;
 }
 
 async function getCachedPin(cacheKey: string): Promise<CacheResult | null> {
@@ -521,6 +457,7 @@ async function getCachedPin(cacheKey: string): Promise<CacheResult | null> {
     propertyType: record.propertyType || null,
     commercialData: record.commercialData || null,
     filedAs: record.filedAs || null,
+    noParcel: record.noParcel || null,
     isNegativeCache: !record.pin,
   };
 }
@@ -532,6 +469,7 @@ interface CachePinOptions {
   propertyType?: string | null;
   commercialData?: any | null;
   nearestAddress?: string | null;
+  noParcel?: PinLookupResult['noParcel'];
 }
 
 async function cachePin(cacheKey: string, address: string, options: CachePinOptions): Promise<void> {
@@ -549,6 +487,7 @@ async function cachePin(cacheKey: string, address: string, options: CachePinOpti
         propertyType: options.propertyType,
         commercialData: options.commercialData,
         filedAs: options.nearestAddress ?? null,
+        noParcel: options.noParcel ?? null,
         cachedAt: new Date(),
       })
       .where(eq(pinLookupCache.addressHash, cacheKey));
@@ -562,6 +501,7 @@ async function cachePin(cacheKey: string, address: string, options: CachePinOpti
       propertyType: options.propertyType,
       commercialData: options.commercialData,
       filedAs: options.nearestAddress ?? null,
+      noParcel: options.noParcel ?? null,
     });
   }
 }
@@ -669,6 +609,7 @@ export async function getAssociatedAddresses(primaryAddress: string, associatedP
   return addresses;
 }
 
+const NO_PARCEL = 'No parcel found at this address.';
 interface SearchOutcome { fromCache?: boolean; save?: Parameters<typeof cachePin>[2] }
 type FoundParcel = SearchOutcome & { parcel: PinLookupResult; allAnswered: boolean };
 const parcelSearches = new Map<string, Promise<FoundParcel>>();
@@ -683,8 +624,8 @@ function searchParcel(address: string, lat?: number, lon?: number): Promise<Foun
       search = (async () => {
         const outcome: SearchOutcome = {};
         const { value: parcel, allAnswered } = await watched(() => findParcelNow(address, lat, lon, outcome));
-        // With a source down, a neighbor or "no match" can win by default. Never save that for a month.
-        if (outcome.save && allAnswered) await cachePin(createCacheKey(address), address, outcome.save);
+        // With a source down, "no match" can win by default. Never save that for a month.
+        if (outcome.save && allAnswered) await cachePin(pinCacheKey(address), address, outcome.save);
         return { ...outcome, parcel, allAnswered };
       })().finally(() => parcelSearches.delete(key));
       parcelSearches.set(key, search);
@@ -699,22 +640,30 @@ export async function findPin(address: string, lat?: number, lon?: number): Prom
   return { pin, confidence };
 }
 
-/** The parcel and its whole county record. */
-export async function resolvePinFromAddress(address: string, lat?: number, lon?: number): Promise<PinLookupResult> {
-  const { parcel } = await searchParcel(address, lat, lon);
+/** The parcel and its whole county record. A PIN the user confirmed is read as it is: no search can overrule it. */
+export async function resolvePinFromAddress(address: string, lat?: number, lon?: number, confirmedPin?: string | null): Promise<PinLookupResult> {
+  const parcel: PinLookupResult = confirmedPin
+    ? { pin: confirmedPin, source: 'confirmed', confidence: 'high' }
+    : (await searchParcel(address, lat, lon)).parcel;
   const { pin } = parcel;
   if (!pin) return parcel;
+  const street = parcel.matchedUnit || addressUnit(address) ? null : countyStreet(address);
   // Not saved with the PIN, as they may have changed since. None needs another's answer.
-  const [building, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory] = await Promise.all([
+  const [building, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory, filed, filedAs] = await Promise.all([
     assessorBuilding(pin).catch(error => { console.error('[PIN RESOLVER] Building facts failed:', error.message); return null; }),
     fetchSaleHistory(pin),
     fetchAppealHistory(pin),
     fetchAssessorAppeals(pin),
     fetchAssessedValues(pin),
     fetchExemptionHistory(pin),
+    street ? filedParcels(street).catch(() => null) : null,
+    confirmedPin ? identifyPin(pin).catch(() => null) : null,
   ]);
+  const alsoHere = filed?.now.filter(row => row.pin !== pin) ?? [];
   return {
     ...parcel,
+    ...(alsoHere.length ? { alsoHere } : {}),
+    ...(filedAs?.address ? { filedAs: filedAs.address } : {}),
     // Never the copy saved with the address: that was matched by street number, not by parcel.
     commercialData: building?.commercial ?? undefined,
     propertyType: building?.commercial?.propertyTypeUse ?? parcel.propertyType,
@@ -740,24 +689,13 @@ async function findParcelNow(
     pin: null, source: "assessor_api", confidence: "none",
     error: identity.error, unitCandidates: identity.unitCandidates,
   };
-  const cacheKey = createCacheKey(address);
+  const cacheKey = pinCacheKey(address);
   
   const cached = await getCachedPin(cacheKey);
   if (cached && (!identity.pin || cached.pin === identity.pin)) {
     if (cached.isNegativeCache) {
-      // If we now have coordinates, bypass the negative cache and try the geo fallback —
-      // the original lookup likely ran before coordinates were available.
-      if (lat !== undefined && lon !== undefined) {
-        console.log('[PIN RESOLVER] Negative cache found but coordinates available — bypassing to attempt geo fallback...');
-        // Fall through to resolution logic below
-      } else {
-        return {
-          pin: null,
-          source: 'cache',
-          confidence: 'none',
-          error: 'No matching property found (cached)',
-        };
-      }
+      outcome.fromCache = true;
+      return { pin: null, source: 'none', confidence: 'none', error: NO_PARCEL, noParcel: cached.noParcel ?? undefined };
     } else {
       outcome.fromCache = true;
       return {
@@ -767,7 +705,6 @@ async function findParcelNow(
         propertyType: cached.propertyType || undefined,
         commercialData: cached.commercialData || undefined,
         filedAs: cached.filedAs || undefined,
-        nearestAddress: cached.source === 'geo_fallback' ? cached.filedAs || undefined : undefined,
         matchedUnit: identity.matchedUnit,
       };
     }
@@ -795,8 +732,21 @@ async function findParcelNow(
     return { ...found, matchedUnit: identity.matchedUnit };
   }
 
+  let placed: Promise<Place> | undefined;
+  const place = () => placed ??= findCityAddress(addressForLookup).catch(() => null);
+  const position = async () => {
+    const city = await place();
+    return city?.kind === 'one' ? city.match.lot ?? city.match : lat !== undefined && lon !== undefined ? { lat, lon } : null;
+  };
+
+  // The rest are asked together: each is needed only if the one before it finds nothing.
+  const filed = filedParcels(street);
+  const exempt = lookupExemptParcel(street);
+  void place();
   const commercial = await lookupPinFromCommercial(street);
-  if (commercial.pin) {
+  const spot = commercial.pin && commercial.endingUnknown ? await position() : null;
+  // Without its ending, "63rd" could be the Street or the Place, so the lot must also be where the address is.
+  if (commercial.pin && (!commercial.endingUnknown || (spot && await lotIsNear(commercial.pin, spot)))) {
     const found = { pin: commercial.pin, confidence: commercial.confidence, source: 'commercial_api' as const };
     outcome.save = found;
     return found;
@@ -804,7 +754,7 @@ async function findParcelNow(
 
   // Try enhanced address matching (Address Points + Parcel Addresses datasets)
   console.log('[PIN RESOLVER] Trying enhanced address matching...');
-  const match = await matchAddress(address, lat, lon);
+  const match = await matchAddress(address, lat, lon, filed, place);
   if (match) {
     if (match.condo) {
       const unit = match.filedAs ? await resolveCondoUnitIdentity(filedCondoAddress(match, address)) : null;
@@ -820,7 +770,7 @@ async function findParcelNow(
     }
     const found = {
       pin: match.pin,
-      source: match.how === 'neighbor' ? 'address_neighbor' as const : 'address_matcher' as const,
+      source: 'address_matcher' as const,
       confidence: match.how === 'listed' ? 'high' as const : 'medium' as const,
     };
     outcome.save = { ...found, nearestAddress: match.filedAs };
@@ -829,7 +779,7 @@ async function findParcelNow(
   
   // Try exempt parcel lookup (for non-profits, government, religious properties)
   console.log('[PIN RESOLVER] Checking exempt parcels database...');
-  const exemptResult = await lookupExemptParcel(street);
+  const exemptResult = await exempt;
   if (exemptResult.pin) {
     outcome.save = {
       pin: exemptResult.pin,
@@ -847,41 +797,11 @@ async function findParcelNow(
     };
   }
   
-  // Try geo-based fallback if we have lat/lon coordinates
-  if (lat !== undefined && lon !== undefined) {
-    console.log('[PIN RESOLVER] Trying geo-based fallback with lat/lon...');
-    const geoResult = await lookupPinByLocation(lat, lon);
-    if (geoResult.pin) {
-      outcome.save = {
-        pin: geoResult.pin,
-        confidence: 'low',
-        source: 'geo_fallback',
-        nearestAddress: geoResult.nearestAddress,
-      };
-      
-      return {
-        pin: geoResult.pin,
-        source: 'geo_fallback' as any,
-        confidence: 'low',
-        nearestAddress: geoResult.nearestAddress || undefined,
-        note: `Property not found in assessor database. Showing nearest parcel: ${geoResult.nearestAddress}`,
-      };
-    }
-  }
-  
-  // Cache negative result
-  outcome.save = {
-    pin: null,
-    confidence: 'none',
-    source: 'none',
-  };
-  
-  return {
-    pin: null,
-    source: 'none',
-    confidence: 'none',
-    error: 'No matching property found. This may be a tax-exempt or non-profit property not in the Cook County Assessor database.',
-  };
+  // No parcel is filed here. Work out the likely one for the user to confirm, and never read its records before that.
+  const city = await place();
+  const noParcel = await suggestParcels(city?.kind === 'one' ? city.match.street : addressForLookup, await position(), (await filed).former);
+  outcome.save = { pin: null, confidence: 'none', source: 'none', noParcel };
+  return { pin: null, source: 'none', confidence: 'none', error: NO_PARCEL, noParcel };
 }
 
 export interface ProximityData {

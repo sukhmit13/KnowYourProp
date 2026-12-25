@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligibilityResult } from "@shared/schema";
 import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
+import type { NoParcel } from "@shared/parcelSuggestion";
+import { forgetPin, searchedPin } from "@/lib/pinSearch";
 import { geocodingErrorMessage } from "@/lib/geocodingErrors";
 import { debtTimelinePollInterval } from "@/lib/debtTimelineState";
 import { hasTaxBillEvidence, hasParcelDetailEvidence } from "@shared/countyRecordEvidence";
@@ -85,13 +87,14 @@ export function useCreateRun() {
       const res = await fetch(api.runs.create.path, {
         method: api.runs.create.method,
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, confirmedPin: searchedPin(data.address) }),
         credentials: "include",
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new RunCreateError(body.message || 'Failed to create run', res.status);
       }
+      forgetPin();
       return api.runs.create.responses[201].parse(await res.json());
     },
     onSuccess: () => {
@@ -241,6 +244,7 @@ export interface ManualPropertyData {
   manualLandSqFt?: number | null;
   manualStories?: number | null;
   manualUnits?: number | null;
+  confirmedPin?: string | null;
   sourceListingUrl?: string | null;
   askingPrice?: number | null;
 }
@@ -258,15 +262,15 @@ export function useUpdateManualProperty() {
         body: JSON.stringify(data),
         credentials: "include" 
       });
-      if (!res.ok) throw new Error('Failed to update property data');
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || 'Failed to update property data');
       return await res.json();
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: [api.runs.list.path] });
       queryClient.invalidateQueries({ queryKey: [api.runs.get.path, variables.id] });
       toast({
-        title: "Property data saved",
-        description: "Your manually entered property data has been saved.",
+        title: variables.data.confirmedPin ? "Parcel confirmed" : "Property data saved",
+        description: variables.data.confirmedPin ? "Taxes, owner, liens and building details now read from this PIN." : "Your manually entered property data has been saved.",
       });
     },
     onError: (err) => {
@@ -1831,8 +1835,10 @@ interface PinLookupResult {
   matchedUnit?: string;
   unitCandidates?: Array<{ unit: string; pin: string; address: string }>;
   pin: string | null;
-  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'address_matcher' | 'address_neighbor' | 'geo_fallback' | 'cache' | 'none';
+  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'address_matcher' | 'confirmed' | 'cache' | 'none';
   filedAs?: string;
+  noParcel?: NoParcel;
+  alsoHere?: { pin: string; address: string }[];
   confidence: 'high' | 'medium' | 'low' | 'none';
   error?: string;
   propertyType?: string;
@@ -1915,9 +1921,9 @@ interface PinLookupResult {
   exemptionHistory?: ExemptionRecord[];
 }
 
-export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number, locationPending = false) {
+export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number, locationPending = false, confirmedPin?: string | null) {
   return useQuery<PinLookupResult | null>({
-    queryKey: ['/api/pins/resolve', 'unit-identity-v2', address, lat ?? null, lon ?? null],
+    queryKey: ['/api/pins/resolve', 'unit-identity-v2', address, lat ?? null, lon ?? null, confirmedPin ?? null],
     // The coordinates decide between several parcels at one address, so wait for them.
     enabled: !!address && address.length > 5 && !locationPending,
     retry: 1,
@@ -1926,7 +1932,7 @@ export function usePinLookup(address: string | null | undefined, lat?: number, l
       const res = await fetch('/api/pins/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, lat, lon }),
+        body: JSON.stringify({ address, lat, lon, pin: confirmedPin ?? undefined }),
         credentials: "include",
       });
       if (!res.ok) throw new Error('Failed to resolve PIN');
@@ -1938,8 +1944,8 @@ export function usePinLookup(address: string | null | undefined, lat?: number, l
 }
 
 /** Resolve the tax query's input directly; do not depend on a UI state-copy effect. */
-export function useReportCountyRecords(address: string | null | undefined, lat?: number, lon?: number, submittedPin?: string | null, city?: string | null, locationPending = false) {
-  const pinLookup = usePinLookup(address, lat, lon, locationPending);
+export function useReportCountyRecords(address: string | null | undefined, lat?: number, lon?: number, submittedPin?: string | null, city?: string | null, locationPending = false, confirmedPin?: string | null) {
+  const pinLookup = usePinLookup(address, lat, lon, locationPending, confirmedPin);
   // The parcel number is known seconds before the rest of the county record. The bill needs only that.
   const early = useQuery<{ pin: string | null }>({
     queryKey: ['/api/pins/find', address, lat ?? null, lon ?? null],
@@ -1966,6 +1972,7 @@ export function useReportCountyRecords(address: string | null | undefined, lat?:
   const propertyTax = usePropertyTax(pin, city, address);
   const state = countyLookupState({
     hasAddress: !!address,
+    noParcel: !!pinLookup.data?.noParcel,
     pin,
     pinLoading: pinLookup.isFetching || (!!address && locationPending),
     pinError: pinLookup.isError,

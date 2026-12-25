@@ -16,8 +16,7 @@ export async function localApi<T = any>(pathname: string, body?: unknown): Promi
 /** The same count of homes the report page uses. */
 export const reportUnits = (run: { address: string; listingData?: unknown; manualUnits?: number | null }, d: { tax?: any; pinDetail?: any; listing?: any; permits?: any }) => propertyUnits({
   chosen: run.manualUnits,
-  // A nearest-parcel match describes someone else's building.
-  county: d.pinDetail?.source === 'geo_fallback' || d.pinDetail?.source === 'address_neighbor' ? null : countyUnits(d.tax, d.pinDetail),
+  county: countyUnits(d.tax, d.pinDetail),
   listing: listingUnits(d.listing, run.listingData),
   permits: permitsAt([run.address, d.pinDetail?.source === 'address_matcher' ? d.pinDetail.filedAs : null], d.permits),
 });

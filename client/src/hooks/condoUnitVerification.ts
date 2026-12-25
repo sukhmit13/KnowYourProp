@@ -8,6 +8,7 @@ export interface CondoIdentityResponse {
   matchedUnit?: string;
   unitCandidates?: CondoUnitOption[];
   error?: string;
+  parcels?: { pin: string; unit: string | null; vacant: boolean }[];
 }
 
 export function condoUnitQueryKey(address: string) {

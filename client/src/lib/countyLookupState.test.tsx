@@ -42,9 +42,16 @@ test("failure UI offers a specific retry and the loading UI does not offer a com
   assert.doesNotMatch(loading, /<button/);
 });
 
+test("an address with no parcel says so and offers no retry", () => {
+  const state = countyLookupState({ ...input, noParcel: true });
+  assert.equal(state.label, "No parcel found");
+  assert.equal(state.retry, null);
+  assert.equal(countyLookupState({ ...input, pinLoading: true, noParcel: true }).label === "No parcel found", false);
+});
+
 test("PIN submissions are parcel-scoped and auth/unlock changes do not reset the PIN", () => {
   const report = readFileSync("client/src/pages/RunDetail.tsx", "utf8");
   assert.match(report, /pinSubmission\?\.runKey === pinRunKey/);
-  assert.match(report, /setPropertyPin\(""\);\s*setSubmittedPin\(null\);\s*setPinManuallyEdited\(false\);\s*\}, \[run\?\.id, run\?\.address\]\)/);
+  assert.match(report, /setSubmittedPin\(null\);\s*\}, \[run\?\.id, run\?\.address\]\)/);
   assert.match(report, /useReportCountyRecords\(/);
 });

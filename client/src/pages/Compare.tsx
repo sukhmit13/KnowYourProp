@@ -281,11 +281,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const isBar = selectedProjectType === 'Bar / Tavern';
   const { data: barsData, isLoading: isLoadingBars } = useBars(facts?.lat, facts?.lon, isBar);
 
-  const { data: pinLookupData } = usePinLookup(address, facts?.lat, facts?.lon);
+  const { data: runData } = useRun(runId);
+  const { data: pinLookupData } = usePinLookup(address, facts?.lat, facts?.lon, false, runData?.confirmedPin);
   const pin = pinLookupData?.pin;
   const { data: propertyTaxData } = usePropertyTax(pin);
-  
-  const { data: runData } = useRun(runId);
   
   const { data: crimeData, isLoading: isLoadingCrime } = useCrimeStats(
     visibleSections.has('crimeStats') ? facts?.lat : undefined,

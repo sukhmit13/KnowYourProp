@@ -96,8 +96,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
 
   let pin: string | null = null;
   try {
-    const addressHash = run.address.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    pin = await storage.getPinForAddress(addressHash);
+    pin = run.confirmedPin ?? await storage.getPinForAddress(run.address);
   } catch (e: any) {
     failures.push(`pin_lookup_cache: ${e?.message || e}`);
   }

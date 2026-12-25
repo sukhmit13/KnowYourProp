@@ -2335,3 +2335,25 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-recgrid.fill>.kyp-rec.w2{flex-basis:340px}
 .kyp-recmissing{font-size:11.5px;color:var(--kyp-muted);margin:0 0 12px}
 @media (max-width:640px){.kyp-recgrid.fill>.kyp-rec{flex-basis:130px}.kyp-recgrid.fill>.kyp-rec.w2{flex-basis:100%}}
+
+/* No parcel at this address, or several: what the records show, and the parcel to confirm. */
+.kyp-parcelnote{background:#fff;border:1px solid var(--kyp-line);border-left:4px solid var(--kyp-orange);border-radius:12px;padding:18px 20px;margin:16px 0;font-size:13.5px;line-height:1.55;color:var(--kyp-ink2)}
+.kyp-parcelnote.quiet{border-left-color:var(--kyp-indigo)}
+.kyp-parcelnote h3{font-size:17px;font-weight:650;line-height:1.3;color:var(--kyp-ink);margin:0 0 6px}
+.kyp-parcelnote p{margin:0}
+.kyp-parcelnote b{color:var(--kyp-ink);font-weight:600}
+.kyp-parcelnote .why{background:var(--kyp-wash);border-radius:10px;padding:12px 14px;margin:14px 0}
+.kyp-parcelnote .why p+p{margin-top:6px}
+.kyp-parcelnote .why .l{display:block;font-family:var(--kyp-mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--kyp-muted);margin-bottom:4px}
+.kyp-parcelnote .ask{color:var(--kyp-ink);font-weight:600}
+.kyp-parcelnote ul{list-style:none;margin:8px 0 0;padding:0}
+.kyp-parcelnote li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--kyp-line)}
+.kyp-parcelnote li>span{min-width:0}
+.kyp-parcelnote li button{flex:none}
+.kyp-parcelnote .pin{display:block;font-family:var(--kyp-mono);font-size:12px;color:var(--kyp-ink2)}
+.kyp-parcelnote .how{display:block;font-size:12.5px;color:var(--kyp-muted)}
+.kyp-parcelnote .entry{border-top:1px solid var(--kyp-line);padding-top:12px;margin-top:4px}
+.kyp-parcelnote a{color:var(--kyp-indigo);text-decoration:underline}
+.kyp-pinentry{display:flex;gap:8px;margin-top:10px;max-width:520px}
+.kyp-pinentry input{flex:1;min-width:0}
+@media (max-width:640px){.kyp-parcelnote li{flex-direction:column;align-items:stretch}.kyp-pinentry{flex-direction:column}}

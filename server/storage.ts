@@ -12,6 +12,7 @@ import {
   type CreateRunRequest, type CreateScenarioRequest,
   type RunWithScenarios
 } from "@shared/schema";
+import { pinCacheKey } from "./pinCacheKey";
 import { eq, desc, inArray, and, sql } from "drizzle-orm";
 
 export interface ManualPropertyData {
@@ -19,6 +20,7 @@ export interface ManualPropertyData {
   manualLandSqFt: number | null;
   manualStories: number | null;
   manualUnits?: number | null;
+  confirmedPin?: string | null;
   sourceListingUrl: string | null;
   askingPrice: number | null;
 }
@@ -123,7 +125,7 @@ export interface IStorage {
   saveChatMessage(runId: number, userId: string, role: 'user' | 'assistant', content: string): Promise<ChatMessage>;
 
   // PIN lookup
-  getPinForAddress(normalizedAddress: string): Promise<string | null>;
+  getPinForAddress(address: string): Promise<string | null>;
 
   // Insight Report
   saveCrimeTakeaway(id: number, content: object): Promise<void>;
@@ -434,10 +436,10 @@ export class DatabaseStorage implements IStorage {
     return msg;
   }
 
-  async getPinForAddress(addressHash: string): Promise<string | null> {
+  async getPinForAddress(address: string): Promise<string | null> {
     const rows = await db.select({ pin: pinLookupCache.pin })
       .from(pinLookupCache)
-      .where(eq(pinLookupCache.addressHash, addressHash))
+      .where(eq(pinLookupCache.addressHash, pinCacheKey(address)))
       .limit(1);
     return rows[0]?.pin ?? null;
   }

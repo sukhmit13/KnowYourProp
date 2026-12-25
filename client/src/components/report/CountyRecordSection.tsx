@@ -4,6 +4,7 @@ import { ExternalLink, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KypSubhead } from "@/components/report/AccordionSection";
+import { PinEntry } from "./ParcelNotice";
 import { CountyLookupStatus } from "./CountyLookupStatus";
 import type { CountyLookupState } from "@/lib/countyLookupState";
 import { classCode, classMeaning } from "@shared/assessorClasses";
@@ -19,9 +20,9 @@ interface CountyRecordSectionProps {
   isLoadingPinLookup: boolean;
   refreshPropertyTax: { mutate: (pin: string) => void; isPending: boolean };
   submittedPin: string | null;
-  propertyPin: string;
-  setPropertyPin: (value: string) => void;
-  setSubmittedPin: (value: string | null) => void;
+  confirmedPin?: string | null;
+  /** Saves a PIN with the report. Absent on a shared report. */
+  onConfirmPin?: (pin: string | null) => void;
   lookupState?: CountyLookupState;
   onRetryLookup?: () => void;
   run: any;
@@ -74,7 +75,6 @@ function pinLabel(pin: unknown): string {
 
 function sourceLabel(source: string | undefined): string {
   if (source === "exempt_api") return "Exempt-property assessment record";
-  if (source === "geo_fallback" || source === "address_neighbor") return "Nearest-parcel match";
   if (source === "commercial_api") return "Cook County Assessor commercial record";
   if (source === "cache") return "Cook County record";
   return "Cook County Assessor record";
@@ -199,9 +199,8 @@ export function CountyRecordSection({
   isLoadingPinLookup,
   refreshPropertyTax,
   submittedPin,
-  propertyPin,
-  setPropertyPin,
-  setSubmittedPin,
+  confirmedPin,
+  onConfirmPin,
   lookupState,
   onRetryLookup,
   run,
@@ -259,7 +258,7 @@ export function CountyRecordSection({
       {lookupSource && <span>{isCommercial ? sourceLabel("commercial_api") : sourceLabel(lookupSource)}</span>}
       {taxYear && <span>tax year <b>{taxYear}</b></span>}
       <span>The Zoning Department’s certificate states the legal number of homes; the City does not publish those online.</span>
-      {submittedPin && <button type="button" className="kyp-morelink no-print" onClick={() => { setPropertyPin(""); setSubmittedPin(null); setForcePinEntry(true); }}>Wrong parcel? Enter a PIN →</button>}
+      {onConfirmPin && <button type="button" className="kyp-morelink no-print" onClick={() => setForcePinEntry(true)}>Wrong parcel? Enter a PIN →</button>}
       {assessorUrl && <a href={assessorUrl} target="_blank" rel="noopener noreferrer" data-testid="link-assessor-detail"><ExternalLink className="w-3 h-3" />Verify on Assessor site</a>}
       {treasurerUrl && <a href={treasurerUrl} target="_blank" rel="noopener noreferrer" data-testid="link-treasurer-bill"><ExternalLink className="w-3 h-3" />Tax bill (Treasurer)</a>}
     </div>
@@ -275,10 +274,8 @@ export function CountyRecordSection({
         {lookupState && onRetryLookup && !forcePinEntry
           ? <CountyLookupStatus state={lookupState} onRetry={onRetryLookup} />
           : <div className="kyp-caveat" data-testid="county-record-no-pin"><b>PIN needed.</b> {forcePinEntry ? "Enter the correct 14-digit PIN to read that parcel's county record." : "We could not resolve a Cook County Property Index Number for this address. Enter the 14-digit PIN to read the county record."}</div>}
-        <div className="flex gap-2 no-print mt-3">
-          <Input type="text" placeholder="Enter 14-digit PIN (e.g., 17-16-123-456-0000)" value={propertyPin} onChange={(event) => setPropertyPin(event.target.value)} data-testid="input-property-pin" className="flex-1" />
-          <Button onClick={() => { const normalized = propertyPin.replace(/\D/g, ""); if (normalized.length === 14) { setSubmittedPin(normalized); setForcePinEntry(false); } }} disabled={propertyPin.replace(/\D/g, "").length !== 14} className="btn-indigo" data-testid="button-lookup-tax">Look Up</Button>
-        </div>
+        {onConfirmPin && !(lookupState?.label === "No parcel found" && !forcePinEntry) && <PinEntry saving={updateManualProperty.isPending} onConfirm={pin => { onConfirmPin(pin); setForcePinEntry(false); }} />}
+        {forcePinEntry && <button type="button" className="kyp-morelink no-print" onClick={() => setForcePinEntry(false)}>Cancel</button>}
       </div>
     );
   }
@@ -288,19 +285,16 @@ export function CountyRecordSection({
       {!propertyTaxData && lookupState?.retry === "tax" && onRetryLookup && (
         <CountyLookupStatus state={lookupState} onRetry={onRetryLookup} />
       )}
-      {lookupSource === "geo_fallback" && (
-        <div className="kyp-caveat" data-testid="county-record-geo-fallback"><b>Nearest-parcel match.</b> The figures below describe {pinLookupData?.nearestAddress || "the nearest parcel we could match"} — not this address.</div>
-      )}
       {lots.length > 1 && (
         <div className="kyp-caveat" data-testid="county-record-lots"><b>One building, {lots.length} tax parcels.</b> The county files this building across {lots.map(lot => `${pinLabel(lot.pin)}${lot.landSf ? ` (${fmtNumber(lot.landSf)} sq ft of land)` : ""}`).join(", ")}. Building figures cover the whole building; land is this parcel only.</div>
       )}
-      {lookupSource === "address_neighbor" && (
-        <div className="kyp-caveat" data-testid="county-record-neighbor"><b>Nearby address.</b> The county has no lot on file at this address. The figures below describe {pinLookupData?.filedAs || "the closest number on this side of the street"}. Enter the PIN if yours is different.</div>
+      {confirmedPin && (
+        <div className="kyp-caveat" data-testid="county-record-confirmed"><b>Read from PIN {pinLabel(confirmedPin)}.</b> {pinLookupData?.filedAs ? `The county files it under ${pinLookupData.filedAs}. ` : ""}This PIN was entered or confirmed for this report.{onConfirmPin && <> <button type="button" className="kyp-morelink no-print" onClick={() => onConfirmPin(null)} disabled={updateManualProperty.isPending} data-testid="button-clear-confirmed-pin">Go back to the address search</button></>}</div>
       )}
       {lookupSource === "address_matcher" && pinLookupData?.filedAs && !sameBuilding(run?.address, pinLookupData.filedAs) && (
         <div className="kyp-caveat" data-testid="county-record-filed-as"><b>Filed under {pinLookupData.filedAs}.</b> {pinLookupData.confidence === "high" ? "The county lists both addresses on this lot." : "This address stands on that lot on the City’s lot map."}</div>
       )}
-      {pinLookupData?.confidence === "medium" && !["geo_fallback", "address_neighbor", "address_matcher"].includes(lookupSource ?? "") && (
+      {pinLookupData?.confidence === "medium" && lookupSource !== "address_matcher" && (
         <div className="kyp-caveat" data-testid="county-record-medium-match"><b>Confirm the parcel match.</b> Confirm it is your parcel before relying on the figures.</div>
       )}
       {lookupSource === "exempt_api" && (
@@ -418,7 +412,7 @@ export function CountyRecordSection({
         ].filter(Boolean).join(" · ")} />
         <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "unavailable"} />
       </div>
-      {!condo && lookupSource !== "geo_fallback" && lookupSource !== "address_neighbor" && (
+      {!condo && (
         <UnitSources homes={homes} previous={county?.previous ?? null} saving={updateManualProperty.isPending} onSave={onSaveUnits}
           rangeText={units === null && county?.range ? `The county classes this as ${county.range[0]} to ${county.range[1]} homes but left the exact count blank.` : null} />
       )}

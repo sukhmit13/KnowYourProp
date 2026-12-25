@@ -112,3 +112,18 @@ test("ordinary verified single-PIN multifamily buildings do not become condo uni
     assert.deepEqual(await resolveCondoUnitIdentity("800 W Test St Apt 2, Chicago, IL"), { applies: false });
   } finally { globalThis.fetch = original; }
 });
+
+test("a house and its vacant side lot are both offered, a retired PIN is not, and HSE names the house", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (url: any) => new Response(JSON.stringify(
+    String(url).includes("3723-97qp") ? [
+      { pin: "16123160010000", prop_address_full: "2825 W WALNUT ST", year: "2026" },
+      { pin: "16123160020000", prop_address_full: "2825 W WALNUT ST HSE", year: "2026" },
+      { pin: "16123160990000", prop_address_full: "2825 W WALNUT ST", year: "2012" }]
+    : String(url).includes("pabr-t5kh") ? [{ pin: "16123160010000", class: "100" }, { pin: "16123160020000", class: "211" }] : []))) as typeof fetch;
+  try {
+    assert.deepEqual(await resolveCondoUnitIdentity("2825 W Walnut St, Chicago, IL"), { applies: false, parcels: [
+      { pin: "16123160020000", unit: "HSE", vacant: false }, { pin: "16123160010000", unit: null, vacant: true }] });
+    assert.equal((await resolveCondoUnitIdentity("2825 W Walnut St HSE, Chicago, IL")).pin, "16123160020000");
+  } finally { globalThis.fetch = original; }
+});

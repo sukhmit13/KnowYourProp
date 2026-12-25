@@ -11,6 +11,7 @@ import { askingPriceComparison, condoPurchasePolicy, questionnaireEvidence, taxE
 import { compareRentalBenchmarks, selectLocalRentalComps } from "./rentalComparables";
 import { mortgagePurchaseBenchmarks } from "./mortgageRate";
 import { pool } from "./db";
+import { pinCacheKey } from "./pinCacheKey";
 import { fetchAppealHistory, fetchAssessorAppeals, fetchExemptionHistory } from "./pinResolver";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
 
@@ -20,10 +21,9 @@ const failedListingAttempts = new Map<string, number>();
  * an explicit ambiguity or mismatch. This does not claim fresh county delivery. */
 export async function cachedInsightParcel(address: string, currentError?: string) {
   if (!/verification is unavailable/i.test(currentError ?? "")) return null;
-  const key = "unit_identity_v2_" + address.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const result = await pool.query(
     "SELECT pin,normalized_address,confidence,source,property_type,cached_at FROM pin_lookup_cache WHERE address_hash=$1 LIMIT 1",
-    [key],
+    [pinCacheKey(address)],
   );
   const row = result.rows[0];
   if (!row || row.confidence !== "high" || !/^\d{14}$/.test(row.pin ?? "")

@@ -265,3 +265,6 @@ export function classCode(value: unknown): string {
 }
 
 export const classMeaning = (value: unknown): string | null => ASSESSOR_CLASSES[classCode(value)] ?? null;
+
+/** The Assessor's classes for land without a building: 1xx, and 241, a vacant lot kept with the house next door. */
+export const isVacantClass = (value: unknown) => /^(1\d\d|241)$/.test(String(value ?? '').replace(/\D/g, '').slice(0, 3));
