@@ -3,7 +3,7 @@ name: Report section hierarchy
 description: Visual hierarchy rules for the property report's top-level rows and nested subsections.
 ---
 
-Each top-level accordion row should have one visible row header, not an additional collapsible title repeating its name. Its numbered subsections should be visible directly beneath that row rather than individually collapsed. Nested subsection labels should follow the shared report subhead treatment with a full-width rule; avoid pairing a separate decorative icon and short solid divider with the standard subhead. Do not wrap an entire row's content in a second rounded, gray-bordered panel unless that panel represents a distinct piece of content.
+Each top-level accordion row should have one visible row header, not an additional collapsible title repeating its name. Its numbered subsections should be visible directly beneath that row rather than individually collapsed, except the older, resolved or raw lists that `subsection-display-rule.md` starts closed. Nested subsection labels should follow the shared report subhead treatment with a full-width rule; avoid pairing a separate decorative icon and short solid divider with the standard subhead. Do not wrap an entire row's content in a second rounded, gray-bordered panel unless that panel represents a distinct piece of content.
 
 Body wrappers beneath a standard numbered subsection heading should not add another top divider or stack their own top margin/padding onto the heading's existing spacing.
 

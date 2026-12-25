@@ -9,9 +9,9 @@ UI/UX pass follows once every section is done.
 
 ## To decide in the pass
 
-- **Subsection display rule.** Draft in `subsection-display-rule.md`; the user has yet
-  to approve it.
-- **Collapsible subsections (user's idea, not yet decided).** This would change the
+- **Subsection display rule.** Approved; see `subsection-display-rule.md`. Apply it to the
+  sections finished before Valuation & Cash Flow.
+- **Collapsible subsections (user's idea).** Decided by rule 3 of the display rule. It narrows the
   current rule in `report-section-hierarchy.md`, which keeps numbered subsections
   open under their row. Decide it once for the whole report, not per section.
   Settle with it: what starts open, that a closed subsection still shows its count

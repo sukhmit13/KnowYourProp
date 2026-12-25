@@ -1,10 +1,11 @@
 ---
 name: Subsection display rule
-description: DRAFT, awaiting the user's approval. One way to display every report subsection; to be used in the design pass and, where it fits, during section reviews.
+description: Approved by the user. One way to display every report subsection; applies to each section reviewed from now on, and to finished sections in the design pass.
 ---
 
-**Status: draft.** The user asked for one rule for how every subsection is
-displayed (December 2026). Details below are proposed, not yet approved.
+**Approved by the user, December 25, 2026.** Follow it in every section reviewed
+from Valuation & Cash Flow onward. Sections finished before then get it in the full
+design pass, not piecemeal.
 
 1. **Heading.** Number, name, a short count or scope, then a full-width line. Every
    heading has all four. One name per thing: a row inside never renames it.
@@ -20,7 +21,7 @@ displayed (December 2026). Details below are proposed, not yet approved.
 7. **One open/close control** across the report, the same arrow and position.
 8. **Print and jump links** open what they need.
 
-If approved, rule 3 replaces "numbered subsections should be visible ... rather
+Rule 3 replaces "numbered subsections should be visible ... rather
 than individually collapsed" in `report-section-hierarchy.md` only for the closed
 rows it describes.
 
