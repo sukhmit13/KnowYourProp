@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { lookupLocationIncentives, lookupMmrp } from "./locationIncentives";
 import { lookupChaMobilityArea } from "./chaOpportunity";
-import { evaluateSbifEligibility, readSbifDistricts, SBIF_WINDOWS } from "./sbif";
+import { evaluateSbifEligibility, parseSbifCalendar, readSbifDistricts } from "./sbif";
 import { cdgFit } from "../shared/cdg";
 import { currentNote, NOF_DATES } from "../shared/incentiveDates";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
@@ -18,8 +18,8 @@ test("a map that does not answer is unknown, never no", async () => {
   assert.equal((await lookupMmrp(41.88, -87.69, down)).status, "unknown");
   assert.equal((await lookupChaMobilityArea(41.88, -87.69, down)).status, "unknown");
   assert.equal((await lookupMmrp(41.88, -87.69, async () => ({ error: "nope" }))).status, "unknown");
-  assert.equal((await evaluateSbifEligibility("Midwest", down)).sbif.status, "unknown");
-  assert.equal((await evaluateSbifEligibility("Couldn't check", districts)).sbif.status, "unknown");
+  assert.equal((await evaluateSbifEligibility("Midwest", down, down)).sbif.status, "unknown");
+  assert.equal((await evaluateSbifEligibility("Couldn't check", districts, down)).sbif.status, "unknown");
 });
 
 test("NOF reads the City's two corridor maps and one failed map cannot become a no", async () => {
@@ -36,18 +36,34 @@ test("NOF reads the City's two corridor maps and one failed map cannot become a 
   assert.equal((await lookupLocationIncentives(41.88, -87.69, reply(no, no))).enterpriseZone.zoneName, "Enterprise Zone 4");
 });
 
-test("SBIF matches whole district names, and application months expire", async () => {
-  const run = (name: string | null, day = "2026-12-25") => evaluateSbifEligibility(name, districts, at(day)).then((r) => r.sbif);
-  assert.equal((await run("Midwest")).authorized, true);
+const month = (name: string, opens: string, closes: string, list: string[]) =>
+  `<h3>${name}</h3><p><strong>OPENS:</strong> ${opens} at 9:00 A.M.<br><strong>CLOSES:</strong> ${closes} at 5:00 P.M.</p><ul>${list.map((d) => `<li>${d}</li>`).join("")}</ul><p>Informational Webinar:<br>${opens.split(" ")[0]} 3 (Wed) at 1:00 P.M. | <a>Register</a></p>`;
+const PAGE = `<body><h2>TIF Rollout Calendar</h2><p>Dates below.</p>${month("December 2026", "December 1", "January 2", ["Austin Commercial"])}${month("February 2027", "February 1", "March 2", ["79th/Vincennes", "95th/Western"])}${month("April 2027", "April 1", "April 30", ["Near North", "Stony Island/Burnside"])}<h2>SBIF Application Process</h2></body>`;
+
+test("the SBIF calendar is read by month, with the City's own district names", () => {
+  const read = parseSbifCalendar(PAGE);
+  assert.deepEqual(read.map((w) => [w.opens, w.closes]), [["2026-12-01", "2027-01-02"], ["2027-02-01", "2027-03-02"], ["2027-04-01", "2027-04-30"]]);
+  assert.deepEqual(read[1].districts, ["79th/Vincennes", "95th & Western"]);
+  assert.equal(read[1].webinar, "February 3 (Wed) at 1:00 P.M.");
+  assert.throws(() => parseSbifCalendar("<body>moved</body>"), /not found/);
+  assert.throws(() => parseSbifCalendar(PAGE.replaceAll("<li>", "<b>x</b><li>").replace(/<li>.*?<\/li>/g, "").replaceAll("<b>x</b>", "")), /layout changed/);
+});
+
+test("SBIF counts a district on either list, and shows only its own month", async () => {
+  const calendar = async () => parseSbifCalendar(PAGE);
+  const run = (name: string | null, day = "2026-12-25", list: any = districts, cal: any = calendar) => evaluateSbifEligibility(name, list, cal, at(day)).then((r) => r.sbif);
   assert.equal((await run("Western Avenue North")).authorized, false, "sharing a word is not a match");
   assert.equal((await run("Not in TIF District")).authorized, false);
+  assert.equal((await run("Near North")).authorized, true, "on the calendar but missing from the map list");
   assert.equal((await run("95th & Western")).status, "upcoming");
-  assert.equal((await run("95th & Western", "2027-02-10")).status, "open");
-  const past = await run("95th & Western", "2027-03-03");
-  assert.equal(past.status, "not_scheduled");
-  assert.doesNotMatch(past.notes!, /2027/);
+  assert.match((await run("95th & Western", "2027-02-10")).notes!, /open now and close March 2, 2027/);
+  assert.equal((await run("95th & Western", "2027-03-03")).status, "not_scheduled");
+  const none = await run("Midwest");
+  assert.equal(none.authorized, true);
+  assert.match(none.notes!, /No application month is posted.*April 30, 2027/);
+  assert.match((await run("Midwest", "2026-12-25", districts, down)).notes!, /could not be checked/);
+  assert.equal((await run("Harrison/Central", "2026-12-25", districts, down)).status, "unknown", "one list missing is not a no");
   await assert.rejects(readSbifDistricts(async () => ({ features: [{ attributes: { NAME: "Midwest" } }] })), /Only 1/);
-  assert.equal(new Set(SBIF_WINDOWS.flatMap((w) => w.districts)).size, 15);
 });
 
 test("dated lines stop showing after their last day", () => {

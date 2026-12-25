@@ -2414,7 +2414,7 @@ export default function RunDetail() {
         badge: sbifIneligibleUse ? 'Ineligible Use'
           : !sbifData?.sbif?.authorized && sbifData?.sbif?.status !== 'unknown' ? 'Not Eligible'
           : !selectedProjectType ? 'Select Project Use'
-          : sbifData?.sbif?.authorized ? sbifData.sbif.status === 'open' ? 'In District · Open Now' : 'In SBIF District' : "Couldn't Check",
+          : sbifData?.sbif?.authorized ? sbifData.sbif.status === 'open' ? 'In District · Open Now' : sbifData.sbif.window ? `In District · Opens ${new Date(`${sbifData.sbif.window.opens}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}` : 'In SBIF District' : "Couldn't Check",
         show: true,
       },
       'tif': { state: tifDistrictName ? 0 : facts?.tifName === "Couldn't check" ? 1 : 3, type: 3, idx: 2, badge: tifDistrictName ? 'In TIF District' : facts?.tifName === "Couldn't check" ? "Couldn't Check" : 'No TIF District', show: true },
@@ -6707,6 +6707,11 @@ export default function RunDetail() {
                         keyfacts={sbifData.sbif.authorized && !sbifIneligibleUse ? [
                           { label: 'Commercial', value: 'Up to $150K', detail: 'per property' },
                           { label: 'Industrial', value: 'Up to $250K', detail: 'per property' },
+                          ...(sbifData.sbif.window ? [{
+                            label: sbifData.sbif.status === 'open' ? 'Open now' : 'Next application month',
+                            value: new Date(`${sbifData.sbif.window.opens}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+                            detail: sbifData.sbif.status === 'upcoming' && sbifData.sbif.window.webinar ? `Webinar ${sbifData.sbif.window.webinar}` : 'one month per district',
+                          }] : []),
                         ] : undefined}
                         note={{ icon: 'x', text: 'Work done before the City approves the grant is not paid back. National chains and certain business types are not eligible.' }}
                         links={[
@@ -6714,7 +6719,7 @@ export default function RunDetail() {
                           { label: 'Full Eligibility Details', href: 'https://www.chicago.gov/city/en/sites/small-business-improvement-fund/home/eligibility.html' },
                           ...(sbifData.sbif.verificationUrl ? [{ label: 'Application calendar', href: sbifData.sbif.verificationUrl }] : []),
                         ]}
-                        source={`City of Chicago SBIF district map${sbifData.lastUpdated ? `, checked ${new Date(sbifData.lastUpdated).toLocaleDateString()}` : ''}`} />
+                        source={`City of Chicago SBIF map · SomerCor application calendar${sbifData.lastUpdated ? `, checked ${new Date(sbifData.lastUpdated).toLocaleDateString()}` : ''}`} />
                     ) : (
                       <p className={`text-sm text-muted-foreground ${incMeta.hiddenCls('sbif', naIncOpen)}`} style={{ order: incMeta.order('sbif') }}>
                         Unable to check SBIF eligibility for this location.

@@ -375,6 +375,8 @@ export interface SbifEligibilityResult {
     statusLabel: string;
     verificationUrl: string;
     notes: string | null;
+    /** This district's current or next application month. */
+    window?: { opens: string; closes: string; webinar?: string };
   };
   lastUpdated: string | null;
 }
