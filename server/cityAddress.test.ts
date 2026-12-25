@@ -56,3 +56,12 @@ test("the dropdown carries the direction and drops corners, ramps and other side
   const twoZips = await suggestCityAddresses("4600 n broadw", reply({ suggestions: [s("4600 N BROADWAY, 60613"), s("4600 N BROADWAY, 60640")] }));
   assert.deepEqual(twoZips, ["4600 N BROADWAY, CHICAGO, IL"]);
 });
+
+test("the building point is kept for zoning only when it sits by its own street address", async () => {
+  const near = await findCityAddress("522 N Claremont Ave", reply({ candidates: [
+    candidate("522 N CLAREMONT AVE, 60612", 99, "StreetAddress", 41.891412, -87.685575), candidate("522 N CLAREMONT AVE, 60612", 99, "PointAddress", 41.891436, -87.68574)] }));
+  assert.deepEqual(near.kind === "one" && near.match.lot, { lat: 41.891436, lon: -87.68574 });
+  const far = await findCityAddress("4600 N Broadway", reply({ candidates: [
+    candidate("4600 N BROADWAY, 60640", 99, "StreetAddress", 41.9654), candidate("4600 N BROADWAY, 60640", 99, "PointAddress", 41.9581)] }));
+  assert.equal(far.kind === "one" && far.match.lot, undefined);
+});

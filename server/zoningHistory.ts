@@ -2,7 +2,8 @@
 import { db } from './db';
 import { zbaCases } from '../shared/schema';
 import { ilike, or, sql } from 'drizzle-orm';
-import { casesAt, citywideCount, coverage as sourceCoverage, windowStart } from './zoningCases/store';
+import { casesAt, casesWhere, citywideCount, coverage as sourceCoverage, windowStart } from './zoningCases/store';
+import { canonicalAttorney, readableName } from './zoningCases/application';
 import type { Outcome, ZoningCase } from './zoningCases/sources';
 
 export interface ZoningContact {
@@ -273,6 +274,7 @@ async function fetchAddressZba(addresses: string[]): Promise<ZbaLookup> {
       attachmentUrl: row.pdfUrl,
       decision,
       enriched: true,
+      zoningAttorney: representative(row.representativeRaw, row.applicantName),
       matchedAddress: row.propertyAddress,
       source: 'Chicago Zoning Board of Appeals (historic resolution)',
     });
@@ -359,7 +361,7 @@ function councilItem(c: ZoningCase, by: 'address' | 'map'): ZoningHistoryItem {
     fromZone: c.fromZone ?? undefined,
     toZone: c.toZone ?? undefined,
     zoningAttorney: c.nameStatus === 'named' ? { name: c.attorney ?? c.firm!, firm: c.attorney ? c.firm ?? undefined : undefined } : undefined,
-    applicant: c.nameStatus === 'alderman' ? undefined : c.applicant ?? undefined,
+    applicant: c.nameStatus === 'alderman' ? undefined : readableName(c.applicant) ?? undefined,
     filedBy: filedBy(c),
     existingPropertyContext: c.statement?.currentUse,
     applicationReason: c.statement?.reason,
@@ -377,6 +379,23 @@ const sameCase = (docket: string, other: string | undefined) => {
   const [a, b] = [docket, String(other ?? '').toUpperCase().replace(/\s/g, '')].map((id) => id.match(/^(\d+)-(.+)$/));
   return !!a && !!b && a[2] === b[2] && a[1].endsWith(b[1]);
 };
+
+/** The attorney a signed resolution names under "Appearance for". */
+function representative(raw: string | null | undefined, applicant: string | null | undefined): ZoningContact | undefined {
+  const name = readableName(raw);
+  if (!name || /^(SELF|SAME AS|NONE|N\/A)/i.test(name) || name.toUpperCase() === String(applicant ?? '').trim().toUpperCase()) return undefined;
+  return { name: canonicalAttorney(name) };
+}
+
+/** A scan can cut "372-17-Z" to "72-17-Z", which is another property's case. Such a number is not shown. */
+export function dropBorrowedNumbers(signed: ZoningHistoryItem[], docketed: Set<string>, here: Set<string>): void {
+  for (const item of signed) {
+    const id = item.ordinanceId?.toUpperCase();
+    if (!id || here.has(id) || !docketed.has(id)) continue;
+    item.title = `Zoning Board case, number cut off in the scan (reads ${item.ordinanceId})`;
+    item.ordinanceId = undefined;
+  }
+}
 
 /** Everything the shared city record holds for the lot, as far back as each source goes. */
 export async function getZoningHistory(params: {
@@ -416,6 +435,12 @@ export async function getZoningHistory(params: {
       applicant: c.applicant ?? undefined, zoningAttorney: c.nameStatus === 'named' ? { name: c.attorney!, firm: c.firm ?? undefined } : undefined,
       source: 'City of Chicago Zoning Board docket',
     });
+  }
+  const here = new Set(cases.map(({ found }) => found.record));
+  const unmatched = Array.from(new Set(signed.flatMap((item) => (item.ordinanceId && !here.has(item.ordinanceId.toUpperCase()) ? [item.ordinanceId.toUpperCase()] : []))));
+  if (covered && unmatched.length) {
+    const elsewhere = await casesWhere(sql`kind = 'zba' AND record IN (SELECT jsonb_array_elements_text(${JSON.stringify(unmatched)}::jsonb))`);
+    dropBorrowedNumbers(signed, new Set(elsewhere.map((c) => c.record)), here);
   }
   items.push(...signed);
 

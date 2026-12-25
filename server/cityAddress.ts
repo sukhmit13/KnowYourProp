@@ -11,7 +11,11 @@ const SUFFIX = /^(ST|STREET|AVE?|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|CT|COURT
 const SCORE_BAND = 1.5;
 const MIN_SCORE = 80;
 
-export interface CityAddress { street: string; zip: string | null; lat: number; lon: number }
+export interface CityAddress {
+  street: string; zip: string | null; lat: number; lon: number;
+  /** The building's own position. Use it, not the street position, to ask what zoning covers the lot. */
+  lot?: { lat: number; lon: number };
+}
 export type CityAnswer =
   | { kind: "one"; match: CityAddress }
   /** Same number and street on more than one side of town. */
@@ -59,6 +63,10 @@ const split = (text: string) => {
   const [street, zip] = text.split(",").map(part => part.trim());
   return { street, zip: /^\d{5}$/.test(zip ?? "") ? zip : null };
 };
+/** A building point farther than this from its street position belongs somewhere else. */
+const MAX_LOT_METERS = 75;
+const metersApart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
+  Math.hypot((a.lat - b.lat) * 111_000, (a.lon - b.lon) * 82_800);
 // Highway ramps are in the city's street list but are not properties.
 const isRamp = (street: string) => /\s(ER|XR)$/.test(street);
 
@@ -79,7 +87,10 @@ export async function findCityAddress(address: string, fetchImpl: typeof fetch =
       if (c.attributes.Addr_type !== type || c.score < best - SCORE_BAND) continue;
       const found = split(c.address);
       const key = normalizedStreetAddress(found.street);
-      if (!byStreet.has(key)) byStreet.set(key, { ...found, lat: c.location.y, lon: c.location.x });
+      const point = { lat: c.location.y, lon: c.location.x };
+      const known = byStreet.get(key);
+      if (!known) byStreet.set(key, { ...found, ...point });
+      else if (type === "PointAddress" && !known.lot && metersApart(known, point) <= MAX_LOT_METERS) known.lot = point;
     }
   }
   let options = Array.from(byStreet.values());

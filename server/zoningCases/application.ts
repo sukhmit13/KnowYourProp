@@ -123,6 +123,12 @@ export function identify(field: string, wholeText: string): Pick<ApplicationFact
   return { attorney: null, firm: null, nameStatus: "unreadable" };
 }
 
+/** A scanned name, or null when the scan garbled it: a wrong name is worse than none. */
+export function readableName(raw: string | null | undefined): string | null {
+  const name = (raw ?? "").replace(/^\|\s+/, "").trim();
+  return !/[A-Za-z]{3}|\d{3}/.test(name) || letters(name).length <= 3 || /[\^|~\\_=<>{}*•■»«]|\.\.|['"][^\w\s,.]/.test(name) ? null : name;
+}
+
 /** The owner's words, or nothing when the scan garbled them. A long answer ends at a full sentence. */
 function plainAnswer(raw: string | undefined): string | undefined {
   const text = (raw ?? "").replace(/\s+/g, " ").replace(/^[\s:._-]+/, "").trim().replace(/\s+1[0-4]\.$/, "");
@@ -154,7 +160,7 @@ export function readApplication(text: string): ApplicationFacts {
   const applicant = text.match(/\bAPPLICANT\s*:?[ _]*([^\n]{3,110})/)?.[1].replace(/[_\s]+/g, " ").replace(/\s*(ADDRESS|CITY|PHONE)\b.*$/, "").trim();
   return {
     ...who, wardFiled: ward >= 1 && ward <= 50 ? ward : null, ...districts(text),
-    applicant: applicant && letters(applicant).length > 3 ? applicant : null,
+    applicant: readableName(applicant),
     statement: applicantStatement(text),
   };
 }

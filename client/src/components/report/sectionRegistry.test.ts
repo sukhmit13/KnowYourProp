@@ -9,7 +9,7 @@ test("approved report titles are bound consistently to section, print, and jump 
     businessLicenses: "Business License History at This Address",
     newBusinessLicenses: "New License Issuances Nearby",
     zoning: "Zoning & Allowed Uses",
-    zoningHistory: "Recorded Zoning Actions",
+    zoningHistory: "Zoning History",
   });
 
   assert.equal(SECTION_META.zoning.title, REPORT_SECTION_TITLES.zoning);

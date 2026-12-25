@@ -273,7 +273,8 @@ function buildZoningHistoryView(
   const priority: Record<string, number> = { Approved: 4, Denied: 4, Withdrawn: 3, Continued: 1, Recorded: 2 };
   const zbaByCase = new Map<string, any[]>();
   for (const item of zbaItems) {
-    const key = `${item.ordinanceId || item.title}|${normalizedZoningAddress(item.matchedAddress)}`;
+    // Every item here already matched this property, so the case number alone joins its hearings.
+    const key = item.ordinanceId || `${item.title}|${normalizedZoningAddress(item.matchedAddress)}`;
     zbaByCase.set(key, [...(zbaByCase.get(key) || []), item]);
   }
   const caseRows = Array.from(zbaByCase.values()).map((hearings) => {
@@ -317,7 +318,7 @@ function buildZoningHistoryView(
   } else if (developmentElsewhere && rezoning) {
     takeaway = `Split from ${developmentAddress}’s zoning lot in ${String(rezoning.passedDate || rezoning.date).slice(0, 4)} — the filing names development on the other parcel.`;
   } else if (rezoning?.toZone) {
-    takeaway = `Rezoned to ${rezoning.toZone} in ${String(rezoning.passedDate || rezoning.date).slice(0, 4)}${yearsAgo != null ? ` — ${yearsAgo} years ago.` : '.'}`;
+    takeaway = `Rezoned to ${rezoning.toZone} in ${String(rezoning.passedDate || rezoning.date).slice(0, 4)}${yearsAgo ? ` — ${yearsAgo} year${yearsAgo === 1 ? '' : 's'} ago` : ''}.`;
   } else if (approvedCase) {
     takeaway = `${approvedCase.decision} at the Zoning Board — ${approvedCase.ordinanceId || 'recorded case'} in ${String(approvedCase.date).slice(0, 4)}.`;
   }
@@ -341,7 +342,7 @@ function buildZoningHistoryView(
   const matters = Array.from(matterGroups.values())
     .map((matter) => {
       const orderedRows = [...matter.rows].sort((a, b) =>
-        String(a.passedDate || a.date || '').localeCompare(String(b.passedDate || b.date || '')),
+        String(b.passedDate || b.date || '').localeCompare(String(a.passedDate || a.date || '')),
       );
       const text = orderedRows.map((item) => `${item.description || ''} ${item.title || ''}`).join(' ');
       const label = /subdivid|lot split|two zoning lots|divide the lot/i.test(text)
@@ -362,9 +363,9 @@ function buildZoningHistoryView(
       };
     })
     .sort((a, b) => {
-      const dateA = a.rows.map((item) => String(item.passedDate || item.date || '')).filter(Boolean).sort()[0] || '';
-      const dateB = b.rows.map((item) => String(item.passedDate || item.date || '')).filter(Boolean).sort()[0] || '';
-      return dateA.localeCompare(dateB);
+      const dateA = a.rows.map((item) => String(item.passedDate || item.date || '')).filter(Boolean).sort().pop() || '';
+      const dateB = b.rows.map((item) => String(item.passedDate || item.date || '')).filter(Boolean).sort().pop() || '';
+      return dateB.localeCompare(dateA);
     });
 
   return {
@@ -386,6 +387,9 @@ function buildZoningHistoryView(
     takeaway,
   };
 }
+
+/** Ordinance O2025-0014498: the Council reverses a Type 1 rezoning whose 2 years ran out. */
+const TYPE1_LAPSE_EXAMPLE = 'https://chicityclerkelms.chicago.gov/Matter/?matterId=CDC59299-5CBE-EF11-B8E9-001DD8306DF0';
 
 function zoningCouncilActionLabel(item: any): string {
   if (item.fromZone || item.toZone || /reclassif|map amendment|rezon/i.test(item.title || '')) {
@@ -4114,7 +4118,7 @@ export default function RunDetail() {
     professionals: { title: "Professional Record", summary: "Everyone on the public record who has worked on this address, by profession.", info: ["Permit contacts — contractors, architects, expediters", "Zoning attorneys and Board representatives", "Tax appeal attorneys", "Recorded lenders"] },
     listing: { title: "Active Listing", summary: "Live listing status for this address — price, status and terms.", info: ["AI listing lookup", "Price, status & broker", "Rent roll / unit mix when published"] },
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records", "Operator, term and license class", "Active, expired and revoked"] },
-    zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Recorded City Council and Zoning Board actions for this parcel.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
+    zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
     analysis: { title: "Project Use Analysis", summary: "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
     potential: { title: "Development Potential & Rental Market", summary: "FAR, buildable envelope and rental potential.", info: ["FAR & buildable envelope", "Market rents (RentCast)", "Short-term rental (Airbnb)", "Commercial listings"] },
     proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
@@ -5812,32 +5816,33 @@ export default function RunDetail() {
                   return match ? Number(match[0]) : null;
                 })();
                 const filingIsChecked = filing?.enriched === true;
-                const namedContacts = new Map<string, { role: 'ZONING COUNSEL' | 'ARCHITECT'; contact: any; rows: any[] }>();
-                for (const item of view.rawItems) {
-                  for (const [role, contact] of [['ZONING COUNSEL', item.zoningAttorney], ['ARCHITECT', item.architect]] as const) {
+                // One card per person. Someone who changed firms is still one person.
+                const namedContacts = new Map<string, { role: 'ZONING COUNSEL' | 'ARCHITECT'; contact: any; rows: any[]; firms: string[] }>();
+                for (const row of view.rows) {
+                  for (const [role, contact] of [['ZONING COUNSEL', row.zoningAttorney], ['ARCHITECT', row.architect]] as const) {
                     if (!contact?.name) continue;
-                    const key = `${String(contact.name).trim().toLowerCase()}|${String(contact.firm || '').trim().toLowerCase()}`;
-                    const existing = namedContacts.get(key);
-                    const linkedRows = view.rows.filter((row: any) => {
-                      const candidate = role === 'ZONING COUNSEL' ? row.zoningAttorney : row.architect;
-                      return candidate?.name && String(candidate.name).trim().toLowerCase() === String(contact.name).trim().toLowerCase()
-                        && String(candidate.firm || '').trim().toLowerCase() === String(contact.firm || '').trim().toLowerCase();
-                    });
-                    if (existing) existing.rows = Array.from(new Set([...existing.rows, ...linkedRows]));
-                    else namedContacts.set(key, { role, contact, rows: linkedRows });
+                    const key = `${role}|${String(contact.name).trim().toLowerCase()}`;
+                    const known = namedContacts.get(key) ?? { role, contact, rows: [], firms: [] };
+                    known.rows.push(row);
+                    if (contact.firm && !known.firms.includes(contact.firm)) known.firms.push(contact.firm);
+                    namedContacts.set(key, known);
                   }
                 }
                 const contacts = Array.from(namedContacts.values());
-                const hasNarrative = !!view.boardConfiguration || filingIsChecked;
+                const statement = filingIsChecked
+                  ? [['Property at the time', filing?.existingPropertyContext], ['Reason given', filing?.applicationReason], ['Proposed use', filing?.proposedUse]].filter(([, text]) => !!text)
+                  : [];
+                const hasNarrative = !!view.boardConfiguration || statement.length > 0;
+                const sameZone = (a: unknown, b: unknown) => String(a || '').replace(/\s+/g, '').toUpperCase() === String(b || '').replace(/\s+/g, '').toUpperCase();
+                const mapMatchesFiling = !!filing?.toZone && !!facts?.zoning && sameZone(filing.toZone, facts.zoning);
                 const hasPending = pendingDpd.length > 0;
                 const subsection = buildSubsectionNumbers([
-                  ['changed', !!filing],
                   ['establishes', hasNarrative],
                   ['record', view.rows.length > 0],
                   ['filed', contacts.length > 0],
                   ['pending', hasPending],
                 ]);
-                const actionCountLabel = `${view.actionCount} action${view.actionCount === 1 ? '' : 's'}${view.matters.length >= 2 ? ` · ${view.matters.length} matters` : ''} · ${view.rawHearingCount} hearing entr${view.rawHearingCount === 1 ? 'y' : 'ies'}`;
+                const actionCountLabel = `${view.actionCount} action${view.actionCount === 1 ? '' : 's'}${view.actionCount > 1 ? ' · newest first' : ''}`;
                 const formatCountPhrase = (front?: number, rear?: number) => {
                   if (front != null && rear != null) return `${front} front and ${rear} rear dwelling unit${front + rear === 1 ? '' : 's'}`;
                   if (front != null) return `${front} front dwelling unit${front === 1 ? '' : 's'}`;
@@ -5850,12 +5855,12 @@ export default function RunDetail() {
                   : null;
                 const reliefFor = (item: any) => {
                   const base = item.description || item.title || 'Zoning action';
-                  const caseLabel = item.type === 'zba' && item.ordinanceId ? ` · Case ${item.ordinanceId}` : '';
+                  const caseLabel = item.type !== 'zba' ? '' : item.ordinanceId ? ` · Case ${item.ordinanceId}` : ' · case number unclear in the scan';
                   const appLabel = item.type === 'legistar' && item.applicationNumber ? ` · application ${item.applicationNumber}` : '';
                   return `${base}${caseLabel}${appLabel}`;
                 };
                 const typeFor = (item: any) => item.type === 'legistar'
-                  ? 'MAP AMENDMENT'
+                  ? 'REZONING'
                   : /special\s*use/i.test(`${item.title || ''} ${item.description || ''}`)
                     ? 'SPECIAL USE'
                     : 'VARIATION';
@@ -5876,6 +5881,15 @@ export default function RunDetail() {
                   && !!permitsData && !permitsData.apiError && !permitsData.parseError
                   && Object.prototype.hasOwnProperty.call(permitsData.addressBreakdown || {}, coParcelAddress);
                 const permitDatesAvailable = permitRowsForTarget.every((permit: any) => !permit.issueDate || !Number.isNaN(new Date(permit.issueDate).getTime()));
+                // Only the rezoning behind today's district can still lapse.
+                const lapseNote = (item: any) => {
+                  if (item !== filing || !mapMatchesFiling || !/T-?1$/i.test(String(item.applicationNumber || '')) || !item.passedDate) return null;
+                  const ends = new Date(`${String(item.passedDate).slice(0, 10)}T12:00:00`);
+                  ends.setFullYear(ends.getFullYear() + 2);
+                  const day = ends.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                  const over = ends.getTime() < Date.now();
+                  return <div className="zlapse" data-testid="zoning-history-type1"><b>Type 1 rezoning: it can lapse.</b> The City Council can change the district back when no building permit was obtained within 2 years (<a href={TYPE1_LAPSE_EXAMPLE} target="_blank" rel="noopener noreferrer">§17-13-0311, as applied in 2025 ↗</a>). The 2 years here {over ? 'ended' : 'end'} <b>{day}</b>. Ask the city whether a permit was obtained in time or an extension was granted.</div>;
+                };
                 const renderRecordRow = (item: any, index: number) => {
                   const date = item.passedDate || item.date;
                   const continued = item.type === 'zba' && item.hearingDates?.length
@@ -5889,11 +5903,11 @@ export default function RunDetail() {
                         <span className="zd">{zoningHistoryDate(date, true)}</span>
                       </div>
                       <div className="z2">{reliefFor(item)}{continued && <span className="app">{continued}</span>}</div>
+                      {lapseNote(item)}
                       {(item.filedBy || item.zoningAttorney) && <div className="z2">{item.filedBy ?? `Filed by ${[item.zoningAttorney.name, item.zoningAttorney.firm].filter(Boolean).join(', ')}`}</div>}
                       {item.matchedBy === 'map' && <div className="z2">This lot sits inside the area the city drew for this case.</div>}
-                      {item === view.boardConfiguration && item.description && <div className="zquote">“{item.description}”</div>}
                       <div className="z3">
-                        {item.attachmentUrl && <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />{item.type === 'zba' ? 'Decision PDF' : 'Filed PDF'} ↗</a>}
+                        {item.attachmentUrl && <a className="inline-flex items-center gap-1" href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />{item.type === 'zba' ? 'Decision PDF' : 'Filed PDF'} ↗</a>}
                         {item.recordUrl && <>{item.attachmentUrl && <span className="sep">·</span>}<a href={item.recordUrl} target="_blank" rel="noopener noreferrer">City Clerk record ↗</a></>}
                         {!item.attachmentUrl && !item.recordUrl && <span>{item.source || 'Official public record'}</span>}
                       </div>
@@ -5929,66 +5943,59 @@ export default function RunDetail() {
                             <b>Named development address:</b> {view.developmentAddress}. Permit activity on this parcel is not used as an outcome for that stated development.
                           </div>
                         )}
-                        <div className={`kyp-blocks hero ${filing || view.hasUnenactedMapFiling ? '' : 'two'}`} data-testid="zoning-history-hero-facts">
+                        <div className={`kyp-blocks hero ${(filing || view.hasUnenactedMapFiling) && view.caseRows.length > 0 ? '' : 'two'}`} data-testid="zoning-history-hero-facts">
                           <div className="kyp-block ind">
                             <div><div className="bv">{facts?.zoning || 'Not in the record'}</div><div className="bl">Today’s designation</div></div>
                             <div className="bbreak">
-                              <div className="br"><b>Set by</b><span>{filing ? `the ${String(filing.passedDate || filing.date || '').slice(0, 4)} map amendment` : 'the current checked record'}</span></div>
+                              {mapMatchesFiling && <div className="br"><b>Set by</b><span>the {String(filing.passedDate || filing.date || '').slice(0, 4)} rezoning</span></div>}
                               <div className="br"><b>Allows</b><span>{zoningInfo?.description || zoningInfo?.category || 'the district’s listed use classes'}</span></div>
                             </div>
                           </div>
                           {(filing || view.hasUnenactedMapFiling) && (
                             <div className="kyp-block ind">
-                              <div><div className="bv">{filing ? `${filing.fromZone ? `${filing.fromZone} → ` : ''}${filing.toZone || facts?.zoning || '—'}` : 'Filed'}</div><div className="bl">{filing ? 'Confirmed district change' : 'Map amendment filed — no passage recorded'}</div></div>
+                              <div><div className="bv">{filing ? `${filing.fromZone ? `${filing.fromZone} → ` : ''}${filing.toZone || facts?.zoning || '—'}` : 'Filed'}</div><div className="bl">{filing ? `Rezoned in ${String(filing.passedDate || filing.date || '').slice(0, 4)}` : 'Rezoning filed — no passage recorded'}</div></div>
                               <div className="bbreak">
-                                <div className="br"><b>{filing ? String(filing.passedDate || filing.date || '').slice(0, 4) : 'Status'}</b><span>{filing ? 'map amendment passed' : 'passage not recorded'}</span></div>
+                                {filing ? (
+                                  <>
+                                    {filing.introducedDate && <div className="br"><b>Filed</b><span>{zoningHistoryDate(filing.introducedDate, true)}</span></div>}
+                                    <div className="br"><b>Passed</b><span>{zoningHistoryDate(filing.passedDate || filing.date, true)}</span></div>
+                                    {filing.applicant && <div className="br"><b>For</b><span>{filing.applicant}</span></div>}
+                                  </>
+                                ) : <div className="br"><b>Status</b><span>passage not recorded</span></div>}
                               </div>
                             </div>
                           )}
-                          <div className="kyp-block ind">
-                            <div><div className="bv">{view.boardUnitCount ?? view.caseRows.length}</div><div className="bl">{view.boardUnitCount != null ? `Dwelling units the ${boardYear || 'dated'} order kept here` : `Zoning Board cases · ${view.rawHearingCount} hearings`}</div></div>
+                          {view.caseRows.length > 0 && <div className="kyp-block ind">
+                            <div><div className="bv">{view.boardUnitCount ?? view.caseRows.length}</div><div className="bl">{view.boardUnitCount != null ? `Dwelling units the ${boardYear || 'dated'} order kept here` : `Zoning Board case${view.caseRows.length === 1 ? '' : 's'}`}</div></div>
                             <div className="bbreak">
                               {view.boardUnitBreakdown ? (
                                 <>
                                   {view.boardUnitBreakdown.front != null && <div className="br"><b>Front</b><span>{view.boardUnitBreakdown.front} dwelling unit{view.boardUnitBreakdown.front === 1 ? '' : 's'}</span></div>}
                                   {view.boardUnitBreakdown.rear != null && <div className="br"><b>Rear</b><span>{view.boardUnitBreakdown.rear} dwelling unit{view.boardUnitBreakdown.rear === 1 ? '' : 's'}</span></div>}
                                 </>
-                              ) : view.caseRows.map((item: any) => <div className="br" key={item.ordinanceId || item.title}><b>{item.decision || 'Record'}</b><span>{item.ordinanceId || item.title}</span></div>)}
+                              ) : view.caseRows.map((item: any) => <div className="br" key={item.ordinanceId || item.title}><b>{item.decision || 'Record'}</b><span>{item.ordinanceId || 'number unclear in the scan'}</span></div>)}
                             </div>
-                          </div>
+                          </div>}
                         </div>
 
-                        {filing && (
-                          <>
-                            <KypSubhead subsection={subsection.changed} data-testid="zoning-history-district-change"><span className="lbl">What changed</span><span className="rule" /></KypSubhead>
-                            <div>
-                            <div className="kyp-xfer zone">
-                              <div className="col"><div className="h">Before — prior districts</div><div className="v">{filing.fromZone || 'Not stated in the checked filing'}</div>{filing.fromZone && <div className="li"><b>{/\+/.test(filing.fromZone) ? 'More than one prior district' : 'Prior district'}</b> — as the filed application states it.</div>}</div>
-                              <div className="col"><div className="h">After — in force today</div><div className="v">{filing.toZone || facts?.zoning || 'Not stated in the checked filing'}</div><div className="li">{filing.toZone ? `The city map and the filing record ${filing.toZone}.` : 'The resulting district is not stated in the checked filing.'}</div></div>
-                            </div>
-                            <div className="kyp-src">Introduced {zoningHistoryDate(filing.introducedDate || filing.date, true)} · passed {zoningHistoryDate(filing.passedDate || filing.date, true)}{filing.ordinanceId ? ` · Ordinance ${filing.ordinanceId}` : ''}</div>
-                            </div>
-                          </>
+                        {filing?.toZone && facts?.zoning && !mapMatchesFiling && (
+                          <div className="kyp-caveat" data-testid="zoning-history-map-differs"><b>The city map shows {facts.zoning}, not {filing.toZone}.</b> The {String(filing.passedDate || filing.date || '').slice(0, 4)} rezoning was to {filing.toZone}. Confirm the current district with the city before relying on either.</div>
                         )}
 
                         {hasNarrative && (
                           <>
-                            <KypSubhead subsection={subsection.establishes}><span className="lbl">What the record establishes</span><span className="ct">{view.boardConfiguration?.ordinanceId ? `Board order ${view.boardConfiguration.ordinanceId}` : ''}{view.boardConfiguration?.ordinanceId && filing?.applicationNumber ? ' · ' : ''}{filing?.applicationNumber ? `application ${filing.applicationNumber}` : ''}</span><span className="rule" /></KypSubhead>
+                            <KypSubhead subsection={subsection.establishes}><span className="lbl">What the filings say</span><span className="ct">{statement.length > 0 ? `${String(filing?.passedDate || filing?.date || '').slice(0, 4)} rezoning, in the applicant’s words as scanned` : ''}{statement.length > 0 && view.boardConfiguration?.ordinanceId ? ' · ' : ''}{view.boardConfiguration?.ordinanceId ? `Board order ${view.boardConfiguration.ordinanceId}` : ''}</span><span className="rule" /></KypSubhead>
                             <div>
-                            <div className="kyp-says lg" style={view.boardConfiguration || view.caseRows.some((item: any) => item.decision === 'Approved') ? undefined : { gridTemplateColumns: '1fr' }}>
+                            <div className="kyp-says lg" style={view.boardConfiguration ? undefined : { gridTemplateColumns: '1fr' }}>
                               <div className="sc">
-                                <div className="sh">Found in the record</div>
+                                {view.boardConfiguration && <div className="sh">Found in the record</div>}
                                 <ul>
-                                  {boardFinding && <li><b>{view.boardUnitCount != null ? `${view.boardUnitCount} dwelling units stand here.` : 'The existing front and rear buildings are described here.'}</b> {boardFinding} <span className="gate">Board order, not a certificate of occupancy</span></li>}
-                                  {filing && <li><b>The map amendment settled the district change.</b> {filing.fromZone && filing.toZone ? `${filing.fromZone} became ${filing.toZone}` : 'The filing records the enacted district.'}</li>}
-                                  {filingIsChecked && filing?.applicant && <li><b>Applicant:</b> {filing.applicant}<span className="gate">applicant statement, as filed</span></li>}
-                                  {filingIsChecked && filing?.existingPropertyContext && <li><b>Existing condition:</b> {filing.existingPropertyContext}<span className="gate">applicant statement, as filed</span></li>}
-                                  {filingIsChecked && filing?.applicationReason && <li><b>Reason:</b> {filing.applicationReason}<span className="gate">applicant statement, as filed</span></li>}
-                                  {filingIsChecked && filing?.proposedUse && <li><b>Proposed use:</b> {filing.proposedUse}<span className="gate">applicant statement, as filed</span></li>}
-                                  {filing?.developmentAddress && !view.developmentElsewhere && <li><b>Named development address:</b> {filing.developmentAddress}<span className="gate">applicant statement, as filed</span></li>}
+                                  {boardFinding && <li><b>{view.boardUnitCount != null ? `${view.boardUnitCount} dwelling units in the ${boardYear || 'dated'} order.` : 'The existing front and rear buildings are described here.'}</b> {boardFinding} <span className="gate">Board order, not a certificate of occupancy</span></li>}
+                                  {statement.map(([label, text]) => <li key={label}><b>{label}:</b> {text}</li>)}
+                                  {filing?.developmentAddress && !view.developmentElsewhere && <li><b>Named development address:</b> {filing.developmentAddress}</li>}
                                 </ul>
                               </div>
-                              {(view.boardConfiguration || view.caseRows.some((item: any) => item.decision === 'Approved')) && <div className="sc">
+                              {view.boardConfiguration && <div className="sc">
                                 <div className="sh">Still to confirm</div>
                                 <ul>
                                   {view.boardConfiguration && <li><b>Whether the rear unit is legally established.</b> A Board order is strong evidence, but it is not a certificate of occupancy.</li>}
@@ -6003,10 +6010,10 @@ export default function RunDetail() {
 
                         {view.rows.length > 0 && (
                           <>
-                            <KypSubhead subsection={subsection.record} data-testid="zoning-history-records"><span className="lbl">The record</span><span className="ct">{actionCountLabel}</span><span className="rule" /></KypSubhead>
+                            <KypSubhead subsection={subsection.record} data-testid="zoning-history-records"><span className="lbl">Every action</span><span className="ct">{actionCountLabel}</span><span className="rule" /></KypSubhead>
                             <div>
                             <div className="kyp-zrec">
-                              {view.matters.length >= 2 ? view.matters.map((matter: any, matterIndex: number) => {
+                              {view.matters.length >= 2 ? view.matters.map((matter: any) => {
                                 const approved = matter.rows.filter((item: any) =>
                                   item.type === 'zba'
                                   && item.decision === 'Approved'
@@ -6024,33 +6031,37 @@ export default function RunDetail() {
                                   const issued = new Date(permit.issueDate).getTime();
                                   return Number.isFinite(issued) && issued > expiry.getTime();
                                 });
-                                return <Fragment key={matter.key}><div className="zgrp">Matter {matterIndex + 1}{matter.label ? ` — ${matter.label}` : ''}<span className="ztrack">{matter.track}</span></div>{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
+                                return <Fragment key={matter.key}>{(matter.rows.length > 1 || matter.label) && <div className="zgrp">{matter.label ? `For ${matter.label}` : 'Decided together'}<span className="ztrack">{matter.track}</span></div>}{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
                               }) : <>{view.rows.map(renderRecordRow)}</>}
                             </div>
                             </div>
                           </>
                         )}
 
+                        {view.caseRows.some((item: any) => item.decision === 'Approved') && (
+                          <div className="kyp-caveat" data-testid="zoning-history-board-lapse"><b>A Zoning Board approval can lapse.</b> It covers one proposal, and it ends if the owner did not follow through with a permit in time. Check the permit record before relying on it.</div>
+                        )}
+
                         {contacts.length > 0 && (
                           <>
                             <KypSubhead subsection={subsection.filed} data-testid="zoning-history-professionals"><span className="lbl">Who filed them</span><span className="ct">{contacts.length} named</span><span className="rule" /></KypSubhead>
                             <div>
-                            {contacts.map(({ role, contact, rows: contactRows }, index) => {
-                              const what = contactRows[0]?.type === 'legistar' ? 'map amendment' : contactRows[0]?.description || contactRows[0]?.title || 'zoning action';
-                              const rankingDate = contactRows.map((row: any) => row.date || row.passedDate).filter(Boolean).sort().pop();
-                              return <div className="kyp-procard" key={`${contact.name}-${contact.firm || ''}`} data-testid={`zoning-history-professional-${index}`}>
+                            {contacts.map(({ role, contact, rows: contactRows, firms }, index) => {
+                              const newestDocument = contactRows.find((row: any) => row.attachmentUrl)?.attachmentUrl;
+                              const kinds = contactRows.map((row: any) => `${typeFor(row).toLowerCase()} ${String(row.passedDate || row.date || '').slice(0, 4)}`.trim());
+                              const what = Array.from(new Set(kinds)).map((kind) => { const n = kinds.filter((k) => k === kind).length; return n > 1 ? `${kind} (${n})` : kind; }).join(', ');
+                              return <div className="kyp-procard" key={`${role}-${contact.name}`} data-testid={`zoning-history-professional-${index}`}>
                                 <div className="ptop"><span className="prole">{role}</span><span className="pnm">{contact.name}</span><span className="pera">Named in filing</span></div>
-                                {contact.firm && <div className="pfirm">{contact.firm}</div>}
-                                <div className="phere"><b>Here</b> · <span className="n">{contactRows.length}</span> of {view.actionCount} actions — {what}{rankingDate ? ` · ${zoningHistoryDate(rankingDate, true)}` : ''}</div>
-                                <div className="pcity"><span>{contact.citywide ? `Named on ${contact.citywide} zoning filing${contact.citywide === 1 ? '' : 's'} citywide since January ${contact.citywideSince}.` : 'Showing this parcel’s filings only.'}</span>{contactRows[0]?.attachmentUrl && <a className="pview" href={contactRows[0].attachmentUrl} target="_blank" rel="noopener noreferrer">Filed PDF ↗</a>}</div>
+                                {firms.length > 0 && <div className="pfirm">{firms[0]}{firms.length > 1 ? ` · earlier filings here: ${firms.slice(1).join(', ')}` : ''}</div>}
+                                <div className="phere"><b>Here</b> · <span className="n">{contactRows.length}</span> of {view.actionCount} action{view.actionCount === 1 ? '' : 's'} — {what}</div>
+                                <div className="pcity"><span>{contact.citywide ? `Named on ${contact.citywide} zoning filing${contact.citywide === 1 ? '' : 's'} citywide since January ${contact.citywideSince}.` : 'Showing this parcel’s filings only.'}</span>{newestDocument && <a className="pview" href={newestDocument} target="_blank" rel="noopener noreferrer">Newest filing ↗</a>}</div>
                               </div>;
                             })}
                             </div>
                           </>
                         )}
-                        <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>
-                        <div className="kyp-caveat"><b>This amendment stays with the land.</b> It changed the parcel’s district, whoever owns it, until the City Council changes the district again. A ZBA variation or special use is different — it attaches to one proposal and can lapse.</div>
-                        <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions · variation validity per Chicago Zoning Ordinance §17-13-1106 · current designation confirmed against the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
+                        {contacts.length > 0 && <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>}
+                        <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions{view.caseRows.some((item: any) => item.decision === 'Approved') ? ' · variation time limit: Chicago Zoning Ordinance §17-13-1106' : ''} · today’s designation from the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
                       </>
                     )}
                     {hasPending && (

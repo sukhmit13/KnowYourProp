@@ -7,7 +7,7 @@ export const REPORT_SECTION_TITLES = {
   businessLicenses: "Business License History at This Address",
   newBusinessLicenses: "New License Issuances Nearby",
   zoning: "Zoning & Allowed Uses",
-  zoningHistory: "Recorded Zoning Actions",
+  zoningHistory: "Zoning History",
 } as const;
 
 export const SECTION_ORDER = [

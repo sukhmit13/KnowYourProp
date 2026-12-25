@@ -667,7 +667,14 @@ export async function lookupLocation(address: string): Promise<GISResult> {
       zoningLat = parcelData.lat;
       zoningLon = parcelData.lon;
     } else {
-      console.log(`[ZONING] No parcel data available, using Census coordinates: ${lat}, ${lon}`);
+      // Census estimates a spot along the street, often in front of a neighbor with other zoning.
+      const cityAnswer = await cityAnswerPromise;
+      const city = cityAnswer?.kind === 'one' && sameHouse(formattedAddress, cityAnswer.match.street) ? cityAnswer.match : null;
+      if (city) {
+        zoningLat = city.lot?.lat ?? city.lat;
+        zoningLon = city.lot?.lon ?? city.lon;
+      }
+      console.log(`[ZONING] No parcel data available, using ${city ? 'the city address finder' : 'Census coordinates'}: ${zoningLat}, ${zoningLon}`);
     }
     const zoningPoint = turf.point([zoningLon, zoningLat]);
     zoning = await getZoningWithCache(zoningLat, zoningLon, zoningPoint);

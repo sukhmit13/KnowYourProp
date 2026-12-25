@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { anyMatch, parseAddresses } from "./address";
-import { applicantStatement, canonicalAttorney, readApplication, zoneCodes } from "./application";
+import { applicantStatement, canonicalAttorney, readApplication, zoneCodes, readableName } from "./application";
+import { dropBorrowedNumbers } from "../zoningHistory";
 import { keepWhatWasRead } from "./refresh";
 import { addBoardNames, boardOutcome, clerkOutcome, mergeRefiled, placeByAddress, signedOutcome, recordKey, type ZoningCase } from "./sources";
 import { filers, isAt, pickSimilar, summarize, windowStart } from "./store";
@@ -143,4 +144,19 @@ test("a rezoning refiled under a new number is one case, and separate applicatio
   assert.deepEqual(dropped.sort(), ["O2015-5395", "O2023-52"]);
   assert.equal(kept[0].attorney, "Thomas S. Moore");
   assert.equal(clerkOutcome("Repealed"), "repealed");
+});
+
+test("a garbled applicant name is dropped, not shown", () => {
+  assert.equal(readableName('^of"^^" ^ Company, LLC, an Illinois limited liability company'), null);
+  assert.equal(readableName("|empo Realty Investments LLC"), null);
+  assert.equal(readableName("| TECHCO SAVVY INC."), "TECHCO SAVVY INC.");
+  assert.equal(readableName("GW Logan Square LLC"), "GW Logan Square LLC");
+  assert.equal(readableName("O'Hare & Sons, Inc."), "O'Hare & Sons, Inc.");
+});
+
+test("a case number that belongs to another property is not shown", () => {
+  const item = (ordinanceId: string) => ({ type: "zba", date: "2017-07-21", title: `ZBA Case ${ordinanceId}`, description: "", source: "", ordinanceId }) as any;
+  const signed = [item("72-17-Z"), item("371-17-Z"), item("999-17-Z")];
+  dropBorrowedNumbers(signed, new Set(["72-17-Z", "371-17-Z"]), new Set(["371-17-Z"]));
+  assert.deepEqual(signed.map((s) => s.ordinanceId), [undefined, "371-17-Z", "999-17-Z"]);
 });
