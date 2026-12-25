@@ -572,6 +572,7 @@ export interface PinLookupResult {
     propertyTypeUse?: string;
   };
   characteristicsData?: {
+    isCondo?: boolean;
     yearBuilt?: number;
     buildingSf?: number;
     landSf?: number;

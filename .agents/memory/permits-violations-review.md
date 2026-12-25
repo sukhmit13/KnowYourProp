@@ -24,6 +24,14 @@ Built December 25, 2026 in `server/permits.ts`, `shared/buildingRecords.ts` and
   18th Pl were mixed.
 - A failed lookup says it could not be checked. It never reads as "none".
 - Hearings (`awqx-tuwv`): the fine repeats on every row of a case, so never add it up.
-- Typical server time over eight addresses, before and after: first look 195 and
-  196 ms; with the parcel's PINs 324 and 680 ms (adds PIN, county, hearings and the
-  scofflaw list; the first results stay on screen meanwhile).
+- **Speed:** the server knows the parcel number about a second before the page does, so
+  `server/startAhead.ts` starts the permit, rental-rule and lot-size lookups at that
+  moment and the page picks up the same answers. Typical wait after the county record
+  arrives, eight addresses, before the section was reviewed / first build / now:
+  permits 382 / 854 / 325 ms, rental rules none / 159 / 26 ms. Same answers as before.
+- `recent()` in `server/sharedCache.ts` shares one lookup for ten minutes. Everyone who
+  joins also learns if a source failed, so an incomplete answer is never saved for others.
+- RentCast rental history was asked for twice per new report (before and after the
+  parcel was known). Both now read one paid answer.
+- Development Potential takes the lot size from the parcel lookup, not the tax result,
+  which waits for the bill.

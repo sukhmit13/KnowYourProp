@@ -1,4 +1,4 @@
-import { DEFAULT_DAYS, remember } from './sharedCache';
+import { DEFAULT_DAYS, recent, remember } from './sharedCache';
 import fs from 'fs';
 import path from 'path';
 import { stripCensusUnitArtifact } from './utils/addressNormalize';
@@ -258,18 +258,8 @@ async function cityRows(dataset: string, params: Record<string, string>): Promis
 }
 
 /** The page asks again as it learns the parcel's other addresses. The first address is only looked up once. */
-const RECENT_MS = 10 * 60_000;
-const recentRows = new Map<string, { at: number; rows: Promise<any[]> }>();
-function recentCityRows(dataset: string, params: Record<string, string>): Promise<any[]> {
-  const key = JSON.stringify([dataset, params]);
-  const saved = recentRows.get(key);
-  if (saved && Date.now() - saved.at < RECENT_MS) return saved.rows;
-  const entry = { at: Date.now(), rows: cityRows(dataset, params) };
-  entry.rows.catch(() => { if (recentRows.get(key) === entry) recentRows.delete(key); });
-  recentRows.set(key, entry);
-  if (recentRows.size > 500) recentRows.delete(recentRows.keys().next().value!);
-  return entry.rows;
-}
+const recentCityRows = (dataset: string, params: Record<string, string>): Promise<any[]> =>
+  recent([dataset, params], () => cityRows(dataset, params));
 
 const PERMIT_COLUMNS = ['id', 'permit_', 'permit_type', 'work_description', 'issue_date', 'reported_cost', 'permit_status', 'permit_milestone',
   'street_number', 'street_direction', 'street_name', ...[1, 2, 3, 4].flatMap(n => [`contact_${n}_type`, `contact_${n}_name`])].join(',');

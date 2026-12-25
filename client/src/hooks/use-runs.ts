@@ -2581,8 +2581,10 @@ export function useCombinedPermitViolations(
   associatedPins: string[] | null | undefined,
   city?: string | null
 ) {
+  // The server takes Chicago as given, so learning the city later must not ask the same question again.
+  const elsewhere = city && city !== 'chicago' ? city : undefined;
   return useQuery<CombinedPermitViolation | null>({
-    queryKey: ['/api/permits-violations-combined', address, associatedPins, CACHE_VERSION, city || null],
+    queryKey: ['/api/permits-violations-combined', address, associatedPins, CACHE_VERSION, elsewhere || null],
     enabled: !!address,
     queryFn: async () => {
       if (!address) return null;
@@ -2592,7 +2594,7 @@ export function useCombinedPermitViolations(
         body: JSON.stringify({
           primaryAddress: address,
           associatedPins: associatedPins || [],
-          city: city || undefined,
+          city: elsewhere,
         }),
       });
       if (!res.ok) throw new Error('City building records could not be checked');

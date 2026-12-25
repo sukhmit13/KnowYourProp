@@ -12,6 +12,7 @@ import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
 import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
 import { getAssociatedAddresses } from "./pinResolver";
+import { remember } from "./sharedCache";
 
 const API_KEY  = process.env.RENTCAST_API_KEY || '';
 const BASE_URL = 'https://api.rentcast.io/v1';
@@ -634,12 +635,12 @@ async function loadRentcastPropertyHistory(
     // Omit status filter so RentCast returns both Active and Inactive historical rental listings
     const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=0.03&limit=100`;
     console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"${alternateAddresses.length ? ` (+${alternateAddresses.length} sibling PIN addresses)` : ''}`);
-    const res = await askRentcast(url);
-
-    if (res.status === 429) { console.warn('[RENTCAST HISTORY] Rate limit'); return fallback; }
-    if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST HISTORY] Error ${res.status}`); return fallback; }
-
-    const rawListings: any[] = res.status === 404 ? [] : await res.json();
+    // The page asks before and after the parcel is known. Both read the same listings, so RentCast is paid once.
+    const { listings: rawListings, fetchedAt } = await remember('rentcast-near-property', [lat.toFixed(5), lng.toFixed(5)], 1, async () => {
+      const res = await askRentcast(url);
+      if (!res.ok && res.status !== 404) throw new Error(res.status === 429 ? 'Rate limit' : `status ${res.status}`);
+      return { listings: res.status === 404 ? [] : await res.json() as any[], fetchedAt: Date.now() };
+    });
     const { unitRequested, items } = filterPropertyRentHistory(
       address,
       Array.isArray(rawListings) ? rawListings : [],
@@ -655,7 +656,7 @@ async function loadRentcastPropertyHistory(
       items,
       unitMatchCount: items.filter(i => i.matchScope === 'unit').length,
       buildingMatchCount: items.filter(i => i.matchScope === 'building').length,
-      fetchedAt: Date.now(),
+      fetchedAt,
     };
 
     await setCached('property_history', key, result, client);

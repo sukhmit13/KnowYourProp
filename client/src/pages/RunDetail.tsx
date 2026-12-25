@@ -2740,21 +2740,27 @@ export default function RunDetail() {
     geocode.data?.lat, geocode.data?.lon, run?.address, parcelPins, !isLoadingPinLookup);
 
   // What stands here against what the zoning allows. The lot is measured only when the county has no size.
-  const countyLot = propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf;
-  const companionLot = coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf;
-  const lotNeeded = !run?.manualLandSqFt && !isLoadingPropertyTax && !isLoadingPinLookup;
+  // The parcel lookup carries the same Assessor sizes as the tax result, which waits for the bill.
+  const sizes = (lookup: typeof pinLookupData) => ({
+    landSf: (lookup?.characteristicsData?.isCondo ? null : lookup?.characteristicsData?.landSf) || lookup?.commercialData?.landSf,
+    buildingSf: (lookup?.characteristicsData?.isCondo ? null : lookup?.characteristicsData?.buildingSf) || lookup?.commercialData?.bldgSf,
+  });
+  const subjectSizes = sizes(pinLookupData), companionSizes = sizes(coParcelLookupData);
+  const countyLot = propertyTaxData?.landSquareFeet || subjectSizes.landSf;
+  const companionLot = coParcelTaxData?.landSquareFeet || companionSizes.landSf;
+  const lotNeeded = !run?.manualLandSqFt && !isLoadingPinLookup;
   const { data: mappedLot } = useLotArea(pinLookupData?.pin, lotNeeded && !countyLot);
   const { data: companionMappedLot } = useLotArea(coParcelPin, lotNeeded && !companionLot && !!(coParcelTaxData || coParcelLookupData));
   const potential = developmentPotential({
     entered: { landSf: run?.manualLandSqFt, buildingSf: run?.manualBuildingSqFt },
     subject: {
       landSf: countyLot, mappedLotSf: mappedLot, propertyClass: assessorClass,
-      buildingSf: propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf,
+      buildingSf: propertyTaxData?.buildingSquareFeet || subjectSizes.buildingSf,
     },
     companion: coParcelPin ? {
       landSf: companionLot, mappedLotSf: companionMappedLot,
       propertyClass: coParcelTaxData?.propertyClass || coParcelLookupData?.characteristicsData?.propertyClass,
-      buildingSf: coParcelTaxData?.buildingSquareFeet || coParcelLookupData?.commercialData?.bldgSf,
+      buildingSf: coParcelTaxData?.buildingSquareFeet || companionSizes.buildingSf,
     } : null,
     maxFar: zoningInfo?.maxFAR, lotAreaPerHome: zoningInfo?.minLotAreaPerUnit,
   });

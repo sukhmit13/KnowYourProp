@@ -56,7 +56,8 @@ export function restrictedPrecinct(list: any[], at: Lines, today: string): Preci
   return older ? { status: "unknown", olderOnly: true, since: day(older), name: `Ward ${Number(older.ward)}, precinct ${Number(older.precinct)}`, url: older.enacting_ordinance?.url } : { status: "no" };
 }
 
-async function precinctsAt(lat: number, lon: number): Promise<Lines> {
+const precinctsAt = (lat: number, lon: number) => remember("str-precincts-at", [lat.toFixed(6), lon.toFixed(6)], DAYS, () => readPrecinctsAt(lat, lon), (at) => !!at.from2025);
+async function readPrecinctsAt(lat: number, lon: number): Promise<Lines> {
   const found = await Promise.all((Object.keys(MAPS) as (keyof Lines)[]).map(async (map) => {
     const [hit] = await rows(MAPS[map], { $select: "ward,precinct", $where: `intersects(the_geom,'POINT(${lon} ${lat})')`, $limit: "1" });
     return [map, hit ? `${Number(hit.ward)}-${Number(hit.precinct)}` : null];
@@ -69,6 +70,9 @@ const buildings = () => remember("str-buildings", "list", DAYS, () => rows(BUILD
   $select: "address_number,street_direction,street_name,street_type,pin,association_cooperative_or_owner,signed_date", $limit: "50000",
 }), (list) => list.length > 1000);
 const precincts = () => remember("str-precincts", "list", DAYS, () => rows(PRECINCTS, { $limit: "5000" }), (list) => list.length > 100);
+
+/** Everything the rules need that does not depend on the parcel, so the page does not wait for it afterwards. */
+export const getShortTermRulesAhead = (lat: number, lon: number) => Promise.all([buildings(), precincts(), precinctsAt(lat, lon)]);
 
 async function check(source: string, dataset: string, run: () => Promise<Partial<AreaCheck> & { status: AreaCheck["status"] }>): Promise<AreaCheck> {
   const base = { source, sourceUrl: `${CITY}/d/${dataset}`, checkedAt: new Date().toISOString() };

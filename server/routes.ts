@@ -40,7 +40,8 @@ import {
 } from "./westTownTaxPilot";
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { NEIGHBORHOOD_NEWS_DAYS, hasCurrentNeighborhoodWindow } from "@shared/newsWindows";
-import { findPin, resolvePinFromAddress, getAssociatedAddresses, fetchProximityData } from "./pinResolver";
+import { findPin, resolvePinFromAddress, fetchProximityData } from "./pinResolver";
+import { getBuildingRecords, openReportAhead, startAhead } from "./startAhead";
 import { chicagoPin } from "./pinSearch";
 import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
@@ -48,7 +49,7 @@ import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
 import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares, resetDaycareCache } from "./ev-stations";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
-import { fetchBuildingRecords, fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
+import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
@@ -1387,6 +1388,8 @@ export async function registerRoutes(
     if (!email || (run.userId ?? "").toLowerCase() !== email.toLowerCase()) {
       return res.status(404).json({ message: "Run not found" });
     }
+
+    openReportAhead();
 
     // Auto-unlock for trial users who still have reports remaining
     const trialUser = req.user && typeof req.user.trialReportsRemaining === 'number' && req.user.trialReportsRemaining > 0;
@@ -5244,7 +5247,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const pins: string[] = Array.isArray(associatedPins) ? associatedPins.map(String) : [];
-      res.json(await fetchBuildingRecords(primaryAddress, pins, pins.length ? getAssociatedAddresses(primaryAddress, pins) : undefined));
+      res.json(await getBuildingRecords(primaryAddress, pins));
     } catch (error) {
       console.error('Error fetching combined permits/violations:', error);
       res.status(500).json({ message: "Failed to fetch combined permit/violation history" });
@@ -5880,6 +5883,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json(result);
       }
 
+      startAhead(address, lat, lon, pin);
       const result = await resolvePinFromAddress(
         address,
         typeof lat === 'number' ? lat : undefined,

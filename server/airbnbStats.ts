@@ -168,9 +168,18 @@ async function load(): Promise<Latest> {
 
 export const tooOld = (dataDate: string, now = Date.now()) => !(now - Date.parse(dataDate) <= MAX_FILE_AGE_DAYS * 86_400_000);
 
+// Kept in memory too, so only the first report of the day waits for the file or its download page.
+let current: Latest | null = null;
+const latestFile = async () => {
+  if (!current || Date.now() - Date.parse(current.checkedAt) >= 86_400_000) current = await remember("airbnb-latest-v2", "chicago", 1, load);
+  return current;
+};
+/** Asked for as a report opens, well before its rental section needs it. */
+export const getAirbnbAhead = latestFile;
+
 export async function getAirbnbStats(communityArea: string): Promise<AirbnbNeighborhoodStats | null> {
   // Looks for a new file once a day; the files are downloaded only when there is one.
-  const latest = await remember("airbnb-latest-v2", "chicago", 1, load).catch(async (error) => {
+  const latest = await latestFile().catch(async (error) => {
     const last = await getShared<Latest>("airbnb-latest-v2", "chicago", 60);
     if (!last) throw error;
     console.warn("[AIRBNB] Could not look for a new file; using the last one:", (error as Error).message);

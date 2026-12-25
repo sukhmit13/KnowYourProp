@@ -37,7 +37,8 @@ export const SHARED_PATHS: ReadonlySet<string> = new Set([...AREA, ...PROPERTY])
 const COMPLETE: Record<string, (body: any) => boolean> = {
   "/api/geocoding/lookup": (b) => !!b.zoning && !/unavailable/i.test(b.zoning) && !!b.officialAreas?.lot,
   "/api/pins/resolve": (b) => !!b.pin && !b.error,
-  "/api/permits-violations-combined": (b) => [b.permits, b.violations].every((p) => !!p && !p.apiError && !p.parseError),
+  "/api/permits-violations-combined": (b) => !!b.hearings && !!b.scofflaw
+    && [b.permits, b.violations].every((p) => !!p && !p.apiError && !p.parseError && !p.missedAddresses?.length),
 };
 export const isComplete = (path: string, body: any) => isFinished(body) && !body.error && (COMPLETE[path]?.(body) ?? true)
   && !/"status":"(unknown|unavailable|error|pending)"/.test(JSON.stringify(body));
@@ -72,6 +73,35 @@ export async function watched<T>(work: () => Promise<T>): Promise<{ value: T; al
   const watch = { failed: false };
   const value = await lookups.run(watch, work);
   return { value, allAnswered: !watch.failed };
+}
+
+/** Starts a lookup that will soon be needed. Its failures never count against the answer being worked out now. */
+export function getAhead(work: () => Promise<unknown>): void {
+  watched(work).catch((err) => console.warn("[ahead]", err?.message));
+}
+
+const RECENT_MS = 10 * 60 * 1000;
+const recents = new Map<string, { at: number; work: Promise<{ value: any; allAnswered: boolean }> }>();
+/** One lookup for everyone who needs it within ten minutes. Whoever joins also learns that a source failed, and a failed one is asked again. */
+export async function recent<T>(key: unknown, work: () => Promise<T>): Promise<T> {
+  const id = JSON.stringify(key);
+  let entry = recents.get(id);
+  if (!entry || Date.now() - entry.at >= RECENT_MS) {
+    const started = { at: Date.now(), work: watched(work) };
+    const forget = () => { if (recents.get(id) === started) recents.delete(id); };
+    started.work.then(({ allAnswered }) => { if (!allAnswered) forget(); }, forget);
+    recents.set(id, entry = started);
+    if (recents.size > 500) recents.delete(recents.keys().next().value!);
+  }
+  const outer = lookups.getStore();
+  try {
+    const { value, allAnswered } = await entry.work;
+    if (outer && !allAnswered) outer.failed = true;
+    return value;
+  } catch (err) {
+    if (outer) outer.failed = true;
+    throw err;
+  }
 }
 
 /** For work with its own backup source: a first try that failed only counts if the backup failed too. */

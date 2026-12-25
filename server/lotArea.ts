@@ -1,4 +1,5 @@
 import { askCounty } from "./askCounty";
+import { DEFAULT_DAYS, remember } from "./sharedCache";
 
 const CITY_LOTS = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1/query";
 
@@ -11,9 +12,14 @@ export function lotAreaFrom(body: any): number | null {
   return high / low > 1.02 ? null : Math.round(low);
 }
 
-export async function getLotArea(pin: string): Promise<number | null> {
+export function getLotArea(pin: string): Promise<number | null> {
+  const lot = pin.replace(/\D/g, "").slice(0, 10);
+  return remember("lot-area", lot, DEFAULT_DAYS, () => measureLot(lot));
+}
+
+async function measureLot(lot: string): Promise<number | null> {
   const response = await askCounty(`${CITY_LOTS}?${new URLSearchParams({
-    where: `PIN10='${pin.replace(/\D/g, "").slice(0, 10)}'`, outFields: "PIN10,SHAPE.AREA", returnGeometry: "false", f: "json",
+    where: `PIN10='${lot}'`, outFields: "PIN10,SHAPE.AREA", returnGeometry: "false", f: "json",
   })}`);
   if (!response.ok) throw new Error(`City parcel map answered ${response.status}`);
   const body = await response.json();
