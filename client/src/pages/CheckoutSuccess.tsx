@@ -58,7 +58,7 @@ export default function CheckoutSuccess() {
     }
     setIsCreating(true);
     try {
-      await register(customerEmail, password, data?.stripeCustomerId, data?.stripeSubscriptionId);
+      await register(customerEmail, password, isSubscription ? sessionId ?? undefined : undefined);
       setAccountCreated(true);
       trackEvent("account_created", {
         location: "checkout_success",
@@ -242,7 +242,7 @@ export default function CheckoutSuccess() {
                         Open Your Report →
                       </button>
                       <button
-                        onClick={() => navigate(`/report/${purchasedRunId}`)}
+                        onClick={() => navigate(`/report/${data?.shareKey}`)}
                         className="w-full border border-black text-black font-display text-xs uppercase tracking-widest px-8 py-2.5 hover:bg-gray-50 transition-colors"
                         data-testid="button-view-report"
                       >
@@ -251,7 +251,7 @@ export default function CheckoutSuccess() {
                     </>
                   ) : (
                     <button
-                      onClick={() => navigate(`/report/${purchasedRunId}`)}
+                      onClick={() => navigate(`/report/${data?.shareKey}`)}
                       className="w-full bg-black text-white font-display text-sm uppercase tracking-widest px-8 py-3 hover:bg-gray-800 transition-colors"
                       data-testid="button-view-report"
                     >

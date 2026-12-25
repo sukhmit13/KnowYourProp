@@ -17,7 +17,7 @@ interface AuthContextValue {
   isSubscriber: boolean;
   isSingleReport: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, stripeCustomerId?: string, stripeSubscriptionId?: string, plan?: string) => Promise<void>;
+  register: (email: string, password: string, checkoutSessionId?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -105,8 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     storeAuth(data);
   };
 
-  const register = async (email: string, password: string, stripeCustomerId?: string, stripeSubscriptionId?: string, plan?: string) => {
-    const res = await apiRequest("POST", "/api/auth/register", { email, password, stripeCustomerId, stripeSubscriptionId, plan });
+  const register = async (email: string, password: string, checkoutSessionId?: string) => {
+    const res = await apiRequest("POST", "/api/auth/register", { email, password, checkoutSessionId });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Registration failed.");
     storeAuth(data);

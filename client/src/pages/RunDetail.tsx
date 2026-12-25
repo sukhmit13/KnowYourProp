@@ -19,7 +19,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -1246,6 +1246,7 @@ export default function RunDetail() {
   const [match, params] = useRoute("/run/:id");
   const [reportMatch, reportParams] = useRoute("/report/:id");
   const isStandaloneReport = reportMatch;
+  const shareKey = reportMatch ? reportParams?.id ?? null : null;
   const id = match && params?.id
     ? parseInt(params.id)
     : reportMatch && reportParams?.id
@@ -1650,7 +1651,7 @@ export default function RunDetail() {
   const setIsHmdaBuyerOpen = useCallback((v: boolean) => setSectionOpen('hmdaBuyer', v), [setSectionOpen]);
 
   const { data: regularRun, isLoading: isRegularRunLoading } = useRun(isStandaloneReport ? null : id);
-  const { data: publicRun, isLoading: isPublicRunLoading } = usePublicRun(isStandaloneReport ? id : null);
+  const { data: publicRun, isLoading: isPublicRunLoading } = usePublicRun(shareKey);
   const storedRun = isStandaloneReport ? publicRun : regularRun;
   // Restore only an explicitly encoded unit from the saved, same-building listing.
   // The corrected address is used consistently by the heading and all lookups.
@@ -1663,7 +1664,7 @@ export default function RunDetail() {
     setPinSubmission({ runKey: pinRunKey, pin });
   }, [pinRunKey]);
   const isRunLoading = isStandaloneReport ? isPublicRunLoading : isRegularRunLoading;
-  const { data: listingData } = useListingData(run?.id);
+  const { data: listingData } = useListingData(run ? shareKey ?? run.id : null);
   const { isSubscriber, user: authUser, isLoading: isAuthLoading } = useAuth();
   const isReportUnlocked = isSubscriber || !!run?.purchasedAt;
   const { data: listingSnapshot, isFetched: listingSnapshotFetched, isError: isListingSnapshotError, error: listingSnapshotError, refetch: retryListingSnapshot } = useListingSnapshot(run?.id, !isAuthLoading && !!authUser && !isStandaloneReport);
@@ -1854,7 +1855,7 @@ export default function RunDetail() {
     const exactMatch = uses.find((u: any) => norm(u.name) === normalizedStored);
     if (exactMatch) {
       setSelectedProjectType(exactMatch.name);
-      updateProjectType.mutate({ id: run.id, projectType: exactMatch.name });
+      if (!isStandaloneReport) updateProjectType.mutate({ id: run.id, projectType: exactMatch.name });
       return;
     }
     // Word-overlap fallback
@@ -1868,7 +1869,7 @@ export default function RunDetail() {
     }
     if (best && bestScore > 0) {
       setSelectedProjectType(best.name);
-      updateProjectType.mutate({ id: run.id, projectType: best.name });
+      if (!isStandaloneReport) updateProjectType.mutate({ id: run.id, projectType: best.name });
     }
   }, [businessUsesData, run?.lastProjectType, run?.id]);
 
@@ -1991,7 +1992,7 @@ export default function RunDetail() {
     // Reset places search — must wait for concept confirmation
     setPlacesConfirmed(false);
     setConfirmedFreeform(null);
-    if (id) {
+    if (id && !isStandaloneReport) {
       updateProjectType.mutate({ id, projectType });
     }
     // Show drill-down prompt for types that benefit from more specificity
@@ -2009,7 +2010,7 @@ export default function RunDetail() {
   const handleDrillDownSubmit = () => {
     if (!id || !run) return;
     const description = drillDownText.trim() || null;
-    updateFunnelAnswers.mutate({
+    if (!isStandaloneReport) updateFunnelAnswers.mutate({
       id: run.id,
       answers: {
         role: (run as any).lastRole ?? null,
@@ -2049,7 +2050,7 @@ export default function RunDetail() {
     try {
       await fetch(`/api/runs/${id}/report-context`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
         credentials: 'include',
         body: JSON.stringify({
           projectType: selectedProjectType,
@@ -3716,7 +3717,7 @@ export default function RunDetail() {
     insightPrintInFlightRef.current = true;
     try {
       let html: string | undefined;
-      const cachedRes = await fetch(`/api/runs/${id}/insight-report`, { credentials: 'include' });
+      const cachedRes = await fetch(`/api/runs/${shareKey ?? id}/insight-report`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
       if (cachedRes.ok) {
         const data = await cachedRes.json();
         html = data?.html || data?.content?.html;
@@ -3726,7 +3727,7 @@ export default function RunDetail() {
           title: "Generating Project Insight…",
           description: "This takes about 30–60 seconds. Printing will start automatically when it's ready.",
         });
-        const genRes = await fetch(`/api/runs/${id}/insight-report/generate`, { method: 'POST', credentials: 'include' });
+        const genRes = await fetch(`/api/runs/${shareKey ?? id}/insight-report/generate`, { method: 'POST', credentials: 'include', headers: listingSnapshotAuthHeaders() });
         if (!genRes.ok) {
           const err = await genRes.json().catch(() => ({}));
           throw new Error(err?.error || `Insight generation failed (${genRes.status})`);
@@ -3934,7 +3935,7 @@ export default function RunDetail() {
     enabled: !!run?.id && !isRunLoading && !professionalSourcesLoading,
     queryFn: async ({ signal }) => {
       const token = localStorage.getItem("kyp_auth_token");
-      const response = await fetch(`${isStandaloneReport ? "/api/public/run" : "/api/runs"}/${run!.id}/professional-record`, {
+      const response = await fetch(`${isStandaloneReport ? "/api/public/run" : "/api/runs"}/${shareKey ?? run!.id}/professional-record`, {
         method: "POST", credentials: "include", signal,
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(professionalSources),
@@ -3965,6 +3966,18 @@ export default function RunDetail() {
           </div>
           <Skeleton className="h-64" />
         </main>
+      </div>
+    );
+  }
+
+  if (!isRunLoading && !run && isStandaloneReport) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center" data-testid="report-link-unavailable">
+        <h1 className="font-display text-2xl">This report link isn't available</h1>
+        <p className="font-body text-sm text-muted-foreground max-w-md">
+          It may have expired or be an older link. Ask the person who sent it for a new one. If this is your report, sign in and open it from your account.
+        </p>
+        <Button onClick={() => navigateTo('/')}>Go to KnowYourProp</Button>
       </div>
     );
   }
@@ -4750,7 +4763,11 @@ export default function RunDetail() {
         {isStandaloneReport ? (
           <div className="flex items-center justify-between px-4 md:px-6 py-3 border-b border-border no-print">
             <span className="font-jbmono text-sm font-bold tracking-widest uppercase">KNOW YOUR PROPERTY</span>
-            <span className="text-xs font-body text-muted-foreground uppercase tracking-widest">Property Report</span>
+            <span className="text-xs font-body text-muted-foreground uppercase tracking-widest">
+              {(run as any)?.linkExpiresAt
+                ? `Shared report · link works until ${new Date((run as any).linkExpiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+                : "Property Report"}
+            </span>
           </div>
         ) : (
           <div className="md:hidden flex items-center justify-between p-4 border-b border-border no-print">
@@ -4859,15 +4876,23 @@ export default function RunDetail() {
                     variant="outline"
                     onClick={() => {
                       if (!run?.id) return;
-                      const shareUrl = `${window.location.origin}/report/${run.id}`;
-                      navigator.clipboard.writeText(shareUrl).then(() => {
+                      const shareUrl = shareKey
+                        ? Promise.resolve(window.location.href)
+                        : fetch(`/api/runs/${run.id}/share-link`, { credentials: 'include', headers: listingSnapshotAuthHeaders() })
+                            .then(async res => {
+                              const body = await res.json().catch(() => ({}));
+                              if (!res.ok) throw new Error(body.message || "Please try again.");
+                              return body;
+                            })
+                            .then(({ path }) => `${window.location.origin}${path}`);
+                      shareUrl.then(url => navigator.clipboard.writeText(url)).then(() => {
                         trackEvent("report_shared", { method: "copy_link" });
                         toast({
                           title: "Link copied to clipboard!",
-                          description: "Anyone with this link can view this report.",
+                          description: "Anyone with this link can view this report for 30 days. The PDF and insight report aren't included.",
                         });
-                      }).catch(() => {
-                        toast({ title: "Could not copy link", description: "Please copy the URL manually.", variant: "destructive" });
+                      }).catch((err: any) => {
+                        toast({ title: "Could not create a share link", description: err?.message || "Please try again.", variant: "destructive" });
                       });
                     }}
                     className="flex items-center gap-2 no-print border-[#ddd4c6] text-[#565651] hover:bg-[#f5f3ef] hover:border-[#141414] hover:text-[#141414]"
@@ -15156,10 +15181,11 @@ export default function RunDetail() {
           </div>{/* /kyp-acc */}
 
           {/* Step 5 — Generate Insight Report moved to the bottom */}
-          {isReportUnlocked && run?.id && (
+          {isReportUnlocked && run?.id && (run as any).insightAccess !== false && (
             <div className="kyp-gen" id="insight-report-section" data-testid="gen-insight">
                   <InsightReportSection
                     runId={run.id}
+                    accessKey={shareKey ?? run.id}
                     canAccess={isReportUnlocked}
                     currentProjectType={selectedProjectType || (run as any)?.lastProjectType || null}
                     projectTypeComplete={!!(selectedProjectType || (run as any)?.lastProjectType)}
@@ -15216,7 +15242,7 @@ export default function RunDetail() {
           onComplete={(answers) => {
             setShowFunnelEdit(false);
             if (!answers) return;
-            updateFunnelAnswers.mutate({ id: run.id, answers });
+            if (!isStandaloneReport) updateFunnelAnswers.mutate({ id: run.id, answers });
             if (answers.projectType) {
               setSelectedProjectType(answers.projectType);
             }

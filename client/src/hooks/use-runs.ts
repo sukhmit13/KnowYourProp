@@ -50,14 +50,15 @@ export function useRun(id: number | null) {
   });
 }
 
-export function usePublicRun(id: number | null) {
+/** shareKey is the signed part of a /report/... link, e.g. "123-AbC…". */
+export function usePublicRun(shareKey: string | null) {
   return useQuery({
-    queryKey: ['/api/public/run', id],
-    enabled: !!id,
+    queryKey: ['/api/public/run', shareKey],
+    enabled: !!shareKey,
     queryFn: async () => {
-      if (!id) return null;
-      const res = await fetch(`/api/public/run/${id}`);
-      if (res.status === 404 || res.status === 403) return null;
+      if (!shareKey) return null;
+      const res = await fetch(`/api/public/run/${encodeURIComponent(shareKey)}`);
+      if ([403, 404, 410].includes(res.status)) return null;
       if (!res.ok) throw new Error('Failed to fetch report');
       return res.json();
     },
@@ -150,6 +151,7 @@ export function useToggleFavorite() {
     mutationFn: async (id: number) => {
       const res = await fetch(`/api/runs/${id}/favorite`, { 
         method: 'PATCH', 
+        headers: listingSnapshotAuthHeaders(),
         credentials: "include" 
       });
       if (!res.ok) throw new Error('Failed to toggle favorite');
@@ -190,7 +192,7 @@ export function useUpdateProjectType() {
     mutationFn: async ({ id, projectType }: { id: number; projectType: string | null }) => {
       const res = await fetch(`/api/runs/${id}/project-type`, { 
         method: 'PATCH', 
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
         body: JSON.stringify({ projectType }),
         credentials: "include" 
       });
@@ -218,7 +220,7 @@ export function useUpdateFunnelAnswers() {
     mutationFn: async ({ id, answers }: { id: number; answers: FunnelAnswers }) => {
       const res = await fetch(`/api/runs/${id}/funnel-answers`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
         body: JSON.stringify(answers),
         credentials: "include",
       });
@@ -4002,12 +4004,13 @@ export function useTrafficCount(lat: number | null | undefined, lon: number | nu
   });
 }
 
-export function useListingData(runId: number | null | undefined) {
+/** Pass the report number for the owner, or the signed share key on a shared report. */
+export function useListingData(runId: number | string | null | undefined) {
   return useQuery<any>({
     queryKey: ['/api/runs', runId, 'listing-data'],
     enabled: !!runId,
     queryFn: async () => {
-      const res = await fetch(`/api/runs/${runId}/listing-data`, { credentials: 'include' });
+      const res = await fetch(`/api/runs/${runId}/listing-data`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch listing data');
       const data = await res.json();
       // Don't treat null as a permanent result — throw so React Query retries
@@ -4027,7 +4030,7 @@ export function useListingData(runId: number | null | undefined) {
 
 // Listing Snapshot — cached AI web-search lookup of the active listing (on-demand).
 // Sends the bearer token too: iframe contexts can block session cookies.
-function listingSnapshotAuthHeaders(): Record<string, string> {
+export function listingSnapshotAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem('kyp_auth_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

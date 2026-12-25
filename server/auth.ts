@@ -11,6 +11,20 @@ import { users } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
 import { notifyTeamLogin } from "./loginAlerts";
 import { isTeamAccount } from "./teamAccounts";
+import { paidSubscriptionFrom, type PaidSubscription } from "./subscriptionAccess";
+
+async function subscriptionInUse(subscriptionId: string): Promise<boolean> {
+  const [holder] = await db.select({ id: users.id }).from(users).where(eq(users.stripeSubscriptionId, subscriptionId)).limit(1);
+  return !!holder;
+}
+
+/** Someone who already had an account and then subscribed: turn their plan on once Stripe confirms payment. */
+export async function activateSubscription(paid: PaidSubscription): Promise<void> {
+  if (!paid.email || await subscriptionInUse(paid.subscriptionId)) return;
+  await db.update(users)
+    .set({ plan: "subscriber", stripeCustomerId: paid.customerId, stripeSubscriptionId: paid.subscriptionId })
+    .where(sql`LOWER(${users.email}) = ${paid.email}`);
+}
 
 // Single-session tokens: a fresh random token is generated and stored on the
 // user row at every login/registration. Only the most recent token resolves,
@@ -228,7 +242,7 @@ export function setupAuth(app: Express) {
 export function registerAuthRoutes(app: Express) {
   // Register
   app.post("/api/auth/register", async (req: Request, res: Response) => {
-    const { email, password, stripeCustomerId, stripeSubscriptionId, plan: requestedPlan } = req.body;
+    const { email, password, checkoutSessionId } = req.body;
     if (!email || !password) return res.status(400).json({ error: "Email and password are required." });
     if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
 
@@ -237,19 +251,21 @@ export function registerAuthRoutes(app: Express) {
       if (existing) return res.status(409).json({ error: "An account with that email already exists." });
 
       const passwordHash = await bcrypt.hash(password, 12);
-      const allowedPlans = ["free", "single_report", "subscriber"];
-      const plan = stripeSubscriptionId
-        ? "subscriber"
-        : allowedPlans.includes(requestedPlan)
-          ? requestedPlan
-          : "free";
+      // Never trust a plan sent by the browser: a paid plan needs a Stripe checkout that Stripe confirms.
+      let paid: PaidSubscription | null = null;
+      if (checkoutSessionId) {
+        const { getUncachableStripeClient } = await import("./stripeClient");
+        paid = await paidSubscriptionFrom(await getUncachableStripeClient(), checkoutSessionId);
+        if (paid && (paid.email !== email.toLowerCase() || await subscriptionInUse(paid.subscriptionId))) paid = null;
+      }
+      const plan = paid ? "subscriber" : "free";
 
       const [newUser] = await db.insert(users).values({
         email: email.toLowerCase(),
         passwordHash,
         plan,
-        stripeCustomerId: stripeCustomerId || null,
-        stripeSubscriptionId: stripeSubscriptionId || null,
+        stripeCustomerId: paid?.customerId ?? null,
+        stripeSubscriptionId: paid?.subscriptionId ?? null,
       }).returning();
 
       req.login(

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { useGeocodeLookup, useCreateRun, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
+import { listingSnapshotAuthHeaders, useGeocodeLookup, useCreateRun, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -533,7 +533,7 @@ export default function Home() {
                 const fa = JSON.parse(funnelRaw);
                 await fetch(`/api/runs/${run.id}/funnel-answers`, {
                   method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
                   body: JSON.stringify({
                     role: fa.role || null,
                     transactionType: fa.transactionType || null,
@@ -551,7 +551,7 @@ export default function Home() {
             try {
               await fetch(`/api/runs/${run.id}/manual-property`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
                 body: JSON.stringify({
                   manualBuildingSqFt: buildingSqFt || null,
                   manualLandSqFt: landSqFt || null,
@@ -603,7 +603,7 @@ export default function Home() {
             const fa = JSON.parse(funnelRaw);
             await fetch(`/api/runs/${run.id}/funnel-answers`, {
               method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
               body: JSON.stringify({
                 role: fa.role || null,
                 transactionType: fa.transactionType || null,
