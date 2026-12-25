@@ -2,11 +2,12 @@ import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { latestReportPath } from "@/lib/latestReport";
 import { Logo } from "@/components/Logo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 export function LandingHeader() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { user, login, register, logout } = useAuth();
   const { toast } = useToast();
 
@@ -38,24 +39,9 @@ export function LandingHeader() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showAuthPanel]);
 
+  // The home page opens the last report itself, and keeps an address that is waiting to run.
   const redirectAfterSignIn = async () => {
-    try {
-      // Account-level recency: always open the newest search on the account,
-      // regardless of which device it was made from.
-      const res = await fetch("/api/runs", { credentials: "include" });
-      if (!res.ok) { setLocation("/"); return; }
-      const runs = await res.json();
-      if (Array.isArray(runs) && runs.length > 0) {
-        const sorted = runs.slice().sort((a: any, b: any) =>
-          new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-        );
-        setLocation(`/run/${sorted[0].id}`);
-      } else {
-        setLocation("/");
-      }
-    } catch {
-      setLocation("/");
-    }
+    if (location !== "/") setLocation((await latestReportPath()) ?? "/");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {

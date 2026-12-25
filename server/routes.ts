@@ -1469,20 +1469,18 @@ export async function registerRoutes(
   }
 
   app.delete(api.runs.delete.path, async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-    const run = await storage.getRun(id);
-    if (!req.user || !run || (run.userId ?? "").toLowerCase() !== req.user.email.toLowerCase()) {
-      return res.status(404).json({ message: "Run not found" });
-    }
-    await storage.deleteRun(id);
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
+    await storage.deleteRun(owned.id);
     res.status(204).send();
   });
 
   // Delete all runs
   app.delete('/api/runs', async (req, res) => {
     try {
-      const userId = req.user?.email;
+      const bearer = req.headers.authorization?.startsWith("Bearer ")
+        ? await resolveUserFromToken(req.headers.authorization.slice(7).trim()) : null;
+      const userId = req.user?.email ?? bearer?.email;
       if (!userId) return res.status(401).json({ message: 'Not authenticated' });
       await storage.deleteAllRuns(userId);
       res.status(204).send();

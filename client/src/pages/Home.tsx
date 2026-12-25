@@ -18,6 +18,7 @@ import HomeReportBackdrop from "@/components/HomeReportBackdrop";
 import { LandingHeader } from "@/components/LandingHeader";
 import { Logo } from "@/components/Logo";
 import { CloserSearchBar } from "@/components/CloserSearchBar";
+import { latestReportPath } from "@/lib/latestReport";
 import { trackEvent } from "@/lib/analytics";
 import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
@@ -350,21 +351,12 @@ export default function Home() {
   const [paywallSigningIn, setPaywallSigningIn] = useState(false);
   const { user, login, isLoading: isAuthLoading } = useAuth();
 
-  const redirectToMostRecentRun = async () => {
-    try {
-      const res = await fetch('/api/runs', { credentials: 'include' });
-      if (!res.ok) return;
-      const runs = await res.json();
-      if (!Array.isArray(runs) || runs.length === 0) return;
-      // Account-level recency: always open the newest search on the account,
-      // regardless of which device it was made from (no device-local override).
-      const sorted = runs.slice().sort((a: any, b: any) =>
-        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-      );
-      setLocation(`/run/${sorted[0].id}`);
-    } catch {
-    }
-  };
+  // Until we know whether a signed-in user has a report to open, the address page must not show.
+  const [noReportToOpen, setNoReportToOpen] = useState(false);
+  const [signedInBefore] = useState(() => {
+    try { return !!localStorage.getItem("kyp_auth_token") || window.location.hash.includes("oauth_token="); } catch { return false; }
+  });
+  const openingReport = isAuthLoading ? signedInBefore : !!user && !noReportToOpen;
 
   const [_, setLocation] = useLocation();
   const suggestionsRef = useRef<HTMLDivElement>(null);
@@ -421,9 +413,16 @@ export default function Home() {
   // the preview page or a paywall sign-in) — otherwise this redirect races the
   // run creation and strands the user on an old report.
   useEffect(() => {
-    if (!isAuthLoading && user && !pendingRunAddress && !sessionStorage.getItem('pendingAddress')) {
-      redirectToMostRecentRun();
-    }
+    if (isAuthLoading) return;
+    if (!user) { setNoReportToOpen(false); return; }
+    if (pendingRunAddress || sessionStorage.getItem('pendingAddress')) { setNoReportToOpen(true); return; }
+    let left = false;
+    latestReportPath().then((path) => {
+      if (left) return;
+      if (path) setLocation(path, { replace: true });
+      else setNoReportToOpen(true);
+    });
+    return () => { left = true; };
   }, [isAuthLoading, user?.id]);
 
   useEffect(() => {
@@ -448,9 +447,6 @@ export default function Home() {
       setPaywallEmail("");
       setPaywallPassword("");
       setShowPaywall(false);
-      if (!pendingRunAddress) {
-        await redirectToMostRecentRun();
-      }
     } catch (err: any) {
       toast({ title: err.message || "Sign in failed.", variant: "destructive" });
     } finally {
@@ -731,7 +727,7 @@ export default function Home() {
       window.removeEventListener('resize', apply);
       cancelAnimationFrame(rafId);
     };
-  }, [isPaid, isAuthLoading]);
+  }, [isPaid, isAuthLoading, openingReport]);
 
   const searchSection = (
     <>
@@ -875,6 +871,15 @@ export default function Home() {
       )}
     </>
   );
+
+  if (openingReport) {
+    return (
+      <div className="flex min-h-screen items-center justify-center gap-3 bg-background" role="status" data-testid="opening-latest-report">
+        <Loader2 className="h-5 w-5 animate-spin text-[#2b3a9e]" />
+        <span className="text-sm text-muted-foreground">Opening your latest report…</span>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col min-h-screen bg-background">

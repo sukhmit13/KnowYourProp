@@ -20,19 +20,19 @@ import { hasTaxBillEvidence, hasParcelDetailEvidence } from "@shared/countyRecor
 // RUNS HOOKS
 // ============================================
 
-export function useRuns() {
-  return useQuery({
-    queryKey: [api.runs.list.path],
-    queryFn: async () => {
-      const token = localStorage.getItem("kyp_auth_token");
-      const res = await fetch(api.runs.list.path, {
-        credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error('Failed to fetch runs');
-      return api.runs.list.responses[200].parse(await res.json());
-    },
+export async function fetchRuns() {
+  // Send the bearer token too: without it, a browser that blocks the cookie gets an empty list.
+  const token = localStorage.getItem("kyp_auth_token");
+  const res = await fetch(api.runs.list.path, {
+    credentials: "include",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (!res.ok) throw new Error('Failed to fetch runs');
+  return api.runs.list.responses[200].parse(await res.json());
+}
+
+export function useRuns() {
+  return useQuery({ queryKey: [api.runs.list.path], queryFn: fetchRuns });
 }
 
 export function useRun(id: number | null) {
@@ -110,7 +110,7 @@ export function useDeleteRun() {
   return useMutation({
     mutationFn: async (id: number) => {
       const url = buildUrl(api.runs.delete.path, { id });
-      const res = await fetch(url, { method: api.runs.delete.method, credentials: "include" });
+      const res = await fetch(url, { method: api.runs.delete.method, credentials: "include", headers: listingSnapshotAuthHeaders() });
       if (!res.ok) throw new Error('Failed to delete run');
     },
     onSuccess: () => {
@@ -129,7 +129,7 @@ export function useDeleteAllRuns() {
 
   return useMutation({
     mutationFn: async () => {
-      const res = await fetch('/api/runs', { method: 'DELETE', credentials: "include" });
+      const res = await fetch('/api/runs', { method: 'DELETE', credentials: "include", headers: listingSnapshotAuthHeaders() });
       if (!res.ok) throw new Error('Failed to delete all runs');
     },
     onSuccess: () => {

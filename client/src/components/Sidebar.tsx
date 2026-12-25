@@ -140,13 +140,12 @@ export function Sidebar() {
 
   const confirmDelete = () => {
     if (runToDelete) {
-      deleteRun.mutate(runToDelete.id);
+      // Leave once it is deleted: the home page opens the newest report that is left.
+      const wasOpen = isRunActive(runToDelete.id);
+      deleteRun.mutate(runToDelete.id, { onSuccess: () => { if (wasOpen) setLocation('/'); } });
       // Remove from compare basket if it's in there
       if (isInCompare(runToDelete.id)) {
         removeFromCompare(runToDelete.id);
-      }
-      if (isRunActive(runToDelete.id)) {
-        setLocation('/');
       }
     }
     setDeleteDialogOpen(false);
@@ -154,9 +153,8 @@ export function Sidebar() {
   };
 
   const confirmClearAll = () => {
-    deleteAllRuns.mutate();
+    deleteAllRuns.mutate(undefined, { onSuccess: () => setLocation('/') });
     clearCompare(); // Clear compare basket when all runs are deleted
-    setLocation('/');
     setClearAllDialogOpen(false);
   };
 

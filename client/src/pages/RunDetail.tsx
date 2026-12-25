@@ -1455,7 +1455,7 @@ export default function RunDetail() {
   const isHmdaBuyerOpen = sectionStates.hmdaBuyer;
   const setIsHmdaBuyerOpen = useCallback((v: boolean) => setSectionOpen('hmdaBuyer', v), [setSectionOpen]);
 
-  const { data: regularRun, isLoading: isRegularRunLoading } = useRun(isStandaloneReport ? null : id);
+  const { data: regularRun, isLoading: isRegularRunLoading, isError: isRunError, isFetching: isRunFetching, refetch: retryRun } = useRun(isStandaloneReport ? null : id);
   const { data: publicRun, isLoading: isPublicRunLoading } = usePublicRun(shareKey);
   const storedRun = isStandaloneReport ? publicRun : regularRun;
   // Restore only an explicitly encoded unit from the saved, same-building listing.
@@ -1734,7 +1734,12 @@ export default function RunDetail() {
   // Toast hook for notifications
   const { toast } = useToast();
 
-  const [, navigateTo] = useLocation();
+  const [currentPath, navigateTo] = useLocation();
+  // Only a report that is not there sends people home. Leaving for another page, or a failed request, must not.
+  const reportMissing = currentPath.startsWith('/run/') && !isRegularRunLoading && !isRunError && !regularRun;
+  useEffect(() => {
+    if (reportMissing) navigateTo('/', { replace: true });
+  }, [reportMissing]);
 
   // Single report purchase — navigate to on-site checkout page
   const purchaseMutation = useMutation({
@@ -3716,9 +3721,15 @@ export default function RunDetail() {
     );
   }
 
-  if (!isRunLoading && !run) {
-    navigateTo('/');
-    return null;
+  if (!run) {
+    if (!isRunError) return null;
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center" data-testid="report-load-failed">
+        <h1 className="font-display text-2xl">This report didn't load</h1>
+        <p className="font-body text-sm text-muted-foreground max-w-md">Your report is saved. Please try again in a moment.</p>
+        <Button onClick={() => retryRun()} disabled={isRunFetching}>Try again</Button>
+      </div>
+    );
   }
 
   // Pre-compute address-scoped business license groups outside JSX to avoid
