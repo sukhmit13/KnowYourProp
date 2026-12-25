@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rollUp } from "../shared/professionalRollUp";
+import { permitPeople, rollUp } from "../shared/professionalRollUp";
 import { normalizeProName } from "../shared/normalizeProName";
 import { fetchPermitHistory } from "./permits";
 test("successful empty histories are available, not partial", () => {
@@ -186,4 +186,15 @@ test("a source still loading is pending, never empty or failed", () => {
   const rec = rollUp({ permitData: { permits: [] }, pending: ["zoning", "taxAppeals", "recorder"] });
   assert.deepEqual(Object.fromEntries(Object.entries(rec.sourceCoverage).map(([k, v]) => [k, v.status])),
     { permits: "available", zoning: "pending", zba: "pending", taxAppeals: "pending", assessorAppeals: "pending", recorder: "pending" });
+});
+test("the permit list and the record name the same people, including on older saved reports", () => {
+  const permits = [
+    { permitNumber: "1", issueDate: "2024-01-01", ownerName: "Jo Owner", contacts: [{ name: "FIRST ARCH", type: "ARCHITECT" }, { name: "SECOND ENG", type: "STRUCTURAL ENGINEER" }, { name: "A CO", type: "EXPEDITOR" }, { name: "B CO", type: "EXPEDITOR" }] },
+    { permitNumber: "2", issueDate: "2010-01-01", contacts: [{ name: "JO OWNER", type: "ONLY APPLICANT" }] },
+    { permitNumber: "3", issueDate: "2009-01-01", contractors: [{ name: "Old Mason Inc", type: "Masonry Contractor" }], architectName: "OLD ARCH", expediterName: "OLD EXP" },
+  ];
+  const listed = Array.from(new Set(permitPeople(permits).flat().map(p => p.name.toUpperCase()))).sort();
+  assert.deepEqual(listed, ["A CO", "B CO", "FIRST ARCH", "OLD ARCH", "OLD EXP", "OLD MASON INC", "SECOND ENG"]);
+  const record = rollUp({ permitData: { permits, olderPermits: [] } } as any);
+  assert.deepEqual(record.groups.flatMap(g => g.entries.map(e => e.name.toUpperCase())).sort(), listed);
 });

@@ -16,7 +16,8 @@ import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicen
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
 import type { ProfessionalRecord } from "@shared/professionalRecord";
-import { rollUp } from "@shared/professionalRollUp";
+import { permitPeople, rollUp, titleCase } from "@shared/professionalRollUp";
+import type { ContactKind } from "@shared/permitContacts";
 import { OwnershipTitleSection, deriveSaleHistory } from "@/components/report/OwnershipTitleSection";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { debtTimelineAttemptKey, titleDocumentsPending } from "@/lib/debtTimelineState";
@@ -3502,51 +3503,22 @@ export default function RunDetail() {
     const stoppedCount = decorated.filter(p => p.city.tone === 'stopped').length;
     const sumCost = (arr: any[]) => arr.reduce((s, p) => s + (p.estimatedCost || 0), 0);
 
-    // Professionals — aggregate EVERY firm across all permits, deduped by normalized name
-    const norm = (n: string) => {
-      const toks = (n || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-      const SUF = ['INC', 'LLC', 'LTD', 'CO', 'CORP', 'CORPORATION', 'COMPANY', 'INCORPORATED', 'PC', 'PLLC', 'LP', 'LLP', 'NFP', 'GROUP'];
-      while (toks.length > 1 && SUF.includes(toks[toks.length - 1])) toks.pop();
-      return toks.join(' ');
-    };
-    const titleCase = (s: string) => (s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-    type Pro = { name: string; role: string; isDesign: boolean; permitIds: Set<string>; value: number; latestYear: number; latestTime: number; era: 'current' | 'prior' | null; scope: string; key: string };
+    // One entry per firm and kind of work, from the same reading of the permits as the Professional Record.
+    type Pro = { name: string; role: string; kind: ContactKind; permitIds: Set<string>; value: number; latestYear: number; latestTime: number; era: 'current' | 'prior' | null; key: string };
     const proMap = new Map<string, Pro>();
-    const addPro = (name: string | null, roleRaw: string, p: any) => {
-      if (!name || !name.trim()) return;
-      // skip owner-as-architect duplicates (existing convention)
-      if ((p.ownerName || '').toUpperCase().trim() === name.toUpperCase().trim() && roleRaw.toUpperCase().includes('ARCHITECT')) return;
-      const key = norm(name);
-      if (!key) return;
-      const isDesign = /ARCHITECT|ENGINEER/i.test(roleRaw);
-      const t = new Date(p.issueDate).getTime();
-      const yr = new Date(p.issueDate).getFullYear();
-      const existing = proMap.get(key);
-      if (!existing) {
-        proMap.set(key, {
-          name: titleCase(name), role: titleCase(roleRaw), isDesign,
-          permitIds: new Set([p.id || p.permitNumber || p.issueDate]),
-          value: p.estimatedCost || 0, latestYear: yr, latestTime: t,
-          era: p.era, scope: (p.workDescription || p.permitType || '').toLowerCase(), key,
-        });
-      } else {
-        const pid = p.id || p.permitNumber || p.issueDate;
-        if (!existing.permitIds.has(pid)) {
-          existing.permitIds.add(pid);
-          existing.value += p.estimatedCost || 0;
-        }
-        if (t > existing.latestTime) {
-          existing.latestTime = t; existing.latestYear = yr; existing.era = p.era;
-          existing.scope = (p.workDescription || p.permitType || '').toLowerCase();
-          existing.role = titleCase(roleRaw); existing.isDesign = isDesign;
+    permitPeople(decorated).forEach((people, i) => {
+      const p = decorated[i], id = p.id || p.permitNumber || p.issueDate;
+      for (const { kind, name, key: firm, role } of people) {
+        const key = `${kind}:${firm}`, found = proMap.get(key);
+        // Permits come newest first, so the first one met is the latest.
+        if (!found) proMap.set(key, { name: titleCase(name), role, kind, permitIds: new Set([id]), value: p.estimatedCost || 0,
+          latestYear: new Date(p.issueDate).getFullYear(), latestTime: new Date(p.issueDate).getTime(), era: p.era, key });
+        else {
+          if (!found.permitIds.has(id)) { found.permitIds.add(id); found.value += p.estimatedCost || 0; }
+          if (!found.role.split(' · ').includes(role)) found.role += ` · ${role}`;
         }
       }
-    };
-    for (const p of decorated) {
-      if (p.architectName) addPro(p.architectName, p.architectType === 'Self-Certified' ? 'Architect' : 'Architect', p);
-      if (Array.isArray(p.contractors)) for (const c of p.contractors) addPro(c.name, c.type || 'Contractor', p);
-      if (p.expediterName) addPro(p.expediterName, 'Permit Expediter', p);
-    }
+    });
     const professionals = Array.from(proMap.values()).sort((a, b) =>
       b.latestYear - a.latestYear || b.permitIds.size - a.permitIds.size || b.value - a.value
     );
@@ -9410,8 +9382,7 @@ export default function RunDetail() {
                     <div>
                     {dobDerived.professionals.map((pro, pi) => {
                       const enr = dobEnrichFor(pro.name);
-                      const isExpediter = /EXPEDIT/i.test(pro.role);
-                      const rankingView = pro.isDesign ? 'architect-rankings' : isExpediter ? 'expeditor-rankings' : 'gc-rankings';
+                      const rankingView = pro.kind === 'design' ? 'architect-rankings' : pro.kind === 'expediters' ? 'expeditor-rankings' : 'gc-rankings';
                       return (
                         <div key={pro.key} className={`kyp-procard ${pro.era === 'prior' ? 'prior' : ''} ${pi >= 5 && !showAllProfessionals ? 'print-only' : ''}`} data-testid={`dob-pro-${pi}`}>
                           <div className="ptop">

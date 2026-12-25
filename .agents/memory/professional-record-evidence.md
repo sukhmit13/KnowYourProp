@@ -32,4 +32,4 @@ A successful search that finds no property records is a valid empty result, not 
 - **User:** the parcel number is the control. A permit with another parcel's number is left out when filed at one of the lot's other addresses, and kept with that number shown when filed at the report's own address. In the county's file, 1819 and 1825 W Division have one owner, but 5110 S King Dr (an exempt institute) and the tower parcels that also use that address do not. Same address does not prove same property.
 - `shared/professionalRollUp.ts` runs in the browser as each source answers; the server adds title status, the attorney register and directory links once.
 - The zoning history holds the signed Zoning Board decisions already; the separate lookup here counted them twice.
-- Permits & Violations still has its own list of professionals. Decide in the design pass which section keeps it.
+- **User (decided):** repeating names is fine. Permits, tax appeals and zoning history each keep showing their own professionals, because the Professional Record is the aggregate of everything in the report. The permit list and the record both read `permitPeople`, so they cannot disagree.

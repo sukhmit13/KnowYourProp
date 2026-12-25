@@ -2,7 +2,7 @@ import type { ProfessionalEntry, ProfessionalJob, ProfessionalRecord, Profession
 import { normalizeProName } from "./normalizeProName";
 import { assessorOutcome, type AssessorAppeal } from "./assessorAppeals";
 import { permitStatus, STOPPED_PERMIT } from "./buildingRecords";
-import { permitRole, sentenceCase } from "./permitContacts";
+import { permitRole, sentenceCase, type ContactKind } from "./permitContacts";
 
 type Row = Record<string, any>;
 type Coverage = ProfessionalRecord["sourceCoverage"];
@@ -43,10 +43,33 @@ function dateOf(raw: unknown): Pick<ProfessionalJob, "date" | "datePrecision"> {
   const date = value ? new Date(value) : null;
   return { date: date && Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : "", datePrecision: "day" };
 }
-const titleCase = (text: string) => text.toLowerCase().replace(/(?<!['’])\b[a-z]/g, c => c.toUpperCase());
+export const titleCase = (text: string) => text.toLowerCase().replace(/(?<!['’])\b[a-z]/g, c => c.toUpperCase());
 /** "CHICAGO, IL" → "Chicago, IL" */
 const placeName = (city?: string) => city?.replace(/^[^,]+/, titleCase);
 const newestFirst = (a: { date: string }, b: { date: string }) => b.date.localeCompare(a.date);
+
+/**
+ * Everyone who worked on each permit. Permits & Violations and the Professional Record both read this,
+ * so a name in one is always in the other.
+ */
+export function permitPeople(permits: any[]): Array<Array<{ kind: ContactKind; key: string; name: string; role: string; city?: string }>> {
+  const all = permits.map(p => {
+    // Reports saved before December 2026 kept separate fields and no full contact list.
+    const contacts: any[] = p.contacts ?? [...(p.contractors ?? []), p.architectName && { name: p.architectName, type: "ARCHITECT" },
+      p.expediterName && { name: p.expediterName, type: "EXPEDITOR" }].filter(Boolean);
+    return contacts.flatMap(c => {
+      const found = permitRole(c.type), key = normalizeProName(c.name);
+      if (!found || !key) return [];
+      const own = found.role === "General Contractor" && p.ownerName && key === normalizeProName(p.ownerName);
+      return [{ kind: found.kind, key, name: c.name as string, role: own ? "Owner as General Contractor" : found.role, city: c.city as string | undefined }];
+    });
+  });
+  // An applicant who turns out to be the owner did not work here for hire.
+  const applicant = (role: string) => role.startsWith("Permit Applicant");
+  const owners = new Set(permits.map(p => normalizeProName(p.ownerName)));
+  const worked = new Set(all.flat().filter(person => person.kind === "contractors" && !applicant(person.role)).map(person => person.key));
+  return all.map(people => people.filter(person => !(applicant(person.role) && owners.has(person.key) && !worked.has(person.key))));
+}
 
 /** The latest contractor in each trade, then everyone else, each part newest first. Owners who did it themselves, and applicants with no trade given, go last. */
 function tradesFirst(entries: ProfessionalEntry[]): ProfessionalEntry[] {
@@ -111,6 +134,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     return entry;
   };
   const permits = [...(permitData?.permits ?? []), ...(permitData?.olderPermits ?? [])];
+  const people = permitPeople(permits);
   permits.forEach((p, index) => {
     const id = `permit:${p.permitNumber || p.id || index}`;
     const result = permitStatus(p);
@@ -121,18 +145,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
       // Only a permit that stopped needs a word here: the name on it may not have done the work.
       result: STOPPED_PERMIT.test(String(p.status ?? "")) ? `Permit ${result.label.toLowerCase()}` : undefined,
     };
-    // Reports saved before December 2026 kept only the first contractors' trades, without the full contact list.
-    for (const c of p.contacts ?? p.contractors ?? []) {
-      const found = permitRole(c.type);
-      if (!found) continue;
-      const own = found.role === "General Contractor" && p.ownerName && normalizeProName(c.name) === normalizeProName(p.ownerName);
-      add(found.kind, c.name, own ? "Owner as General Contractor" : found.role, p.issueDate, id, job, { city: placeName(c.city) });
-    }
-  });
-  // An applicant who turns out to be the owner did not work here for hire.
-  const owners = new Set(permits.map(p => normalizeProName(p.ownerName)));
-  maps.get("contractors")?.forEach((entry, key, all) => {
-    if (owners.has(key) && Array.from(roles.get(entry)!.keys()).every(role => role.startsWith("Permit Applicant"))) all.delete(key);
+    for (const person of people[index]) add(person.kind, person.name, person.role, p.issueDate, id, job, { city: placeName(person.city) });
   });
   const verified = new Set((input.verifiedAttorneys ?? []).map(normalizeProName));
   (zoning?.items ?? []).forEach((item, index) => {
