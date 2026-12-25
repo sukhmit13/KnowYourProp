@@ -18,7 +18,7 @@ import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecor
 import type { ProfessionalRecord } from "@shared/professionalRecord";
 import { OwnershipTitleSection, deriveSaleHistory } from "@/components/report/OwnershipTitleSection";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
-import { debtTimelineAttemptKey } from "@/lib/debtTimelineState";
+import { debtTimelineAttemptKey, titleDocumentsPending } from "@/lib/debtTimelineState";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
@@ -33,8 +33,7 @@ import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
-import { resolveDistress } from "@shared/lienDistress";
-import { countOpenPropertyLiens, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
 import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -2274,9 +2273,6 @@ export default function RunDetail() {
     && (!lienData || !!lienData.searchFailed)) || !!lienData?.detailsPending;
   // Prefer the recorder-determined owner name (deed grantee); fall back to sale history
   const derivedOwnerName = lienData?.ownerName || saleHistoryBuyerName;
-  // Distress resolution — a GENUINE sale (Sales section, quit-claims excluded)
-  // recorded after a lis pendens/foreclosure clears it from title. ONE resolved
-  // state feeds the headline, the section chip, and the KPI so they can't disagree.
   // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
   // Auto-build once when the recorder index is in and no resolved snapshot exists yet.
   const buildDebtSnap = useBuildDebtSnapshot(submittedPin);
@@ -2284,19 +2280,16 @@ export default function RunDetail() {
     error: debtSnapReadError, refetch: refetchDebtSnap } = useDebtSnapshot(submittedPin, buildDebtSnap.submittedAt);
   const lienDistress = useMemo(() => {
     const sales = pinLookupData?.saleHistory ?? [];
-    const opts = { mortgages: lienData?.mortgages ?? [], currentOwner: derivedOwnerName };
-    const lis = resolveDistress(lienData?.litigation ?? [], sales, opts);
-    // staleYears: 2 mirrors the long-standing foreclosure staleness heuristic
-    // (assessor sale history can miss judicial transfers, so a hard "no sale →
-    // active forever" rule would false-alarm on decades-old filings)
-    const fc = resolveDistress(lienData?.foreclosures ?? [], sales, { ...opts, staleYears: 2 });
-    // Same list and same count as the Ownership & Title section.
+    // The same list, read the same way, as the Ownership & Title section.
     const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null;
-    const claims = mergePropertyClaims(lienData, snap, sales);
-    const liens = { activeCount: countOpenPropertyLiens(lienData, snap, sales),
-      verifyCount: claims.filter(claim => !claim.isReleased && !isOpenClaim(claim)).length };
-    return { lis, fc, liens, hasForeclosureActive: fc.activeCount > 0 };
-  }, [lienData, pinLookupData?.saleHistory, derivedOwnerName, debtSnapRec]);
+    const { foreclosures, lawsuits, liens, verify } = summarizeClaims(mergePropertyClaims(lienData, snap, sales));
+    return {
+      lis: { activeCount: lawsuits.length },
+      liens: { activeCount: liens.length, verifyCount: verify.length },
+      hasForeclosureActive: foreclosures.length > 0,
+      foreclosureDate: foreclosures[0]?.recordedDate || null,
+    };
+  }, [lienData, pinLookupData?.saleHistory, debtSnapRec]);
   const debtSnapAttemptedRef = useRef<string | null>(null);
   const primaryDocNos = (pinLookupData?.saleHistory ?? []).map(s => s.docNo).filter(Boolean);
   const legalDescriptionPins = lienData?.legalDescriptionPins ?? [];
@@ -2332,6 +2325,12 @@ export default function RunDetail() {
       && (!lienData?.scrapedAt || Date.parse(saved.data.updatedAt) >= Date.parse(lienData.scrapedAt))) return;
     buildDebtSnap.mutate(debtBuildInputs());
   };
+  // Filings, releases, sales and the documents themselves can each change the title
+  // status, so it is held at "Checking" until all of them are in or have failed.
+  const isTitleStatusPending = isCheckingTitle || isLoadingPinLookup || titleDocumentsPending({
+    pin: submittedPin, city: facts?.city, lienData, snapshot: debtSnapRec,
+    snapshotFetched: debtSnapFetched, snapshotReadFailed: debtSnapReadFailed, build: buildDebtSnap.status,
+  });
   useEffect(() => {
     const normalizedPin = (submittedPin ?? '').replace(/\D/g, '');
     if (normalizedPin.length !== 14 || facts?.city === 'philadelphia') return;
@@ -3130,7 +3129,7 @@ export default function RunDetail() {
         lines.push(`  - ${parts.join(', ')}`);
       }
     }
-    if (lienDistress.hasForeclosureActive) lines.push(`FORECLOSURE: Active filing on record`);
+    if (lienDistress.hasForeclosureActive) lines.push(`FORECLOSURE: Filing${lienDistress.foreclosureDate ? ` recorded ${lienDistress.foreclosureDate}` : ""} with no release or dismissal on record`);
 
     // Demographics (ZIP-level ACS)
     if (censusACSData?.zip?.metrics?.length) {
@@ -4096,8 +4095,7 @@ export default function RunDetail() {
         : `A ${selectedProjectType} is not allowed in ${facts?.zoning} — it needs a City Council map amendment.`;
   // Only replace findings during the initial fetch, not a refresh with cached data.
   const checkingHeaders: Record<string, boolean> = {
-    ownership: isCheckingTitle && !lienDistress?.hasForeclosureActive
-      && !lienDistress?.lis?.activeCount && !(lienDistress?.liens?.activeCount ?? lienData?.activeLienCount ?? 0),
+    ownership: isTitleStatusPending,
     propertyTax: isLoadingPropertyTax && !propertyTaxData,
     listing: listingChecking && !listingSnapshot,
     businessLicenses: isLoadingBizLicenseHistory && !bizLicenseHistoryData,
@@ -7788,9 +7786,9 @@ export default function RunDetail() {
 
                       // Liens / title
                       let lienBullet = null;
-                      if (lienData) {
+                      if (lienData && !isTitleStatusPending) {
                         if (lienDistress.hasForeclosureActive) {
-                          lienBullet = `🚨 Foreclosure action on record`;
+                          lienBullet = `🚨 Foreclosure filing with no release on record`;
                           if (lienDistress.liens.activeCount > 0) lienBullet += ` · ${lienDistress.liens.activeCount} open lien${lienDistress.liens.activeCount !== 1 ? 's' : ''}`;
                         } else if (lienDistress.lis.activeCount > 0 || lienDistress.liens.activeCount > 0) {
                           const lienParts: string[] = [];
@@ -11193,7 +11191,7 @@ export default function RunDetail() {
           {/* 04 · Ownership & Title — one evidence-first surface for transfers, debt and claims. */}
           <AccordionSection {...accProps("ownership")}>
             <motion.div id="print-section-ownership" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }}>
-              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} isBuildingDebtSnapshot={buildDebtSnap.isPending || !!lienData?.detailsPending} debtSnapshotError={buildDebtSnap.error?.message || debtSnapReadError?.message || null} onRetryDebtSnapshot={lienData?.documents?.length && !lienData?.detailsPending ? retryDebtTimeline : undefined} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} />
+              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} isBuildingDebtSnapshot={buildDebtSnap.isPending || !!lienData?.detailsPending} debtSnapshotError={buildDebtSnap.error?.message || debtSnapReadError?.message || null} onRetryDebtSnapshot={lienData?.documents?.length && !lienData?.detailsPending ? retryDebtTimeline : undefined} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} isTitleStatusPending={isTitleStatusPending} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} />
             </motion.div>
           </AccordionSection>
 

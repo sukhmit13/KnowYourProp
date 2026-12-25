@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filingPresentation, groundedFilingDetails, isClaimRecord, mergePropertyClaims, needsFilingDetails } from "./recorderFilingDetails";
+import { filingPresentation, groundedFilingDetails, isClaimRecord, mergePropertyClaims, needsFilingDetails, summarizeClaims } from "./recorderFilingDetails";
 
 const mechanic = {
   doc_number: "12345678", doc_type: "mechanics_lien", extraction_confidence: "high",
@@ -68,4 +68,24 @@ test("property events include proceedings, retain explicit releases and deduplic
   assert.equal(merged.find(row => row.documentNumber === "12345678").isReleased, true);
   assert.equal(merged.find(row => row.documentNumber === "33333333").isProbablyCleared, true);
   assert.equal(merged.some(row => row.documentNumber === "99999999"), false);
+});
+
+test("one reading decides foreclosures, lawsuit notices and liens", () => {
+  const now = Date.parse("2026-12-25T00:00:00Z");
+  const read = (documents: any[], sales: any[] = [], snap: any = null) => {
+    const r = summarizeClaims(mergePropertyClaims({ documents }, snap, sales), now);
+    return [r.foreclosures.length, r.lawsuits.length, r.liens.length, r.verify.length];
+  };
+  const foreclosure = { documentNumber: "2600100001", documentType: "LIS PENDENS FORECLOSURE", category: "foreclosure", recordedDate: "03/02/2026" };
+  const lawsuit = { documentNumber: "2600100002", documentType: "LIS PENDENS", category: "litigation", recordedDate: "03/02/2026" };
+  assert.deepEqual(read([foreclosure]), [1, 0, 0, 0]);
+  assert.deepEqual(read([lawsuit]), [0, 1, 0, 0], "a lawsuit notice is not a foreclosure");
+  assert.deepEqual(read([lawsuit], [], { foreclosure_active: true, distress: [{ doc_number: "2600100002", doc_type: "lis_pendens", state: "active" }] }), [0, 1, 0, 0]);
+  const release = { documentNumber: "2600200001", documentType: "RELEASE", category: "release", recordedDate: "06/01/2026", releasesDocNumbers: ["2600100001"] };
+  assert.deepEqual(read([foreclosure, release]), [0, 0, 0, 0], "released");
+  assert.deepEqual(read([foreclosure, { ...release, releasesDocNumbers: undefined }]), [1, 0, 0, 0], "why the status waits for the release to be read");
+  assert.deepEqual(read([foreclosure], [{ saleDate: "2026-09-01", salePrice: 500000, deedType: "Warranty Deed" }]), [0, 0, 0, 1]);
+  assert.deepEqual(read([foreclosure], [{ saleDate: "2026-09-01", salePrice: 500000, deedType: "Quit Claim Deed" }]), [1, 0, 0, 0]);
+  assert.deepEqual(read([{ ...foreclosure, recordedDate: "02/09/2012" }]), [0, 0, 0, 1], "old with nothing after it: verify, never called clear");
+  assert.deepEqual(read([{ ...foreclosure, recordedDate: "" }]), [1, 0, 0, 0]);
 });

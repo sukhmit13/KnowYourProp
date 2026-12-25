@@ -100,4 +100,12 @@ assert.match(merged, /Prior Owner/);
 assert.match(merged, /TRANSFER-2026/);
 assert.ok(merged.indexOf("Sale to New Owner") < merged.indexOf("Mortgage recorded"));
 assert.ok(merged.indexOf("ownership-deed-history") > merged.indexOf('class="lbl">All recorded documents'), "every deed stays available at the end");
+const waiting = (documents: any[]) => renderToStaticMarkup(
+  <SectionNumberContext.Provider value={7}>
+    <OwnershipTitleSection isTitleStatusPending pinLookupData={{ pin: subject }} lienData={{ pin: subject, ownerName: "Early Owner", searchVerified: true, documents }} />
+  </SectionNumberContext.Provider>);
+assert.match(waiting([]), /Looking up this property at the County Recorder/);
+const partial = waiting([{ documentNumber: "1", detailStatus: "complete" }, { documentNumber: "2", detailStatus: "pending" }]);
+assert.match(partial, /2 documents found, 1 checked so far/);
+assert.doesNotMatch(partial, /kyp-subhead|Early Owner|Potential liens|No open/, "nothing partial is shown while documents are being read");
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");

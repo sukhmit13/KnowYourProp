@@ -82,11 +82,31 @@ export function filingPresentation(index: any, doc?: any) {
  * owner-name search hits. Explicit releases win over heuristic historical flags. */
 export const isOpenClaim = (claim: any) => !claim.isReleased && !claim.isProbablyCleared;
 
-/** One count for the summary, the section header and the list below it. */
-export function countOpenPropertyLiens(index: any, snap: any, sales?: SaleRowLike[] | null): number {
-  return mergePropertyClaims(index, snap, sales)
-    .filter(claim => isOpenClaim(claim) && !filingPresentation(claim, claim.extracted).isProceeding).length;
+/** A foreclosure filing this old with nothing after it is listed to verify, not reported as current. */
+const FORECLOSURE_CURRENT_YEARS = 2;
+
+/** The one reading of the filings that the report header, the section and the assistant all use. */
+export function summarizeClaims(claims: any[], nowMs = Date.now()) {
+  const oldest = new Date(nowMs);
+  oldest.setUTCFullYear(oldest.getUTCFullYear() - FORECLOSURE_CURRENT_YEARS);
+  const foreclosures: any[] = [], lawsuits: any[] = [], liens: any[] = [], verify: any[] = [];
+  for (const claim of claims) {
+    if (claim.isReleased) continue;
+    const { title, isProceeding } = filingPresentation(claim, claim.extracted);
+    if (!isOpenClaim(claim)) verify.push(claim);
+    else if (!isProceeding) liens.push(claim);
+    else if (!/Foreclosure|Notice of default/.test(title)) lawsuits.push(claim);
+    else {
+      const filed = parseFlexDate(claim.recordedDate || claim.recordingDate);
+      // A filing with no readable date is never assumed to be old.
+      (filed !== null && filed < oldest.getTime() ? verify : foreclosures).push(claim);
+    }
+  }
+  return { foreclosures, lawsuits, liens, verify };
 }
+
+export const countOpenPropertyLiens = (index: any, snap: any, sales?: SaleRowLike[] | null): number =>
+  summarizeClaims(mergePropertyClaims(index, snap, sales)).liens.length;
 
 const nameWords = (name: string | null | undefined) => new Set((name || "").toUpperCase().split(/[^A-Z0-9]+/)
   .filter(word => word.length > 2 && !/^(LLC|INC|CORP|TRUST|TRUSTEE|THE|AND|COMPANY)$/.test(word)));
@@ -121,7 +141,7 @@ export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[]
   const byDoc = new Map(extracted.map((doc: any) => [docKey(doc), doc]));
   const rows = new Map<string, any>();
   for (const row of [...(index?.documents || []).filter(isClaimRecord),
-    ...(index?.foreclosures || []), ...(index?.lisPendens || []), ...(index?.liens || [])]) {
+    ...(index?.foreclosures || []), ...(index?.litigation || []), ...(index?.liens || [])]) {
     const key = docKey(row);
     if (key) rows.set(key, { ...rows.get(key), ...row });
   }

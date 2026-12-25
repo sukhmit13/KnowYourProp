@@ -465,7 +465,7 @@ const maturityRunway = (mortgage: any, isCleared: boolean): { progress: number; 
   };
 };
 
-export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, relatedParcels = [], address, saleDerivation, pin, city }: {
+export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, isTitleStatusPending = false, relatedParcels = [], address, saleDerivation, pin, city }: {
   pinLookupData?: any;
   lienData?: any;
   debtSnapRec?: any;
@@ -475,6 +475,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   onRetryDebtSnapshot?: () => void;
   lienDistress?: any;
   isLoadingLiens?: boolean;
+  /** Records this section depends on are still being read. */
+  isTitleStatusPending?: boolean;
   relatedParcels?: any[];
   address?: string;
   saleDerivation?: SaleHistoryDerivation;
@@ -521,7 +523,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   // The number is counted from the list shown below, so the two always agree.
   const activeLienCount = titleKnown
     ? liens.filter((lien: any) => !filingPresentation(lien, lien.extracted).isProceeding).length : null;
-  const hasForeclosure = !!lienDistress?.hasForeclosureActive || !!snap?.foreclosure_active;
+  const hasForeclosure = !!lienDistress?.hasForeclosureActive;
   const activeLisPendensCount = Number(lienDistress?.lis?.activeCount ?? 0);
   const hasPotentialLiens = hasForeclosure || activeLisPendensCount > 0 || (activeLienCount ?? 0) > 0;
   const titleBadge: [string, string] | null = hasPotentialLiens
@@ -592,6 +594,24 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     ["other", true],
     ["ownerLiens", true],
   ]);
+
+  // Every part of this section reads the same documents, so it appears once, complete,
+  // instead of filling in piece by piece. A lookup that fails ends the wait.
+  if (isTitleStatusPending) {
+    const found = lienData?.documents?.length ?? 0;
+    const unread = (lienData?.documents ?? []).filter((doc: any) => doc.detailStatus === "pending").length;
+    return (
+      <div id="section-ownership" data-testid="section-ownership" className="kyp-ownership">
+        <div className="kyp-status-empty" role="status" data-testid="ownership-pending">
+          <b>Still reading recorded documents.</b>{" "}
+          {!found ? "Looking up this property at the County Recorder."
+            : unread ? `${found} document${found === 1 ? "" : "s"} found, ${found - unread} checked so far.`
+            : `${found} document${found === 1 ? "" : "s"} found. Reading the loan and lien terms.`}{" "}
+          Ownership, loans, liens and the timeline appear together when this is done.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div id="section-ownership" data-testid="section-ownership" className="kyp-ownership">
@@ -813,7 +833,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         </div>
       ) : (
         <>
-          {hasForeclosure && <div className="kyp-title-alert bad"><b>Active foreclosure filing.</b> Confirm the case status and disposition before relying on title.</div>}
+          {hasForeclosure && <div className="kyp-title-alert bad"><b>Foreclosure filing{lienDistress?.foreclosureDate ? ` recorded ${formatRecordedDate(lienDistress.foreclosureDate)}` : ""}.</b> No release or dismissal is on record.</div>}
           {activeLisPendensCount > 0 && <div className="kyp-title-alert bad"><b>{activeLisPendensCount} active lis pendens filing{activeLisPendensCount === 1 ? "" : "s"}.</b> Litigation may cloud title until dismissed or released.</div>}
           {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && liens.length === 0 && (
             <div className={`kyp-status-empty ${unconfirmed.length ? "unknown" : "clear"}`}>

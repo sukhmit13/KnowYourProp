@@ -185,3 +185,11 @@ test("report scan excludes Pre-Title Check while retaining Ownership & Title evi
     { tone: "attention", label: "Potential liens" });
   assert.ok(sections.some(({ id }) => id === "market"));
 });
+test("Ownership & Title never says active foreclosure", () => {
+  const text = (ctx: any) => renderToStaticMarkup(React.createElement(React.Fragment, null, ownership(ctx)?.takeaway));
+  const clear = text({ lienData: { searchVerified: true }, lienDistress: { hasForeclosureActive: false } });
+  assert.match(clear, /No open liens, lawsuit notices or foreclosure filings were found/);
+  const filed = text({ lienData: { searchVerified: true }, lienDistress: { hasForeclosureActive: true, foreclosureDate: "03/02/2026" } });
+  assert.match(filed, /foreclosure filing recorded 03\/02\/2026 has <em>no release or dismissal on record/);
+  for (const t of [clear, filed]) assert.doesNotMatch(t, /active foreclosure/i);
+});

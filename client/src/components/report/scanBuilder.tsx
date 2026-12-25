@@ -59,6 +59,7 @@ export interface ScanCtx {
   /** Ownership & Title — shared distress resolution and recorder-search state. */
   lienDistress?: {
     hasForeclosureActive?: boolean;
+    foreclosureDate?: string | null;
     lis?: { activeCount?: number };
     liens?: { activeCount?: number; verifyCount?: number };
   } | null;
@@ -102,7 +103,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   const titleUnavailable = !hasVerifiedRecorderSearch(ctx.lienData);
   if (ctx.lienDistress?.hasForeclosureActive) {
     dyn.ownership = {
-      takeaway: <>An active foreclosure filing needs <em>title review before closing</em>.</>,
+      takeaway: <>A foreclosure filing{ctx.lienDistress.foreclosureDate ? ` recorded ${ctx.lienDistress.foreclosureDate}` : ""} has <em>no release or dismissal on record</em>.</>,
       verdict: { tone: "attention", label: "Potential liens" },
     };
   } else if (activeLisPendens > 0) {
@@ -134,8 +135,8 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     const cc = ctx.assemblage?.common_control;
     dyn.ownership = {
       takeaway: cc && cc !== "exact"
-        ? <>No active foreclosure, lis pendens, or lien after the latest sale; <em>confirm companion-parcel control</em>.</>
-        : <>No active foreclosure, lis pendens, or property lien was found.</>,
+        ? <>No open liens, lawsuit notices or foreclosure filings found; <em>confirm companion-parcel control</em>.</>
+        : <>No open liens, lawsuit notices or foreclosure filings were found.</>,
       verdict: { tone: "good", label: "No open liens found" },
     };
   }
