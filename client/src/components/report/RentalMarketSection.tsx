@@ -22,6 +22,13 @@ export function middleOf(values: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+/** `null` means RentCast answered and has none; `undefined` means it has not answered. */
+export function rentGap(zip: any, nearby: any): string | null {
+  if (zip === undefined && nearby === undefined) return "RentCast did not answer, so asking rents could not be checked.";
+  if (nearby === undefined) return "RentCast did not answer for listings within 0.75 mi.";
+  return zip === undefined ? "RentCast did not answer for the whole ZIP." : null;
+}
+
 /** HUD publishes studio through four bedrooms. Larger homes have no figure of their own. */
 export function hudRent(fmr: Pick<FairMarketRentData, "rents"> | null | undefined, bedrooms: number): number | null {
   return fmr ? [fmr.rents.efficiency, fmr.rents.oneBed, fmr.rents.twoBed, fmr.rents.threeBed, fmr.rents.fourBed][bedrooms] ?? null : null;
@@ -70,6 +77,10 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
     ...(homes?.bedroomBreakdown ?? []).map((row: any) => ({ ...row, label: /not stated/i.test(row.label) ? "Entire home, bedrooms not stated" : `Entire home, ${row.label.toLowerCase()}` })),
     ...[airbnb?.privateRoom, airbnb?.sharedRoom, airbnb?.hotelRoom].filter(Boolean),
   ];
+  // Someone who cannot rent short-term here has no use for what others earn.
+  const barred = rules?.building.status === "yes" || rules?.precinct.status === "yes";
+  const estimates = !barred && !rulesLoading && roomRows.some((row: any) => row.medianIncome != null || row.medianNights != null);
+  const gap = rentsLoading ? null : rentGap(zip, nearby);
   const listings: any[] = commercial?.listings ?? [];
   const leaseMedian = middleOf(listings.map((l) => Number(l.pricePerSqFtYear)).filter((rate) => rate > 0));
   const nearest = listings.filter((l) => l.distanceMiles != null).sort((a, b) => a.distanceMiles - b.distanceMiles)[0];
@@ -81,7 +92,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
       <div className={`kyp-blocks ${latest ? "four" : ""}`} data-testid="rental-market-blocks">
         <div className="kyp-block ind">
           <div className="bv">{money(two?.near?.medianRent ?? two?.wide?.medianRent)}{two && <u>/mo</u>}</div>
-          <div><div className="bl">Median 2-bedroom asking rent</div><div className="bd">{two?.near ? `Within 0.75 mi · ${count(two.near.totalListings, "listing")}` : two?.wide ? `Across ZIP ${zipCode} · ${count(two.wide.totalListings, "listing")}` : rentsLoading ? "Loading" : zip || nearby ? "Too few 2-bedroom listings" : "Not available"}</div></div>
+          <div><div className="bl">Median 2-bedroom asking rent</div><div className="bd">{two?.near ? `Within 0.75 mi · ${count(two.near.totalListings, "listing")}` : two?.wide ? `Across ZIP ${zipCode} · ${count(two.wide.totalListings, "listing")}` : rentsLoading ? "Loading" : gap ? "RentCast did not answer" : "Too few 2-bedroom listings"}</div></div>
         </div>
         <div className="kyp-block dark">
           <div className="bv">{money(hudRent(fmr, 2))}{fmr && <u>/mo</u>}</div>
@@ -125,10 +136,8 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
           <KypSubhead subsection={sub.rents}><span className="lbl">Asking rents nearby</span><span className="ct">median per month</span><span className="rule" /></KypSubhead>
           <div>
             {rentsLoading && !rows.length ? <div className="kyp-status-empty unknown">Asking rents are loading.</div>
-              
-              : !zip && !nearby ? <div className="kyp-status-empty unknown">Asking rents are not available right now.</div>
-              : !rows.length ? <div className="kyp-status-empty">Too few listings to give a median rent.</div>
-              : <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="rental-rents-table">
+              : !rows.length ? <div className={`kyp-status-empty ${gap ? "unknown" : ""}`}>{gap ?? (zip || nearby ? "Too few listings to give a median rent." : "RentCast has no current rental listings here.")}</div>
+              : <><div className="kyp-tscroll"><table className="kyp-dtab" data-testid="rental-rents-table">
                 <thead><tr><th>Home size</th><th>Within 0.75 mi</th><th>ZIP {zipCode}</th><th>HUD{fmr && ` FY${fmr.fiscalYear}`}</th><th>Asking vs. HUD</th><th>Median size</th></tr></thead>
                 <tbody>{rows.map((row) => <tr key={row.bedrooms}>
                   <td>{beds(row.bedrooms)}</td>
@@ -138,7 +147,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
                   <td>{row.vsHud == null ? "—" : `${row.vsHud > 0 ? "+" : ""}${row.vsHud}%`}</td>
                   <td>{row.sqft ? `${Math.round(row.sqft).toLocaleString("en-US")} sf` : "—"}</td>
                 </tr>)}</tbody>
-              </table></div>}
+              </table></div>{gap && <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>{gap}</div>}</>}
             {zip?.overall?.medianDaysOnMarket != null && Number.isFinite(zip.overall.medianDaysOnMarket) && <div className="kyp-recgrid inline" style={{ gridTemplateColumns: "1fr" }}>
               <div><span className="k">Median days on market, ZIP {zipCode}</span><span className="v">{zip.overall.medianDaysOnMarket}<u>days</u></span></div>
             </div>}
@@ -157,15 +166,23 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
                 <RuleRow label="Precinct bars new short-term rentals" check={rules?.precinct} no="Voters can petition to bar them in their precinct." />
               </tbody>
             </table>}
-            {airbnbLoading ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb asking rates are loading.</div>
-              : !airbnb ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb asking rates are not available for {facts.communityArea || "this area"}.</div>
-              : <div className="kyp-tscroll" style={{ marginTop: 18 }}><table className="kyp-dtab" data-testid="airbnb-rates-table">
-                <thead><tr><th>Airbnb in {airbnb.neighbourhood}</th><th>Listings</th><th>Median asking rate</th></tr></thead>
+            {airbnbLoading ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are loading.</div>
+              : !airbnb ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are not available for {facts.communityArea || "this area"}.</div>
+              : <>
+              {estimates && homes?.medianIncome != null && <div className="kyp-blocks" style={{ marginTop: 18 }} data-testid="airbnb-estimates">
+                <div className="kyp-block ind"><div className="bv">{money(homes.medianIncome)}<u>/yr</u></div><div><div className="bl">Estimated income, entire home</div><div className="bd">Median in {airbnb.neighbourhood}, before expenses</div></div></div>
+                <div className="kyp-block dark"><div className="bv">{homes.medianNights == null ? "—" : Math.round((homes.medianNights / 365) * 100)}{homes.medianNights != null && <u>%</u>}</div><div><div className="bl">Estimated occupancy</div><div className="bd">{homes.medianNights == null ? "Not available" : `${homes.medianNights} nights a year`}</div></div></div>
+                <div className="kyp-block slate"><div className="bv">{homes.reviewed.toLocaleString("en-US")}</div><div><div className="bl">Homes in the estimate</div><div className="bd">Of {homes.count.toLocaleString("en-US")} listed; the rest had no guest review in a year</div></div></div>
+              </div>}
+              <div className="kyp-tscroll" style={{ marginTop: 18 }}><table className="kyp-dtab" data-testid="airbnb-rates-table">
+                <thead><tr><th>Airbnb in {airbnb.neighbourhood}</th><th>Listings</th><th>Median asking rate</th>{estimates && <><th>Est. nights booked</th><th>Est. income</th></>}</tr></thead>
                 <tbody>{roomRows.map((row: any) => <tr key={row.label}>
                   <td>{row.label}</td><td>{row.count.toLocaleString("en-US")}</td>
                   <td>{row.medianListedPrice == null ? "No price listed" : `${money(row.medianListedPrice)}/night`}{row.medianListedPrice != null && row.priced < row.count && <span className="why">from {row.priced} with a price</span>}</td>
+                  {estimates && <><td>{row.medianNights == null ? "—" : `${row.medianNights}/yr`}</td>
+                  <td>{row.medianIncome == null ? "—" : `${money(row.medianIncome)}/yr`}{row.reviewed > 0 && row.medianIncome == null && <span className="why">too few to estimate</span>}</td></>}
                 </tr>)}</tbody>
-              </table></div>}
+              </table></div></>}
             {airbnb?.peakMonths?.length > 0 && <div className="kyp-recgrid inline" style={{ gridTemplateColumns: "1fr" }} data-testid="airbnb-seasonal">
               <div><span className="k">Most guest reviews</span><span className="v">{airbnb.peakMonths.join(", ")}</span></div>
               {airbnb.slowMonths?.length > 0 && <div><span className="k">Fewest guest reviews</span><span className="v">{airbnb.slowMonths.join(", ")}</span></div>}
@@ -204,7 +221,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
         {nearby?.fetchedAt && <>, within 0.75 mi as of {date(nearby.fetchedAt)}</>}{zip?.fetchedAt && <>, ZIP {zipCode} as of {date(zip.fetchedAt)}</>}. Asking rents, not signed leases.{stale && " The latest refresh failed, so these are the last figures retrieved."}{" "}
         {fmr && <>HUD rents: <Out href="https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html">Small Area Fair Market Rents, FY{fmr.fiscalYear}</Out>; they include utilities.{lateHud && ` HUD's FY${fmr.currentFiscalYear} rents took effect October 1, ${fmr.currentFiscalYear! - 1} and are not in its public data feed yet.`} </>}
         {rules && <>City lists: <Out href={rules.building.sourceUrl}>prohibited buildings</Out> and <Out href={rules.precinct.sourceUrl}>restricted precincts</Out>. Other City licensing rules also apply. </>}
-        {airbnb && <>Airbnb: <Out href={airbnb.sourceUrl ?? "https://insideairbnb.com/chicago/"}>Inside Airbnb</Out>, collected {date(airbnb.dataDate)}. Rates hosts ask, not nights booked. </>}
+        {airbnb && <>Airbnb: <Out href={airbnb.sourceUrl ?? "https://insideairbnb.com/chicago/"}>Inside Airbnb</Out>, collected {date(airbnb.dataDate)}{airbnb.checkedAt && `, the newest release as of ${date(airbnb.checkedAt)}`}. Rates are what hosts ask. {estimates && <>Nights and income are <Out href="https://insideairbnb.com/data-assumptions/">its estimates</Out> from guest reviews: half of guests leave one, a stay is 3 nights or the listing's minimum if longer, and occupancy tops out at 70%. </>}</>}
         {commercial?.count > 0 && <>Commercial: LoopNet{commercial.fetchedAt && ` as of ${date(commercial.fetchedAt)}`}; some may have leased since.</>}
       </p>
     </div>

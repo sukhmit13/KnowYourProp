@@ -3636,16 +3636,25 @@ export function useAirbnbStats(communityArea: string | undefined) {
   });
 }
 
+/** null: RentCast answered and has none. An error: it did not answer, so the page asks again a few times. */
+const rentcastAnswer = async (path: string) => {
+  const res = await fetch(path, { credentials: 'include' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('RentCast did not answer');
+  return await res.json();
+};
+const askAgain = (query: { state: { status: string; errorUpdateCount: number } }) =>
+  query.state.status === 'error' && query.state.errorUpdateCount <= 3 ? 65_000 : false as const;
+
 export function useRentcast(zipCode: string | undefined) {
   return useQuery<any>({
     queryKey: ['/api/rentcast', zipCode],
     enabled: !!zipCode && /^\d{5}$/.test(zipCode),
     queryFn: async () => {
-      const res = await fetch(`/api/rentcast?zipCode=${zipCode}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch RentCast data');
-      return await res.json();
+      return rentcastAnswer(`/api/rentcast?zipCode=${zipCode}`);
     },
     staleTime: 1000 * 60 * 60 * 24,
+    refetchInterval: askAgain,
     refetchOnWindowFocus: false,
   });
 }
@@ -3657,11 +3666,10 @@ export function useRentcastRadius(lat: number | undefined, lng: number | undefin
     queryFn: async () => {
       const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
       if (zipCode) params.set('zipCode', zipCode);
-      const res = await fetch(`/api/rentcast/radius?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch radius rental data');
-      return await res.json();
+      return rentcastAnswer(`/api/rentcast/radius?${params}`);
     },
     staleTime: 1000 * 60 * 60 * 24,
+    refetchInterval: askAgain,
     refetchOnWindowFocus: false,
   });
 }
@@ -3677,11 +3685,10 @@ export function useRentcastHistory(address: string | undefined, lat: number | un
         lng: String(lng),
       });
       if (pin) params.set('pin', pin);
-      const res = await fetch(`/api/rentcast/history?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch property rental history');
-      return await res.json();
+      return rentcastAnswer(`/api/rentcast/history?${params}`);
     },
     staleTime: 1000 * 60 * 60 * 24,
+    refetchInterval: askAgain,
     refetchOnWindowFocus: false,
   });
 }

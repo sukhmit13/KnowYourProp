@@ -86,7 +86,7 @@ test("persistent cached rental data is reused by repeat and concurrent callers w
     assert.equal(staleTwo?.isStale, true);
     assert.equal(staleOne?.fetchedAt, originalFetchedAt);
     assert.equal(staleTwo?.overall.medianRent, 2100);
-    assert.ok(calls <= 1, "A failed provider request must not repeat during its retry cooldown");
+    assert.ok(calls <= 3, "A failed provider request must not repeat during its retry cooldown");
   } finally {
     globalThis.fetch = originalFetch;
     await pool.query("DELETE FROM rentcast_cache WHERE cache_key = ANY($1::text[])", [[...keys, `retry:${residentialKey}`]]);

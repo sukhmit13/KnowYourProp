@@ -21,7 +21,8 @@ import { isFinished, type RecordParams } from "./reportRecord";
 export const DEFAULT_DAYS = 14;
 export const MONTHLY_DAYS = 30;
 
-const AREA = ["/api/census-acs", "/api/crime-tract-ranking", "/api/airbnb-stats"];
+// Airbnb figures are saved by airbnbStats.ts itself, which looks for a new file every day.
+const AREA = ["/api/census-acs", "/api/crime-tract-ranking"];
 const PROPERTY = [
   "/api/geocoding/lookup", "/api/pins/resolve", "/api/condo-units", "/api/related-parcels", "/api/proximity",
   "/api/permits-violations-combined", "/api/vacant-buildings/nearby", "/api/zoning-history", "/api/landmark-status",

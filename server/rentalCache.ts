@@ -36,7 +36,7 @@ export function rentalCacheIsFresh(type: string, fetchedAt: number, now = Date.n
 export async function allowRentalProviderAttempt(client: PoolClient, key: string): Promise<boolean> {
   const previous = await readRentalSource<{ retryAt: number }>(client, `retry:${key}`, "rental-retry");
   if ((previous?.retryAt || 0) > Date.now()) return false;
-  await writeRentalSource(client, `retry:${key}`, "rental-retry", { retryAt: Date.now() + 5 * 60 * 1000 });
+  await writeRentalSource(client, `retry:${key}`, "rental-retry", { retryAt: Date.now() + 60 * 1000 });
   return true;
 }
 

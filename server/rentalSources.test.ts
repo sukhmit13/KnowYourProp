@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildStats, newestDate, parseCsv } from "./airbnbStats";
+import { buildStats, newestDate, parseCsv, tooOld } from "./airbnbStats";
 import { fiscalYearOn, fromLayer } from "./fairMarketRents";
 import { lotAreaFrom } from "./lotArea";
-import { computeStats } from "./rentcast";
+import { askRentcast, computeStats } from "./rentcast";
 import { listedBuilding, restrictedPrecinct } from "./shortTermRentalRules";
 
 test("Airbnb file: quoted fields, newest release, short stays only, median of listed prices", () => {
-  const listings = parseCsv('id,host_id,neighbourhood_cleansed,room_type,bedrooms,price,minimum_nights,name\n1,a,West Town,Entire home/apt,2,"$1,200.00",2,"Loft, with\nview ""A"""\n2,a,West Town,Entire home/apt,2,$200.00,2,x\n3,b,West Town,Entire home/apt,,,2,x\n4,b,West Town,Entire home/apt,2,$90.00,32,x\n');
+  const listings = parseCsv('id,host_id,neighbourhood_cleansed,room_type,bedrooms,price,minimum_nights,number_of_reviews_ltm,estimated_occupancy_l365d,estimated_revenue_l365d,name\n1,a,West Town,Entire home/apt,2,"$1,200.00",2,0,0,,"Loft, with\nview ""A"""\n2,a,West Town,Entire home/apt,2,$200.00,2,0,0,,x\n3,b,West Town,Entire home/apt,,,2,0,0,,x\n4,b,West Town,Entire home/apt,2,$90.00,32,0,0,,x\n');
   assert.equal(listings.length, 4);
   assert.equal(listings[0].name, 'Loft, with\nview "A"');
   const area = buildStats(listings, [], "2026-09-19").westtown;
@@ -60,4 +60,34 @@ test("restricted precincts: matched on the lines in force, and repealed or futur
   assert.equal(restrictedPrecinct([row({ ordinance_effective_date: "2027-01-01" })], at, "2026-12-01").status, "no");
   assert.equal(restrictedPrecinct([], { ...at, from2025: null }, "2026-12-01").status, "unknown");
   assert.equal(restrictedPrecinct([row({ ward: "41", ordinance_effective_date: "2018-01-01" })], { ...at, old: "41-26" }, "2026-12-01").status, "unknown");
+});
+
+test("Airbnb estimates come from reviewed listings, need five of them, and expire with their file", () => {
+  const row = (id: number, reviews: number, nights: string, income: string) => ({
+    id: String(id), host_id: "a", neighbourhood_cleansed: "West Town", room_type: "Entire home/apt", bedrooms: "2", price: "$100.00", minimum_nights: "2",
+    number_of_reviews_ltm: String(reviews), estimated_occupancy_l365d: nights, estimated_revenue_l365d: income, availability_365: "0",
+  });
+  const five = [60, 90, 120, 150, 180].map((nights, i) => row(i, 10, String(nights), String(nights * 100)));
+  const home = buildStats([...five, row(9, 0, "0", "")], [], "2026-09-19").westtown.entireHome!;
+  assert.deepEqual([home.count, home.reviewed, home.medianNights, home.medianIncome], [6, 5, 120, 12000]);
+  assert.equal(buildStats(five.slice(1), [], "2026-09-19").westtown.entireHome!.medianIncome, null);
+  assert.equal(tooOld("2026-09-19", Date.parse("2026-12-25")), false);
+  assert.equal(tooOld("2025-09-22", Date.parse("2026-12-25")), true);
+});
+
+test("a RentCast call that drops or is rate limited is tried again; a refusal is not", async () => {
+  const real = globalThis.fetch;
+  const run = async (...answers: (number | Error)[]) => {
+    let calls = 0;
+    globalThis.fetch = (async () => { const a = answers[calls++]; if (a instanceof Error) throw a; return new Response("[]", { status: a }); }) as any;
+    const status = await askRentcast("https://example.test", { pauseMs: 1 }).then((r) => r.status, () => "threw");
+    return [status, calls];
+  };
+  try {
+    assert.deepEqual(await run(200), [200, 1]);
+    assert.deepEqual(await run(new Error("dropped"), 429, 200), [200, 3]);
+    assert.deepEqual(await run(401, 200), [401, 1]);
+    assert.deepEqual(await run(500, 500, 500, 200), [500, 3]);
+    assert.deepEqual(await run(new Error("a"), new Error("b"), new Error("c")), ["threw", 3]);
+  } finally { globalThis.fetch = real; }
 });

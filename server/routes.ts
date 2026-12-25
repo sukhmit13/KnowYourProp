@@ -8913,6 +8913,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (!result) return res.status(404).json({ error: 'No RentCast data for this ZIP' });
       res.json(result);
     } catch (err) {
+      if ((err as Error)?.name === 'RentcastUnavailable') return res.status(503).json({ error: 'RentCast did not answer' });
       console.error('[RENTCAST] Route error:', err);
       res.status(500).json({ error: 'Error fetching RentCast data' });
     }
@@ -8932,6 +8933,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (!result) return res.status(404).json({ error: 'No listings found within radius' });
       res.json(result);
     } catch (err) {
+      if ((err as Error)?.name === 'RentcastUnavailable') return res.status(503).json({ error: 'RentCast did not answer' });
       console.error('[RENTCAST RADIUS] Route error:', err);
       res.status(500).json({ error: 'Error fetching radius rental data' });
     }
@@ -8952,6 +8954,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (!result) return res.status(404).json({ error: 'Property rental history unavailable' });
       res.json(result);
     } catch (err) {
+      if ((err as Error)?.name === 'RentcastUnavailable') return res.status(503).json({ error: 'RentCast did not answer' });
       console.error('[RENTCAST HISTORY] Route error:', err);
       res.status(500).json({ error: 'Error fetching property rental history' });
     }

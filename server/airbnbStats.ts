@@ -3,8 +3,9 @@
  * listed on its download page is used. Every neighborhood is worked out once per file and saved
  * for everyone, so the files are not downloaded again after a restart.
  *
- * Nights booked are not in this data. An unavailable night can be booked or simply blocked by the
- * host, so occupancy and income are never derived from it.
+ * Nights and income are Inside Airbnb's own estimates, worked out from guest reviews
+ * (https://insideairbnb.com/data-assumptions/). They are never derived from the calendar: an
+ * unavailable night can be booked or simply blocked by the host.
  */
 import { gunzipSync } from "zlib";
 import { getShared, putShared, remember } from "./sharedCache";
@@ -13,9 +14,15 @@ const PAGE = "https://insideairbnb.com/get-the-data/";
 const BASE = "https://data.insideairbnb.com/united-states/il/chicago";
 /** A stay of 30 nights or more is a monthly rental, not a short-term one. */
 const MONTHLY_NIGHTS = 30;
+/** Too few reviewed listings to give a middle value. */
+const MIN_REVIEWED = 5;
+/** A file older than this is not shown. */
+const MAX_FILE_AGE_DAYS = 365;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export interface AirbnbGroup { label: string; count: number; priced: number; medianListedPrice: number | null }
+export interface AirbnbGroup { label: string; count: number; priced: number; medianListedPrice: number | null;
+  /** Listings with a guest review in the past year. The two estimates are their middle values. */
+  reviewed: number; medianNights: number | null; medianIncome: number | null }
 export interface AirbnbNeighborhoodStats {
   neighbourhood: string;
   /** Listings that take stays under 30 nights. Everything below is about these. */
@@ -31,6 +38,8 @@ export interface AirbnbNeighborhoodStats {
   slowMonths: string[];
   reviewsLastYear: number;
   dataDate: string;
+  /** When the download page was last read for a newer file. */
+  checkedAt?: string;
   sourceUrl: string;
 }
 
@@ -66,10 +75,19 @@ const price = (l: Listing) => Number((l.price ?? "").replace(/[$,]/g, "")) || 0;
 function group(label: string, listings: Listing[]): AirbnbGroup | null {
   if (!listings.length) return null;
   const prices = listings.map(price).filter((p) => p > 0);
-  return { label, count: listings.length, priced: prices.length, medianListedPrice: median(prices) };
+  const reviewed = listings.filter((l) => Number(l.number_of_reviews_ltm) > 0);
+  const middle = (column: string) => {
+    const values = reviewed.filter((l) => l[column]?.trim()).map((l) => Number(l[column])).filter((n) => Number.isFinite(n) && n > 0);
+    return values.length >= MIN_REVIEWED ? median(values) : null;
+  };
+  return {
+    label, count: listings.length, priced: prices.length, medianListedPrice: median(prices),
+    reviewed: reviewed.length, medianNights: middle("estimated_occupancy_l365d"), medianIncome: middle("estimated_revenue_l365d"),
+  };
 }
 
-const NEEDED = ["id", "host_id", "neighbourhood_cleansed", "room_type", "bedrooms", "price", "minimum_nights"];
+const NEEDED = ["id", "host_id", "neighbourhood_cleansed", "room_type", "bedrooms", "price", "minimum_nights",
+  "number_of_reviews_ltm", "estimated_occupancy_l365d", "estimated_revenue_l365d"];
 export function buildStats(listings: Listing[], reviews: { listing_id: string; date: string }[], dataDate: string): Record<string, AirbnbNeighborhoodStats> {
   const missing = NEEDED.filter((column) => !listings.length || !(column in listings[0]));
   if (missing.length) throw new Error(`Inside Airbnb file is missing ${missing.join(", ")}`);
@@ -129,11 +147,13 @@ export function newestDate(page: string): string | null {
   return Array.from(page.matchAll(/united-states\/il\/chicago\/(\d{4}-\d{2}-\d{2})\/data\/listings\.csv\.gz/g), (m) => m[1]).sort().pop() ?? null;
 }
 
-async function load(): Promise<Record<string, AirbnbNeighborhoodStats>> {
+interface Latest { checkedAt: string; areas: Record<string, AirbnbNeighborhoodStats> }
+async function load(): Promise<Latest> {
+  const checkedAt = new Date().toISOString();
   const date = newestDate(await (await get(PAGE, 20_000)).text());
   if (!date) throw new Error("No Chicago file on Inside Airbnb's download page");
-  const saved = await getShared<Record<string, AirbnbNeighborhoodStats>>("airbnb-file", date, 3650);
-  if (saved) return saved.body;
+  const saved = await getShared<Record<string, AirbnbNeighborhoodStats>>("airbnb-file-v2", date, 3650);
+  if (saved) return { checkedAt, areas: saved.body };
   const [listings, reviews] = await Promise.all([
     get(`${BASE}/${date}/data/listings.csv.gz`).then((r) => r.arrayBuffer()).then((b) => parseCsv(gunzipSync(Buffer.from(b)).toString("utf8"))),
     get(`${BASE}/${date}/visualisations/reviews.csv`).then((r) => r.text()).then((t) => t.split("\n").slice(1).map((line) => {
@@ -142,11 +162,20 @@ async function load(): Promise<Record<string, AirbnbNeighborhoodStats>> {
     })),
   ]);
   const stats = buildStats(listings, reviews, date);
-  await putShared("airbnb-file", date, stats);
-  return stats;
+  await putShared("airbnb-file-v2", date, stats);
+  return { checkedAt, areas: stats };
 }
 
+export const tooOld = (dataDate: string, now = Date.now()) => !(now - Date.parse(dataDate) <= MAX_FILE_AGE_DAYS * 86_400_000);
+
 export async function getAirbnbStats(communityArea: string): Promise<AirbnbNeighborhoodStats | null> {
-  const all = await remember("airbnb-latest", "chicago", 14, load);
-  return all[plain(communityArea)] ?? null;
+  // Looks for a new file once a day; the files are downloaded only when there is one.
+  const latest = await remember("airbnb-latest-v2", "chicago", 1, load).catch(async (error) => {
+    const last = await getShared<Latest>("airbnb-latest-v2", "chicago", 60);
+    if (!last) throw error;
+    console.warn("[AIRBNB] Could not look for a new file; using the last one:", (error as Error).message);
+    return last.body;
+  });
+  const area = latest.areas[plain(communityArea)];
+  return area && !tooOld(area.dataDate) ? { ...area, checkedAt: latest.checkedAt } : null;
 }

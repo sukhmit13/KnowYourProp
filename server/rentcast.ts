@@ -80,6 +80,46 @@ export interface RadiusRentData {
   fetchedAt: number;
 }
 
+// ---------- Asking RentCast ----------
+
+/** RentCast did not answer and nothing is saved. Different from RentCast answering "no listings". */
+export class RentcastUnavailable extends Error { name = 'RentcastUnavailable'; }
+const UNAVAILABLE: unique symbol = Symbol("RentCast did not answer");
+type Unavailable = typeof UNAVAILABLE;
+/** Thrown after the lock is released, so the note that starts the pause between tries is kept. */
+function answered<T>(value: T | Unavailable): T {
+  if (value === UNAVAILABLE) throw new RentcastUnavailable("RentCast did not answer");
+  return value as T;
+}
+/** A saved "no listings" answer reads back as null. */
+const orNone = <T>(data: T, listings: (data: T) => number): T | null => (listings(data) === 0 ? null : data);
+
+const PASSING = new Set([408, 429, 500, 502, 503, 504]);
+/** A dropped call, a rate limit or a server error is tried again; a refusal is not. */
+export async function askRentcast(url: string, { totalMs = 22_000, pauseMs = 1_000 } = {}): Promise<Response> {
+  const until = Date.now() + totalMs;
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt === 3;
+    let problem: string;
+    let wait = pauseMs * attempt;
+    try {
+      const res = await fetch(url, {
+        headers: { 'X-Api-Key': API_KEY, accept: 'application/json' },
+        signal: AbortSignal.timeout(Math.max(1, Math.min(12_000, until - Date.now()))),
+      });
+      if (res.ok || !PASSING.has(res.status) || last) return res;
+      problem = `status ${res.status}`;
+      wait = Math.max(wait, (Number(res.headers.get('retry-after')) || 0) * 1000);
+    } catch (err: any) {
+      problem = err.message;
+      if (last) throw err;
+    }
+    if (Date.now() + wait + 1_000 >= until) throw new Error(`gave up after ${attempt} tries: ${problem}`);
+    console.warn(`[RENTCAST] Try ${attempt} failed (${problem}); trying again`);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
 // ---------- DB cache ----------
 
 async function getCached<T extends { fetchedAt: number }>(
@@ -150,10 +190,10 @@ export function computeStats(prices: number[], doms: number[]) {
 // ---------- ZIP-level market data ----------
 
 export async function getRentcastMarket(zipCode: string): Promise<RentcastMarketData | null> {
-  return withRentalCacheLock(`market:${zipCode}`, client => getRentcastMarketLocked(zipCode, client));
+  return orNone(answered(await withRentalCacheLock(`market:${zipCode}`, client => getRentcastMarketLocked(zipCode, client))), (data) => data.overall.totalListings);
 }
 
-async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Promise<RentcastMarketData | null> {
+async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Promise<RentcastMarketData | Unavailable> {
   const cached = await getCached<RentcastMarketData>('market', zipCode, client);
   if (cached) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
@@ -161,23 +201,23 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
     return cached;
   }
   const stale = await getCached<RentcastMarketData>('market', zipCode, client, true);
-  const fallback = stale ? { ...stale, isStale: true, refreshError: 'ZIP rental market refresh is unavailable; showing the last retrieved data.' } : null;
+  const fallback = stale ? { ...stale, isStale: true, refreshError: 'ZIP rental market refresh is unavailable; showing the last retrieved data.' } : UNAVAILABLE;
   if (!API_KEY) return fallback;
   if (!(await allowRentalProviderAttempt(client, `market:${zipCode}`))) return fallback;
 
   try {
     console.log(`[RENTCAST] Fetching market data for ZIP ${zipCode}`);
-    const res = await fetch(`${BASE_URL}/markets?zipCode=${zipCode}`, {
-      headers: { 'X-Api-Key': API_KEY, 'accept': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    });
+    const res = await askRentcast(`${BASE_URL}/markets?zipCode=${zipCode}`);
 
     if (res.status === 429) { console.warn('[RENTCAST] Rate limit hit'); return fallback; }
-    if (!res.ok) { console.warn(`[RENTCAST] Error ${res.status} for ${zipCode}`); return fallback; }
+    if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST] Error ${res.status} for ${zipCode}`); return fallback; }
 
-    const raw = await res.json();
-    const rd = raw.rentalData;
-    if (!rd) return fallback;
+    const rd = res.status === 404 ? null : (await res.json()).rentalData;
+    if (!rd) {
+      const none = { zipCode, overall: { totalListings: 0 }, byBedroom: [], trend: [], fetchedAt: Date.now() } as unknown as RentcastMarketData;
+      await setCached('market', zipCode, none, client);
+      return none;
+    }
 
     const byBedroom: BedroomRentData[] = (rd.dataByBedrooms ?? [])
       .filter((b: any) => b.bedrooms <= 5 && b.totalListings >= 3)
@@ -249,12 +289,12 @@ export async function getRentcastRadius(
   radiusMiles = 0.75,
 ): Promise<RadiusRentData | null> {
   const key = radiusCacheKey(lat, lng, radiusMiles, zipCode);
-  return withRentalCacheLock(key, client => getRentcastRadiusLocked(lat, lng, zipCode, radiusMiles, key, client));
+  return orNone(answered(await withRentalCacheLock(key, client => getRentcastRadiusLocked(lat, lng, zipCode, radiusMiles, key, client))), (data) => data.totalListings);
 }
 
 async function getRentcastRadiusLocked(
   lat: number, lng: number, zipCode: string | undefined, radiusMiles: number, key: string, client: PoolClient,
-): Promise<RadiusRentData | null> {
+): Promise<RadiusRentData | Unavailable> {
   const cached = await getCached<RadiusRentData>('radius', key, client);
   if (cached && (Array.isArray(cached.listings) || !API_KEY)) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
@@ -262,28 +302,29 @@ async function getRentcastRadiusLocked(
     return cached;
   }
   const stale = await getCached<RadiusRentData>('radius', key, client, true);
-  const fallback = stale ? { ...stale, isStale: true, refreshError: 'Nearby rental refresh is unavailable; showing the last retrieved listings.' } : null;
+  const fallback = stale ? { ...stale, isStale: true, refreshError: 'Nearby rental refresh is unavailable; showing the last retrieved listings.' } : UNAVAILABLE;
   if (!API_KEY) return fallback;
   if (!(await allowRentalProviderAttempt(client, key))) return fallback;
 
   try {
     console.log(`[RENTCAST RADIUS] Fetching listings within ${radiusMiles}mi of ${lat},${lng} (key: ${key})`);
     const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=${radiusMiles}&limit=500&status=Active`;
-    const res = await fetch(url, {
-      headers: { 'X-Api-Key': API_KEY, 'accept': 'application/json' },
-      signal: AbortSignal.timeout(20000),
-    });
+    const res = await askRentcast(url);
 
     if (res.status === 429) { console.warn('[RENTCAST RADIUS] Rate limit'); return fallback; }
-    if (!res.ok) { console.warn(`[RENTCAST RADIUS] Error ${res.status}`); return fallback; }
+    if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST RADIUS] Error ${res.status}`); return fallback; }
 
-    const listings: any[] = await res.json();
-    if (!Array.isArray(listings) || !listings.length) return fallback;
+    const listings: any[] = res.status === 404 ? [] : await res.json();
+    if (!Array.isArray(listings)) return fallback;
 
     const valid = listings.filter(l =>
       typeof l.price === 'number' && l.price >= 400 && l.price <= 15000
     );
-    if (!valid.length) return fallback;
+    if (!valid.length) {
+      const none = { listings: [], lat, lng, radiusMiles, totalListings: 0, byBedroom: [], fetchedAt: Date.now() } as unknown as RadiusRentData;
+      await setCached('radius', key, none, client);
+      return none;
+    }
 
     const allPrices = valid.map(l => l.price);
     const allDoms   = known(valid.map(l => l.daysOnMarket));
@@ -558,9 +599,9 @@ export async function getRentcastPropertyHistory(
   if (!subject) return null;
   const cleanPin = pin ? pin.replace(/[^0-9]/g, '') : '';
   const key = `history_v3_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}_${cleanPin || 'NOPIN'}`.replace(/\s+/g, '_');
-  return withRentalCacheLock(`property_history:${key}`, client =>
+  return answered(await withRentalCacheLock(`property_history:${key}`, client =>
     loadRentcastPropertyHistory(address, lat, lng, key, client, cleanPin || undefined),
-  );
+  ));
 }
 
 async function loadRentcastPropertyHistory(
@@ -570,7 +611,7 @@ async function loadRentcastPropertyHistory(
   key: string,
   client: PoolClient,
   pin?: string,
-): Promise<PropertyRentHistoryData | null> {
+): Promise<PropertyRentHistoryData | Unavailable> {
   const cached = await getCached<PropertyRentHistoryData>('property_history', key, client);
   if (cached) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
@@ -581,7 +622,7 @@ async function loadRentcastPropertyHistory(
   const stale = await getCached<PropertyRentHistoryData>('property_history', key, client, true);
   const fallback = stale
     ? { ...stale, isStale: true, refreshError: 'Rental history refresh is unavailable; showing the last retrieved listings.' }
-    : null;
+    : UNAVAILABLE;
   if (!API_KEY) return fallback;
   if (!(await allowRentalProviderAttempt(client, key))) return fallback;
 
@@ -593,10 +634,7 @@ async function loadRentcastPropertyHistory(
     // Omit status filter so RentCast returns both Active and Inactive historical rental listings
     const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=0.03&limit=100`;
     console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"${alternateAddresses.length ? ` (+${alternateAddresses.length} sibling PIN addresses)` : ''}`);
-    const res = await fetch(url, {
-      headers: { 'X-Api-Key': API_KEY, accept: 'application/json' },
-      signal: AbortSignal.timeout(20000),
-    });
+    const res = await askRentcast(url);
 
     if (res.status === 429) { console.warn('[RENTCAST HISTORY] Rate limit'); return fallback; }
     if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST HISTORY] Error ${res.status}`); return fallback; }

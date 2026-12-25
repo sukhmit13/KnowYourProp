@@ -87,6 +87,8 @@ Each entry is marked **User** (their view or instruction) or **To verify**
   projection wrong. Name the record the count came from.
 - **User:** Short-term rental occupancy and income should be shown, as
   accurately as possible.
+- **User:** Inside Airbnb is the source for now; a better one can come later. Keep
+  it on the newest release, with no figures from past years.
 - Label them as estimates and give the method. Never treat closed calendar
   nights as booked nights. Show none where the City bars short-term rentals.
 

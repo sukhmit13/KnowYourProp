@@ -9,6 +9,21 @@ const PARCEL_MAP = "https://gisapps.cityofchicago.org/arcgis/rest/services/Exter
 const n = (value: number) => value.toLocaleString("en-US");
 const DWELLINGS = ["Detached House", "Two-Flat", "Townhouse", "Multi-Unit Residential"];
 
+/** Facts about the property that differ from what today's zoning allows as-of-right. */
+export function lotConditions(p: DevelopmentPotential, homesOnRecord: number | null, homesAllowedHere: boolean): { label: string; answer: string; detail?: string }[] {
+  const answer = (known: boolean, yes: boolean) => (!known ? "Not on record" : yes ? "Yes" : "No");
+  const lotKnown = p.homesAllowed != null, floorKnown = p.unusedSf != null;
+  const tooMany = lotKnown && homesOnRecord != null && homesOnRecord > p.homesAllowed!;
+  return [
+    ...(homesAllowedHere ? [{ label: "Lot smaller than the standard for one home", answer: answer(lotKnown, p.homesAllowed === 0),
+      detail: lotKnown ? `${n(p.lotSf!)} sq ft lot; ${n(p.lotAreaPerHome!)} sq ft per home` : undefined }] : []),
+    { label: "Building larger than the zoning maximum", answer: p.vacant ? "No building" : answer(floorKnown, floorKnown && p.unusedSf! < 0),
+      detail: floorKnown && p.unusedSf! < 0 ? `${n(Math.abs(p.unusedSf!))} sq ft over` : undefined },
+    ...(homesAllowedHere && !p.vacant ? [{ label: "More homes on record than the lot size allows", answer: answer(lotKnown && homesOnRecord != null, tooMany),
+      detail: lotKnown && homesOnRecord != null ? `${homesOnRecord} on record; ${p.homesAllowed || "less than 1"} allowed` : undefined }] : []),
+  ];
+}
+
 /** Whether the City allows a coach house or an extra unit here. */
 export function aduAnswer(facts: Pick<LocationFacts, "zoning" | "aduZone" | "aduZoneLimitations" | "aduCheck">): { answer: string; why?: string } {
   const zoning = facts.zoning?.toUpperCase() ?? "";
@@ -39,7 +54,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["floor", true], ["homes", true]]);
+  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["lot", !planned]]);
   const adu = aduAnswer(facts);
   return (
     <div data-testid="development-potential">
@@ -50,22 +65,22 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
         </div>
         <div className="kyp-block ind">
           <div className="bv">{p.maxSf == null ? "—" : n(p.maxSf)}{p.maxSf != null && <u>sf</u>}</div>
-          <div><div className="bl">Zoning maximum</div><div className="bd">{p.maxSf != null ? `${n(p.lotSf!)} sq ft lot × FAR ${p.maxFar}` : planned ? "Set by the planned development" : !p.lotSf ? "Lot size not on record" : "Limit not on record"}</div></div>
+          <div><div className="bl">Zoning maximum</div><div className="bd">{p.maxSf != null ? `As-of-right: ${n(p.lotSf!)} sq ft lot × FAR ${p.maxFar}` : planned ? "Set by the planned development" : !p.lotSf ? "Lot size not on record" : "Limit not on record"}</div></div>
         </div>
         <div className={`kyp-block ${over ? "orange" : "slate"}`}>
           <div className="bv">{p.unusedSf == null ? "—" : n(Math.abs(p.unusedSf))}{p.unusedSf != null && <u>sf</u>}</div>
-          <div><div className="bl">{over ? "Over the zoning maximum" : "Unused floor area"}</div><div className="bd">{p.unusedSf == null ? "Needs both sizes and the zoning limit" : "Zoning maximum minus existing building"}</div></div>
+          <div><div className="bl">{over ? "Over the zoning maximum" : "Unused floor area"}</div><div className="bd">{p.unusedSf == null ? "Needs both sizes and the zoning limit" : "As-of-right maximum minus existing building"}</div></div>
         </div>
         <div className="kyp-block ind">
           <div className="bv">{homesAllowedHere === false ? "None" : p.homesAllowed == null ? "—" : p.homesAllowed || "<1"}</div>
           <div><div className="bl">Homes the lot size allows</div><div className="bd">{homesAllowedHere === false ? `Homes are not an allowed use in ${zoning}`
             : p.homesAllowed == null ? planned ? "Set by the planned development" : "Lot size or limit not on record"
-            : `${n(p.lotSf!)} sq ft ÷ ${n(p.lotAreaPerHome!)} per home`}</div></div>
+            : `As-of-right: ${n(p.lotSf!)} sq ft ÷ ${n(p.lotAreaPerHome!)} per home`}</div></div>
         </div>
       </div>
 
       <section id="far-analysis" data-testid="development-envelope">
-        <KypSubhead subsection={sub.floor}><span className="lbl">Floor area</span><span className="ct">FAR = floor area ÷ lot size</span><span className="rule" /></KypSubhead>
+        <KypSubhead subsection={sub.floor}><span className="lbl">Floor area</span><span className="ct">as-of-right · FAR = floor area ÷ lot size</span><span className="rule" /></KypSubhead>
         <div>
           {compared && <div className="kyp-far" style={{ marginBottom: 14 }}>
             <div className="kyp-farhd"><span className="l">Zoning maximum used</span><span className="p">{used.toFixed(used < 10 ? 1 : 0)}<u>%</u></span></div>
@@ -88,7 +103,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
       </section>
 
       <section data-testid="development-homes">
-        <KypSubhead subsection={sub.homes}><span className="lbl">Homes</span><span className="ct">{zoning}</span><span className="rule" /></KypSubhead>
+        <KypSubhead subsection={sub.homes}><span className="lbl">Homes</span><span className="ct">as-of-right{zoning && ` in ${zoning}`}</span><span className="rule" /></KypSubhead>
         <div>
           <table className="kyp-dtab" data-testid="development-homes-table">
             <thead><tr><th>Measure</th><th>This property</th></tr></thead>
@@ -104,10 +119,22 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
         </div>
       </section>
 
+      {!planned && <section data-testid="development-lot">
+        <KypSubhead subsection={sub.lot}><span className="lbl">Lot conditions</span><span className="ct">against today's zoning</span><span className="rule" /></KypSubhead>
+        <div>
+          <table className="kyp-dtab" data-testid="development-lot-table">
+            <thead><tr><th>Condition</th><th>This property</th></tr></thead>
+            <tbody>{lotConditions(p, homesOnRecord, homesAllowedHere !== false).map((row) => <tr key={row.label}>
+              <td>{row.label}{row.detail && <span className="why">{row.detail}</span>}</td><td>{row.answer}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </section>}
+
       <p className="kyp-src flow">
         Building size and recorded lot size: <Out href="https://www.cookcountyassessoril.gov/address-search">Cook County Assessor</Out>, unless you entered your own. The county's building size is not a zoning measurement, so FAR here is an estimate.{" "}
         {(p.lotSource === "map" || p.lotSource === "mixed") && <>Measured lot size: <Out href={PARCEL_MAP}>City of Chicago parcel map</Out>. </>}
-        Limits: <Out href={CODE}>Chicago Zoning Ordinance, Title 17</Out>. Height, parking and setbacks also apply; see Zoning & Allowed Uses.{" "}
+        Limits: <Out href={CODE}>Chicago Zoning Ordinance, Title 17</Out>. As-of-right means without a variance or zoning change. Height, parking and setbacks also apply; see Zoning & Allowed Uses.{" "}
         ADU: <Out href={ADU_PAGE}>City of Chicago</Out>.
       </p>
     </div>
