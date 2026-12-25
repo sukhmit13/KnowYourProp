@@ -1288,20 +1288,20 @@ export async function resolvePinFromAddress(
     } else {
     // Fetch fresh sale history, characteristics, appeal history, assessed values, and exemptions even when PIN is cached
     // (these aren't stored in cache and may have updated)
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = cached.pin ? await Promise.all([
+    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory, commercialByPin] = cached.pin ? await Promise.all([
       fetchBuildingCharacteristics(cached.pin),
       fetchSaleHistory(cached.pin),
       fetchAppealHistory(cached.pin),
       fetchAssessedValues(cached.pin),
       fetchExemptionHistory(cached.pin),
-    ]) : [null, null, null, null, null];
+      cached.commercialData ? null : lookupCommercialByPin(cached.pin),
+    ]) : [null, null, null, null, null, null];
 
     // If cached result has no commercial data, try the PIN-based commercial lookup now
     // (handles stale cache entries created before the lookupCommercialByPin fallback was added)
     let resolvedCommercialData = cached.commercialData || null;
     let resolvedPropertyType = cached.propertyType || null;
     if (!resolvedCommercialData && cached.pin) {
-      const commercialByPin = await lookupCommercialByPin(cached.pin);
       if (commercialByPin?.commercialData) {
         resolvedCommercialData = commercialByPin.commercialData;
         resolvedPropertyType = commercialByPin.propertyType || resolvedPropertyType;
@@ -1346,15 +1346,14 @@ export async function resolvePinFromAddress(
     };
   }
   
-  const result = identity.pin ? { pin: identity.pin, confidence: "high" as const }
-    : await lookupPinFromAssessor(houseNumber, streetDirection, streetName, lat, lon, unitNumber);
-  
-  // Always try to get commercial data for additional property info (building SF, NOI, etc.)
-  // Commercial properties often have no building characteristics in the residential API
-  console.log('[PIN RESOLVER] Checking commercial dataset for additional property data...');
-  const commercialResult: CommercialLookupResult = identity.pin
-    ? { pin: null, confidence: "low", propertyType: "Condominium unit" }
-    : await lookupPinFromCommercial(houseNumber, streetDirection, streetName);
+  // Neither lookup needs the other's answer. Commercial data is always fetched for extra
+  // property info: commercial buildings often have no characteristics in the residential API.
+  const [result, commercialResult] = await Promise.all([
+    identity.pin ? { pin: identity.pin, confidence: "high" as const }
+      : lookupPinFromAssessor(houseNumber, streetDirection, streetName, lat, lon, unitNumber),
+    (identity.pin ? { pin: null, confidence: "low", propertyType: "Condominium unit" }
+      : lookupPinFromCommercial(houseNumber, streetDirection, streetName)) as CommercialLookupResult | Promise<CommercialLookupResult>,
+  ]);
   
   if (result.pin) {
     // PIN found from assessor API - enrich with commercial data, characteristics, sale history, appeal history, assessed values, and exemptions

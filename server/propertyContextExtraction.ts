@@ -28,6 +28,7 @@ import { db } from "./db";
 import { sql as sqlTag } from "drizzle-orm";
 import { propertyTaxCache, lienCache } from "@shared/schema";
 import { storage } from "./storage";
+import { loadReportRecord } from "./reportRecord";
 import { readCachedCrexi } from "./crexi";
 import { readCachedPeerspace } from "./peerspace";
 import { checkLandmarkStatus } from "./gis";
@@ -85,7 +86,9 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
 
   let geo: any = null;
   try {
-    geo = (await storage.getGeocodeAnyAge(run.address.trim().toLowerCase())) ?? null;
+    // The report's own location first: the store spells some addresses differently.
+    geo = (await loadReportRecord(runId)).find('/api/geocoding/lookup', { address: run.address })
+      ?? (await storage.getGeocodeAnyAge(run.address.trim().toLowerCase())) ?? null;
   } catch (e: any) {
     failures.push(`geocode_cache: ${e?.message || e}`);
   }

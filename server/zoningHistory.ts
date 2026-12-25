@@ -516,6 +516,8 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
     complete = false;
     coverageNotes.push('Only the first four distinct streets could be searched.');
   }
+  // Streets are searched at the same time and read in order.
+  const streetSearches = new Map(groupValues.slice(0, 4).map((g) => [g.streetTerm, fetchCouncilmaticSearch(g.streetTerm, deadline)]));
   for (const { streetTerm, nums } of groupValues.slice(0, 4)) {
     // Search by street (dir + name) only — ordinance titles often use a hyphenated
     // range ("520-22 N Claremont Ave"), so an exact house-number substring misses.
@@ -526,7 +528,7 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
     // Councilmatic is the preferred source because its legislation page can
     // include the original application text (zones, project purpose, existing
     // structures, and attorney) that the Legistar matter API omits.
-    const councilmatic = await fetchCouncilmaticSearch(streetTerm, deadline);
+    const councilmatic = await streetSearches.get(streetTerm)!;
     let rows = councilmatic.rows;
     let retrievalSource: 'councilmatic' | 'legistar' = 'councilmatic';
     let groupComplete = councilmatic.complete;
@@ -677,8 +679,8 @@ async function fetchLegistarOrdinances(addresses: string[]): Promise<CityCouncil
     // Two-pass strategy: try small PDFs first (≤1MB, likely the application form
     // with structured attorney/zone info), then fall back to larger files.
     for (const maxBytes of [1_000_000, 4_000_000]) {
-      for (const pdfUrl of cm.pdfUrls) {
-        const data = await extractZonesFromPdf(pdfUrl, maxBytes);
+      const read = await Promise.all(cm.pdfUrls.map((pdfUrl: string) => extractZonesFromPdf(pdfUrl, maxBytes)));
+      for (const data of read) {
         combined = { ...combined, ...data };
         if (combined.fromZone && combined.toZone && combined.zoningAttorney) break;
       }

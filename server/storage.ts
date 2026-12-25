@@ -4,6 +4,7 @@ import { manualPropertyColumns } from "./manualPropertyPatch";
 import { savedReportAddress } from "../shared/addressUnit";
 
 import { db } from "./db";
+import { deleteReportRecords } from "./reportRecord";
 import {
   runs, scenarios, geocodeCache, compareHistory, propertyTaxCache, lienCache,
   chatMessages, pinLookupCache,
@@ -186,6 +187,7 @@ export class DatabaseStorage implements IStorage {
 
   async deleteRun(id: number): Promise<void> {
     await db.delete(scenarios).where(eq(scenarios.runId, id)); // Delete scenarios first
+    await deleteReportRecords([id]);
     await db.delete(runs).where(eq(runs.id, id));
   }
 
@@ -195,6 +197,7 @@ export class DatabaseStorage implements IStorage {
     if (userRuns.length > 0) {
       const runIds = userRuns.map(r => r.id);
       await db.delete(scenarios).where(inArray(scenarios.runId, runIds));
+      await deleteReportRecords(runIds);
     }
     await db.delete(runs).where(sql`LOWER(${runs.userId}) = ${userId.toLowerCase()}`);
   }
@@ -308,16 +311,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGeocode(address: string): Promise<GeocodeCache | undefined> {
-    // Check if cache entry exists and is less than 7 days old
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    // Check if cache entry exists and is less than 14 days old
+    const oldest = new Date();
+    oldest.setDate(oldest.getDate() - 14);
 
     const [entry] = await db.select()
       .from(geocodeCache)
       .where(eq(geocodeCache.address, address))
       .limit(1);
 
-    if (entry && entry.cachedAt && entry.cachedAt > sevenDaysAgo) {
+    if (entry && entry.cachedAt && entry.cachedAt > oldest) {
       return withOfficialAreas(entry);
     }
     return undefined;

@@ -53,6 +53,12 @@ export async function scrapeViaFirecrawl(url: string, timeoutMs: number): Promis
 
 /** Direct fetch first (free); falls back to Firecrawl only on HTTP 403/429 (Cloudflare challenge). */
 export async function fetchCouncilmaticHtml(url: string, timeoutMs = 15000): Promise<string | null> {
+  const { DEFAULT_DAYS, remember, withBackup } = await import('./sharedCache');
+  // Firecrawl is paid, so a page already read is kept and shared by every report.
+  return remember('council-page', url, DEFAULT_DAYS, () => withBackup(() => readCouncilmaticHtml(url, timeoutMs), (html) => html !== null));
+}
+
+async function readCouncilmaticHtml(url: string, timeoutMs: number): Promise<string | null> {
   try {
     const resp = await fetch(url, {
       signal: AbortSignal.timeout(Math.min(8000, timeoutMs)),
@@ -211,4 +217,15 @@ export function createCouncilmaticSearch(
   };
 }
 
-export const fetchCouncilmaticSearch = createCouncilmaticSearch(fetch, Date.now, scrapeViaFirecrawl);
+const searchStreet = createCouncilmaticSearch(fetch, Date.now, scrapeViaFirecrawl);
+
+/** The archive for a whole street, kept two weeks for every address on it. Partial searches are never kept. */
+export async function fetchCouncilmaticSearch(street: string, deadline: number): Promise<SearchResult> {
+  const { DEFAULT_DAYS, getShared, putShared, withBackup } = await import('./sharedCache');
+  const key = street.trim().replace(/\s+/g, ' ').toUpperCase();
+  const saved = await getShared<SearchResult>('council-street', key, DEFAULT_DAYS);
+  if (saved) return saved.body;
+  const result = await withBackup(() => searchStreet(street, deadline), (r) => r.complete);
+  if (result.complete) await putShared('council-street', key, result);
+  return result;
+}

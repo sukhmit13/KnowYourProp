@@ -1,7 +1,7 @@
 const ASSESSOR_UNIVERSE = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
 const SALE_HISTORY = 'https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json';
 
-const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+const CACHE_TTL = 14 * 24 * 60 * 60 * 1000;
 const TARGET_YEARS = [2022, 2023, 2024, 2025];
 const SALE_FILTERS = "sale_filter_less_than_10k=false AND sale_filter_deed_type=false";
 const CATEGORIES: CatKey[] = ['singleFamily', 'unit2to4', 'condo', 'commercial'];

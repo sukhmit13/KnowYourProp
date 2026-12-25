@@ -29,7 +29,6 @@ import { getComparableSales, type CompsResult } from './comparableSales';
 import { getAirbnbStats, type AirbnbNeighborhoodStats } from './airbnbStats';
 import { getGroceryAccessByCommunityArea, type GroceryAccessData } from './grocery-stores';
 import { ruleOut } from '@shared/incentiveRules';
-import { BUSINESS_USES } from '@shared/businessUses';
 import { checkTODStatus, type TODStatus } from './transit';
 import { checkNmtcEligibility } from './nmtc';
 import { getUpcomingDevelopments, type UpcomingDevelopment } from './upcomingDevelopments';
@@ -40,14 +39,8 @@ import { getNearbyBusinessLicenses } from './businessLicenses';
 import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfterFinding } from './listingChecks';
 
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
-async function localApi<T = any>(pathname: string, body?: unknown): Promise<T | null> {
-  const port = process.env.PORT || 5000;
-  const res = await fetch(`http://127.0.0.1:${port}${pathname}`, body === undefined
-    ? undefined
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) return null;
-  return res.json() as Promise<T>;
-}
+import { loadReportRecord } from './reportRecord';
+import { incentiveContext, localApi } from './reportInputs';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
 const __pdfDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -107,6 +100,8 @@ interface GatheredData {
   developments: UpcomingDevelopment[] | null;
   construction: Awaited<ReturnType<typeof getNearbyNewConstruction>> | null;
   landmark: any | null;
+  /** When the report's data was collected. */
+  collected: { from: string; to: string } | null;
 }
 
 function esc(s: unknown): string {
@@ -160,18 +155,6 @@ async function readGeocodeFromCache(address: string) {
 }
 
 /** The project details every incentive rule needs, taken from the saved report. */
-function incentiveContext(run: Run, d: Pick<GatheredData, 'tax' | 'pinDetail'>) {
-  const use = run.lastProjectType ?? null;
-  const propertyClass = d.tax?.propertyClass ?? d.pinDetail?.characteristicsData?.propertyClass ?? null;
-  const units = parseInt(String((run.listingData as any)?.unitCount ?? d.tax?.apartments ?? ''), 10);
-  return {
-    role: run.lastRole ?? null, transactionType: run.lastTransactionType ?? null, projectType: use,
-    projectCategory: BUSINESS_USES.find((b) => b.name === use)?.category ?? null, propertyClass,
-    unitCount: Number.isFinite(units) ? units : null,
-    isCondo: d.pinDetail?.characteristicsData?.isCondo === true || /^299$/.test(String(propertyClass ?? '').replace(/\D/g, '')),
-  };
-}
-
 async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   const d: GatheredData = {
     lat: null, lon: null, zoning: null, zoningName: null, zoningDescription: null,
@@ -183,11 +166,16 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
     nmtc: null, sbif: null, mmrp: null, lodes: null, elections: null, vehicle: null,
     seniors: null, amenities: null, licenses: null, traffic: null, developments: null,
-    landmark: null, construction: null,
+    landmark: null, construction: null, collected: null,
   };
+  // The PDF prints the saved report. Only what the report never showed is looked up.
+  const record = await loadReportRecord(run.id);
+  const api = <T = any>(pathname: string, body: Record<string, unknown> | undefined, wanted: Record<string, unknown> = body ?? {}) =>
+    record.use<T | null>(decodeURIComponent(pathname.split('?')[0]), wanted, () => localApi<T>(pathname, body));
 
   // Saved locations are keyed by the Census spelling of an address, which can differ from the report's.
-  const geo = await readGeocodeFromCache(run.address).catch(() => undefined)
+  const geo = record.find('/api/geocoding/lookup', { address: run.address })
+    ?? await readGeocodeFromCache(run.address).catch(() => undefined)
     ?? await localApi('/api/geocoding/lookup', { address: run.address }).catch(() => null);
   if (geo) {
     d.lat = parseFloat(String(geo.lat));
@@ -208,8 +196,11 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     }
   }
 
+  // Everything below runs at the same time. Only comparable sales (property class) and
+  // incentives (property class and landmark status) wait, because they need those answers.
+  const parcelReady = (async () => {
   try {
-    const pinResult = await resolvePinFromAddress(run.address, d.lat ?? undefined, d.lon ?? undefined);
+    const pinResult = await record.use('/api/pins/resolve', { address: run.address }, () => resolvePinFromAddress(run.address, d.lat ?? undefined, d.lon ?? undefined));
     d.pin = (pinResult as any)?.pin ?? null;
     d.pinDetail = pinResult ?? null;
   } catch (err) {
@@ -218,11 +209,12 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
 
   if (d.pin) {
     try {
-      d.tax = await getPropertyTax(d.pin, { address: run.address });
+      d.tax = await record.use('/api/property-tax', { pin: d.pin }, () => getPropertyTax(d.pin!, { address: run.address }));
     } catch (err) {
       console.error('[REPORT PDF] Property tax fetch failed:', (err as Error).message);
     }
   }
+  })();
 
   const insight = (run as any).insightReportContent;
   if (insight?.html) {
@@ -235,73 +227,85 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
 
   // The remaining sections are independent — gather in parallel; each failure
   // logs and leaves the section explicitly marked unavailable.
-  const soft = <T,>(p: Promise<T>, label: string): Promise<T | null> =>
-    Promise.race([
-      p,
-      new Promise<null>((resolve) => setTimeout(() => { console.error(`[REPORT PDF] ${label} timed out after 25s`); resolve(null); }, 25_000).unref?.()),
-    ]).catch((err) => { console.error(`[REPORT PDF] ${label} failed:`, (err as Error).message); return null; });
+  const soft = <T,>(p: Promise<T>, label: string): Promise<T | null> => {
+    let timer: NodeJS.Timeout | undefined;
+    const tooSlow = new Promise<null>((resolve) => {
+      timer = setTimeout(() => { console.error(`[REPORT PDF] ${label} timed out after 25s`); resolve(null); }, 25_000);
+      timer.unref?.();
+    });
+    return Promise.race([p, tooSlow])
+      .catch((err) => { console.error(`[REPORT PDF] ${label} failed:`, (err as Error).message); return null; })
+      .finally(() => clearTimeout(timer));
+  };
 
-  const [transit, schools, childcare, contractors, architects, demographics] = await Promise.all([
+  const at = { lat: d.lat, lon: d.lon }, atLng = { lat: d.lat, lng: d.lon };
+  const firstWave = Promise.all([
     d.lat != null && d.lon != null
-      ? soft((async () => { if (!isTransitInitialized()) await initTransit(); return findNearestTransit(d.lat!, d.lon!, 5); })(), 'transit')
+      ? soft(record.use('/api/transit/nearby', at, async () => { if (!isTransitInitialized()) await initTransit(); return findNearestTransit(d.lat!, d.lon!, 5); }), 'transit')
       : null,
-    d.lat != null && d.lon != null ? soft(getNearbySchools(d.lat, d.lon), 'schools') : null,
+    d.lat != null && d.lon != null ? soft(record.use('/api/schools-nearby', at, () => getNearbySchools(d.lat!, d.lon!)), 'schools') : null,
     d.communityArea ? soft(getCommunityAreaChildcareAccess(d.communityArea), 'childcare') : null,
     soft(getGeneralContractorRankings(), 'contractors'),
     soft(getArchitectRankings(), 'architects'),
     d.communityArea ? soft(getDemographicTrends(d.communityArea), 'demographics') : null,
+    d.communityArea ? soft(getAirbnbStats(d.communityArea), 'airbnb') : null,
   ]);
+
+  // --- Everything else (free/local/public sources only) ---
+  const hasGeo = d.lat != null && d.lon != null;
+  let permitsCombined: Promise<any> | null = null;
+  const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, construction] = await Promise.all([
+    (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
+    (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
+    hasGeo ? soft((async () => record.find('/api/crime-stats', atLng)?.quarterMile ?? fetchCrimeStats(d.lat!, d.lon!))(), 'crime') : null,
+    d.communityArea ? soft(record.use('/api/crime-tract-ranking', { communityArea: d.communityArea }, () => fetchCrimeTractRanking(d.communityArea!)), 'crime ranking') : null,
+    (d.tractGeoid || d.communityArea)
+      ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
+      : null,
+    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode }, () => getSBALoans(d.zipCode!)), 'sba') : null,
+    hasGeo ? parcelReady.then(() => {
+      const t0 = d.tax;
+      return t0?.propertyClass
+        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, t0.buildingSquareFeet ?? null, null, null)), 'comps')
+        : null;
+    }) : null,
+    soft(getUpcomingDevelopments(), 'developments'),
+    hasGeo ? soft(record.use('/api/nearby-business-licenses', atLng, () => getNearbyBusinessLicenses(d.lat!, d.lon!, 1)), 'licenses') : null,
+    hasGeo ? soft(api('/api/landmark-status', { ...at, address: run.address }, at), 'landmark') : null,
+    hasGeo ? soft(record.use('/api/nmtc/check', at, () => checkNmtcEligibility(d.lat!, d.lon!)), 'nmtc') : null,
+    d.tifName ? soft(api('/api/sbif/check', { tifName: d.tifName }), 'sbif') : null,
+    hasGeo ? soft(api('/api/mmrp/check', at), 'mmrp') : null,
+    d.tractGeoid ? soft(api(`/api/lodes?tractGeoid=${encodeURIComponent(d.tractGeoid)}`, undefined, { tractGeoid: d.tractGeoid }), 'lodes') : null,
+    d.communityArea ? soft(api(`/api/elections/${encodeURIComponent(d.communityArea)}`, undefined), 'elections') : null,
+    hasGeo ? soft(api(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`, undefined, at), 'traffic') : null,
+    hasGeo ? soft(record.use('/api/new-construction-nearby', atLng, () => getNearbyNewConstruction(d.lat!, d.lon!, d.communityArea || undefined, 1)), 'new construction') : null,
+  ]);
+  await parcelReady;
+  const [transit, schools, childcare, contractors, architects, demographics, airbnb] = await firstWave;
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
   d.contractors = contractors;
   d.architects = architects;
   d.demographics = demographics;
-
-  // --- Second wave: everything else (free/local/public sources only) ---
-  const hasGeo = d.lat != null && d.lon != null;
-  const t0 = d.tax;
-  let permitsCombined: Promise<any> | null = null;
-  const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic] = await Promise.all([
-    (permitsCombined ??= soft(localApi('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
-    (permitsCombined ??= soft(localApi('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
-    hasGeo ? soft(fetchCrimeStats(d.lat!, d.lon!), 'crime') : null,
-    d.communityArea ? soft(fetchCrimeTractRanking(d.communityArea), 'crime ranking') : null,
-    (d.tractGeoid || d.communityArea)
-      ? soft(localApi(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`), 'hmda')
-      : null,
-    d.zipCode ? soft(getSBALoans(d.zipCode), 'sba') : null,
-    hasGeo && t0?.propertyClass
-      ? soft(getComparableSales(d.lat!, d.lon!, t0.propertyClass, t0.buildingSquareFeet ?? null, null, null), 'comps')
-      : null,
-    soft(getUpcomingDevelopments(), 'developments'),
-    hasGeo ? soft(getNearbyBusinessLicenses(d.lat!, d.lon!, 1), 'licenses') : null,
-    hasGeo ? soft(localApi('/api/landmark-status', { lat: d.lat, lon: d.lon, address: run.address }), 'landmark') : null,
-    hasGeo ? soft(checkNmtcEligibility(d.lat!, d.lon!), 'nmtc') : null,
-    d.tifName ? soft(localApi('/api/sbif/check', { tifName: d.tifName }), 'sbif') : null,
-    hasGeo ? soft(localApi('/api/mmrp/check', { lat: d.lat, lon: d.lon }), 'mmrp') : null,
-    d.tractGeoid ? soft(localApi(`/api/lodes?tractGeoid=${encodeURIComponent(d.tractGeoid)}`), 'lodes') : null,
-    d.communityArea ? soft(localApi(`/api/elections/${encodeURIComponent(d.communityArea)}`), 'elections') : null,
-    hasGeo ? soft(localApi(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`), 'traffic') : null,
-  ]);
+  d.airbnb = airbnb;
+  d.construction = construction;
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank;
   d.hmda = hmda; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
   // Same request the web report makes, with the same project details, so both always agree.
   if (hasGeo) {
     const purpose = incentiveContext(run, d);
-    d.incentives = (await soft(localApi<{ results: CheckResult[] }>('/api/incentives', {
+    d.incentives = (await soft(api<{ results: CheckResult[] }>('/api/incentives', {
       ...purpose, lat: d.lat, lon: d.lon, tractGeoid: d.tractGeoid, zipCode: d.zipCode, zoningCode: d.zoning,
       isLandmarkDistrict: (landmark as any)?.isLandmarkDistrict ?? false,
-    }), 'incentives'))?.results ?? null;
+    }, { ...at, role: purpose.role, transactionType: purpose.transactionType, projectType: purpose.projectType }), 'incentives'))?.results ?? null;
   }
   d.nmtc = nmtc; d.sbif = sbif; d.mmrp = mmrp; d.lodes = lodes; d.elections = elections; d.traffic = traffic;
   d.developments = developments && ward?.ward
     ? developments.filter((dev) => dev.ward != null && String(dev.ward) === String(ward.ward)).slice(0, 12)
     : null;
-  if (hasGeo) d.construction = await soft(getNearbyNewConstruction(d.lat!, d.lon!, d.communityArea || undefined, 1), 'new construction');
 
   // Local-data reads
-  try { if (d.communityArea) d.airbnb = await getAirbnbStats(d.communityArea); } catch (e) { console.error('[REPORT PDF] airbnb failed:', (e as Error).message); }
   try { if (d.communityArea && hasGeo) d.grocery = getGroceryAccessByCommunityArea(d.communityArea, d.lat!, d.lon!); } catch (e) { console.error('[REPORT PDF] grocery failed:', (e as Error).message); }
   try { if (d.transit) d.tod = await checkTODStatus(d.lat!, d.lon!, d.transit as any); } catch (e) { console.error('[REPORT PDF] tod failed:', (e as Error).message); }
   try { d.vehicle = getVehicleOwnership(d.communityArea); } catch (e) { console.error('[REPORT PDF] vehicle failed:', (e as Error).message); }
@@ -337,6 +341,8 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     }
   }
 
+  d.collected = record.collected();
+  console.log(`[REPORT PDF] run ${run.id}: ${record.reused} sections from the saved report; looked up: ${record.lookedUp.join(', ') || 'nothing'}`);
   return d;
 }
 
@@ -363,6 +369,8 @@ function schoolRows(list: CpsSchool[], max: number): string {
 export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, opts: { preparedFor?: string } = {}): string {
   const address = titleCaseAddress(run.address);
   const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
+  const collected = d.collected ? Array.from(new Set([day(d.collected.from), day(d.collected.to)])).join(' to ') : null;
   const mapboxKey = process.env.MAPBOX_PUBLIC_KEY;
   const mapUrl = mapboxKey && d.lat != null && d.lon != null
     ? `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+2b3a9e(${d.lon},${d.lat})/${d.lon},${d.lat},14.6,0/660x330@2x?access_token=${mapboxKey}&attribution=false&logo=false`
@@ -380,6 +388,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${mapUrl ? `<img class="cov-map" src="${mapUrl}" alt="Location map">` : ''}
     <div class="cov-meta">
       <div><div class="cl">REPORT DATE</div><div class="cv sm">${esc(today)}</div></div>
+      ${collected ? `<div><div class="cl">DATA COLLECTED</div><div class="cv sm">${esc(collected)}</div></div>` : ''}
       ${d.pin ? `<div><div class="cl">PARCEL (PIN)</div><div class="cv sm">${esc(fmtPin(d.pin))}</div></div>` : ''}
       ${opts.preparedFor ? `<div><div class="cl">PREPARED FOR</div><div class="cv sm">${esc(opts.preparedFor)}</div></div>` : ''}
     </div>

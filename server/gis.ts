@@ -621,8 +621,9 @@ export async function lookupLocation(address: string): Promise<GISResult> {
   // 2. Perform Spatial Lookups
   const point = turf.point([lon, lat]);
   
-  const officialAreas = isLikelyPhilly ? null : await getOfficialAreas(lat, lon);
-  const tifName: string | null = officialAreas ? tifLabel(officialAreas) : null;
+  // Zoning below does not need these, so both run at the same time.
+  const officialAreasPromise = isLikelyPhilly ? null : getOfficialAreas(lat, lon);
+  officialAreasPromise?.catch(() => {}); // reported where it is awaited
 
   // Use parcel centroid coordinates for more accurate zoning lookup (Chicago only)
   let zoningLat = lat;
@@ -641,6 +642,9 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     const zoningPoint = turf.point([zoningLon, zoningLat]);
     zoning = await getZoningWithCache(zoningLat, zoningLon, zoningPoint);
   }
+
+  const officialAreas = await officialAreasPromise;
+  const tifName: string | null = officialAreas ? tifLabel(officialAreas) : null;
 
   // 3. Community Area lookup
   let communityArea: string | null = "Data not configured";

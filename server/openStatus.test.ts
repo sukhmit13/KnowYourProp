@@ -13,7 +13,9 @@ test("known listings are free, answers are kept, failures are unknown and retrie
     if (b.name === "Broken") throw new Error("down");
     return b.name === "Gone" ? [listing("Gone", "CLOSED_PERMANENTLY")] : [];
   };
-  const run = () => lookupOpenStatuses([biz("Alpha"), biz("Gone"), biz("Missing"), biz("Broken")], 41.9, -87.6, [listing("Alpha", "OPERATIONAL")], search);
+  const kept = new Map<string, any>();
+  const saved = { get: async (k: string) => kept.get(k), put: async (k: string, v: any) => void kept.set(k, v) };
+  const run = () => lookupOpenStatuses([biz("Alpha"), biz("Gone"), biz("Missing"), biz("Broken")], 41.9, -87.6, [listing("Alpha", "OPERATIONAL")], search, saved);
   assert.deepEqual(await run(), ["open", "closed", "not_found", "unknown"]);
   assert.equal(calls, 3);
   await run();

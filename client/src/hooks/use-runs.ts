@@ -1917,10 +1917,11 @@ interface PinLookupResult {
   exemptionHistory?: ExemptionRecord[];
 }
 
-export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number) {
+export function usePinLookup(address: string | null | undefined, lat?: number, lon?: number, locationPending = false) {
   return useQuery<PinLookupResult | null>({
     queryKey: ['/api/pins/resolve', 'unit-identity-v2', address, lat ?? null, lon ?? null],
-    enabled: !!address && address.length > 5,
+    // The coordinates decide between several parcels at one address, so wait for them.
+    enabled: !!address && address.length > 5 && !locationPending,
     retry: 1,
     queryFn: async () => {
       if (!address) return null;
@@ -1939,8 +1940,8 @@ export function usePinLookup(address: string | null | undefined, lat?: number, l
 }
 
 /** Resolve the tax query's input directly; do not depend on a UI state-copy effect. */
-export function useReportCountyRecords(address: string | null | undefined, lat?: number, lon?: number, submittedPin?: string | null, city?: string | null) {
-  const pinLookup = usePinLookup(address, lat, lon);
+export function useReportCountyRecords(address: string | null | undefined, lat?: number, lon?: number, submittedPin?: string | null, city?: string | null, locationPending = false) {
+  const pinLookup = usePinLookup(address, lat, lon, locationPending);
   const pin = submittedPin || pinLookup.data?.pin || null;
   // A manual override must not reuse another parcel's assessment/sale history.
   const normalizePin = (value: string) => value.replace(/[^0-9a-z]/gi, "").toUpperCase();
@@ -1950,7 +1951,7 @@ export function useReportCountyRecords(address: string | null | undefined, lat?:
   const state = countyLookupState({
     hasAddress: !!address,
     pin,
-    pinLoading: pinLookup.isFetching,
+    pinLoading: pinLookup.isFetching || (!!address && locationPending),
     pinError: pinLookup.isError,
     taxLoading: propertyTax.isFetching,
     taxError: propertyTax.isError || !!propertyTax.data?.error,
@@ -1962,7 +1963,7 @@ export function useReportCountyRecords(address: string | null | undefined, lat?:
       : "The Treasurer bill could not be verified. This does not mean no taxes are owed.",
     retry: propertyTax.isFetching ? null : "tax" as const,
   };
-  return { pinLookup, lookupData, propertyTax, pin, state, billState };
+  return { pinLookup, isLoadingPin: pinLookup.isLoading || (!!address && locationPending), lookupData, propertyTax, pin, state, billState };
 }
 
 // ============================================
@@ -3931,14 +3932,13 @@ export function useSidewalkCafe(address: string | undefined) {
   });
 }
 
-export function useZoningHistory(address: string | undefined, ward?: number | null, altAddresses?: string[]) {
+export function useZoningHistory(address: string | undefined, altAddresses?: string[]) {
   return useQuery<any>({
-    queryKey: ['/api/zoning-history', address, ward, (altAddresses || []).join('|')],
+    queryKey: ['/api/zoning-history', address, (altAddresses || []).join('|')],
     enabled: !!address,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (address) params.set('address', address);
-      if (ward != null) params.set('ward', String(ward));
       for (const alt of altAddresses || []) params.append('alt', alt);
       const res = await fetch(`/api/zoning-history?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch zoning history');

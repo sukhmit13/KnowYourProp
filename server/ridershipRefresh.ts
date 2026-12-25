@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { MONTHLY_DAYS, getShared, putShared } from './sharedCache';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,7 +13,6 @@ const PAGE_SIZE    = 50000;
 export const RAIL_FILE = path.join(__dirname, 'data', 'cta_ridership.json');
 export const BUS_FILE  = path.join(__dirname, 'data', 'cta_bus_ridership.json');
 
-const REFRESH_INTERVAL_DAYS = 7;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours — safe for 32-bit setInterval
 
 // Callbacks registered by routes.ts so cache can be cleared after refresh
@@ -23,16 +23,6 @@ export function onRidershipRefresh(cb: () => void) {
 
 // Use process-level flag so hot-reloads don't create duplicate schedulers
 const g = global as any;
-
-function fileAgeMs(filePath: string): number {
-  try { return Date.now() - fs.statSync(filePath).mtimeMs; }
-  catch { return Infinity; }
-}
-
-function needsRefresh(): boolean {
-  const oldestMs = Math.max(fileAgeMs(RAIL_FILE), fileAgeMs(BUS_FILE));
-  return oldestMs / (24 * 60 * 60 * 1000) > REFRESH_INTERVAL_DAYS;
-}
 
 function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -60,7 +50,7 @@ async function fetchAll(dataset: string, order: string): Promise<any[]> {
 
 function toMonthKey(s: string) { return s.substring(0, 7); }
 
-async function refreshRailRidership(): Promise<void> {
+async function fetchRailRidership(): Promise<Record<string, any>> {
   console.log('[ridership-refresh] Fetching CTA rail ridership...');
   const rows = await fetchAll(RAIL_DATASET, 'station_id,month_beginning');
   const out: Record<string, any> = {};
@@ -75,11 +65,11 @@ async function refreshRailRidership(): Promise<void> {
       total:    parseInt(r.monthtotal || '0', 10),
     };
   }
-  fs.writeFileSync(RAIL_FILE, JSON.stringify(out), 'utf-8');
   console.log(`[ridership-refresh] Rail done — ${Object.keys(out).length} stations, ${rows.length} rows`);
+  return out;
 }
 
-async function refreshBusRidership(): Promise<void> {
+async function fetchBusRidership(): Promise<Record<string, any>> {
   console.log('[ridership-refresh] Fetching CTA bus ridership...');
   const rows = await fetchAll(BUS_DATASET, 'route,month_beginning');
   const out: Record<string, any> = {};
@@ -94,50 +84,50 @@ async function refreshBusRidership(): Promise<void> {
       total:    parseInt(r.monthtotal || '0', 10),
     };
   }
-  fs.writeFileSync(BUS_FILE, JSON.stringify(out), 'utf-8');
   console.log(`[ridership-refresh] Bus done — ${Object.keys(out).length} routes, ${rows.length} rows`);
+  return out;
 }
+
+// CTA posts new ridership once a month, so each set is downloaded monthly. The date lives in
+// the database: file dates on the server reset with every publish and say nothing about age.
+const SETS = [
+  { key: 'cta-rail', file: RAIL_FILE, fetch: fetchRailRidership },
+  { key: 'cta-bus', file: BUS_FILE, fetch: fetchBusRidership },
+];
+const applied: Record<string, string> = {};
 
 async function runRefresh(): Promise<void> {
   if (g.__ridershipRefreshing) return;
   g.__ridershipRefreshing = true;
+  let changed = false;
   try {
-    await refreshRailRidership();
-    await sleep(2000);
-    await refreshBusRidership();
-    console.log('[ridership-refresh] Complete — notifying cache clear');
-    onRefreshComplete.forEach(cb => { try { cb(); } catch {} });
-  } catch (err: any) {
-    console.error('[ridership-refresh] Error:', err.message);
+    for (const set of SETS) {
+      try {
+        let saved = await getShared('ridership', set.key, MONTHLY_DAYS);
+        if (!saved) {
+          const body = await set.fetch();
+          if (!Object.keys(body).length) throw new Error('the City returned no rows');
+          await putShared('ridership', set.key, body);
+          saved = { body, fetchedAt: new Date().toISOString() };
+        }
+        if (applied[set.key] === saved.fetchedAt) continue;
+        fs.writeFileSync(set.file, JSON.stringify(saved.body), 'utf-8');
+        applied[set.key] = saved.fetchedAt;
+        changed = true;
+        console.log(`[ridership-refresh] ${set.key} collected ${saved.fetchedAt.slice(0, 10)}, next download after ${MONTHLY_DAYS} days`);
+      } catch (err: any) {
+        console.error(`[ridership-refresh] ${set.key} kept as it was:`, err.message);
+      }
+    }
+    if (changed) onRefreshComplete.forEach(cb => { try { cb(); } catch {} });
   } finally {
     g.__ridershipRefreshing = false;
   }
 }
 
 export function scheduleRidershipRefresh(): void {
-  // Only register one scheduler across all hot-reloads
-  if (g.__ridershipScheduled) {
-    if (needsRefresh() && !g.__ridershipRefreshing) {
-      console.log('[ridership-refresh] Hot-reload detected stale files — refreshing');
-      runRefresh();
-    }
-    return;
-  }
+  void runRefresh();
+  if (g.__ridershipScheduled) return; // one timer across hot reloads
   g.__ridershipScheduled = true;
-
-  if (needsRefresh()) {
-    const ageDays = Math.round(Math.max(fileAgeMs(RAIL_FILE), fileAgeMs(BUS_FILE)) / (24 * 60 * 60 * 1000));
-    console.log(`[ridership-refresh] Files are ${ageDays} days old — refreshing now`);
-    runRefresh();
-  } else {
-    const daysUntil = Math.round(REFRESH_INTERVAL_DAYS - Math.max(fileAgeMs(RAIL_FILE), fileAgeMs(BUS_FILE)) / (24 * 60 * 60 * 1000));
-    console.log(`[ridership-refresh] Files current — next refresh in ~${daysUntil} day(s)`);
-  }
-
-  setInterval(() => {
-    if (needsRefresh() && !g.__ridershipRefreshing) {
-      console.log('[ridership-refresh] Scheduled check: refreshing stale data');
-      runRefresh();
-    }
-  }, CHECK_INTERVAL_MS);
+  setInterval(() => void runRefresh(), CHECK_INTERVAL_MS);
 }

@@ -14,7 +14,7 @@ const SIMPLE_URL   = 'https://data.insideairbnb.com/united-states/il/chicago/202
 const DETAIL_URL   = 'https://data.insideairbnb.com/united-states/il/chicago/2025-09-22/data/listings.csv.gz';
 const REVIEWS_URL  = 'https://data.insideairbnb.com/united-states/il/chicago/2025-09-22/visualisations/reviews.csv';
 const DATA_DATE    = '2025-09-22';
-const CACHE_TTL    = 7 * 24 * 60 * 60 * 1000;
+const CACHE_TTL    = 14 * 24 * 60 * 60 * 1000;
 
 const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 

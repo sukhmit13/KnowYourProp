@@ -1,14 +1,21 @@
 import { matchOpenStatus, type LicensedBusiness, type MapsListing, type OpenStatus } from "../shared/openStatus";
 import { fetchGooglePlacesData } from "./google-places";
+import { getShared, putShared } from "./sharedCache";
 
 /** Each lookup is a paid Google search, so answers are kept a week and the daily total is capped. */
 export const MAX_BUSINESSES = 10;
 const DAILY_LOOKUPS = 500;
-const KEEP_MS = 7 * 24 * 60 * 60_000;
-const cache = new Map<string, { status: OpenStatus; until: number }>();
+const KEEP_DAYS = 7;
 let day = "", used = 0;
 
 export type ListingSearch = (business: LicensedBusiness, lat: number, lon: number) => Promise<MapsListing[]>;
+
+/** Paid answers live in the database, so a restart or publish does not buy them again. */
+export interface SavedStatuses { get(key: string): Promise<OpenStatus | undefined>; put(key: string, status: OpenStatus): Promise<void> }
+const database: SavedStatuses = {
+  get: async (key) => (await getShared<OpenStatus>("open-status", key, KEEP_DAYS))?.body,
+  put: (key, status) => putShared("open-status", key, status),
+};
 
 const searchGoogle: ListingSearch = async (business, lat, lon) => {
   const key = process.env.GOOGLE_PLACES_API_KEY;
@@ -33,21 +40,21 @@ const searchGoogle: ListingSearch = async (business, lat, lon) => {
 /** Listings already fetched for the report answer first, at no cost. A failed lookup is "unknown", never closed. */
 export async function lookupOpenStatuses(
   businesses: readonly LicensedBusiness[], lat: number, lon: number, known: readonly MapsListing[] = [], search: ListingSearch = searchGoogle,
+  saved: SavedStatuses = database,
 ): Promise<OpenStatus[]> {
   const today = new Date().toISOString().slice(0, 10);
   if (day !== today) { day = today; used = 0; }
-  if (cache.size > 20_000) cache.clear();
   return Promise.all(businesses.slice(0, MAX_BUSINESSES).map(async (business): Promise<OpenStatus> => {
     const free = matchOpenStatus(business, known);
     if (free) return free;
     const key = `${business.name}|${business.address}`.toLowerCase();
-    const hit = cache.get(key);
-    if (hit && hit.until > Date.now()) return hit.status;
+    const hit = await saved.get(key);
+    if (hit) return hit;
     if (used >= DAILY_LOOKUPS) return "unknown";
     used++;
     try {
       const status = matchOpenStatus(business, await search(business, lat, lon)) ?? "not_found";
-      cache.set(key, { status, until: Date.now() + KEEP_MS });
+      await saved.put(key, status);
       return status;
     } catch (err) {
       console.warn("[openStatus] Lookup failed:", (err as Error).message);

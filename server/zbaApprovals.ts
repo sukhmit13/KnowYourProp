@@ -226,7 +226,13 @@ function getAgendaMonthSets(upcoming = cachedUpcoming): Array<{
   return sets;
 }
 
+/** A published agenda or decision is kept a month. A month not posted yet is never kept, so it appears within hours of posting. */
 async function fetchPdfText(url: string, deadline: number): Promise<string | null> {
+  const { MONTHLY_DAYS, remember } = await import("./sharedCache");
+  return remember("zba-pdf", url, MONTHLY_DAYS, async () => (await readPdfText(url, deadline))?.trim() || null);
+}
+
+async function readPdfText(url: string, deadline: number): Promise<string | null> {
   try {
     const timeoutMs = Math.min(8_000, deadline - Date.now());
     if (timeoutMs <= 0) return null;
@@ -518,6 +524,19 @@ async function fetchFirstAvailable<T>(
   return { fetched: false, records: [] };
 }
 
+/** Reads several months at a time, keeping their order. */
+async function readMonths<M, T>(months: M[], deadline: number, read: (month: M) => Promise<{ fetched: boolean; records: T[] }>) {
+  const out: { fetched: boolean; records: T[] }[] = months.map(() => ({ fetched: false, records: [] }));
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, months.length) }, async () => {
+    while (next < months.length && Date.now() < deadline) {
+      const i = next++;
+      out[i] = await read(months[i]);
+    }
+  }));
+  return out;
+}
+
 async function refreshCacheImpl(): Promise<void> {
   if (!cacheLoaded && cachedApprovals.length === 0 && cachedUpcoming.length === 0) await loadFromDb();
   const startedAt = Date.now();
@@ -526,10 +545,8 @@ async function refreshCacheImpl(): Promise<void> {
   const rawUpcoming: Omit<ZbaUpcoming, "lat" | "lon">[] = [];
   let agendaSuccessfulMonths = 0;
 
-  for (const month of agendaSets) {
-    if (Date.now() >= deadline) break;
-    const fetched = await fetchFirstAvailable(month.agendaUrls,
-      (text, url) => parseAgendaText(text, month.fallbackHearingDate, month.hearingMonth, url), deadline);
+  for (const fetched of await readMonths(agendaSets, deadline, (month) => fetchFirstAvailable(month.agendaUrls,
+    (text, url) => parseAgendaText(text, month.fallbackHearingDate, month.hearingMonth, url), deadline))) {
     if (fetched.fetched) {
       agendaSuccessfulMonths++;
       rawUpcoming.push(...fetched.records);
@@ -540,10 +557,8 @@ async function refreshCacheImpl(): Promise<void> {
   const decisionSets = getDecisionMonthSets(knownUpcoming);
   const rawApprovals: Omit<ZbaApproval, "lat" | "lon">[] = [];
   let decisionSuccessfulMonths = 0;
-  for (const month of decisionSets) {
-    if (Date.now() >= deadline) break;
-    const fetched = await fetchFirstAvailable(month.decisionUrls,
-      (text, url) => parseZbaText(text, month.meetingMonth, month.meetingDate, url), deadline);
+  for (const fetched of await readMonths(decisionSets, deadline, (month) => fetchFirstAvailable(month.decisionUrls,
+    (text, url) => parseZbaText(text, month.meetingMonth, month.meetingDate, url), deadline))) {
     if (fetched.fetched) {
       decisionSuccessfulMonths++;
       rawApprovals.push(...fetched.records);

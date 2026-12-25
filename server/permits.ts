@@ -1,3 +1,4 @@
+import { DEFAULT_DAYS, remember } from './sharedCache';
 import fs from 'fs';
 import path from 'path';
 import { stripCensusUnitArtifact } from './utils/addressNormalize';
@@ -700,15 +701,17 @@ export async function fetchCrimeTractRanking(communityAreaName: string): Promise
     if (_tractRankingCache && now - _tractRankingCache.ts < TRACT_CACHE_TTL) {
       rows = _tractRankingCache.data;
     } else {
-      const url = `https://data.cityofchicago.org/resource/ijzp-q8t2.json?$select=community_area,primary_type,year,count(*) as count&$where=${encodeURIComponent(`year >= ${startYear} AND community_area IS NOT NULL`)}&$group=community_area,primary_type,year&$limit=50000`;
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!res.ok) {
-        console.error('Crime ranking fetch failed:', res.status, await res.text());
-        return null;
-      }
-      rows = await res.json() as typeof rows;
+      // One citywide answer serves every report, so the City is asked once in two weeks.
+      rows = await remember('crime-by-area', startYear, DEFAULT_DAYS, async () => {
+        const url = `https://data.cityofchicago.org/resource/ijzp-q8t2.json?$select=community_area,primary_type,year,count(*) as count&$where=${encodeURIComponent(`year >= ${startYear} AND community_area IS NOT NULL`)}&$group=community_area,primary_type,year&$limit=50000`;
+        const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
+        if (!res.ok) throw new Error(`Crime ranking fetch failed: ${res.status}`);
+        const loaded = await res.json() as typeof rows;
+        if (!Array.isArray(loaded) || !loaded.length) throw new Error('Crime ranking: the City returned no rows');
+        console.log(`Crime ranking: loaded ${loaded.length} area/type/year rows`);
+        return loaded;
+      });
       _tractRankingCache = { data: rows, ts: now };
-      console.log(`Crime ranking: loaded ${rows.length} area/type/year rows`);
     }
 
     const populations = getCaPopulations();

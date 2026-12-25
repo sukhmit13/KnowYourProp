@@ -2,19 +2,15 @@
  * Competitive landscape via Google Places API (classic Text Search)
  *
  * Direct synchronous API call — results in ~200ms instead of 60-90s.
- * Cache: 7-day TTL for results, 2-hour TTL for zero-result sets.
+ * Cache: 7 days in the database, shared by everyone; empty answers are not kept.
  * Requires: GOOGLE_PLACES_API_KEY environment variable
  * Endpoint: https://maps.googleapis.com/maps/api/place/textsearch/json
  */
 
 import axios from 'axios';
-import fs from 'fs';
-import path from 'path';
+import { getShared, putShared } from './sharedCache';
 
-const CACHE_DIR = path.join(process.cwd(), 'server/cache');
-const CACHE_FILE = path.join(CACHE_DIR, 'google-places.json');
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const CACHE_ZERO_TTL_MS = 5 * 60 * 1000; // 5 minutes — don't persist "no results" for long
+const CACHE_DAYS = 7;
 const MAX_RADIUS_MILES = 1.0;
 const MAX_RADIUS_METERS = Math.round(MAX_RADIUS_MILES * 1609.34);
 
@@ -50,24 +46,6 @@ function cacheKey(lat: number, lon: number, searchTerm: string): string {
   const slug = searchTerm.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 50);
   // v2: entries saved before open/closed status was kept are not reused.
   return `v2_${lat.toFixed(3)}_${lon.toFixed(3)}_${slug}`;
-}
-
-function loadCache(): Record<string, any> {
-  try {
-    if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
-    if (!fs.existsSync(CACHE_FILE)) return {};
-    return JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-  } catch {
-    return {};
-  }
-}
-
-function saveCache(cache: Record<string, any>) {
-  try {
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2));
-  } catch (e) {
-    console.error('[GPLACES] Cache write error:', e);
-  }
 }
 
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -160,18 +138,12 @@ export async function fetchGooglePlacesData(
     throw new Error('Google Maps search is not configured');
   }
 
-  const cache = loadCache();
+  // Paid search: kept in the database so a restart or publish does not buy it again.
   const key = cacheKey(lat, lon, searchTerm);
-  const cached = cache[key];
-
-  if (cached?.result) {
-    const age = Date.now() - cached.ts;
-    const ttl = cached.result.count === 0 ? CACHE_ZERO_TTL_MS : CACHE_TTL_MS;
-    if (age < ttl) {
-      console.log(`[GPLACES] Cache hit for "${searchTerm}" (${cached.result.count} places)`);
-      return cached.result;
-    }
-    console.log(`[GPLACES] Cache stale for "${searchTerm}"`);
+  const cached = (await getShared<GooglePlacesResult>('google-places', key, CACHE_DAYS))?.body;
+  if (cached) {
+    console.log(`[GPLACES] Cache hit for "${searchTerm}" (${cached.count} places)`);
+    return cached;
   }
 
   try {
@@ -194,8 +166,8 @@ export async function fetchGooglePlacesData(
     const items = results ?? [];
     console.log(`[GPLACES] Got ${items.length} results for "${searchTerm}"`);
     const result = buildResult(items, lat, lon, searchTerm);
-    cache[key] = { result, ts: Date.now() };
-    saveCache(cache);
+    // An empty answer is not kept, so a brand-new business can show up on the next look.
+    if (result.count > 0) await putShared('google-places', key, result);
     return result;
   } catch (err: any) {
     const msg = err.response?.data?.error_message ?? err.message;

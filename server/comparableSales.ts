@@ -1,7 +1,7 @@
 const CHARS_ENDPOINT = 'https://datacatalog.cookcountyil.gov/resource/bcnq-qi2z.json';
 const SALES_ENDPOINT = 'https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json';
 
-const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+const CACHE_TTL = 14 * 24 * 60 * 60 * 1000;
 const compsCache = new Map<string, { data: CompsResult; ts: number }>();
 
 export interface ComparableSale {

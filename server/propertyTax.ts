@@ -13,7 +13,7 @@ import { hasTaxBillEvidence } from '../shared/countyRecordEvidence';
 import { buildZeroTaxReview, needsZeroTaxReview } from '../shared/zeroTaxReview';
 import { lookupParcelExemptions } from './parcelExemptionLookup';
 
-const CACHE_DURATION_DAYS = 7;
+const CACHE_DURATION_DAYS = 14;
 
 const workspaceBrowsersPath = path.join(process.cwd(), 'playwright-browsers');
 const playwrightEnv = existsSync(workspaceBrowsersPath)

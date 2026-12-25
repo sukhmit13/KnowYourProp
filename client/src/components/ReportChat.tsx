@@ -116,6 +116,9 @@ function AssistantMessage({ content }: { content: string }) {
           {b.kind === "outside" && (
             <span className="rc-prov outside"><Globe size={11} />Outside source</span>
           )}
+          {b.kind === "plain" && (
+            <span className="rc-prov outside"><Globe size={11} />Source not stated, verify this</span>
+          )}
           <div className="rc-atxt">{renderInline(b.text)}</div>
           {b.kind === "report" && b.cite && (
             <div className="rc-cite"><CheckCheck size={11} /><span className="rf">{b.cite}</span> · this report</div>

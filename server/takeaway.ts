@@ -4,6 +4,11 @@
 // deterministic guards (number tracing, favor matching, banned phrases) and we
 // fail CLOSED — a missing takeaway is fine, a wrong one is not.
 import Anthropic from '@anthropic-ai/sdk';
+import { MONTHLY_DAYS, remember } from './sharedCache';
+
+/** A checked write-up is reused when the instructions and every fact given to the AI are identical, whichever report asked. */
+const reuse = <T>(instructions: string, facts: unknown, write: () => Promise<T>): Promise<T> =>
+  remember('ai-writeup', [process.env.REPORT_MODEL ?? '', instructions, facts], MONTHLY_DAYS, write);
 
 export type TakeawaySection = 'crime' | 'transit' | 'schools' | 'hmda';
 
@@ -223,7 +228,11 @@ async function callModel(section: TakeawaySection, data: any, allowedMetrics: st
  * Generate a validated takeaway. Reject → retry once → null (fail closed).
  * Returns null when the model can't produce a valid takeaway; render nothing.
  */
-export async function generateTakeaway(section: TakeawaySection, data: any, metricFavors: Record<string, string>): Promise<TakeawayResult | null> {
+export function generateTakeaway(section: TakeawaySection, data: any, metricFavors: Record<string, string>): Promise<TakeawayResult | null> {
+  return reuse(SYSTEM_PROMPTS[section], [section, data, metricFavors], () => writeTakeaway(section, data, metricFavors));
+}
+
+async function writeTakeaway(section: TakeawaySection, data: any, metricFavors: Record<string, string>): Promise<TakeawayResult | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const parsed = await callModel(section, data, Object.keys(metricFavors));
@@ -386,7 +395,11 @@ export function validateNewsTakeaway(input: NewsTakeawayInput, parsed: any): Tak
 }
 
 /** Generate the validated news-coverage takeaway. Reject → retry once → null (fail closed). */
-export async function generateNewsTakeaway(input: NewsTakeawayInput): Promise<NewsTakeawayResult | null> {
+export function generateNewsTakeaway(input: NewsTakeawayInput): Promise<NewsTakeawayResult | null> {
+  return reuse(NEWS_SYSTEM_PROMPT, input, () => writeNewsTakeaway(input));
+}
+
+async function writeNewsTakeaway(input: NewsTakeawayInput): Promise<NewsTakeawayResult | null> {
   if (input.articles.length === 0) return null; // fail-closed: zero coverage → render nothing
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -611,7 +624,11 @@ async function nnModelCall(system: string, payload: any, maxTokens: number): Pro
 }
 
 /** Stage 1 — batched grounded extraction. Invalid rows are dropped, not repaired. */
-export async function extractDevFacts(articles: NnArticleInput[]): Promise<NnExtraction[]> {
+export function extractDevFacts(articles: NnArticleInput[]): Promise<NnExtraction[]> {
+  return reuse(NN_EXTRACT_PROMPT, articles, () => writeExtractDevFacts(articles));
+}
+
+async function writeExtractDevFacts(articles: NnArticleInput[]): Promise<NnExtraction[]> {
   if (articles.length === 0) return [];
   const raw = await nnModelCall(NN_EXTRACT_PROMPT, { articles }, 4000);
   if (!Array.isArray(raw)) throw new Error('extraction output not an array');
@@ -763,7 +780,11 @@ function sanitizePlainText(s: string): string {
 }
 
 /** Validated People Profile takeaway from code-computed facts. Reject → retry once → null (fail closed). */
-export async function generatePeopleTakeaway(facts: any): Promise<PeopleTakeawayResult | null> {
+export function generatePeopleTakeaway(facts: any): Promise<PeopleTakeawayResult | null> {
+  return reuse(PEOPLE_TAKEAWAY_PROMPT, facts, () => writePeopleTakeaway(facts));
+}
+
+async function writePeopleTakeaway(facts: any): Promise<PeopleTakeawayResult | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const parsed = await nnModelCall(PEOPLE_TAKEAWAY_PROMPT, facts, 3500);
@@ -784,7 +805,11 @@ export async function generatePeopleTakeaway(facts: any): Promise<PeopleTakeaway
 }
 
 /** Stage 2 — validated section takeaway from code-computed facts. Reject → retry once → null. */
-export async function generateNnTakeaway(facts: any): Promise<NnTakeawayResult | null> {
+export function generateNnTakeaway(facts: any): Promise<NnTakeawayResult | null> {
+  return reuse(NN_TAKEAWAY_PROMPT, facts, () => writeNnTakeaway(facts));
+}
+
+async function writeNnTakeaway(facts: any): Promise<NnTakeawayResult | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const parsed = await nnModelCall(NN_TAKEAWAY_PROMPT, facts, 2500);

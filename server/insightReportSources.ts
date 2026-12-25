@@ -1,5 +1,6 @@
+import type { ReportRecord } from "./reportRecord";
 import { fetchListingSnapshot } from "./listingSnapshot";
-import { fetchPermitHistory } from "./permits";
+import { localApi } from "./reportInputs";
 import { getZoningHistory } from "./zoningHistory";
 import { getRentcastMarket, getRentcastRadius } from "./rentcast";
 import { rollUp } from "./professionalRecord";
@@ -64,28 +65,40 @@ export async function insightListing(run: any, refresh: boolean, save: (id: numb
   }
 }
 
-export async function insightReportSources(input: {
-  run: any; parcel: any; geo: any; tax: any; lien: any; listingError?: string | null;
-}) {
-  const { run, parcel, geo, tax, lien } = input;
+/** The sources that need only the address, so they need not wait for the parcel, tax or title lookups. */
+export function startInsightSources({ run, geo, record }: { run: any; geo: any; record: ReportRecord }) {
   const building = withoutAddressUnit(run.address);
   const latitude = Number(geo?.lat), longitude = Number(geo?.lon);
   const locationKnown = geo?.lat != null && geo?.lon != null && Number.isFinite(latitude) && Number.isFinite(longitude);
+  return Promise.allSettled([
+    // The report page's own permit search, which also covers other addresses on the parcel.
+    record.use<any>("/api/permits-violations-combined", { primaryAddress: run.address }, async () => {
+      const found = await localApi("/api/permits-violations-combined", { primaryAddress: run.address });
+      if (!found) throw new Error("Permit search did not answer");
+      return found;
+    }).then((found) => found.permits),
+    record.use<any>("/api/zoning-history", { address: run.address }, () => getZoningHistory({ address: building })),
+    locationKnown ? record.use("/api/rentcast/radius", { lat: latitude, lng: longitude }, () => getRentcastRadius(latitude, longitude, geo?.zipCode, 0.75)) : Promise.resolve(null),
+    geo?.zipCode ? record.use("/api/rentcast", { zipCode: geo.zipCode }, () => getRentcastMarket(geo.zipCode)) : Promise.resolve(null),
+  ] as const);
+}
+
+export async function insightReportSources(input: {
+  run: any; parcel: any; geo: any; tax: any; lien: any; listingError?: string | null;
+  started: Awaited<ReturnType<typeof startInsightSources>>;
+}) {
+  const { run, parcel, tax, lien } = input;
+  const building = withoutAddressUnit(run.address);
   const recordedSales = parcel?.saleHistory?.length ? parcel.saleHistory
     : (lien?.documents ?? []).filter((row: any) => row.category === "deed")
       .map((row: any) => ({ salePrice: row.amount, saleDate: row.recordedDate }));
   const priorSale = [...recordedSales].filter(row => row.salePrice > 100)
     .sort((a, b) => Date.parse(b.saleDate) - Date.parse(a.saleDate))[0];
-  const [permitsResult, zoningResult, rentalsResult, debtResult, rateResult, marketResult] = await Promise.allSettled([
-    // City permit street_name omits the street suffix; normalize only this
-    // source query, not the property's identity or unit PIN.
-    fetchPermitHistory(building.replace(/\s+(?:AVE(?:NUE)?|ST(?:REET)?|BLVD|RD|DR|CT|PL|LN|TER|PKWY)\.?(?=,|$)/i, ""), { includeAllHistory: true }),
-    getZoningHistory({ address: building }),
-    locationKnown ? getRentcastRadius(latitude, longitude, geo?.zipCode, 0.75) : Promise.resolve(null),
+  const [debtResult, rateResult] = await Promise.allSettled([
     parcel?.pin ? getCachedDebtSnapshot(parcel.pin) : Promise.resolve(null),
     mortgagePurchaseBenchmarks(priorSale?.saleDate),
-    geo?.zipCode ? getRentcastMarket(geo.zipCode) : Promise.resolve(null),
   ]);
+  const [permitsResult, zoningResult, rentalsResult, marketResult] = input.started;
   const permits = permitsResult.status === "fulfilled" ? permitsResult.value : null;
   const zoning = zoningResult.status === "fulfilled" ? zoningResult.value : null;
   const rentals = rentalsResult.status === "fulfilled" ? rentalsResult.value : null;

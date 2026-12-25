@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
 import TaxMailingDetails from "@/components/TaxMailingDetails";
 import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
@@ -76,6 +76,7 @@ import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
 import { trackEvent } from "@/lib/analytics";
+import { setReportScope } from "@/lib/reportScope";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
 import { hasTaxBillEvidence } from "@shared/countyRecordEvidence";
 import { ZeroTaxExemptionReview } from "@/components/report/ZeroTaxExemptionReview";
@@ -1252,6 +1253,12 @@ export default function RunDetail() {
     : reportMatch && reportParams?.id
       ? parseInt(reportParams.id)
       : null;
+
+  // Before any section asks for data, so every answer is saved with this report.
+  useLayoutEffect(() => {
+    setReportScope(isStandaloneReport ? null : id);
+    return () => setReportScope(null);
+  }, [id, isStandaloneReport]);
 
   const [selectedProjectType, setSelectedProjectType] = useState<string | null>(null);
   const [drillDownOpen, setDrillDownOpen] = useState(false);
@@ -2430,8 +2437,9 @@ export default function RunDetail() {
     facts?.lon,
     submittedPin,
     facts?.city,
+    geocode.isPending || (geocode.isIdle && isReportUnlocked),
   );
-  const { isLoading: isLoadingPinLookup } = countyRecords.pinLookup;
+  const isLoadingPinLookup = countyRecords.isLoadingPin;
   const pinLookupData = countyRecords.lookupData;
   const { data: propertyTaxData, isLoading: isLoadingPropertyTax } = countyRecords.propertyTax;
   const refreshPropertyTax = useRefreshPropertyTax();
@@ -3087,7 +3095,7 @@ export default function RunDetail() {
     () => assemblage ? assemblage.members.filter((m) => m.role === 'companion').map((m) => m.address).filter(Boolean) : undefined,
     [assemblage],
   );
-  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, wardNumber, zoningHistoryAlts);
+  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, zoningHistoryAlts);
   const zoningHistoryView = useMemo(
     () => buildZoningHistoryView(zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage),
     [zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage],

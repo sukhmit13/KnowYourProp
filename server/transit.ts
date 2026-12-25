@@ -9,13 +9,15 @@ import { createInterface } from 'readline';
 import AdmZip from 'adm-zip';
 import { getOfficialAreas } from './officialAreas';
 import { parkingRelief } from '../shared/officialAreas';
+import { MONTHLY_DAYS, getShared, putShared } from './sharedCache';
 import { usableTransitFeed, mergeTransitFeeds, skipTransitRefresh } from './transitFeedHealth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const GTFS_CACHE_DIR = path.join(__dirname, 'data', 'gtfs');
-const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
+// How often a running server looks at the saved copy. The feeds themselves are downloaded monthly.
+const CACHE_DURATION_MS = 24 * 60 * 60 * 1000;
 
 interface Stop {
   stopId: string;
@@ -243,35 +245,15 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
     } catch { return []; }
   };
 
-  // Fast path: if a pre-processed JSON cache exists and is newer than the zip, use it directly.
-  // This makes subsequent server restarts nearly instant instead of re-parsing GTFS.
-  if (fs.existsSync(processedCachePath) && fs.existsSync(zipPath)) {
-    const cacheAge = Date.now() - fs.statSync(processedCachePath).mtimeMs;
-    const zipAge = Date.now() - fs.statSync(zipPath).mtimeMs;
-    if (cacheAge < CACHE_DURATION_MS && cacheAge <= zipAge + 5000) {
-      try {
-        const cached = JSON.parse(fs.readFileSync(processedCachePath, 'utf8')) as Stop[];
-        const railCount = cached.filter(s => s.routeType === 1 || s.routeType === 2).length;
-        const busCount = cached.filter(s => s.routeType === 3).length;
-        console.log(`Loaded ${cached.length} ${agency} stops from processed cache (${railCount} rail, ${busCount} bus)`);
-        if (usableTransitFeed(cached, agency)) return cached;
-      } catch {
-        // Corrupt cache — fall through to full parse
-      }
-    }
+  // Routes and stops are refreshed monthly. The date lives in the database: file dates
+  // on the server reset with every publish, so they cannot tell how old the data is.
+  const saved = await getShared<Stop[]>('transit-stops', agency, MONTHLY_DAYS);
+  if (saved && usableTransitFeed(saved.body, agency)) {
+    console.log(`Loaded ${saved.body.length} ${agency} stops collected ${saved.fetchedAt.slice(0, 10)}`);
+    return saved.body;
   }
-
-  // Check if we need to download
-  let needsDownload = true;
-  if (fs.existsSync(zipPath)) {
-    const stats = fs.statSync(zipPath);
-    if (Date.now() - stats.mtimeMs < CACHE_DURATION_MS) {
-      needsDownload = false;
-      console.log(`Using cached ${agency} GTFS data`);
-    }
-  }
-  
-  if (needsDownload) {
+  let downloaded = false;
+  {
     console.log(`Downloading ${agency} GTFS data from ${zipUrl}...`);
     try {
       const temporaryPath = `${zipPath}.download`;
@@ -281,6 +263,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
         if (!zip.getEntry(name)) throw new Error(`GTFS download missing ${name}`);
       }
       fs.renameSync(temporaryPath, zipPath);
+      downloaded = true;
       console.log(`Downloaded ${agency} GTFS data`);
     } catch (err) {
       console.error(`Failed to download ${agency} GTFS:`, err);
@@ -463,6 +446,9 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
     console.error(`${agency} feed incomplete; retaining previously verified processed data`);
     return previousProcessed();
   }
+
+  // An old copy used because the download failed is not recorded as this month's.
+  if (downloaded) await putShared('transit-stops', agency, stops);
 
   // Save processed stops to JSON so the next server restart can skip GTFS re-parsing
   try {
