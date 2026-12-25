@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createParcelExemptionLookup } from "./parcelExemptionLookup";
-import { buildZeroTaxReview, needsZeroTaxReview, type ParcelExemptionLookup } from "../shared/zeroTaxReview";
+import { buildZeroTaxReview, needsExemptRegister, needsZeroTaxReview, type ParcelExemptionLookup } from "../shared/zeroTaxReview";
 
 const pin = "13224290020000";
 const now = Date.parse("2026-11-27T18:00:00Z");
@@ -91,8 +91,26 @@ test("empty register results differ from unavailable sources, and both are bound
 });
 
 test("unexpected parcel, year or class never becomes exemption evidence", async () => {
-  for (const bad of [{ ...rows[0], pin: "99999999999999" }, { ...rows[0], year: "bad" }, { ...rows[0], class: "592" }]) {
+  for (const bad of [{ ...rows[0], pin: "99999999999999" }, { ...rows[0], year: "bad" }, { ...rows[0], class: "" }]) {
     assert.equal((await setup([bad]).lookup(pin)).status, "unavailable");
   }
   await assert.rejects(setup().lookup("invalid"), /14-digit PIN/);
+});
+
+test("a parcel listed with another class is shown with that class, never as fully exempt", async () => {
+  const listed = await setup([{ ...rows[0], class: "212" }]).lookup(pin);
+  assert.deepEqual([listed.status, listed.records[0].classCode], ["matched", "212"]);
+  assert.deepEqual(buildZeroTaxReview(tax, listed).matchedZeroAmountYears, []);
+});
+
+test("the Assessor's $0 bill is checked even when the Treasurer has not answered", () => {
+  const assessorOnly = { ...tax, taxYears: [], assessorBills: { years: [{ year: 2025, billed: 0 }, { year: 2024, billed: 0 }] } };
+  assert.equal(needsZeroTaxReview(assessorOnly), true);
+  // A gap in the Treasurer's page is not a $0 bill when the Assessor has the amount.
+  assert.equal(needsZeroTaxReview({ ...tax, assessorBills: { years: [{ year: 2025, billed: 900 }, { year: 2024, billed: 800 }] } }), false);
+  const exemptions = [{ year: "2025", amounts: { homeowner: 700.5, senior: 300, wwiiVeterans: 0 } }, { year: "2024", amounts: { homeowner: 0 } }];
+  const review = buildZeroTaxReview(assessorOnly, { status: "not_found", checkedAt: "", records: [] }, exemptions);
+  assert.deepEqual(review.coveredYears, [{ year: 2025, types: ["Homeowner", "Senior"], amount: 1000.5 }]);
+  assert.equal(needsExemptRegister(assessorOnly, exemptions), true, "2024 is still unexplained");
+  assert.equal(needsExemptRegister({ ...assessorOnly, assessorBills: { years: [{ year: 2025, billed: 0 }] } }, exemptions), false);
 });

@@ -36,3 +36,15 @@ test("the next reassessment changes only when the full bill for that year is out
   assert.equal(on("2028-09-01", bill(2027, 1), bill(2026, 1)), 2030);
   assert.equal(on("2029-02-01"), 2030, "without a bill record, by the calendar");
 });
+
+test("a Treasurer year with no amount uses the Assessor's figure, including a real $0", () => {
+  const gap = bill(2025, 0, { status: "unknown" });
+  assert.equal(lastFullBill({ taxYears: [gap], assessorBills: assessor })!.billed, 121);
+  const exempt = { ...assessor, years: [{ year: 2025, billed: 0 }, { year: 2024, billed: 110 }] };
+  assert.deepEqual([lastFullBill({ taxYears: [gap], assessorBills: exempt })!.year, lastFullBill({ taxYears: [gap], assessorBills: exempt })!.billed], [2025, 0]);
+});
+
+test("a difference between the two offices is kept so the page can show it", () => {
+  const rows = taxBillRows({ taxYears: [bill(2025, 130), bill(2024, 110)], assessorBills: assessor });
+  assert.deepEqual(rows.map(row => row.assessorBilled), [121, undefined, undefined]);
+});

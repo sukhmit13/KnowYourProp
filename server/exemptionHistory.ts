@@ -14,6 +14,7 @@ export function parseExemptionValue(raw: string): { amount: number | null; statu
 
 function exemptionField(header: string): ExemptionField | null {
   const n = header.toLowerCase();
+  if (/wwii|world war/.test(n)) return "wwiiVeterans";
   if (n.includes("freeze")) return "seniorFreeze";
   if (n.includes("senior")) return "senior";
   if (/long[\s-]*time/.test(n)) return "longtimeHomeowner";
@@ -25,6 +26,7 @@ function exemptionField(header: string): ExemptionField | null {
   return null;
 }
 
+/** Empty when the page has no exemption section, which is not evidence that none were received. */
 export function parseExemptionHistory(html: string): ExemptionRecord[] {
   const $ = load(html);
   // Scope to the Assessor exemption section; unrelated Yes/No fields elsewhere

@@ -1621,7 +1621,8 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
       // The bill lookup keeps running on the server when one request fails, so ask again a few times.
       if (query.state.status === 'error') return query.state.errorUpdateCount <= 5 ? 15000 : false;
       if (!data) return false;
-      if (data.treasurerLookupStatus === 'pending' || data.buildingFactsPending) return 5000;
+      if (data.buildingFactsPending) return 2000;
+      if (data.treasurerLookupStatus === 'pending') return 5000;
       if (data.treasurerLookupStatus === 'failed' || data.treasurerLookupStatus === 'ready') return false;
       if (data.isStale) return 15000;
       if (data.paymentStatus === null && city !== 'philadelphia') return 8000;
@@ -1906,6 +1907,8 @@ interface PinLookupResult {
     boardBuilding?: number;
     boardTotal?: number;
   }[];
+  /** Appeals decided by the Assessor, from 2021. Absent when the county did not answer. */
+  assessorAppeals?: import("@shared/assessorAppeals").AssessorAppeal[];
   appealHistory?: {
     taxYear: string;
     appealType: string;
@@ -1951,7 +1954,25 @@ export function usePinLookup(address: string | null | undefined, lat?: number, l
 /** Resolve the tax query's input directly; do not depend on a UI state-copy effect. */
 export function useReportCountyRecords(address: string | null | undefined, lat?: number, lon?: number, submittedPin?: string | null, city?: string | null, locationPending = false) {
   const pinLookup = usePinLookup(address, lat, lon, locationPending);
-  const pin = submittedPin || pinLookup.data?.pin || null;
+  // The parcel number is known seconds before the rest of the county record. The bill needs only that.
+  const early = useQuery<{ pin: string | null }>({
+    queryKey: ['/api/pins/find', address, lat ?? null, lon ?? null],
+    enabled: !submittedPin && !pinLookup.data && !!address && address.length > 5 && !locationPending,
+    retry: false,
+    queryFn: async () => {
+      const res = await fetch('/api/pins/find', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address, lat, lon }),
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error('Failed to find PIN');
+      return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+  const pin = submittedPin || (pinLookup.data ? pinLookup.data.pin : early.data?.pin) || null;
   // A manual override must not reuse another parcel's assessment/sale history.
   const normalizePin = (value: string) => value.replace(/[^0-9a-z]/gi, "").toUpperCase();
   const lookupData = pinLookup.data?.pin && pin && normalizePin(pinLookup.data.pin) !== normalizePin(pin)

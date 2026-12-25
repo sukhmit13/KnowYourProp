@@ -1,8 +1,12 @@
+import { mergeExemptions } from '@shared/exemptions';
+import { billedExemptions } from './taxBillHistory';
+import { ASSESSOR_APPEALS_SINCE, readAssessorAppeals, type AssessorAppeal } from '@shared/assessorAppeals';
 import { db } from './db';
 import { pinLookupCache, type PinLookupResult } from '@shared/schema';
 import { eq } from 'drizzle-orm';
 import { matchAddress } from './addressMatcher';
 import { parseExemptionHistory } from './exemptionHistory';
+import { watched, withBackup } from './sharedCache';
 import type { ExemptionRecord } from '../shared/exemptions';
 import { resolveCondoUnitIdentity } from "./condoUnitIdentity";
 import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
@@ -14,6 +18,7 @@ const CHARACTERISTICS_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/
 const CONDO_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/3r7i-mrz4.json';
 const SALE_HISTORY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json';
 const SALE_HISTORY_ARCHIVED_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/93st-4bxh.json';
+const ASSESSOR_APPEALS_API = 'https://datacatalog.cookcountyil.gov/resource/y282-6ig3.json';
 const APPEAL_HISTORY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/7pny-nedm.json';
 const ASSESSED_VALUES_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/uzyt-m557.json';
 const PROXIMITY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/ydue-e5u3.json';
@@ -96,7 +101,7 @@ async function queryAssessorByName(
   
   const url = `${ASSESSOR_API_BASE}?${params.toString()}`;
   
-  const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+  const response = await askCounty(url);
   
   if (!response.ok) {
     console.error(`Assessor API error: ${response.status}`);
@@ -219,8 +224,6 @@ async function lookupExemptParcel(
   houseNumber: string,
   streetDirection: string,
   streetName: string,
-  lat?: number,
-  lon?: number
 ): Promise<ExemptParcelResult> {
   try {
     // First try address-based lookup
@@ -228,21 +231,20 @@ async function lookupExemptParcel(
     let addressQuery: string;
     if (streetDirection) {
       const addressPattern = `${houseNumber} ${streetDirection} ${escapedStreetName}`;
-      addressQuery = `property_address like '%${addressPattern}%' AND property_city = 'CHICAGO'`;
+      addressQuery = `(property_address = '${addressPattern}' OR property_address like '${addressPattern} %') AND property_city = 'CHICAGO'`;
     } else {
-      addressQuery = `property_address like '%${houseNumber}%${escapedStreetName}%' AND property_city = 'CHICAGO'`;
+      addressQuery = `property_address like '${houseNumber} %${escapedStreetName}%' AND property_city = 'CHICAGO'`;
     }
     
     const params = new URLSearchParams();
-    params.set('$limit', '10');
+    params.set('$limit', '100');
+    params.set('$order', 'year DESC');
     params.set('$where', addressQuery);
     
     const url = `${EXEMPT_PARCELS_API}?${params.toString()}`;
     console.log(`[EXEMPT API] Querying by address: ${addressQuery}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (response.ok) {
       const data = await response.json();
@@ -254,54 +256,9 @@ async function lookupExemptParcel(
           pin: record.pin,
           ownerName: record.owner_name,
           propertyClass: record.class,
-          confidence: data.length === 1 ? 'high' : 'medium',
+          // The register has one row per parcel per year, so count parcels, not rows.
+          confidence: new Set(data.map((row: any) => row.pin)).size === 1 ? 'high' : 'medium',
         };
-      }
-    }
-    
-    // If address lookup failed, try lat/lon lookup
-    if (lat !== undefined && lon !== undefined) {
-      const latDelta = 0.0005; // ~55 meters
-      const lonDelta = 0.0005;
-      
-      const geoParams = new URLSearchParams();
-      geoParams.set('$limit', '10');
-      geoParams.set('$where', `lat between '${lat - latDelta}' and '${lat + latDelta}' AND lon between '${lon - lonDelta}' and '${lon + lonDelta}' AND property_city = 'CHICAGO'`);
-      
-      const geoUrl = `${EXEMPT_PARCELS_API}?${geoParams.toString()}`;
-      console.log(`[EXEMPT API] Trying geo lookup near ${lat}, ${lon}`);
-      
-      const geoResponse = await fetch(geoUrl, {
-        headers: { 'Accept': 'application/json' },
-      });
-      
-      if (geoResponse.ok) {
-        const geoData = await geoResponse.json();
-        if (Array.isArray(geoData) && geoData.length > 0) {
-          // Find closest by distance
-          let closest = geoData[0];
-          let closestDist = Infinity;
-          
-          for (const record of geoData) {
-            const recLat = parseFloat(record.lat);
-            const recLon = parseFloat(record.lon);
-            if (isNaN(recLat) || isNaN(recLon)) continue;
-            
-            const dist = Math.sqrt(Math.pow(recLat - lat, 2) + Math.pow(recLon - lon, 2));
-            if (dist < closestDist) {
-              closestDist = dist;
-              closest = record;
-            }
-          }
-          
-          console.log(`[EXEMPT API] Found nearby exempt property: ${closest.owner_name} at ${closest.property_address}`);
-          return {
-            pin: closest.pin,
-            ownerName: closest.owner_name,
-            propertyClass: closest.class,
-            confidence: 'low',
-          };
-        }
       }
     }
     
@@ -329,9 +286,7 @@ async function lookupPinByLocation(
     const url = `${PARCEL_UNIVERSE_API}?${params.toString()}`;
     console.log(`[GEO FALLBACK] Querying parcels near ${lat}, ${lon}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`[GEO FALLBACK] API error: ${response.status}`);
@@ -382,9 +337,7 @@ async function lookupCommercialByPin(pin: string): Promise<CommercialLookupResul
     params.set('$where', `pin='${cleanPin}'`);
     params.set('$select', 'property_address');
     params.set('$limit', '1');
-    const resp = await fetch(`${ASSESSOR_API_BASE}?${params.toString()}`, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const resp = await askCounty(`${ASSESSOR_API_BASE}?${params.toString()}`);
     if (!resp.ok) return { pin: null, confidence: 'low' };
     const data = await resp.json();
     if (!Array.isArray(data) || data.length === 0 || !data[0].property_address) {
@@ -423,11 +376,7 @@ async function lookupPinFromCommercial(
     const url = `${COMMERCIAL_API_BASE}?${params.toString()}`;
     console.log(`[COMMERCIAL API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: {
-        'Accept': 'application/json',
-      },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Commercial API error: ${response.status}`);
@@ -547,9 +496,7 @@ async function fetchBuildingCharacteristics(pin: string): Promise<Record<string,
     const url = `${CHARACTERISTICS_API_BASE}?pin=${cleanPin}&$order=year DESC&$limit=1`;
     console.log(`[CHARACTERISTICS API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Characteristics API error: ${response.status}`);
@@ -697,9 +644,7 @@ async function fetchCondoCharacteristics(pin: string): Promise<Record<string, an
     const url = `${CONDO_API_BASE}?pin=${cleanPin}&$order=year DESC&$limit=1`;
     console.log(`[CONDO API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Condo API error: ${response.status}`);
@@ -824,10 +769,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
     const url = `${SALE_HISTORY_API_BASE}?pin=${cleanPin}&$order=sale_date DESC&$limit=10`;
     console.log(`[SALE HISTORY API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(8000),
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Sale History API error: ${response.status}`);
@@ -843,10 +785,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
       try {
         const archivedUrl = `${SALE_HISTORY_ARCHIVED_API_BASE}?pin=${cleanPin}&$order=sale_date DESC&$limit=10`;
         console.log(`[SALE HISTORY API] Trying archived dataset: ${archivedUrl}`);
-        const archivedResponse = await fetch(archivedUrl, {
-          headers: { 'Accept': 'application/json' },
-          signal: AbortSignal.timeout(8000),
-        });
+        const archivedResponse = await askCounty(archivedUrl);
         if (archivedResponse.ok) {
           const archivedData = await archivedResponse.json();
           if (Array.isArray(archivedData) && archivedData.length > 0) {
@@ -908,9 +847,7 @@ async function fetchAssessedValues(pin: string): Promise<AssessedValueRecord[] |
     const url = `${ASSESSED_VALUES_API_BASE}?pin=${cleanPin}`;
     console.log(`[ASSESSED VALUES API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Assessed Values API error: ${response.status}`);
@@ -974,6 +911,40 @@ interface AppealRecord {
   appellant: string;
 }
 
+/**
+ * The county's server sometimes stalls or drops a request. Answers normally take under a second,
+ * so after 2.5 seconds, or an error, ask once more and take whichever good answer comes first.
+ */
+export function askCounty(url: string, patience = 2500): Promise<Response> {
+  const ask = async () => {
+    const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`County answered ${response.status}`);
+    // Read it all here: a stalled download counts as no answer.
+    return new Response(await response.text(), { headers: { 'Content-Type': 'application/json' } });
+  };
+  return withBackup(async () => {
+    let answered = false;
+    const first = ask().then(response => { answered = true; return response; });
+    const second = new Promise<void>(resolve => { setTimeout(resolve, patience); first.catch(() => resolve()); })
+      .then(() => answered ? first : ask());
+    return Promise.any([first, second]).catch(() => Response.error());
+  }, response => response.ok);
+}
+
+/** Appeals at the Assessor's office, before the Board of Review. Null when the county did not answer. */
+export async function fetchAssessorAppeals(pin: string): Promise<AssessorAppeal[] | null> {
+  try {
+    const query = new URLSearchParams({ pin: pin.replace(/[^0-9]/g, ''), $where: `year >= ${ASSESSOR_APPEALS_SINCE}`, $limit: '1000' });
+    const response = await askCounty(`${ASSESSOR_APPEALS_API}?${query}`);
+    const rows = response.ok ? await response.json() : null;
+    if (Array.isArray(rows)) return readAssessorAppeals(rows);
+    console.error(`Assessor appeals API error: ${response.status}`);
+  } catch (err) {
+    console.error('Error fetching Assessor appeals:', err);
+  }
+  return null;
+}
+
 export async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
@@ -981,9 +952,7 @@ export async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | 
     const url = `${APPEAL_HISTORY_API_BASE}?pin=${cleanPin}&$order=tax_year DESC&$limit=1000`; // The whole history: 2010 on.
     console.log(`[APPEAL HISTORY API] Querying: ${url}`);
     
-    const ask = () => fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
-    // The county's server drops requests now and then: ask once more before giving up.
-    const response = await ask().then(first => first.ok ? first : ask(), ask);
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Appeal History API error: ${response.status}`);
@@ -1027,32 +996,29 @@ export async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | 
   }
 }
 
+/** Exemptions by tax year: the Assessor's page for the parcel, with the amounts on its bills. Null when neither is available. */
 export async function fetchExemptionHistory(pin: string): Promise<ExemptionRecord[] | null> {
-  try {
-    const cleanPin = pin.replace(/[^0-9]/g, '');
-    const url = `https://www.cookcountyassessor.com/pin/${cleanPin}`;
-    console.log(`[EXEMPTION SCRAPER] Fetching: ${url}`);
+  const cleanPin = pin.replace(/[^0-9]/g, '');
+  const [page, bills] = await Promise.all([fetchExemptionPage(cleanPin), billedExemptions(cleanPin)]);
+  return mergeExemptions(page, bills);
+}
 
-    const response = await fetch(url, {
+async function fetchExemptionPage(pin: string): Promise<ExemptionRecord[] | null> {
+  try {
+    const response = await fetch(`https://www.cookcountyassessor.com/pin/${pin}`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml',
       },
       signal: AbortSignal.timeout(15000),
     });
-
     if (!response.ok) {
       console.error(`[EXEMPTION SCRAPER] HTTP error: ${response.status}`);
       return null;
     }
-
-    const html = await response.text();
-
-    const records = parseExemptionHistory(html);
-
-    console.log(`[EXEMPTION SCRAPER] Parsed ${records.length} exemption year records for PIN ${cleanPin}`);
+    const records = parseExemptionHistory(await response.text());
+    console.log(`[EXEMPTION SCRAPER] Parsed ${records.length} exemption year records for PIN ${pin}`);
     return records.length > 0 ? records : null;
-
   } catch (err) {
     console.error('[EXEMPTION SCRAPER] Error:', err);
     return null;
@@ -1141,9 +1107,7 @@ export async function lookupAddressFromPin(pin: string): Promise<string | null> 
     const cleanPin = pin.replace(/[^0-9]/g, '');
     const url = `${ASSESSOR_API_BASE}?pin=${cleanPin}&$limit=1`;
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`Assessor API error looking up address for PIN ${cleanPin}: ${response.status}`);
@@ -1180,10 +1144,7 @@ async function lookupAddressPointsForPin(pin: string): Promise<string[]> {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     if (cleanPin.length !== 14) return [];
     const url = `https://datacatalog.cookcountyil.gov/resource/78yw-iddh.json?pin=${cleanPin}&$select=cmpaddabrv&$limit=20`;
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await askCounty(url);
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data)) return [];
@@ -1243,10 +1204,79 @@ export async function getAssociatedAddresses(primaryAddress: string, associatedP
   return addresses;
 }
 
-export async function resolvePinFromAddress(
+interface SearchOutcome { fromCache?: boolean; save?: Parameters<typeof cachePin>[2] }
+type FoundParcel = SearchOutcome & { parcel: PinLookupResult; allAnswered: boolean };
+const parcelSearches = new Map<string, Promise<FoundParcel>>();
+
+/** The page asks for the parcel and for its whole county record at the same moment: one search serves both. */
+function searchParcel(address: string, lat?: number, lon?: number): Promise<FoundParcel> {
+  const key = JSON.stringify([address, lat ?? null, lon ?? null]);
+  // Everyone who joins also learns whether a source failed, so an incomplete answer is never shared.
+  return withBackup(() => {
+    let search = parcelSearches.get(key);
+    if (!search) {
+      search = (async () => {
+        const outcome: SearchOutcome = {};
+        const { value: parcel, allAnswered } = await watched(() => findParcelNow(address, lat, lon, outcome));
+        // With a source down, a neighbor or "no match" can win by default. Never save that for a month.
+        if (outcome.save && allAnswered) await cachePin(createCacheKey(address), address, outcome.save);
+        return { ...outcome, parcel, allAnswered };
+      })().finally(() => parcelSearches.delete(key));
+      parcelSearches.set(key, search);
+    }
+    return search;
+  }, found => found.allAnswered);
+}
+
+/** Only which parcel it is, so the tax bill does not wait for the rest of the county record. */
+export async function findPin(address: string, lat?: number, lon?: number): Promise<Pick<PinLookupResult, 'pin' | 'confidence'>> {
+  const { parcel: { pin, confidence } } = await searchParcel(address, lat, lon);
+  return { pin, confidence };
+}
+
+/** The parcel and its whole county record. */
+export async function resolvePinFromAddress(address: string, lat?: number, lon?: number): Promise<PinLookupResult> {
+  const { parcel, fromCache } = await searchParcel(address, lat, lon);
+  const { pin } = parcel;
+  if (!pin) return parcel;
+  // Not saved with the PIN, as they may have changed since. None needs another's answer.
+  const [characteristicsData, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory, commercialByPin] = await Promise.all([
+    fetchBuildingCharacteristics(pin),
+    fetchSaleHistory(pin),
+    fetchAppealHistory(pin),
+    fetchAssessorAppeals(pin),
+    fetchAssessedValues(pin),
+    fetchExemptionHistory(pin),
+    // PINs saved before this lookup existed have no commercial data.
+    fromCache && !parcel.commercialData ? lookupCommercialByPin(pin) : null,
+  ]);
+  if (commercialByPin?.commercialData) {
+    parcel.commercialData = commercialByPin.commercialData;
+    parcel.propertyType = commercialByPin.propertyType || parcel.propertyType;
+    await cachePin(createCacheKey(address), address, {
+      pin,
+      confidence: parcel.confidence,
+      source: `${parcel.source.replace(/\+commercial$/, '')}+commercial`,
+      propertyType: parcel.propertyType,
+      commercialData: parcel.commercialData,
+    });
+  }
+  return {
+    ...parcel,
+    characteristicsData: characteristicsData || undefined,
+    saleHistory: saleHistory || undefined,
+    appealHistory: appealHistory || undefined,
+    assessorAppeals: assessorAppeals || undefined,
+    assessedValues: assessedValues || undefined,
+    exemptionHistory: exemptionHistory || undefined,
+  };
+}
+
+async function findParcelNow(
   address: string,
-  lat?: number,
-  lon?: number
+  lat: number | undefined,
+  lon: number | undefined,
+  outcome: SearchOutcome,
 ): Promise<PinLookupResult> {
   // Resolve unit identity BEFORE accepting any cached PIN or location fallback.
   const identity = await resolveCondoUnitIdentity(address);
@@ -1273,51 +1303,16 @@ export async function resolvePinFromAddress(
         };
       }
     } else {
-    // Fetch fresh sale history, characteristics, appeal history, assessed values, and exemptions even when PIN is cached
-    // (these aren't stored in cache and may have updated)
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory, commercialByPin] = cached.pin ? await Promise.all([
-      fetchBuildingCharacteristics(cached.pin),
-      fetchSaleHistory(cached.pin),
-      fetchAppealHistory(cached.pin),
-      fetchAssessedValues(cached.pin),
-      fetchExemptionHistory(cached.pin),
-      cached.commercialData ? null : lookupCommercialByPin(cached.pin),
-    ]) : [null, null, null, null, null, null];
-
-    // If cached result has no commercial data, try the PIN-based commercial lookup now
-    // (handles stale cache entries created before the lookupCommercialByPin fallback was added)
-    let resolvedCommercialData = cached.commercialData || null;
-    let resolvedPropertyType = cached.propertyType || null;
-    if (!resolvedCommercialData && cached.pin) {
-      if (commercialByPin?.commercialData) {
-        resolvedCommercialData = commercialByPin.commercialData;
-        resolvedPropertyType = commercialByPin.propertyType || resolvedPropertyType;
-        // Update the cache entry so future requests don't need to re-fetch
-        await cachePin(cacheKey, address, {
-          pin: cached.pin,
-          confidence: cached.confidence,
-          source: cached.source ? `${cached.source.replace(/\+commercial$/, '')}+commercial` : 'cache+commercial',
-          propertyType: resolvedPropertyType,
-          commercialData: resolvedCommercialData,
-        });
-      }
+      outcome.fromCache = true;
+      return {
+        pin: cached.pin,
+        source: (cached.source as 'assessor_api' | 'commercial_api') || 'cache',
+        confidence: cached.confidence as 'high' | 'medium' | 'low',
+        propertyType: cached.propertyType || undefined,
+        commercialData: cached.commercialData || undefined,
+        matchedUnit: identity.matchedUnit,
+      };
     }
-    
-    // Return full cached data including propertyType and commercialData
-    return {
-      pin: cached.pin,
-      source: (cached.source as 'assessor_api' | 'commercial_api') || 'cache',
-      confidence: cached.confidence as 'high' | 'medium' | 'low',
-      propertyType: resolvedPropertyType || undefined,
-      commercialData: resolvedCommercialData || undefined,
-      characteristicsData: characteristicsData || undefined,
-      saleHistory: saleHistory || undefined,
-      appealHistory: appealHistory || undefined,
-      assessedValues: assessedValues || undefined,
-      exemptionHistory: exemptionHistory || undefined,
-      matchedUnit: identity.matchedUnit,
-    };
-  }
   }
   
   const unitNumber = addressUnit(address) || undefined;
@@ -1343,22 +1338,13 @@ export async function resolvePinFromAddress(
   ]);
   
   if (result.pin) {
-    // PIN found from assessor API - enrich with commercial data, characteristics, sale history, appeal history, assessed values, and exemptions
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = await Promise.all([
-      fetchBuildingCharacteristics(result.pin),
-      fetchSaleHistory(result.pin),
-      fetchAppealHistory(result.pin),
-      fetchAssessedValues(result.pin),
-      fetchExemptionHistory(result.pin),
-    ]);
-    
-    await cachePin(cacheKey, address, {
+    outcome.save = {
       pin: result.pin,
       confidence: result.confidence,
       source: commercialResult.commercialData ? 'assessor_api+commercial' : 'assessor_api',
       propertyType: commercialResult.propertyType,
       commercialData: commercialResult.commercialData,
-    });
+    };
     return {
       pin: result.pin,
       matchedUnit: identity.matchedUnit,
@@ -1366,43 +1352,24 @@ export async function resolvePinFromAddress(
       confidence: result.confidence,
       propertyType: commercialResult.propertyType,
       commercialData: commercialResult.commercialData,
-      characteristicsData: characteristicsData || undefined,
-      saleHistory: saleHistory || undefined,
-      appealHistory: appealHistory || undefined,
-      assessedValues: assessedValues || undefined,
-      exemptionHistory: exemptionHistory || undefined,
     };
   }
   
   // If assessor API failed but commercial API found the PIN
   if (commercialResult.pin) {
-    // Fetch building characteristics, sale history, appeal history, assessed values, and exemptions
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = await Promise.all([
-      fetchBuildingCharacteristics(commercialResult.pin),
-      fetchSaleHistory(commercialResult.pin),
-      fetchAppealHistory(commercialResult.pin),
-      fetchAssessedValues(commercialResult.pin),
-      fetchExemptionHistory(commercialResult.pin),
-    ]);
-    
-    await cachePin(cacheKey, address, {
+    outcome.save = {
       pin: commercialResult.pin,
       confidence: commercialResult.confidence,
       source: 'commercial_api',
       propertyType: commercialResult.propertyType,
       commercialData: commercialResult.commercialData,
-    });
+    };
     return {
       pin: commercialResult.pin,
       source: 'commercial_api',
       confidence: commercialResult.confidence,
       propertyType: commercialResult.propertyType,
       commercialData: commercialResult.commercialData,
-      characteristicsData: characteristicsData || undefined,
-      saleHistory: saleHistory || undefined,
-      appealHistory: appealHistory || undefined,
-      assessedValues: assessedValues || undefined,
-      exemptionHistory: exemptionHistory || undefined,
     };
   }
   
@@ -1423,26 +1390,18 @@ export async function resolvePinFromAddress(
       }
     }
 
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = await Promise.all([
-      fetchBuildingCharacteristics(addressMatchResult.pin),
-      fetchSaleHistory(addressMatchResult.pin),
-      fetchAppealHistory(addressMatchResult.pin),
-      fetchAssessedValues(addressMatchResult.pin),
-      fetchExemptionHistory(addressMatchResult.pin),
-    ]);
-    
     // Determine confidence level from percentage
     const confidenceLevel: 'high' | 'medium' | 'low' = 
       addressMatchResult.confidence >= 80 ? 'high' :
       addressMatchResult.confidence >= 50 ? 'medium' : 'low';
     
-    await cachePin(cacheKey, address, {
+    outcome.save = {
       pin: addressMatchResult.pin,
       confidence: confidenceLevel,
       source: finalCommercialResult.commercialData ? `address_matcher_${addressMatchResult.matchType}+commercial` : `address_matcher_${addressMatchResult.matchType}`,
       propertyType: finalCommercialResult.propertyType,
       commercialData: finalCommercialResult.commercialData,
-    });
+    };
     
     return {
       pin: addressMatchResult.pin,
@@ -1450,11 +1409,6 @@ export async function resolvePinFromAddress(
       confidence: confidenceLevel,
       propertyType: finalCommercialResult.propertyType,
       commercialData: finalCommercialResult.commercialData,
-      characteristicsData: characteristicsData || undefined,
-      saleHistory: saleHistory || undefined,
-      appealHistory: appealHistory || undefined,
-      assessedValues: assessedValues || undefined,
-      exemptionHistory: exemptionHistory || undefined,
       note: addressMatchResult.details || `Matched via ${addressMatchResult.matchType} (${addressMatchResult.confidence}% confidence)`,
       nearestAddress: addressMatchResult.matchedAddress !== address ? addressMatchResult.matchedAddress : undefined,
     };
@@ -1462,33 +1416,20 @@ export async function resolvePinFromAddress(
   
   // Try exempt parcel lookup (for non-profits, government, religious properties)
   console.log('[PIN RESOLVER] Checking exempt parcels database...');
-  const exemptResult = await lookupExemptParcel(houseNumber, streetDirection, streetName, lat, lon);
+  const exemptResult = await lookupExemptParcel(houseNumber, streetDirection, streetName);
   if (exemptResult.pin) {
-    const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = await Promise.all([
-      fetchBuildingCharacteristics(exemptResult.pin),
-      fetchSaleHistory(exemptResult.pin),
-      fetchAppealHistory(exemptResult.pin),
-      fetchAssessedValues(exemptResult.pin),
-      fetchExemptionHistory(exemptResult.pin),
-    ]);
-    
-    await cachePin(cacheKey, address, {
+    outcome.save = {
       pin: exemptResult.pin,
       confidence: exemptResult.confidence,
       source: 'exempt_api',
       propertyType: exemptResult.ownerName || undefined,
-    });
+    };
     
     return {
       pin: exemptResult.pin,
       source: 'exempt_api' as any,
       confidence: exemptResult.confidence,
       propertyType: `Exempt - ${exemptResult.ownerName || 'Tax Exempt Property'}`,
-      characteristicsData: characteristicsData || undefined,
-      saleHistory: saleHistory || undefined,
-      appealHistory: appealHistory || undefined,
-      assessedValues: assessedValues || undefined,
-      exemptionHistory: exemptionHistory || undefined,
       note: exemptResult.ownerName ? `Tax-exempt property owned by: ${exemptResult.ownerName}` : undefined,
     };
   }
@@ -1498,42 +1439,29 @@ export async function resolvePinFromAddress(
     console.log('[PIN RESOLVER] Trying geo-based fallback with lat/lon...');
     const geoResult = await lookupPinByLocation(lat, lon);
     if (geoResult.pin) {
-      const [characteristicsData, saleHistory, appealHistory, assessedValues, exemptionHistory] = await Promise.all([
-        fetchBuildingCharacteristics(geoResult.pin),
-        fetchSaleHistory(geoResult.pin),
-        fetchAppealHistory(geoResult.pin),
-        fetchAssessedValues(geoResult.pin),
-        fetchExemptionHistory(geoResult.pin),
-      ]);
-      
-      await cachePin(cacheKey, address, {
+      outcome.save = {
         pin: geoResult.pin,
         confidence: 'low',
         source: 'geo_fallback',
         nearestAddress: geoResult.nearestAddress,
-      });
+      };
       
       return {
         pin: geoResult.pin,
         source: 'geo_fallback' as any,
         confidence: 'low',
         nearestAddress: geoResult.nearestAddress || undefined,
-        characteristicsData: characteristicsData || undefined,
-        saleHistory: saleHistory || undefined,
-        appealHistory: appealHistory || undefined,
-        assessedValues: assessedValues || undefined,
-        exemptionHistory: exemptionHistory || undefined,
         note: `Property not found in assessor database. Showing nearest parcel: ${geoResult.nearestAddress}`,
       };
     }
   }
   
   // Cache negative result
-  await cachePin(cacheKey, address, {
+  outcome.save = {
     pin: null,
     confidence: 'none',
     source: 'none',
-  });
+  };
   
   return {
     pin: null,
@@ -1625,9 +1553,7 @@ export async function fetchProximityData(pin14: string): Promise<ProximityData |
     console.log(`[PROXIMITY API] Querying for PIN10: ${pin10}`);
     
     const url = `${PROXIMITY_API_BASE}?pin10=${pin10}&$order=year DESC&$limit=5`;
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-    });
+    const response = await askCounty(url);
     
     if (!response.ok) {
       console.error(`[PROXIMITY API] Error: ${response.status}`);

@@ -11,7 +11,7 @@ import { askingPriceComparison, condoPurchasePolicy, questionnaireEvidence, taxE
 import { compareRentalBenchmarks, selectLocalRentalComps } from "./rentalComparables";
 import { mortgagePurchaseBenchmarks } from "./mortgageRate";
 import { pool } from "./db";
-import { fetchAppealHistory, fetchExemptionHistory } from "./pinResolver";
+import { fetchAppealHistory, fetchAssessorAppeals, fetchExemptionHistory } from "./pinResolver";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
 
 const failedListingAttempts = new Map<string, number>();
@@ -29,12 +29,12 @@ export async function cachedInsightParcel(address: string, currentError?: string
   if (!row || row.confidence !== "high" || !/^\d{14}$/.test(row.pin ?? "")
     || addressUnit(row.normalized_address) !== addressUnit(address)
     || !/condominium|condo/i.test(row.property_type ?? "")) return null;
-  const [appealHistory, exemptionHistory] = await Promise.all([
-    fetchAppealHistory(row.pin), fetchExemptionHistory(row.pin),
+  const [appealHistory, assessorAppeals, exemptionHistory] = await Promise.all([
+    fetchAppealHistory(row.pin), fetchAssessorAppeals(row.pin), fetchExemptionHistory(row.pin),
   ]);
   return {
     pin: row.pin, propertyType: row.property_type, matchedUnit: addressUnit(address),
-    appealHistory, exemptionHistory,
+    appealHistory, assessorAppeals: assessorAppeals ?? undefined, exemptionHistory,
     identityEvidence: `Previously verified exact condo unit/PIN cached ${row.cached_at}; live county unit verification unavailable.`,
   };
 }

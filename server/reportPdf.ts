@@ -7,6 +7,7 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { ASSESSOR_APPEALS_SINCE, assessorOutcome, type AssessorAppeal } from '@shared/assessorAppeals';
 import { chromium } from 'playwright';
 import { chromiumLaunchOverrides } from './playwrightEnv';
 import fs from 'fs';
@@ -471,16 +472,22 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <tbody>${d.pinDetail.assessedValues.slice(0, 5).map((a: any) => `<tr><td>${esc(a.year)}</td><td>${esc(a.propertyClass || '—')}</td><td>${fmtMoney(a.certifiedLand || a.mailedLand)}</td><td>${fmtMoney(a.certifiedBuilding || a.mailedBuilding)}</td><td>${fmtMoney(a.certifiedTotal || a.mailedTotal)}</td></tr>`).join('')}</tbody>
     </table>` : ''}
     ${d.pinDetail?.appealHistory?.length ? `
-    <h3 class="sub-h">Assessment Appeals</h3>
+    <h3 class="sub-h">Appeals to the Board of Review · since 2010</h3>
     <table class="dt">
       <thead><tr><th>Tax year</th><th>Type</th><th>Assessor total</th><th>Board total</th><th>Result</th><th>Attorney</th></tr></thead>
       <tbody>${d.pinDetail.appealHistory.map((a: any) => `<tr><td>${esc(a.taxYear)}</td><td>${esc(a.appealType || '—')}</td><td>${fmtMoney(a.assessorTotalValue)}</td><td>${fmtMoney(a.borTotalValue)}</td><td>${esc(a.result || '—')}</td><td>${esc([[a.attorneyFirstName, a.attorneyLastName].filter(Boolean).join(' '), a.attorneyFirmName].filter(Boolean).join(', ') || '—')}</td></tr>`).join('')}</tbody>
     </table>` : ''}
-    ${d.pinDetail?.exemptionHistory?.length ? `
+    ${d.pinDetail?.assessorAppeals?.length ? `
+    <h3 class="sub-h">Appeals to the Assessor · since ${ASSESSOR_APPEALS_SINCE}</h3>
+    <table class="dt">
+      <thead><tr><th>Tax year</th><th>Type</th><th>As mailed</th><th>After appeal</th><th>Result</th><th>Filed by</th></tr></thead>
+      <tbody>${d.pinDetail.assessorAppeals.map((a: AssessorAppeal) => { const outcome = assessorOutcome(a); return `<tr><td>${a.taxYear}</td><td>${esc(a.appealType || '—')}</td><td>${fmtMoney(a.mailedTotal)}</td><td>${outcome.kind === 'open' ? '—' : fmtMoney(a.certifiedTotal)}</td><td>${esc(outcome.label)}</td><td>${esc(a.filedBy || '—')}</td></tr>`; }).join('')}</tbody>
+    </table>` : ''}
+    ${d.pinDetail?.exemptionHistory?.some((row: any) => EXEMPTION_TYPES.some(([key]) => exemptionReceived(row, key))) ? `
     <h3 class="sub-h">Exemption History · Cook County Assessor</h3>
     <table class="dt">
       <thead><tr><th>Tax year</th>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((row: any) => exemptionReceived(row, key))).map(([, label]) => `<th>${esc(label)}</th>`).join('')}</tr></thead>
-      <tbody>${[...d.pinDetail.exemptionHistory].sort((a, b) => Number(b.year) - Number(a.year)).slice(0, 6).map((row: any) => `<tr><td>${esc(row.year)}</td>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((history: any) => exemptionReceived(history, key))).map(([key]) => `<td>${esc(formatExemptionValue(row, key))}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${[...d.pinDetail.exemptionHistory].sort((a, b) => Number(b.year) - Number(a.year)).map((row: any) => `<tr><td>${esc(row.year)}</td>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((history: any) => exemptionReceived(history, key))).map(([key]) => `<td>${esc(formatExemptionValue(row, key))}</td>`).join('')}</tr>`).join('')}</tbody>
     </table>
     <p class="body-p">Received is the Assessor's reported receipt status. An unpublished amount is not zero and is not deducted again from a tax bill. Not reported does not mean denied.</p>` : ''}
   </section>` });
@@ -569,7 +576,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const L = d.listing;
   if (L) {
     const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
-      annualTaxes: d.tax?.totalAnnualTaxAmount ?? lastFullBill(d.tax)?.billed ?? null,
+      annualTaxes: d.tax?.totalAnnualTaxAmount || lastFullBill(d.tax)?.billed || null,
       lotSizeSf: d.tax?.landSquareFeet ?? null,
       assessorApartments: (() => {
         const n = Number(d.tax?.apartments);

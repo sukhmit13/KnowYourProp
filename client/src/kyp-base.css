@@ -2310,3 +2310,17 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-tax .kyp-tax-facts>div{flex-wrap:wrap;align-content:flex-start}
 .kyp-tax .kyp-tax-muted{font-size:12px;line-height:1.55;margin-top:10px}
 @media (max-width:640px){.kyp-tax .kyp-tax-facts{grid-template-columns:1fr}}
+
+/* Appeal tables: "Filed by" is readable without scrolling at desktop width. */
+.kyp-appeal-table{min-width:840px}
+.kyp-appeal-table col.c1{width:27%}
+.kyp-appeal-table col.c2,.kyp-appeal-table col.c3{width:15%}
+.kyp-appeal-table col.c4{width:16%}
+.kyp-appeal-table col.c5{width:27%}
+.kyp-appeal-table td:nth-child(2) .sm,.kyp-appeal-table td:nth-child(3) .sm{
+  font-family:var(--kyp-mono);font-size:9.5px;font-variant-numeric:tabular-nums;white-space:normal}
+.kyp-tax-muted a{color:var(--kyp-indigo);text-decoration:underline}
+.kyp-tax .kyp-caveat p{font-size:12.5px;line-height:1.55;margin:3px 0 0}
+.kyp-tax .kyp-recgrid.inline>div{flex-wrap:wrap}
+.kyp-tax .kyp-recgrid.inline .v{white-space:normal;overflow-wrap:break-word;min-width:0}
+.kyp-tax .kyp-tax-eligibility .kyp-recgrid.inline{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}

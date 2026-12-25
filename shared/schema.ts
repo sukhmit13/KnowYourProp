@@ -598,6 +598,8 @@ export interface PinLookupResult {
     nonMarketDeed?: boolean;
     repeatOfSale?: boolean;
   }[];
+  /** Appeals decided by the Assessor, from 2021. Absent when the county did not answer. */
+  assessorAppeals?: import("./assessorAppeals").AssessorAppeal[];
   appealHistory?: {
     taxYear: string;
     appealType: string;

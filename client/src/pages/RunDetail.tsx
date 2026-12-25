@@ -1,7 +1,9 @@
+import { AssessorAppeals } from "@/components/report/AssessorAppeals";
+import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessorReducedYears } from "@shared/assessorAppeals";
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
 import TaxMailingDetails from "@/components/TaxMailingDetails";
-import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
+import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
@@ -2477,7 +2479,7 @@ export default function RunDetail() {
   // The recorder scraper extracts the true current owner from the most recent deed grantee
   // and stores it in lienData.ownerName, which we prefer for display and owner lien searches.
   const saleHistoryBuyerName = pinLookupData?.saleHistory?.[0]?.buyerName || null;
-  const { data: lienData, isLoading: isLoadingLiens, isFetching: isFetchingLiens } = useLienSearch(submittedPin, saleHistoryBuyerName, facts?.city);
+  const { data: lienData, isLoading: isLoadingLiens, isFetching: isFetchingLiens } = useLienSearch(submittedPin || countyRecords.pin, saleHistoryBuyerName, facts?.city);
   const isCheckingTitle = ((isLoadingFacts || isLoadingPinLookup || isLoadingLiens || isFetchingLiens
     || (!submittedPin && !!pinLookupData?.pin))
     && (!lienData || !!lienData.searchFailed)) || !!lienData?.detailsPending;
@@ -3488,6 +3490,14 @@ export default function RunDetail() {
       }
     }
 
+    const assessorAppeals = pinLookupData?.assessorAppeals || [];
+    if (assessorAppeals.length > 0) {
+      lines.push(`\nAPPEALS DECIDED BY THE ASSESSOR (before the Board of Review, records from ${ASSESSOR_APPEALS_SINCE}):`);
+      for (const appeal of assessorAppeals) {
+        lines.push(`  TY${appeal.taxYear}: ${assessorOutcome(appeal).label}${appeal.filedBy ? ` | Filed by: ${appeal.filedBy}` : ''}`);
+      }
+    }
+
     // Zoning attorney info (from past ZBA approvals in this ward)
     const zbaApprovals = zbaApprovalsData?.approvals || [];
     const attorneys: Record<string, { name: string; firm?: string; email?: string; count: number }> = {};
@@ -4156,6 +4166,7 @@ export default function RunDetail() {
   const propertyAppeals = (pinLookupData?.appealHistory ?? [])
     .slice()
     .sort((a, b) => Number(b.taxYear) - Number(a.taxYear));
+  const assessorAppeals = pinLookupData?.assessorAppeals;
   const successfulAppeals = propertyAppeals.filter((appeal) => appeal.borTotalValue < appeal.assessorTotalValue);
   const exemptionRecords = [...(pinLookupData?.exemptionHistory ?? [])].sort((a, b) => Number(b.year) - Number(a.year));
   const currentExemptionRecord = exemptionRecords[0] ?? null;
@@ -9417,7 +9428,7 @@ export default function RunDetail() {
                 </div>
               )}
 
-              {(lastCompleteTaxYear || assessorImpliedMarketValue !== null || propertyAppeals.length > 0) && (
+              {(lastCompleteTaxYear || assessorImpliedMarketValue !== null || propertyAppeals.length > 0 || !!assessorAppeals?.length) && (
                 <div className="kyp-blocks hero kyp-tax-hero" data-testid="property-tax-summary">
                   <div className="kyp-block ind">
                     <div>
@@ -9457,12 +9468,13 @@ export default function RunDetail() {
                           ? <>{successfulAppeals.length}<u> of {propertyAppeals.length}</u></>
                           : "—"}
                       </div>
-                      <div className="bl">Appeals with reductions</div>
+                      <div className="bl">Board of Review appeals reduced</div>
                       <div className="bd">
                         {successfulAppeals.length > 0
                           ? `${successfulAppeals.map((appeal) => `TY${appeal.taxYear} −$${(appeal.assessorTotalValue - appeal.borTotalValue).toLocaleString("en-US")}`).join(", ")}${priorWinningAppeal?.appellant ? ` · filed by ${priorWinningAppeal.appellant}` : ""}`
                           : propertyAppeals.length > 0 ? "No assessor-value reductions recorded" : "No appeal record returned"}
                         {currentOwnerAppeals.length > 0 ? ` · current owner ${currentOwnerAppealWins} of ${currentOwnerAppeals.length}` : ""}
+                        {assessorAppeals?.length ? ` · Assessor appeals reduced ${assessorReducedYears(assessorAppeals).length} of ${new Set(assessorAppeals.map((appeal) => appeal.taxYear)).size} tax years filed` : ""}
                       </div>
                     </div>
                   </div>
@@ -9572,6 +9584,7 @@ export default function RunDetail() {
                               </table>
                             </div>
                             <p className="kyp-tax-muted" data-testid="tax-bill-source">
+                              {taxRows.filter(year => year.assessorBilled !== undefined).map(year => <React.Fragment key={year.year}>TY{year.year}: the Assessor's database shows {year.assessorBilled!.toLocaleString("en-US", { style: "currency", currency: "USD" })}, not the Treasurer's amount shown above. </React.Fragment>)}
                               {taxRows.some(year => year.fromAssessor) && <>Full-year totals are from the <a href="https://github.com/ccao-data/ptaxsim" target="_blank" rel="noopener noreferrer">Cook County Assessor's tax database</a>, published {new Date(`${propertyTaxData.assessorBills!.published}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Payment status comes only from the Treasurer. </>}
                               {facts?.city !== "philadelphia" && <span data-testid="next-reassessment">Chicago is reassessed every three years. Next reassessment: {nextChicagoReassessment(propertyTaxData)}.</span>}
                             </p>
@@ -9675,21 +9688,21 @@ export default function RunDetail() {
                   <KypSubhead subsection={propertyTaxSubsections.exemptions}>
                     <span className="lbl">Exemptions</span>
                     <span className="ct">
-                      Cook County Assessor · {currentExemptionRecord ? `${onFileExemptions.length} confirmed received (${currentExemptionRecord.year})` : "Receipt status not reported"}
+                      Cook County Assessor · {currentExemptionRecord ? `${onFileExemptions.length} received (${currentExemptionRecord.year})` : "Records did not answer"}
                     </span>
                   </KypSubhead>
                   <div>
                   <div className="kyp-recgrid inline kyp-tax-facts" data-testid="exemption-facts">
-                    <div className="hi"><span className="k">Received{currentExemptionRecord ? ` (${currentExemptionRecord.year})` : ""}</span><span className="v">{onFileExemptions.length ? onFileExemptions.map(([, name]) => name).join(", ") : "No receipt confirmed"}</span></div>
-                    <div><span className="k">History</span><span className="v">{pinLookupData.exemptionHistory?.length ? `${pinLookupData.exemptionHistory.length} tax years` : "No history"}</span></div>
-                    <div><span className="k">Published exemption amounts</span><span className="v">{exemptionAmountSummary(currentExemptionRecord)}</span></div>
+                    <div className="hi"><span className="k">Received{currentExemptionRecord ? ` (${currentExemptionRecord.year})` : ""}</span><span className="v">{onFileExemptions.length ? onFileExemptions.map(([, name]) => name).join(", ") : noneOnBill(currentExemptionRecord) ? "None" : "No receipt confirmed"}</span></div>
+                    <div><span className="k">History</span><span className="v">{pinLookupData.exemptionHistory?.length ? `${pinLookupData.exemptionHistory.length} tax years` : "Not available"}</span></div>
+                    <div><span className="k">Exemption amount{currentExemptionRecord ? ` (${currentExemptionRecord.year})` : ""}</span><span className="v">{exemptionAmountSummary(currentExemptionRecord)}</span></div>
                   </div>
-                  {!!pinLookupData.exemptionHistory?.length && (
+                  {visibleExemptionTypes.length > 0 && (
                     <div className="overflow-x-auto">
                       <table className="kyp-dtab kyp-tax-table" data-testid="exemption-history-table">
                         <thead><tr><th>Year</th>{visibleExemptionTypes.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
                         <tbody>
-                          {exemptionRecords.slice(0, 6).map((row) => (
+                          {exemptionRecords.map((row) => (
                             <tr key={row.year}>
                               <td>{row.year}</td>
                               {visibleExemptionTypes.map(([key]) => (
@@ -9699,9 +9712,11 @@ export default function RunDetail() {
                           ))}
                         </tbody>
                       </table>
-                      <p className="sm">“Received” is the Assessor’s reported status, not a dollar amount. Missing amounts are not treated as zero or deducted again from a tax bill. “Not reported” does not mean an exemption was denied.</p>
                     </div>
                   )}
+                  <p className="kyp-tax-muted">{exemptionRecords.length === 0
+                    ? "The Assessor's exemption records did not answer. This does not mean the property has none. Reload to try again."
+                    : <>Sources: Cook County Assessor's <a href={`https://www.cookcountyassessor.com/pin/${String(pinLookupData.pin ?? "").replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">page for this property</a>{exemptionRecords.some((row) => row.billed) && <> and <a href="https://github.com/ccao-data/ptaxsim" target="_blank" rel="noopener noreferrer">tax database</a></>}. Amounts are the dollars taken off that year's bill, already counted in the billed totals.{visibleExemptionTypes.length > 0 ? " “Not reported” does not mean an exemption was denied." : ""}</>}</p>
                   {hasOwnerOccupancyEvidence && (
                     <div className="kyp-tax-eligibility" data-testid="exemption-eligibility">
                       <div className="kyp-recgrid inline">
@@ -9719,9 +9734,10 @@ export default function RunDetail() {
                 <section id="ptax-appeal" className="kyp-tax-part">
                   <KypSubhead subsection={propertyTaxSubsections.appeals}>
                     <span className="lbl">Appeal history</span>
-                    <span className="ct">Board of Review · {propertyAppeals.length} filings · {successfulAppeals.length} reductions</span>
+                    <span className="ct">Board of Review since 2010 · Assessor since {ASSESSOR_APPEALS_SINCE}</span>
                   </KypSubhead>
                   <div>
+                  <h4 className="kyp-charttitle">Board of Review{propertyAppeals.length ? ` · ${propertyAppeals.length} filing${propertyAppeals.length === 1 ? "" : "s"} · ${successfulAppeals.length} reduced` : ""}</h4>
                   {propertyAppeals.length === 0 ? (
                     <div className="kyp-tax-state" data-testid="appeal-history-empty">{pinLookupData.appealHistory ? "No Board of Review appeal on record for this PIN since 2010." : "The county's appeal records did not answer, so any appeals on this parcel are not shown. Reload to try again."}</div>
                   ) : (
@@ -9764,7 +9780,7 @@ export default function RunDetail() {
                         </table>
                       </div>
                       <div className="kyp-tax-filer-list">
-                        <h4 className="kyp-charttitle">Appeal representatives on this parcel</h4>
+                        <h4 className="kyp-charttitle">Representatives at the Board of Review</h4>
                         {(() => {
                           const groups = new Map<string, { name: string; firm: string | null; total: number; wins: number; years: number[] }>();
                           for (const appeal of propertyAppeals) {
@@ -9791,6 +9807,8 @@ export default function RunDetail() {
                       </div>
                     </>
                   )}
+                  <AssessorAppeals appeals={assessorAppeals} />
+                  <p className="kyp-tax-muted">An owner can appeal to the Assessor first and then to the Board of Review. Sources: <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review decisions</a> and <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals</a>, Cook County open data. The Assessor lists whoever filed, which can be an attorney or the taxpayer.</p>
                   </div>
                 </section>
               )}

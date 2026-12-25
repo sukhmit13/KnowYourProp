@@ -1,42 +1,58 @@
 import React from "react";
 import type { ZeroTaxReview } from "@shared/zeroTaxReview";
 
+const money = (amount: number) => amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** [2026, 2025, 2024, 2022] reads "TY2024–2026, 2022". */
+export function yearRanges(years: number[]): string {
+  const sorted = Array.from(new Set(years)).sort((a, b) => b - a);
+  const ranges: Array<[number, number]> = [];
+  for (const year of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && last[0] === year + 1) last[0] = year; else ranges.push([year, year]);
+  }
+  return `TY${ranges.map(([from, to]) => from === to ? from : `${from}–${to}`).join(", ")}`;
+}
+
+/** What the county's records say about a $0 bill. Data only: it never says who would qualify next. */
 export function ZeroTaxExemptionReview({ review }: { review: ZeroTaxReview | undefined }) {
   if (!review) return null;
-  const latest = review.records[0];
+  const covered = review.coveredYears ?? [];
+  const exempt = review.records.some(record => record.classCode === "EX");
+  const unexplained = review.zeroAmountYears.filter(year =>
+    !review.matchedZeroAmountYears.includes(year) && !covered.some(row => row.year === year));
+  const owners = new Map<string, { name: string; classCode: string; years: number[] }>();
+  for (const { ownerName, classCode, year } of review.records) {
+    const key = `${ownerName}|${classCode}`;
+    if (!owners.has(key)) owners.set(key, { name: ownerName || "Owner not published", classCode, years: [] });
+    owners.get(key)!.years.push(year);
+  }
   const assessmentClass = review.assessmentClass?.trim().toUpperCase();
-  const differentClass = !!latest && !!assessmentClass && assessmentClass !== "EX"
-    && review.assessmentYear != null && review.assessmentYear >= latest.year;
   return (
     <aside className="kyp-caveat" data-testid="zero-tax-exemption-review">
-      <strong>{review.status === "matched" ? "County property-tax exemption recorded"
-        : review.status === "unavailable" ? "Zero-tax explanation could not be checked"
-        : "Zero-tax explanation not established"}</strong>
-      {review.status === "matched" ? (
-        <>
-          <p>The county’s exempt-parcel register lists this exact PIN as class EX for tax years{" "}
-            {Array.from(new Set(review.records.map(record => record.year))).join(", ")}.</p>
-          {review.records.map(record => (
-            <p key={`${record.year}-${record.ownerName}`}>TY{record.year} · {record.ownerName || "Owner not published"} · Exempt (EX)</p>
-          ))}
-          {review.matchedZeroAmountYears.length > 0 && (
-            <p>The reported zero-amount years {review.matchedZeroAmountYears.join(", ")} match recorded exemption years.
-              This explains the exemption context; it is not independent verification of installment amounts or payment.</p>
-          )}
-          {differentClass && <p><b>Newer or conflicting assessment:</b> the TY{review.assessmentYear} assessment lists class {review.assessmentClass}, not EX.
-            Historical exemption does not establish the current owner’s exemption or future tax bill.</p>}
-          <p>The register does not specify the legal exemption basis. A recorded owner’s name is not a verified nonprofit-status check.</p>
-        </>
-      ) : (
-        <p>{review.status === "unavailable"
-          ? "The official parcel-exemption lookup was unavailable. A failed check does not mean the parcel is taxable or exempt."
-          : "No matching exemption was returned in the published register. The register begins with TY2022 and can be incomplete or provisional; absence is not proof that no exemption exists."}</p>
+      <strong>{exempt ? "Listed by the county as tax-exempt"
+        : review.records.length ? "On the county’s exempt-parcel register"
+        : covered.length && !unexplained.length ? "$0 bill: exemptions cover all of it"
+        : review.status === "unavailable" ? "Exempt-parcel register did not answer"
+        : "$0 bill: no exemption found on record"}</strong>
+      {Array.from(owners.values()).map(owner => (
+        <p key={`${owner.name}-${owner.classCode}`}>{owner.name} · {owner.classCode === "EX" ? "Exempt (EX)" : `listed with class ${owner.classCode}, not EX`} · {yearRanges(owner.years)}</p>
+      ))}
+      {covered.map(row => (
+        <p key={row.year}>TY{row.year} · {row.types.join(", ")} · {money(row.amount)} in exemptions, $0 left to bill</p>
+      ))}
+      {unexplained.length > 0 && (covered.length > 0 || review.records.length > 0) && (
+        <p>{yearRanges(unexplained)} · $0 with no exemption found</p>
       )}
-      <p>A $0 amount due can mean a bill was paid; a $0 amount billed or missing installment data requires a separate explanation.
-        Nonprofit ownership alone does not establish a property-tax exemption. Religious, educational, charitable and government uses may qualify,
-        but the parcel and tax year need official exemption evidence. Do not assume a prior owner’s exemption transfers to the buyer.</p>
-      <p><a className="kyp-morelink" href={review.sourceUrl} target="_blank" rel="noopener noreferrer">Cook County exempt-parcel register ↗</a>
-        {" · "}Checked {new Date(review.checkedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</p>
+      {exempt && assessmentClass && assessmentClass !== "EX" && review.assessmentYear != null && (
+        <p>TY{review.assessmentYear} assessment · class {review.assessmentClass}, not EX</p>
+      )}
+      {review.status !== "not_needed" && (
+        <p>{review.status === "unavailable" ? "This does not mean the parcel is taxable or exempt. "
+          : "The register starts with tax year 2022. It does not give the legal reason, or say whether a new owner would qualify. "}
+          <a className="kyp-morelink" href={review.sourceUrl} target="_blank" rel="noopener noreferrer">Cook County exempt-parcel register ↗</a>
+          {" · "}Checked {new Date(review.checkedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</p>
+      )}
     </aside>
   );
 }

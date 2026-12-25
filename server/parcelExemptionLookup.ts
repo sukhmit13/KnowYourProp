@@ -46,14 +46,16 @@ export function createParcelExemptionLookup(deps: LookupDependencies) {
         const records: ParcelExemptionRecord[] = [];
         for (const row of rows) {
           const year = Number(row.year);
+          // Most rows are class EX. A few hundred a year keep another class; report the class as listed.
+          const classCode = String(row.class ?? "").trim().toUpperCase();
           if (row.pin !== pin || !Number.isInteger(year) || year < 2022
             || year > new Date(deps.now()).getUTCFullYear()
-            || String(row.class).toUpperCase() !== "EX") {
+            || !/^\w{2,4}$/.test(classCode)) {
             throw new Error("County exemption register returned an unexpected PIN, year or class");
           }
           const ownerName = typeof row.owner_name === "string" && row.owner_name.trim() ? row.owner_name.trim() : null;
-          if (!records.some(record => record.year === year && record.ownerName === ownerName)) {
-            records.push({ year, ownerName, classCode: "EX" });
+          if (!records.some(record => record.year === year && record.ownerName === ownerName && record.classCode === classCode)) {
+            records.push({ year, ownerName, classCode });
           }
         }
         records.sort((a, b) => b.year - a.year);

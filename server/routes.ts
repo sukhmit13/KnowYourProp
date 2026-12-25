@@ -30,7 +30,7 @@ import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { checkChaOpportunityArea } from "./chaOpportunity";
 import { checkLocationIncentives } from "./locationIncentives";
 import { initTransit, findNearestTransit, isTransitInitialized, checkTODStatus } from "./transit";
-import { getPropertyTax } from "./propertyTax";
+import { getPropertyTax, PAGE_WAIT_MS } from "./propertyTax";
 import {
   getWestTownTaxPilotSummary,
   listWestTownTaxPilotProperties,
@@ -38,7 +38,7 @@ import {
 } from "./westTownTaxPilot";
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { NEIGHBORHOOD_NEWS_DAYS, hasCurrentNeighborhoodWindow } from "@shared/newsWindows";
-import { resolvePinFromAddress, getAssociatedAddresses, fetchProximityData } from "./pinResolver";
+import { findPin, resolvePinFromAddress, getAssociatedAddresses, fetchProximityData } from "./pinResolver";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
 import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
@@ -5945,7 +5945,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
       const timeoutMs = 25000;
       const result = await Promise.race([
-        getPropertyTax(pin, { forceRefresh: refresh === true, address: address || undefined }),
+        getPropertyTax(pin, { forceRefresh: refresh === true, address: address || undefined, waitMs: PAGE_WAIT_MS }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error(`Property tax lookup timed out after ${timeoutMs}ms`)), timeoutMs)
         ),
@@ -6182,6 +6182,21 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     const { resolveCondoUnitIdentity } = await import("./condoUnitIdentity");
     const result = await resolveCondoUnitIdentity(address);
     res.json(result);
+  });
+
+  // Only the parcel number, so the page can ask for the tax bill and recorded documents
+  // while the slower parts of the county record are still on their way.
+  app.post('/api/pins/find', async (req, res) => {
+    const { address, lat, lon } = req.body ?? {};
+    if (!address || typeof address !== 'string') return res.status(400).json({ pin: null });
+    const { detectCityFromAddress } = await import('./philly/cityDetect.js');
+    if (detectCityFromAddress(address) === 'philadelphia') return res.json({ pin: null });
+    try {
+      res.json(await findPin(address, typeof lat === 'number' ? lat : undefined, typeof lon === 'number' ? lon : undefined));
+    } catch (err) {
+      console.error('PIN search error:', err);
+      res.status(500).json({ pin: null });
+    }
   });
 
   app.post('/api/pins/resolve', async (req, res) => {

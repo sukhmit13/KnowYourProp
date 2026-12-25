@@ -9,6 +9,8 @@ export type TaxBillRow = TaxYearEntry & {
   change: number | null;
   /** The amount is the Assessor's; the Treasurer has not confirmed payment. */
   fromAssessor?: true;
+  /** The Assessor's amount for the same year, when it is not the Treasurer's. */
+  assessorBilled?: number;
 };
 type Bills = Pick<PropertyTaxResult, "taxYears" | "assessorBills"> | null | undefined;
 
@@ -16,7 +18,13 @@ const isComplete = (year: TaxYearEntry) => year.installment1 > 0 && year.install
 
 /** Every year either office has, newest first. The Treasurer's own bill always wins. */
 function allYears(tax: Bills): TaxBillRow[] {
-  const treasurer = (tax?.taxYears ?? []).map(year => ({ ...year, complete: isComplete(year), change: null }));
+  const other = new Map((tax?.assessorBills?.years ?? []).map(year => [year.year, year.billed]));
+  // A Treasurer year with no amount at all is a gap in what was read, not a $0 bill.
+  const treasurer = (tax?.taxYears ?? []).filter(year => year.billed > 0 || year.amountDue > 0 || !other.has(year.year)).map(year => {
+    const assessor = other.get(year.year);
+    return { ...year, complete: isComplete(year), change: null,
+      ...(isComplete(year) && assessor !== undefined && Math.abs(assessor - year.billed) >= 0.01 ? { assessorBilled: assessor } : {}) };
+  });
   const seen = new Set(treasurer.map(year => year.year));
   const assessor = (tax?.assessorBills?.years ?? []).filter(year => !seen.has(year.year)).map(year => ({
     ...year, installment1: 0, installment2: 0, amountDue: 0, status: "unknown" as const,
@@ -44,8 +52,8 @@ export function taxBillRows(tax: Bills): TaxBillRow[] {
     });
 }
 
-/** The newest full-year bill either office has. */
-export const lastFullBill = (tax: Bills): TaxBillRow | null => allYears(tax).find(year => year.complete && year.billed > 0) ?? null;
+/** The newest full-year bill either office has. It can be $0 when the Assessor's database says so. */
+export const lastFullBill = (tax: Bills): TaxBillRow | null => allYears(tax).find(year => year.complete) ?? null;
 
 /**
  * Chicago's reassessment years are 2024, 2027, 2030 and so on. New values first reach

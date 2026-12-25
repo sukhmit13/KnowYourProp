@@ -1,5 +1,5 @@
 import { validateInsightReportContent, type InsightReportContent } from "./insightReportTemplate";
-import { exemptionReceived, type ExemptionRecord } from "../shared/exemptions";
+import { exemptionAmount, exemptionReceived, type ExemptionRecord } from "../shared/exemptions";
 
 /** Evidence selection for the one-pager, separate from the calculator and UI. */
 export function condoPurchasePolicy(run: any, parcel: any) {
@@ -42,7 +42,7 @@ export function taxExemptionEvidence(tax: any, exemptions?: ExemptionRecord[]) {
         completeAnnualBill: first != null && second != null && typeof row.billed === "number"
           && Math.abs(first + second - row.billed) < 0.02,
         homeownerExemptionReceipt: homeowner,
-        homeownerExemptionPublishedAmount: receipt?.homeowner ?? null,
+        homeownerExemptionPublishedAmount: receipt ? exemptionAmount(receipt, "homeowner") : null,
         exemptionSource: receipt ? "Cook County Assessor exemption history, same tax year" : "same-year exemption receipt unavailable",
       };
     }),

@@ -3,7 +3,8 @@ import { propertyTaxCache } from '@shared/schema';
 import { derivePaymentStatus, extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
 import { getShared, putShared, watched } from './sharedCache';
-import { assessorBills } from './taxBillHistory';
+import { assessorBills, billedExemptions } from './taxBillHistory';
+import { taxBillRows } from '../shared/taxBillTable';
 import { lookupState, startLookup } from './countyLookups';
 import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
 import { retrieveTreasurerBill, runTreasurerProcess } from './treasurerProcess';
@@ -13,7 +14,7 @@ import type { TaxBillMailing } from '../shared/taxMailing';
 import { mergeTaxMailing } from '../shared/taxMailing';
 import { parseTreasurerMailing } from './treasurerMailing';
 import { hasTaxBillEvidence } from '../shared/countyRecordEvidence';
-import { buildZeroTaxReview, needsZeroTaxReview } from '../shared/zeroTaxReview';
+import { buildZeroTaxReview, needsExemptRegister, needsZeroTaxReview } from '../shared/zeroTaxReview';
 import { lookupParcelExemptions } from './parcelExemptionLookup';
 
 const CACHE_DURATION_DAYS = 14;
@@ -592,8 +593,10 @@ export function isTreasurerCacheStale(cached: any): boolean {
   return msSinceScraped > days * 24 * 60 * 60 * 1000;
 }
 
-/** The page's own request gives up at 25 seconds. The bill must never be held up by building facts. */
+/** Reports made in one go wait this long for building facts. The page asks again instead: see PAGE_WAIT_MS. */
 const BUILDING_FACTS_WAIT_MS = 15_000;
+/** The page shows the bill at once and fills in slower county facts on its next check. */
+export const PAGE_WAIT_MS = 1_000;
 
 function savedBill(cached: any): TreasurerData | null {
   const bill = getCachedTreasurerData(cached);
@@ -603,7 +606,15 @@ function savedBill(cached: any): TreasurerData | null {
   };
 }
 
-export async function getPropertyTax(pin: string, options: { forceRefresh?: boolean; address?: string } = {}): Promise<PropertyTaxResult> {
+/** Logs whether the Treasurer's full-year bills agree with the Assessor's database. */
+async function compareOffices(pin: string): Promise<void> {
+  const [row] = await db.select().from(propertyTaxCache).where(eq(propertyTaxCache.pin, pin)).limit(1);
+  const bills = taxBillRows({ taxYears: savedBill(row)?.taxYears ?? [], assessorBills: await assessorBills(pin) });
+  const differ = bills.filter(year => year.assessorBilled !== undefined);
+  console.log(`[TAX CHECK] ${pin}: ${differ.length ? differ.map(year => `TY${year.year} Treasurer $${year.billed}, Assessor $${year.assessorBilled}`).join('; ') : 'Treasurer and Assessor amounts agree'}`);
+}
+
+export async function getPropertyTax(pin: string, options: { forceRefresh?: boolean; address?: string; waitMs?: number } = {}): Promise<PropertyTaxResult> {
   const normalizedPin = normalizePin(pin);
   const treasurerBillUrl = buildTreasurerUrl(normalizedPin);
   const assessorUrl = buildAssessorUrl(normalizedPin);
@@ -611,7 +622,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   const readRow = async () => (await db.select().from(propertyTaxCache).where(eq(propertyTaxCache.pin, normalizedPin)).limit(1))[0];
 
   // The bill and the building facts come from different county offices: ask both at once.
-  const wait = new Promise<null>(resolve => setTimeout(resolve, BUILDING_FACTS_WAIT_MS, null).unref());
+  const wait = new Promise<null>(resolve => setTimeout(resolve, options.waitMs ?? BUILDING_FACTS_WAIT_MS, null).unref());
   const building = Promise.race([
     buildingFacts(normalizedPin, options.address, options.forceRefresh === true)
       .catch(error => { console.error('[PROPERTY-TAX] Building facts failed:', error.message); return null; }),
@@ -629,6 +640,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     const { started } = await startLookup(normalizedPin, async () => {
       await saveTreasurerBill(normalizedPin, await scrapeTreasurerData(normalizedPin));
       console.log(`[TREASURER] Bill verified and saved for ${normalizedPin}`);
+      await compareOffices(normalizedPin);
     });
     if (started) console.log(`[TREASURER] Lookup started for ${normalizedPin}`);
   }
@@ -689,12 +701,18 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   }
 
   if (needsZeroTaxReview(baseResult)) {
-    baseResult.zeroTaxReview = buildZeroTaxReview({
+    const evidence = {
       ...baseResult,
       // A sibling parcel's building assessment cannot establish this PIN's exemption.
       propertyClass: coParcelPin ? null : baseResult.propertyClass,
       taxYearMostRecent: coParcelPin ? null : baseResult.taxYearMostRecent,
-    }, await lookupParcelExemptions(normalizedPin));
+    };
+    const exemptions = await billedExemptions(normalizedPin);
+    const lookup = needsExemptRegister(evidence, exemptions)
+      ? await Promise.race([lookupParcelExemptions(normalizedPin), new Promise<null>(resolve => setTimeout(resolve, options.waitMs ?? 10_000, null).unref())])
+      : { status: 'not_needed' as const, checkedAt: now.toISOString(), records: [] };
+    if (lookup) baseResult.zeroTaxReview = buildZeroTaxReview(evidence, lookup, exemptions);
+    else baseResult.buildingFactsPending = true; // Still being looked up: the page asks again.
   }
   return baseResult;
 }

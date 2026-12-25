@@ -19,6 +19,7 @@ import { X, MapPin, Building2, Layers, CheckCircle2, XCircle, AlertTriangle, Dol
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
+import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
 import { groupLicenseEstablishments, titleCaseBusiness } from "@shared/businessLicenses";
 import {
   DropdownMenu,
@@ -1589,6 +1590,9 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">{pinLookupData?.appealHistory ? "No Board of Review appeals since 2010" : "Appeal records unavailable"}</p>
+                )}
+                {!!pinLookupData?.assessorAppeals?.length && (
+                  <p className="text-xs text-muted-foreground">Assessor appeals since {ASSESSOR_APPEALS_SINCE}: {pinLookupData.assessorAppeals.length} filed, {assessorReducedYears(pinLookupData.assessorAppeals).length} tax years reduced</p>
                 )}
               </div>
             )}

@@ -3,9 +3,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import type { AssessorBills } from "@shared/schema";
+import { EXEMPTION_TYPES, type ExemptionField } from "@shared/exemptions";
 
 /**
- * Full-year billed amounts from the Cook County Assessor's public tax database, for every
+ * Full-year billed amounts, and the exemptions on those bills, from the Cook County Assessor's public tax database, for every
  * Chicago parcel. Built by scripts/build_tax_bill_history.py. It answers instantly and does
  * not depend on the Treasurer's website, but says nothing about whether a bill was paid.
  */
@@ -15,7 +16,11 @@ const DIR = ["server/data/tax_bills", "dist/data/tax_bills"].map(dir => path.joi
   .find(dir => fs.existsSync(path.join(dir, "index.json")));
 let index: Index | null = null;
 
-export async function assessorBills(pin: string): Promise<AssessorBills | null> {
+/** Letters written by the build script. */
+const LETTERS: Record<string, ExemptionField> = { h: "homeowner", s: "senior", f: "seniorFreeze", l: "longtimeHomeowner",
+  d: "disabledPersons", v: "disabledVeterans", r: "returningVeterans", w: "wwiiVeterans" };
+
+async function readParcel(pin: string): Promise<{ index: Index; cells: string[] } | null> {
   if (!DIR || !/^\d{14}$/.test(pin)) return null;
   try {
     index ??= JSON.parse(await fs.promises.readFile(path.join(DIR, "index.json"), "utf8")) as Index;
@@ -31,11 +36,37 @@ export async function assessorBills(pin: string): Promise<AssessorBills | null> 
     try { await file.read(packed, 0, length, offset); } finally { await file.close(); }
     const line = (await promisify(gunzip)(packed)).toString().split("\n").find(row => row.startsWith(`${pin},`));
     if (!line) return null;
-    const cents = line.split(",").slice(1);
-    const years = index.years.flatMap((year, i) => cents[i] === "" ? [] : [{ year, billed: Number(cents[i]) / 100 }]);
-    return { years, source: index.source, published: index.published, url: index.url };
+    return { index, cells: line.split(",").slice(1) };
   } catch (error) {
     console.error("[PROPERTY-TAX] Assessor bill history could not be read:", (error as Error).message);
     return null;
   }
+}
+
+export async function assessorBills(pin: string): Promise<AssessorBills | null> {
+  const parcel = await readParcel(pin);
+  if (!parcel) return null;
+  const { index: { years, source, published, url }, cells } = parcel;
+  return { years: years.flatMap((year, i) => cells[i] === "" ? [] : [{ year, billed: Number(cells[i]) / 100 }]), source, published, url };
+}
+
+/**
+ * Exemptions on each year's bill in dollars: the exempted value times that year's tax rate, which
+ * is how the county works out the bill. Zero means the bill carried none. Null when not on file.
+ */
+export async function billedExemptions(pin: string): Promise<Array<{ year: string; amounts: Partial<Record<ExemptionField, number>> }> | null> {
+  const parcel = await readParcel(pin);
+  if (!parcel) return null;
+  const { index: { years }, cells } = parcel;
+  return years.flatMap((year, i) => {
+    if (cells[i] === "") return [];
+    const [values, rate] = (cells[years.length + i] ?? "").split("@");
+    // The database has no home improvement exemptions, so that one is left unknown.
+    const amounts: Partial<Record<ExemptionField, number>> = Object.fromEntries(
+      EXEMPTION_TYPES.filter(([field]) => field !== "homeImprovement").map(([field]) => [field, 0]));
+    for (const [, letter, value] of Array.from(values.matchAll(/([a-z])(\d+)/g))) {
+      amounts[LETTERS[letter]] = Math.round(Number(value) * Number(rate)) / 100;
+    }
+    return [{ year: String(year), amounts }];
+  });
 }
