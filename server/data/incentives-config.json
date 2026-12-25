@@ -196,23 +196,13 @@
       "key": "dda",
       "name": "Difficult Development Area (DDA)",
       "category": "Federal Designation",
-      "method": "chicago_polygon",
+      "method": "official_area",
       "implement": "now",
-      "geojsonEndpoint": "chicago_dda.geojson",
-      "featureNameProp": [
-        "DDA_NAME"
-      ],
-      "featureNumberProp": [
-        "ZCTA5"
-      ],
-      "sourceUrl": "https://hudgis-hud.opendata.arcgis.com/datasets/HUD::difficult-development-areas-2026/about",
-      "sourceYear": 2026,
-      "updateNote": "HUD publishes new DDA lists annually. Replace chicago_dda.geojson each year by downloading the updated dataset from sourceUrl and re-running the Illinois/METRO16980 filter.",
       "automatic": true,
       "priority": "MED",
       "resultPhrasing": {
-        "inArea": "This property is in a HUD Difficult Development Area (DDA) — {name} (ZIP {number}). DDA status boosts the eligible basis for LIHTC projects by 30%, making affordable housing development more financially feasible. Confirm with your tax credit syndicator.",
-        "notInArea": "Not in a HUD Difficult Development Area — DDA status would boost LIHTC eligible basis by 30%. This ZIP code is not among the HUD 2026 DDA designations for the Chicago Metro FMR Area."
+        "inArea": "This property is in a HUD Difficult Development Area (ZIP {name}). That can raise the credit-eligible cost of an affordable rental development by up to 30%.",
+        "notInArea": "Not applicable. This ZIP code is not on HUD's current list of Difficult Development Areas."
       },
       "learnMoreUrl": "https://www.huduser.gov/portal/datasets/qct.html"
     },

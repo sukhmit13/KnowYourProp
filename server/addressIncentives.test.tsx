@@ -77,12 +77,13 @@ test("CCSA requires a corridor match and qualifying project use, not commercial 
 test("multifamily assistance requires Chicago, building-scale evidence and utility confirmation", () => {
   const energy = (change: Partial<IncentivesCheckInput>) => screen(change).find(r => r.key === "multifamily_energy");
   assert.equal(energy({ unitCount: 2 })!.status, "not_applicable");
+  assert.equal(energy({ unitCount: null })!.status, "not_applicable", "a store with no apartments on record");
   for (const unitCount of [3, 12, null, NaN]) {
-    assert.equal(energy({ unitCount })!.status, "manual_check");
+    assert.equal(energy({ unitCount, projectCategory: "Residential", projectType: "Multi-Unit Residential" })!.status, "manual_check");
   }
   assert.match(energy({ unitCount: 3 })!.statement, /utility service.*confirmation/);
-  assert.match(energy({ unitCount: 1, isCondo: true })!.statement, /whole building/);
-  assert.equal(energy({ unitCount: 1, isCondo: true })!.status, "manual_check");
+  assert.match(energy({ unitCount: 1, isCondo: true, projectCategory: "Residential", projectType: "Multi-Unit Residential" })!.statement, /whole building/);
+  assert.equal(energy({ unitCount: 1, isCondo: true, projectCategory: "Residential", projectType: "Multi-Unit Residential" })!.status, "manual_check");
   assert.equal(energy({ lat: 70, lon: 70 }), undefined);
   assert.equal(checkerTypeGroup("Clean Energy / Rebate"), 5);
 });

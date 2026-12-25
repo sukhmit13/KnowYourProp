@@ -1,4 +1,4 @@
-import type { AreaCheck, OfficialAreas, TransitServed } from "../shared/officialAreas";
+import type { AreaCheck, OfficialAreas, RegisterCheck, TransitServed } from "../shared/officialAreas";
 
 /**
  * Live answers from the agencies' own maps. Every answer is yes, no or unknown:
@@ -7,9 +7,13 @@ import type { AreaCheck, OfficialAreas, TransitServed } from "../shared/official
 const HUD = "https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services";
 const CITY_ZONING = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/Zoning/MapServer";
 const TIF_DATA = "https://data.cityofchicago.org/resource/eejr-xtfb.json";
-// HUD's address says 2026, but its catalog title says 2027, so the year is read from the title.
 const QCT_SERVICE = `${HUD}/QUALIFIED_CENSUS_TRACTS_2026/FeatureServer`;
 const QCT_ITEM = "https://www.arcgis.com/sharing/rest/content/items/f55f80843c9a436ba8e578a54cdd8cea?f=json";
+const DDA_SERVICE = `${HUD}/Difficult_Development_Areas_2026/FeatureServer`;
+const DDA_ITEM = "https://www.arcgis.com/sharing/rest/content/items/87d645f216024a07936c0f8bb0f20366?f=json";
+const REGISTER_DATA = "https://data.cityofchicago.org/resource/bqx3-yhry.json";
+/** An address point can sit on the sidewalk, so a listing this close is worth naming. */
+const REGISTER_NEAR_METERS = 30;
 
 export type Fetcher = (url: string) => Promise<any>;
 
@@ -50,7 +54,7 @@ const OZ2_STARTS = "2027-01-01";
 
 export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher = fetchJson, today = new Date()): Promise<OfficialAreas> {
   const day = today.toISOString().slice(0, 10);
-  const [oz1, oz2, qct, tif, transit] = await Promise.all([
+  const [oz1, oz2, qct, dda, tif, register, transit] = await Promise.all([
     check("HUD map of designated Opportunity Zones", OZ_PAGE, async () => {
       const inside = features(await get(pointQuery(`${HUD}/Opportunity_Zones/FeatureServer/13`, lat, lon))).length > 0;
       return { status: inside && day <= OZ1_ENDS ? "yes" : "no", detail: inside ? "New investments qualify through December 31, 2028." : undefined };
@@ -62,17 +66,8 @@ export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher
         detail: inside && day < OZ2_STARTS ? "This designation takes effect January 1, 2027." : undefined,
       };
     }),
-    check("HUD Qualified Census Tracts", "https://www.huduser.gov/portal/datasets/qct.html", async () => {
-      const [data, item] = await Promise.all([get(pointQuery(`${QCT_SERVICE}/0`, lat, lon)), get(QCT_ITEM)]);
-      const year = String(item?.title ?? "").match(/20\d\d/)?.[0];
-      if (!year) throw new Error("List year not stated");
-      const found = features(data)[0];
-      return {
-        status: found ? "yes" : "no", name: found?.attributes?.GEOID ?? undefined,
-        source: `HUD Qualified Census Tracts, ${year} list`,
-        detail: Number(year) > today.getUTCFullYear() ? `HUD's ${year} list applies to credit allocations made after December 31, ${Number(year) - 1}.` : undefined,
-      };
-    }),
+    hudList("Qualified Census Tracts", `${QCT_SERVICE}/0`, QCT_ITEM, "GEOID", lat, lon, get, today),
+    hudList("Difficult Development Areas", `${DDA_SERVICE}/0`, DDA_ITEM, "ZCTA5", lat, lon, get, today),
     check("City of Chicago TIF district map", "https://data.cityofchicago.org/d/eejr-xtfb", async () => {
       const rows = await get(`${TIF_DATA}?${new URLSearchParams({
         $select: "name,ref,expiration,repealed_d", $where: `intersects(the_geom,'POINT(${lon} ${lat})')`,
@@ -84,9 +79,44 @@ export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher
         expires: active?.expiration ? String(active.expiration).slice(0, 10) : undefined,
       };
     }),
+    lookupRegister(lat, lon, get),
     lookupTransit(lat, lon, get),
   ]);
-  return { oz1, oz2, qct, tif, transit };
+  return { oz1, oz2, qct, dda, tif, register, transit };
+}
+
+/** HUD's yearly tax credit maps. The year is read from the catalog title, because the addresses are mislabeled. */
+function hudList(title: string, layer: string, item: string, idField: string, lat: number, lon: number, get: Fetcher, today: Date): Promise<AreaCheck> {
+  return check(`HUD ${title}`, "https://www.huduser.gov/portal/datasets/qct.html", async () => {
+    const [data, entry] = await Promise.all([get(pointQuery(layer, lat, lon)), get(item)]);
+    const year = String(entry?.title ?? "").match(/20\d\d/)?.[0];
+    if (!year) throw new Error("List year not stated");
+    const found = features(data)[0];
+    return {
+      status: found ? "yes" : "no", name: found?.attributes?.[idField] ?? undefined,
+      source: `HUD ${title}, ${year} list`,
+      detail: Number(year) > today.getUTCFullYear() ? `HUD's ${year} list applies to credit allocations made after December 31, ${Number(year) - 1}.` : undefined,
+    };
+  });
+}
+
+// The separate I/D column is blank for some districts, so read the full type.
+const isDistrict = (r: any) => /district/i.test(String(r.type_main ?? "")) || /district/i.test(String(r.name ?? ""));
+
+async function lookupRegister(lat: number, lon: number, get: Fetcher): Promise<RegisterCheck> {
+  let place: RegisterCheck["place"];
+  const base = await check("National Register of Historic Places, City of Chicago copy", "https://data.cityofchicago.org/d/bqx3-yhry", async () => {
+    const rows = await get(`${REGISTER_DATA}?${new URLSearchParams({
+      $select: `name,type_main,distance_in_meters(the_geom,'POINT(${lon} ${lat})') as meters`, $order: "meters", $limit: "10",
+    })}`);
+    if (!Array.isArray(rows)) throw new Error("Unexpected reply");
+    const near = rows.filter((r) => r.meters != null && Number(r.meters) <= REGISTER_NEAR_METERS);
+    const inside = near.filter((r) => Number(r.meters) === 0);
+    const hit = inside.find((r) => !isDistrict(r)) ?? inside[0] ?? near[0];
+    if (hit) place = !inside.length ? "nearby" : isDistrict(hit) ? "district" : "building";
+    return { status: inside.length ? "yes" : "no", name: hit?.name };
+  });
+  return { ...base, place };
 }
 
 async function lookupTransit(lat: number, lon: number, get: Fetcher): Promise<TransitServed> {

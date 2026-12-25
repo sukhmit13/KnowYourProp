@@ -1,3 +1,5 @@
+import type { RegisterCheck } from "./officialAreas";
+
 /**
  * The single rulebook for who a program is for. The report cards, the incentives
  * checker, the PDF and the Insight Report all read it, so change a rule here only.
@@ -73,6 +75,8 @@ const ASSESSOR = { label: "Cook County Assessor", url: "https://www.cookcountyas
 const AFFORDABLE_UNITS = "It is for affordable apartment developments. We screen out buildings under 7 units because the program is rarely practical at that size.";
 const HUD_QCT = { label: "HUD", url: "https://www.huduser.gov/portal/datasets/qct.html" };
 
+const ENERGY = { label: "Peoples Gas", url: "https://www.peoplesgasdelivery.com/savings/rebates-multifamily" };
+
 export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
   "enterprise-zone": { fits: ALL, why: "", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/dcd/supp_info/enterprise_zone_program.html" } },
   class6b: { fits: ["industrial"], why: "Class 6b is for industrial buildings only.", source: ASSESSOR },
@@ -102,7 +106,6 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/depts/dcd/provdrs/tif.html" },
   },
   nof: { fits: ["mixed", "commercial", "civic"], why: "The City does not award these grants for residential, manufacturing or industrial uses.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html" } },
-  "invest-sw": { fits: BUSINESS, why: "This initiative targets commercial corridors, not residential buildings.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/invest_sw/home.html" } },
   cdg: { fits: BUSINESS, why: "The City does not award these grants to projects that are only residential.", source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/community-development-grant/home/FAQs.html" } },
   mmrp: { fits: HOUSING, why: "This program is for residential buildings.", source: { label: "City of Chicago", url: "https://data.cityofchicago.org/d/d3i8-zirn" } },
   "cha-opportunity": { fits: HOUSING, why: "This designation is for homes rented to voucher holders.", source: { label: "Chicago Housing Authority", url: "https://www.thecha.org/" } },
@@ -117,6 +120,7 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     source: { label: "Illinois Solar for All", url: "https://www.illinoissolarforall.org/" },
     confirm: "The one thing to confirm: household income. The people living here generally must earn 80% of the area median or less.",
   },
+  multifamily_energy: { fits: HOUSING, minUnits: 3, why: "These utility rebates are for residential buildings with three or more homes.", source: ENERGY },
   ifa_irb: { fits: ["industrial"], why: "These bonds finance industrial and manufacturing projects.", source: { label: "Illinois Finance Authority", url: "https://www.il-fa.com/" } },
   dceo_micro: { fits: ["industrial"], why: "This credit is for semiconductor and chip manufacturers.", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/" } },
   ifa_cpace: { fits: ["apartments", ...BUSINESS], minUnits: 5, why: "State law limits C-PACE to commercial, industrial and nonprofit property and apartment buildings of 5 or more units.", source: { label: "50 ILCS 50/5", url: "https://ilga.gov/legislation/ilcs/documents/005000500K5.htm" } },
@@ -143,14 +147,43 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
       : `The county classes this as ${KIND_LABEL[found.kind]}. Pick a different planned use if that will change.`;
     return { state: 3, badge: "Not for This Use", note: `Not applicable. ${rule.why} ${basis}` };
   }
-  const units = ctx.unitCount;
+  // A chosen two-flat or house already says how many homes there are.
+  const units = ctx.unitCount ?? (key === "multifamily_energy" && HOMES.includes(ctx.projectType ?? "") ? (ctx.projectType === "Two-Flat" ? 2 : 1) : null);
   // A unit minimum only says something about housing; a storefront's "0 units" is not a failure.
   if (rule.minUnits && !ctx.isCondo && units != null && Number.isFinite(units) && units > 0 &&
-      units < rule.minUnits && (found?.kind === "apartments" || rule.fits === RENTAL)) {
+      units < rule.minUnits && (found?.kind === "apartments" || rule.fits === RENTAL || rule.fits === HOUSING)) {
     return {
       state: 3, badge: `Needs ${rule.minUnits}+ Units`,
-      note: `Not applicable. ${rule.unitsNote ?? `${rule.why} The minimum is ${rule.minUnits} units.`} This property shows ${units}.`,
+      note: `Not applicable. ${rule.unitsNote ?? `${rule.why} The minimum is ${rule.minUnits} units.`} This property has ${units}.`,
     };
   }
   return undefined;
+}
+
+export interface HistoricRecord {
+  isOfficialLandmark?: boolean | null;
+  isLandmarkDistrict?: boolean | null;
+  register?: RegisterCheck | null;
+}
+const NATIONAL_REGISTER = { label: "National Register of Historic Places, City of Chicago copy", url: "https://data.cityofchicago.org/d/bqx3-yhry" };
+
+/**
+ * What the official records say about a historic program. Class L follows City landmark
+ * status; the federal and Illinois credits follow the National Register. A color in the
+ * Chicago Historic Resources Survey is not a designation and unlocks neither.
+ */
+export function historicMatch(key: string, rec: HistoricRecord): { status: "potentially_eligible" | "manual_check" | "not_applicable"; note?: string; source: IncentiveRule["source"] } {
+  if (key === "cook_class_l") {
+    const source = INCENTIVE_RULES.cook_class_l.source;
+    if (rec.isOfficialLandmark) return { status: "potentially_eligible", source };
+    if (rec.isLandmarkDistrict) return { status: "manual_check", source, note: "The one thing to confirm: whether this building is listed as a contributing building in its Chicago Landmark district. Class L needs that and a substantial rehabilitation." };
+    return { status: "not_applicable", source, note: "Not applicable. Class L needs a designated landmark or a contributing building in a landmark district. City records show neither here, and a historic survey rating is not a designation." };
+  }
+  const source = NATIONAL_REGISTER;
+  const reg = rec.register;
+  if (!reg || reg.status === "unknown") return { status: "manual_check", source, note: "The National Register list could not be reached, so this was not checked. The credit needs a building that is listed or contributes to a listed district." };
+  if (reg.place === "building") return { status: "potentially_eligible", source, note: `Potentially eligible. ${reg.name} is listed on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
+  if (reg.place === "district") return { status: "manual_check", source, note: `The one thing to confirm: whether this building contributes to the ${reg.name}, which is on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
+  if (reg.place === "nearby") return { status: "manual_check", source, note: `The one thing to confirm: whether this property is part of ${reg.name}, a National Register listing right next to this address.` };
+  return { status: "not_applicable", source, note: "Not applicable. This credit needs a building that is on the National Register of Historic Places or contributes to a listed district, and this address is in neither." };
 }

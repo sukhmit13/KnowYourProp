@@ -427,7 +427,7 @@ export function Sidebar() {
           <p className="text-[11px] font-body text-center leading-relaxed" style={{color:'var(--sb-muted)'}}>
             Sign in to save your run history and access reports from any device.
           </p>
-          <div className="text-xs text-center" style={{color:'var(--sb-muted)'}}>&copy; 2025 KNOW YOUR PROPERTY</div>
+          <div className="text-xs text-center" style={{color:'var(--sb-muted)'}}>&copy; {new Date().getFullYear()} KNOW YOUR PROPERTY</div>
           <div className="text-[10px] text-center opacity-60" style={{color:'var(--sb-muted)'}} data-testid="text-build-id">build {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}</div>
         </div>
 
@@ -841,7 +841,7 @@ export function Sidebar() {
           </button>
         )}
         <div className="text-xs text-center" style={{color:'var(--sb-muted)'}}>
-          &copy; 2025 KNOW YOUR PROPERTY
+          &copy; {new Date().getFullYear()} KNOW YOUR PROPERTY
         </div>
         <div className="text-[10px] text-center opacity-60" style={{color:'var(--sb-muted)'}} data-testid="text-build-id-2">build {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}</div>
       </div>

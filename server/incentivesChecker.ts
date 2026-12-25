@@ -2,8 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
+import type { OfficialAreas } from "../shared/officialAreas";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
-import { INCENTIVE_RULES, propertyKind } from "../shared/incentiveRules";
+import { INCENTIVE_RULES, propertyKind, historicMatch } from "../shared/incentiveRules";
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
@@ -14,7 +15,7 @@ interface IncentiveProgram {
   key: string;
   name: string;
   category: string;
-  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone';
+  method: 'chicago_polygon' | 'use_based' | 'conditional' | 'federal_tract' | 'federal_zcta' | 'manual' | 'derived' | 'tract_lookup' | 'zoning_check' | 'project_type_check' | 'official_homegrown_zone' | 'official_area';
   implement: 'now' | 'needs_data' | 'stub' | 'discontinued';
   geojsonEndpoint?: string;
   featureNameProp?: string[];
@@ -89,7 +90,8 @@ export interface IncentivesCheckInput {
   lon: number;
   projectCategory?: string | null;
   projectType?: string | null;
-  isLandmark?: boolean | null;
+  /** Live answers for this point; missing means they could not be checked. */
+  officialAreas?: Pick<OfficialAreas, "dda" | "register"> | null;
   tractGeoid?: string | null;
   zipCode?: string | null;
   zoningCode?: string | null;
@@ -316,19 +318,25 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
         results.push({ ...base, status: 'potentially_eligible', actionRequired: !program.automatic, statement: phrase });
       }
 
+    // ── Live HUD map ──────────────────────────────────────────────────────────
+    } else if (program.method === 'official_area') {
+      const area = input.officialAreas?.dda;
+      results.push({
+        key: program.key, name: program.name, category: program.category, automatic: program.automatic, priority: program.priority,
+        status: area?.status === 'yes' ? 'in_area' : area?.status === 'no' ? 'not_in_area' : 'data_pending',
+        statement: area?.status === 'yes' ? [program.resultPhrasing.inArea!.replace('{name}', area.name ?? 'listed'), area.detail].filter(Boolean).join(' ')
+          : area?.status === 'no' ? program.resultPhrasing.notInArea! : "HUD's map did not respond, so this could not be checked.",
+        source: area ? { label: area.source, url: area.sourceUrl } : undefined, actionRequired: false,
+      });
+
     // ── Conditional (landmark-gated) ──────────────────────────────────────────
     } else if (program.method === 'conditional' && program.implement === 'now') {
       if (program.requiresLandmark) {
-        const isLandmark = !!input.isLandmark;
-        results.push({
-          key: program.key, name: program.name, category: program.category,
-          status: isLandmark ? 'potentially_eligible' : 'not_applicable',
-          statement: isLandmark
-            ? (program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`)
-            : (program.resultPhrasing.notApplicable ?? `Not applicable — landmark designation required.`),
-          automatic: program.automatic,
-          actionRequired: isLandmark ? !program.automatic : false,
-          priority: program.priority,
+        const match = historicMatch(program.key, { ...input, register: input.officialAreas?.register });
+        results.push({ source: match.source,
+          key: program.key, name: program.name, category: program.category, status: match.status,
+          statement: match.note ?? program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`,
+          automatic: program.automatic, actionRequired: match.status !== 'not_applicable', priority: program.priority,
         });
       } else if (program.requiresOfficialLandmark) {
         const isOfficial = !!input.isOfficialLandmark;
@@ -484,7 +492,7 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
   // Post-process: attach grantType / applicationDates / nextRoundNote from config to each result
   for (const result of results) {
     const source = INCENTIVE_RULES[result.key]?.source;
-    if (source) result.source = source;
+    if (source) result.source ??= source;
   }
   const programMap = new Map(cfg.programs.map(p => [p.key, p]));
   for (const result of results) {

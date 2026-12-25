@@ -7,7 +7,7 @@ const day = new Date("2026-12-25T12:00:00Z");
 const source = (over: Record<string, any> = {}) => async (url: string) => {
   for (const [part, value] of Object.entries(over)) if (url.includes(part)) { if (value instanceof Error) throw value; return value; }
   if (url.includes("sharing/rest")) return { title: "Qualified Census Tracts 2027" };
-  if (url.includes("eejr-xtfb")) return [];
+  if (url.includes("eejr-xtfb") || url.includes("bqx3-yhry")) return [];
   if (url.includes("identify")) return { results: [] };
   return { features: [] };
 };
@@ -15,7 +15,7 @@ const hit = { features: [{ attributes: { GEOID: "17031222500" } }] };
 
 test("an outage is unknown, never no", async () => {
   const a = await lookupOfficialAreas(41.9, -87.7, async () => { throw new Error("down"); }, day);
-  assert.deepEqual([a.oz1, a.oz2, a.qct, a.tif, a.transit].map((x) => x.status), Array(5).fill("unknown"));
+  assert.deepEqual([a.oz1, a.oz2, a.qct, a.dda, a.tif, a.register, a.transit].map((x) => x.status), Array(7).fill("unknown"));
   assert.equal(inOpportunityZone(a), null);
   assert.equal(tifLabel(a), "Couldn't check");
 });
@@ -41,4 +41,14 @@ test("parking relief depends on CTA or bus service and on downtown", async () =>
     source({ identify: { results: ids.map((layerId) => ({ layerId, attributes: { Street_nam: "Milwaukee Ave" } })) } }), day)).transit);
   assert.equal(await at(13, 14), "No parking minimum");
   assert.match((await at(24))!, /50%/); assert.match((await at(10, 13))!, /50%/); assert.equal(await at(), null);
+});
+
+test("the register check prefers a listed building, then a district, then a close neighbor", async () => {
+  const at = async (...rows: object[]) => (await lookupOfficialAreas(41.9, -87.7, source({ "bqx3-yhry": rows }), day)).register;
+  const hall = { name: "Hall", type_main: "1: NR - Individual Property" }, square = { name: "Square", type_main: "2:NR - District" };
+  assert.equal((await at({ ...square, meters: "0" }, { ...hall, meters: "0" })).place, "building");
+  assert.equal((await at({ ...square, meters: "0" }, { ...hall, meters: "12" })).place, "district");
+  const near = await at({ ...hall, meters: "12" });
+  assert.deepEqual([near.status, near.place, near.name], ["no", "nearby", "Hall"]);
+  assert.equal((await at({ ...hall, meters: "272" })).place, undefined);
 });

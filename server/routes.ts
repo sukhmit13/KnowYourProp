@@ -851,12 +851,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       if (li.enterpriseZone.inZone) inAreas.push(`Enterprise Zone: ${li.enterpriseZone.zoneName || 'yes'}`);
       if (li.empowermentZone.inZone) inAreas.push(`Empowerment Zone: ${li.empowermentZone.zoneName || 'yes'}`);
       if (li.enterpriseCommunity.inCommunity) inAreas.push(`Enterprise Community: ${li.enterpriseCommunity.name || 'yes'}`);
-      if (li.investSouthWest.inArea) inAreas.push(`INVEST South/West Area: ${li.investSouthWest.communityArea || 'yes'}`);
       if (li.nofEligibleArea.inEligibleArea) inAreas.push(`Neighborhood Opportunity Fund (NOF) Eligible Area${li.nofEligibleArea.ward ? ` (Ward ${li.nofEligibleArea.ward})` : ''}`);
       if (inAreas.length) {
         for (const a of inAreas) extraLines.push(`  In ${a}`);
       } else {
-        extraLines.push('  Not in any special incentive area (industrial corridor, enterprise/empowerment zone, INVEST South/West, or NOF eligible area).');
+        extraLines.push('  Not in any special incentive area (industrial corridor, enterprise/empowerment zone, or NOF eligible area).');
       }
     } catch (e) {
       console.error('[EVIDENCE] block failed: locationIncentives', e);
@@ -881,7 +880,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         lon: glon,
         projectCategory,
         projectType: run.lastProjectType ?? null,
-        isLandmark: landmarkResult?.isLandmark ?? null,
+        officialAreas: await getOfficialAreas(glat, glon),
         isOfficialLandmark: official.isOfficial,
         isLandmarkDistrict: landmarkResult?.isLandmarkDistrict ?? null,
         landmarkDistrictName: landmarkResult?.landmarkDistrictName ?? null,
@@ -10672,7 +10671,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // POST /api/incentives — config-driven eligibility checker
   app.post('/api/incentives', async (req: Request, res: Response) => {
     try {
-      const { lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
+      const { lat, lon, projectCategory, projectType, isLandmarkDistrict, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
       if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) {
         return res.status(400).json({ error: 'lat and lon are required numeric values' });
       }
@@ -10694,7 +10693,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         lon: Number(lon),
         projectCategory: projectCategory ?? null,
         projectType: projectType ?? null,
-        isLandmark: isLandmark ?? null,
+        isLandmarkDistrict: isLandmarkDistrict === true,
+        officialAreas: await getOfficialAreas(Number(lat), Number(lon)),
         isOfficialLandmark,
         tractGeoid: tractGeoid ?? null,
         zipCode: zipCode ?? null,

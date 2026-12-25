@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INCENTIVE_RULES, propertyKind, ruleOut, type IncentiveContext } from "./incentiveRules";
+import { historicMatch, INCENTIVE_RULES, propertyKind, ruleOut, type IncentiveContext } from "./incentiveRules";
 import { BUSINESS_USES } from "./businessUses";
 
 const out = (ctx: IncentiveContext) => Object.keys(INCENTIVE_RULES).filter((k) => ruleOut(k, ctx)?.state === 3);
@@ -53,4 +53,22 @@ test("every rule-out says why and every rule names an official page", () => {
     if (r) assert.match(r.note, /^Not applicable\. \S.{15,}/, `${k} / ${u.name}`);
   }
   for (const [k, r] of Object.entries(INCENTIVE_RULES)) assert.match(r.source.url, /^https:\/\//, k);
+});
+
+test("Class L follows City landmarks; the historic credits follow the National Register", () => {
+  assert.equal(historicMatch("cook_class_l", {}).status, "not_applicable");
+  assert.equal(historicMatch("cook_class_l", { isLandmarkDistrict: true }).status, "manual_check");
+  assert.equal(historicMatch("cook_class_l", { isOfficialLandmark: true }).status, "potentially_eligible");
+  const reg = (status: "yes" | "no" | "unknown", place?: "building" | "district" | "nearby") =>
+    historicMatch("historic_fed", { isOfficialLandmark: true, register: { status, place, name: "Test Hall", source: "", sourceUrl: "", checkedAt: "" } }).status;
+  assert.equal(reg("no"), "not_applicable");
+  assert.equal(reg("yes", "building"), "potentially_eligible");
+  assert.equal(reg("yes", "district"), "manual_check");
+  assert.equal(reg("no", "nearby"), "manual_check");
+  assert.equal(reg("unknown"), "manual_check");
+});
+
+test("utility rebates need three homes", () => {
+  assert.equal(ruleOut("multifamily_energy", use("Two-Flat"))?.state, 3);
+  assert.equal(ruleOut("multifamily_energy", use("Multi-Unit Residential", { unitCount: 6 })), undefined);
 });

@@ -4512,7 +4512,7 @@ export function useIncentivesCheck(
   lon: number | null | undefined,
   projectCategory: string | null | undefined,
   projectType: string | null | undefined,
-  isLandmark: boolean | null | undefined,
+  isLandmarkDistrict: boolean | null | undefined,
   tractGeoid?: string | null,
   zipCode?: string | null,
   zoningCode?: string | null,
@@ -4523,7 +4523,7 @@ export function useIncentivesCheck(
   propertyClass?: string | null
 ) {
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmark, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
+    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmarkDistrict, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
@@ -4532,7 +4532,7 @@ export function useIncentivesCheck(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ lat, lon, projectCategory, projectType, isLandmark, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
+        body: JSON.stringify({ lat, lon, projectCategory, projectType, isLandmarkDistrict: !!isLandmarkDistrict, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
       });
       if (!res.ok) throw new Error('Failed to check incentives');
       return res.json();

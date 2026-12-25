@@ -186,10 +186,12 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     landmark: null, construction: null,
   };
 
-  const geo = await readGeocodeFromCache(run.address).catch(() => undefined);
+  // Saved locations are keyed by the Census spelling of an address, which can differ from the report's.
+  const geo = await readGeocodeFromCache(run.address).catch(() => undefined)
+    ?? await localApi('/api/geocoding/lookup', { address: run.address }).catch(() => null);
   if (geo) {
-    d.lat = parseFloat(geo.lat);
-    d.lon = parseFloat(geo.lon);
+    d.lat = parseFloat(String(geo.lat));
+    d.lon = parseFloat(String(geo.lon));
     d.zoning = geo.zoning ?? null;
     d.communityArea = geo.communityArea ?? null;
     d.tifName = geo.tifName ?? null;
@@ -289,7 +291,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     const purpose = incentiveContext(run, d);
     d.incentives = (await soft(localApi<{ results: CheckResult[] }>('/api/incentives', {
       ...purpose, lat: d.lat, lon: d.lon, tractGeoid: d.tractGeoid, zipCode: d.zipCode, zoningCode: d.zoning,
-      isLandmark: (landmark as any)?.isLandmark ?? false,
+      isLandmarkDistrict: (landmark as any)?.isLandmarkDistrict ?? false,
     }), 'incentives'))?.results ?? null;
   }
   d.nmtc = nmtc; d.sbif = sbif; d.mmrp = mmrp; d.lodes = lodes; d.elections = elections; d.traffic = traffic;

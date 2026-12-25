@@ -9,7 +9,11 @@ export interface AreaCheck {
   checkedAt: string;
 }
 export interface TransitServed extends AreaCheck { cta: boolean; metra: boolean; bus: string[]; downtown: boolean }
-export interface OfficialAreas { oz1: AreaCheck; oz2: AreaCheck; qct: AreaCheck; tif: AreaCheck; transit: TransitServed }
+/** National Register of Historic Places. `place` says how the point relates to the listing. */
+export interface RegisterCheck extends AreaCheck { place?: "building" | "district" | "nearby" }
+export interface OfficialAreas {
+  oz1: AreaCheck; oz2: AreaCheck; qct: AreaCheck; dda: AreaCheck; tif: AreaCheck; register: RegisterCheck; transit: TransitServed;
+}
 
 /** Yes if either round of zones covers the parcel; null when a map could not be checked. */
 export function inOpportunityZone(a: OfficialAreas): boolean | null {

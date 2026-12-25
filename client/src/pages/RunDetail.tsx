@@ -2183,7 +2183,6 @@ export default function RunDetail() {
   const { data: chaOpportunityData, isLoading: isLoadingChaOpportunity } = useChaOpportunityArea(facts?.tractGeoid);
   const { data: locationIncentivesData, isLoading: isLoadingLocationIncentives } = useLocationIncentives(facts?.lat, facts?.lon);
   const nofEligible = locationIncentivesData?.nofEligibleArea?.inEligibleArea ?? false;
-  const investSwEligible = locationIncentivesData?.investSouthWest?.inArea ?? false;
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
   const { data: trafficData, isLoading: isLoadingTraffic } = useTrafficCount(facts?.lat, facts?.lon);
   const { data: lodesData, isLoading: isLoadingLodes } = useLodesData(facts?.tractGeoid);
@@ -2368,7 +2367,7 @@ export default function RunDetail() {
       })(),
       adu: !!(facts?.aduZone),
     };
-  }, [todData, sbifData, nmtcData, mmrpData, locationIncentivesData, nofEligible, investSwEligible, hubzoneData, qctData, chaOpportunityData, facts?.zoning, facts?.tifName, selectedProjectCategory, facts?.aduZone]);
+  }, [todData, sbifData, nmtcData, mmrpData, locationIncentivesData, nofEligible, hubzoneData, qctData, chaOpportunityData, facts?.zoning, facts?.tifName, selectedProjectCategory, facts?.aduZone]);
 
   // Business location hooks - fetch when relevant project use is selected
   const isGasStation = selectedProjectType === 'Gas Station';
@@ -2584,7 +2583,7 @@ export default function RunDetail() {
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
-    landmarkData?.isLandmark ?? false,
+    landmarkData?.isLandmarkDistrict ?? false,
     facts?.tractGeoid, facts?.zipCode,
     facts?.zoning ?? null,
     parcelUnitCount,
@@ -2648,7 +2647,7 @@ export default function RunDetail() {
         badge: sbifIneligibleUse ? 'Ineligible Use'
           : !sbifData?.sbif?.authorized && sbifData?.sbif?.status !== 'unknown' ? 'Not Eligible'
           : !selectedProjectType ? 'Select Project Use'
-          : sbifData?.sbif?.authorized ? 'Authorized · TIF Open' : 'Verify Manually',
+          : sbifData?.sbif?.authorized ? 'Authorized · TIF Open' : "Couldn't Check",
         show: true,
       },
       'tif': { state: tifDistrictName ? 0 : facts?.tifName === "Couldn't check" ? 1 : 3, type: 3, idx: 2, badge: tifDistrictName ? 'In TIF District' : facts?.tifName === "Couldn't check" ? "Couldn't Check" : 'No TIF District', show: true },
@@ -7195,7 +7194,7 @@ export default function RunDetail() {
                         name="TIF District (Tax Increment Financing)" type="Zoning" pill_label={incMeta.badge('tif')}
                         verdict={tifDistrictName ? <>This parcel is inside the <em>{tifDistrictName}</em> TIF district.</> : facts?.tifName === "Couldn't check" ? "The City's TIF map did not respond, so this could not be checked." : 'This parcel is not inside a TIF district.'}
                         verdict_sub={tifDistrictName ? 'TIF districts fund local improvement programs (like SBIF) and can support redevelopment agreements negotiated with the City.' : 'TIF-funded programs (like SBIF) are unavailable here.'}
-                        note={{ icon: 'clock', text: facts?.officialAreas?.tif.expires ? `This district is set to expire on ${facts.officialAreas.tif.expires}. Funding also needs a program application or a negotiated agreement.` : 'TIF status is a geographic fact — specific funding requires a program application or a negotiated agreement.' }}
+                        note={{ icon: 'clock', text: facts?.officialAreas?.tif.expires ? `This district is set to expire on ${new Date(facts.officialAreas.tif.expires).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. Funding also needs a program application or a negotiated agreement.` : 'TIF status is a geographic fact — specific funding requires a program application or a negotiated agreement.' }}
                         links={[{ label: 'Chicago TIF districts', href: 'https://www.chicago.gov/city/en/depts/dcd/provdrs/tif.html' }]}
                         source={officialSource(facts?.officialAreas?.tif)} />
 
@@ -7509,45 +7508,12 @@ export default function RunDetail() {
                     <IncentiveCard applicabilityNote={incMeta.purposeNote('invest-sw')} variant={"hybrid"} id="print-section-invest-sw" className={incMeta.hiddenCls('invest-sw', naIncOpen)} style={{ order: incMeta.order('invest-sw') }}
                       state={incMeta.state('invest-sw') === 0 ? "good" : incMeta.state('invest-sw') === 1 ? "caution" : "na"}
                       name="Invest South/West" type="Grant" pill_label={incMeta.badge('invest-sw')}
-                      verdict={investSwEligible
-                        ? <><em>{locationIncentivesData?.investSouthWest?.communityArea ?? facts?.communityArea ?? 'This area'}</em> is a City Investment Priority Area</>
-                        : <><em>{facts?.communityArea ?? 'This area'}</em> is not a designated Invest South/West area</>}
-                      verdict_sub={investSwEligible
-                        ? 'Invest South/West is the City of Chicago\'s initiative to direct investment to historically disinvested South and West Side neighborhoods. Properties in designated areas receive priority consideration for city programs, infrastructure spending, and development partnerships.'
-                        : 'Invest South/West targets 46 community areas on the South and West sides. This location is not in a designated area.'}
-                      keyfacts={investSwEligible ? [
-                        { label: 'City programs', value: <span style={{ fontSize: 16 }}>Priority access</span>, detail: 'faster review for permits, licenses, and grants' },
-                        { label: 'Targeted spending', value: <span style={{ fontSize: 16 }}>Infrastructure</span>, detail: 'streets, lighting, parks, and transit upgrades' },
-                      ] : undefined}
-                      columns={investSwEligible ? [
-                        { head: 'What this means', items: [
-                          'Eligible for Neighborhood Opportunity Fund (NOF) grants if on a commercial corridor',
-                          'Priority consideration for SBIF, TIF-funded improvements, and city-backed loans',
-                          'Development RFPs issued by DPD often target ISW areas first',
-                          'Potential for city land partnerships through city-owned lot programs',
-                        ] },
-                        { head: 'Program conditions', items: [
-                          'Project located within a designated Invest South/West community area',
-                          'Project supports commercial, mixed-use, or community-serving development',
-                          "Must align with the corridor's approved investment plan",
-                          'Preference for projects that create local employment opportunities',
-                        ] },
-                      ] : [
-                        { head: 'Who can apply', items: [
-                          'Property owners and developers in Invest South/West corridors',
-                          'Non-profit and for-profit organizations building in target areas',
-                          'Businesses creating jobs and economic activity in designated corridors',
-                        ] },
-                        { head: 'Eligibility', items: [
-                          'Project located within a designated Invest South/West community area',
-                          'Project supports commercial, mixed-use, or community-serving development',
-                          "Must align with the corridor's approved investment plan",
-                          'Preference for projects that create local employment opportunities',
-                        ] },
+                      verdict="The City no longer runs a program under this name"
+                      links={[
+                        { label: 'Community Development Grant', href: 'https://www.chicago.gov/city/en/sites/community-development-grant/home.html' },
+                        { label: 'Neighborhood Opportunity Fund', href: 'https://www.chicago.gov/city/en/sites/neighborhood-opportunity-fund/home.html' },
                       ]}
-                      note={{ icon: 'clock', text: "Invest South/West targets 10 community areas on Chicago's South and West sides with $750M+ in public investment commitments." }}
-                      links={[{ label: 'Invest South/West Program', href: 'https://www.chicago.gov/city/en/sites/invest_sw/home.html' }]}
-                      source="City of Chicago DPD" />
+                      source="City of Chicago" />
 
                     {/* SBA HUBZone */}
                     {isCommercialProjectType && (

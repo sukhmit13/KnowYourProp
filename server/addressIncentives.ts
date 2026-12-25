@@ -2,6 +2,7 @@ import * as turf from "@turf/turf";
 import type { FeatureCollection, Polygon, MultiPolygon } from "geojson";
 import type { CheckResult, IncentivesCheckInput } from "./incentivesChecker";
 import { addressIncentiveCatalog } from "./addressIncentiveCatalog";
+import { INCENTIVE_RULES, ruleOut } from "../shared/incentiveRules";
 
 type Layer = FeatureCollection<Polygon | MultiPolygon>;
 export interface AddressLayers {
@@ -94,6 +95,16 @@ export function screenAddressIncentives(input: IncentivesCheckInput, layers: Add
     if (program.scope === "ccsa" && !ccsaMatches?.length) continue;
     if (program.scope === "multifamily" && !chicagoMatches?.length) continue;
 
+    // A shop or plant with no apartments on record is not a multifamily building.
+    const ruled = !(knownUnits && units >= 3) ? ruleOut(program.key, input) : undefined;
+    if (ruled) {
+      results.push({
+        key: program.key, name: program.name, category: "Clean Energy / Rebate", grantType: "Rebate / Energy Assistance",
+        status: "not_applicable", statement: ruled.note, automatic: false, actionRequired: false,
+        learnMoreUrl: program.learnMoreUrl, source: INCENTIVE_RULES[program.key].source,
+      });
+      continue;
+    }
     let status: CheckResult["status"] = "potentially_eligible";
     let explanation = program.scope === "ssa"
       ? `The searched location is inside the City's SSA #${program.ssa} boundary. `
