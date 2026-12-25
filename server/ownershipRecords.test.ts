@@ -1,3 +1,4 @@
+import { mergePropertyClaims } from "../shared/recorderFilingDetails";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { saleRecordFromCounty } from "./pinResolver";
@@ -16,11 +17,11 @@ test("the county's sale date is kept as published", () => {
 });
 const doc = (documentNumber: string, category: string, documentType: string, recordedDate: string, grantor: string, grantee: string, extra = {}) =>
   ({ documentNumber, category, documentType, recordedDate, grantor, grantee, ...extra }) as any;
-test("an old tax lien stays open and a judgment before a paid loan is not called released", () => {
+test("an old tax lien stays open and later loans are weighed in one place, not here", () => {
   const r = deriveResult("17071170240000", [
     doc("1000000001", "lien", "FEDERAL TAX LIEN", "01/05/2019", "OWNER", "IRS"),
     doc("1000000002", "lien", "JUDGMENT", "01/05/2020", "OWNER", "CREDITOR"),
-    doc("1000000003", "mortgage", "MORTGAGE", "03/01/2020", "OWNER", "ALPHA BANK"),
+    doc("1000000003", "mortgage", "MORTGAGE", "05/01/2020", "OWNER", "ALPHA BANK"),
     doc("1000000004", "release", "RELEASE", "03/01/2023", "OMEGA SERVICING", "OWNER", { releasesDocNumbers: ["1000000003"] }),
   ], null, false);
   const by = (n: string) => [...r.liens, ...r.mortgages].find((d: any) => d.documentNumber === n) as any;
@@ -28,6 +29,6 @@ test("an old tax lien stays open and a judgment before a paid loan is not called
   assert.equal(by("1000000001").isReleased, false);
   assert.equal(by("1000000001").isProbablyCleared, false);
   assert.equal(by("1000000002").isReleased, false);
-  assert.equal(by("1000000002").isProbablyCleared, true);
-  assert.equal(r.activeLienCount, 1);
+  assert.equal(by("1000000002").isProbablyCleared, false);
+  assert.equal(mergePropertyClaims(r, null, []).find(c => c.documentNumber === "1000000002").status, "likely_cleared");
 });

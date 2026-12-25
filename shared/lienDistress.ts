@@ -39,7 +39,7 @@ export interface MortgageDocLike {
  *  clearance). */
 export function isNewOrigination(m: MortgageDocLike): boolean {
   const t = (m.documentType || "").toUpperCase();
-  return !["MOD", "EXTENSION", "AMEND", "ASSIGN", "SUBORDINAT"].some(k => t.includes(k));
+  return !["MOD", "EXTENSION", "AMEND", "ASSIGN", "SUBORDINAT", "RELEASE", "SATISF", "DISCHARGE", "FORECLOS", "LIS PEND"].some(k => t.includes(k));
 }
 
 /** Accepts "YYYY-MM-DD(THH…)" and "MM/DD/YYYY". Null for anything else —

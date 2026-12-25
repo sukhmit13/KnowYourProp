@@ -59,7 +59,6 @@ function parseRecordedDate(dateStr: string): Date | null {
   return new Date(year, month - 1, day);
 }
 
-const TWO_YEARS_MS = 2 * 365.25 * 24 * 60 * 60 * 1000;
 
 // Extract current owner name from recorder docs (grantee of most recent deed).
 // Returns uppercased name string or null.
@@ -152,22 +151,15 @@ export function deriveResult(pin: string, documents: LienDocument[], scrapedAt: 
     }
   }
 
-  // A later loan that was made and paid off suggests the title was cleaned up, and an
-  // old filing may be past its legal limit. Both are reasons to verify. Neither is a
-  // recorded release, so they never set isReleased.
+  // An old filing may be past its legal limit. That is a reason to verify, never a recorded release.
+  // Later sales and loans are weighed in shared/recorderFilingDetails.ts, the one place for that rule.
   const probablyCleared = new Map<string, string>();
   for (const filing of [...liens, ...litigation]) {
     if (!filing.documentNumber || releasedDocNumbers.has(filing.documentNumber)) continue;
     const filedOn = parseRecordedDate(filing.recordedDate);
     if (!filedOn) continue;
     const pastLimit = filing.category === 'lien' ? lienPastTimeLimit(filing.documentType, filing.recordedDate, now) : null;
-    // Tax liens stay attached to the property until released, whatever is recorded later.
-    const laterPaidLoan = !/tax/i.test(filing.documentType || '') && mortgages.some(m => {
-      const loanDate = m.documentNumber && releasedDocNumbers.has(m.documentNumber) ? parseRecordedDate(m.recordedDate) : null;
-      return loanDate !== null && loanDate > filedOn;
-    });
     if (pastLimit) probablyCleared.set(filing.documentNumber, pastLimit);
-    else if (laterPaidLoan) probablyCleared.set(filing.documentNumber, 'A later loan was recorded and released — no release found for this filing, verify');
   }
   const clearedFields = (doc: LienDocument) => {
     const note = doc.documentNumber ? probablyCleared.get(doc.documentNumber) : undefined;
@@ -314,43 +306,7 @@ export function deriveResult(pin: string, documents: LienDocument[], scrapedAt: 
   const activeListPendensCount = litigationWithStatus.filter(l => !l.isReleased && !l.isProbablyCleared).length;
   const waterDeptLienCount = liensWithStatus.filter(l => !l.isReleased && !l.isProbablyCleared && isWaterDeptLien(l)).length;
 
-  // Smart foreclosure status — checks:
-  // 1. Was a deed recorded AFTER the most recent LIS PENDENS? → resolved (title transferred)
-  // 2. Is the most recent LIS PENDENS 2+ years old with no subsequent activity? → stale/clear
-  // 3. Otherwise → active foreclosure
-  let hasForeclosure = false;
-  if (foreclosures.length > 0) {
-    const foreclosureDates = foreclosures
-      .map(d => ({ doc: d, date: parseRecordedDate(d.recordedDate) }))
-      .filter(x => x.date !== null) as { doc: LienDocument; date: Date }[];
-
-    const mostRecentForeclosure = foreclosureDates.reduce(
-      (best, x) => (!best || x.date > best.date ? x : best),
-      null as { doc: LienDocument; date: Date } | null
-    );
-
-    if (mostRecentForeclosure) {
-      const foreclosureTime = mostRecentForeclosure.date.getTime();
-
-      // Check if any deed was recorded strictly after the most recent foreclosure filing
-      const deedAfterForeclosure = deeds.some(d => {
-        const date = parseRecordedDate(d.recordedDate);
-        return date !== null && date.getTime() > foreclosureTime;
-      });
-
-      if (deedAfterForeclosure) {
-        // Title transferred after foreclosure → resolved
-        hasForeclosure = false;
-      } else if (now - foreclosureTime >= TWO_YEARS_MS) {
-        // Foreclosure is 2+ years old with no deed recorded after → stale, treat as clear
-        hasForeclosure = false;
-      } else {
-        // Recent foreclosure with no subsequent deed → active
-        hasForeclosure = true;
-      }
-    }
-    // If none of the foreclosure docs had parseable dates, fall back to hasForeclosure = false (unknown)
-  }
+  const hasForeclosure = foreclosuresWithStatus.some(filing => !filing.isReleased);
 
   let overallStatus: LienResult['overallStatus'] = 'unknown';
   if (documents.length === 0 && !isStale) {

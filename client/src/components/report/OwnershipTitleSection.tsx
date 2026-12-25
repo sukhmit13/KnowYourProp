@@ -36,6 +36,11 @@ function FilingFacts({ filing }: { filing: any }) {
   );
 }
 
+function CondoScopeTag({ scope }: { scope?: "unit" | "building" | "unclear" | null }) {
+  if (scope !== "building" && scope !== "unclear") return null;
+  return <div className="xtags"><span className="xtag">{scope === "building" ? "Against the building" : "Unit or building not clear"}</span></div>;
+}
+
 // ---- Sale History derivation (spec: every flag computed in code, not an LLM) ----
 // Pure, exported helper carrying forward the proven saleVM/decoratedVM logic from the
 // retired legacy Sale History block. Typed inputs so callers pass explicit data:
@@ -504,8 +509,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     const doc = normalizedDocNumber(mortgage);
     return list.findIndex((candidate) => normalizedDocNumber(candidate) === doc) === index;
   }) : [];
-  const allPropertyLiens = mergePropertyClaims(lienData, debtSnapshotReady ? snap : null, pinLookupData?.saleHistory);
-  const liens = allPropertyLiens.filter(isOpenClaim);
+  const allPropertyLiens = mergePropertyClaims(lienData, debtSnapshotReady ? snap : null, pinLookupData?.saleHistory,
+    { isCondo: pinLookupData?.characteristicsData?.isCondo === true });
+  // Filings against a condo building are listed after those against the unit.
+  const liens = allPropertyLiens.filter(isOpenClaim).sort((a: any, b: any) => Number(a.scope === "building") - Number(b.scope === "building"));
   const historicalLiens = allPropertyLiens.filter((l: any) => !isOpenClaim(l));
   const unconfirmed = historicalLiens.filter((l: any) => !l.isReleased);
   const releaseDocuments = (lienData?.documents || []).filter((doc: any) =>
@@ -840,7 +847,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       ) : (
         <>
           {hasForeclosure && <div className="kyp-title-alert bad"><b>Foreclosure filing{lienDistress?.foreclosureDate ? ` recorded ${formatRecordedDate(lienDistress.foreclosureDate)}` : ""}.</b> No release or dismissal is on record.</div>}
-          {activeLisPendensCount > 0 && <div className="kyp-title-alert bad"><b>{activeLisPendensCount} active lis pendens filing{activeLisPendensCount === 1 ? "" : "s"}.</b> Litigation may cloud title until dismissed or released.</div>}
+          {activeLisPendensCount > 0 && <div className="kyp-title-alert bad"><b>{activeLisPendensCount} open lawsuit notice{activeLisPendensCount === 1 ? "" : "s"} (lis pendens).</b> No release or dismissal is on record.</div>}
           {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && liens.length === 0 && (
             <div className={`kyp-status-empty ${unconfirmed.length ? "unknown" : "clear"}`}>
               <b>No open foreclosure, lawsuit notice or property lien was found{unconfirmed.length ? `, but ${unconfirmed.length} older filing${unconfirmed.length === 1 ? " has" : "s have"} no matching release` : ""}.</b>{" "}
@@ -849,8 +856,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             </div>
           )}
           {liens.map((lien: any, index: number) => (
-            <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim" key={normalizedDocNumber(lien) || index}>
+            <React.Fragment key={normalizedDocNumber(lien) || index}>
+            {lien.scope === "building" && liens[index - 1]?.scope !== "building" && (
+              <div className="kyp-method" data-testid="ownership-building-filings">Filed against the condo building, not this unit:</div>
+            )}
+            <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim">
               <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
+              <CondoScopeTag scope={lien.scope} />
               <div className="xgrid">
                 <div className="xf"><span className="k">Status</span><span className="v">{lien.resolutionNote || "No release or dismissal matched — current enforceability not confirmed"}</span></div>
               </div>
@@ -862,7 +874,11 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                 recordedDate={lien.recordingDate || lien.recordedDate}
               />
             </div>
+            </React.Fragment>
           ))}
+          <div className="kyp-method" data-testid="ownership-state-tax-registry">
+            State tax liens filed since 2018 are kept in the Illinois Department of Revenue’s <a href="https://tax.illinois.gov/programs/taxlienregistry.html" target="_blank" rel="noopener noreferrer">State Tax Lien Registry ↗</a>, not at the county Recorder. This report did not check that registry.
+          </div>
           {showHistoricalFilings && (
             <>
               <KypSubhead className="kyp-subhead-minor" subsection={subsections.historical}>
@@ -880,18 +896,20 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                   <div id={`ownership-claim-${targetToken(documentNumber || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim cleared" key={`historical-${documentNumber || index}`}>
                     <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
                     <div className="xtags">
-                      <span className="kyp-mt cleared">{lien.isReleased ? "Released" : "Likely cleared"}</span>
-                      {lien.isProbablyCleared && !lien.isReleased && <span className="xtag att">No matching release — verify</span>}
+                      <span className="kyp-mt cleared">{({ released: "Released", ended: "Ended by court sale", likely_cleared: "Likely cleared" } as Record<string, string>)[lien.status] ?? "To verify"}</span>
+                      {!lien.isReleased && <span className="xtag att">No release on record</span>}
+                      {lien.scope === "building" && <span className="xtag">Against the building</span>}
+                      {lien.scope === "unclear" && <span className="xtag">Unit or building not clear</span>}
                     </div>
                     <div className="xgrid">
                       <div className="xf">
                         <span className="k">Resolution evidence</span>
                         <span className="v">
                           {release
-                            ? `Release document #${release.documentNumber}`
+                            ? `Release document #${release.documentNumber}${release.recordedDate ? `, recorded ${formatRecordedDate(release.recordedDate)}` : ""}`
                             : lien.isReleased
-                              ? "Recorder result marks this filing released"
-                              : lien.resolutionNote || "Probable-clearance heuristic only — no matched release"}
+                              ? lien.extracted?.released_by ? `Release document #${lien.extracted.released_by}` : "Recorder result marks this filing released"
+                              : lien.resolutionNote}
                         </span>
                       </div>
                     </div>

@@ -13,7 +13,7 @@ export function debtTimelinePollInterval(
 ): number | false {
   if (!buildStartedAt || now - buildStartedAt >= 10 * 60_000) return false;
   if (updatedAt && Date.parse(updatedAt) >= buildStartedAt) return false;
-  return 10_000;
+  return 3_000;
 }
 
 /** True while the recorded documents that can still change the title status are being

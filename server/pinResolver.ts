@@ -401,12 +401,9 @@ export async function fetchExemptionHistory(pin: string): Promise<ExemptionRecor
 
 async function fetchExemptionPage(pin: string): Promise<ExemptionRecord[] | null> {
   try {
-    const response = await fetch(`https://www.cookcountyassessor.com/pin/${pin}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml',
-      },
-      signal: AbortSignal.timeout(15000),
+    const response = await askCounty(`https://www.cookcountyassessor.com/pin/${pin}`, 4000, {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml',
     });
     if (!response.ok) {
       console.error(`[EXEMPTION SCRAPER] HTTP error: ${response.status}`);
@@ -648,16 +645,20 @@ export async function resolvePinFromAddress(address: string, lat?: number, lon?:
   const { pin } = parcel;
   if (!pin) return parcel;
   const street = parcel.matchedUnit || addressUnit(address) ? null : countyStreet(address);
+  const started = Date.now();
+  const timed = <T>(name: string, work: Promise<T>): Promise<T> => work.finally(() => {
+    if (Date.now() - started > 5000) console.log(`[parcel-timing] ${pin}: ${name} took ${Date.now() - started} ms`);
+  });
   // Not saved with the PIN, as they may have changed since. None needs another's answer.
   const [building, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory, filed, filedAs] = await Promise.all([
-    assessorBuilding(pin).catch(error => { console.error('[PIN RESOLVER] Building facts failed:', error.message); return null; }),
-    fetchSaleHistory(pin),
-    fetchAppealHistory(pin),
-    fetchAssessorAppeals(pin),
-    fetchAssessedValues(pin),
-    fetchExemptionHistory(pin),
-    street ? filedParcels(street).catch(() => null) : null,
-    confirmedPin ? identifyPin(pin).catch(() => null) : null,
+    timed('building', assessorBuilding(pin).catch(error => { console.error('[PIN RESOLVER] Building facts failed:', error.message); return null; })),
+    timed('sales', fetchSaleHistory(pin)),
+    timed('Board appeals', fetchAppealHistory(pin)),
+    timed('Assessor appeals', fetchAssessorAppeals(pin)),
+    timed('assessed values', fetchAssessedValues(pin)),
+    timed('exemptions', fetchExemptionHistory(pin)),
+    street ? timed('other parcels', filedParcels(street).catch(() => null)) : null,
+    confirmedPin ? timed('filed address', identifyPin(pin).catch(() => null)) : null,
   ]);
   const alsoHere = filed?.now.filter(row => row.pin !== pin) ?? [];
   return {

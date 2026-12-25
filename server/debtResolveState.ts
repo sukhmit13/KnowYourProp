@@ -88,11 +88,14 @@ export interface ResolvedMortgage extends ReconciledMortgage {
 
 export interface DistressDoc extends ExtractedRecorderDoc {
   state?: "active" | "resolved";
+  /** the recorded release or dismissal that names this filing */
+  released_by?: string | null;
 }
 
 export interface LienDoc extends ExtractedRecorderDoc {
   enforceability?: string;
   debtor_flag?: string;
+  released_by?: string | null;
 }
 
 /** One entry per consecutive first-position pair where the PIN set changed */
@@ -288,19 +291,24 @@ export function resolveState(
     ? active.reduce((s, m) => s + (m.effective_amount as number), 0)
     : null;
 
+  const docKey = (value: string) => value.replace(/[-\s]/g, "").replace(/^0+/, "");
+  /** The release or dismissal that names this filing, from the recorded documents themselves. */
+  const releaseNaming = (filing: { doc_number: string }) => docs.find(x =>
+    (x.doc_type === "release" || x.doc_type === "satisfaction") && (x.references_docs || []).some(ref => docKey(ref) === docKey(filing.doc_number)))?.doc_number ?? null;
+
   // ---- (C) DISTRESS: active vs resolved ----
   const distress = docs.filter(d =>
     d.doc_type === "lis_pendens" || d.doc_type === "foreclosure" || d.doc_type === "notice_default",
   ) as DistressDoc[];
   for (const d of distress) {
+    d.released_by = releaseNaming(d);
     d.state = "active";
     if (anchor.date && d.recording_date && d.recording_date < anchor.date)
       d.state = "resolved";                                            // predates the anchor sale/acquisition
     if (docs.some(x => x.doc_type === "mortgage" && !!x.recording_date && !!d.recording_date
       && x.recording_date > d.recording_date && sameEntity(x.parties?.borrower, currentOwner)))
       d.state = "resolved";                                            // current owner financed after the filing
-    if (docs.some(x => (x.references_docs || []).includes(d.doc_number)
-      && (x.doc_type === "release" || x.doc_type === "satisfaction")))
+    if (d.released_by)
       d.state = "resolved";                                            // explicit dismissal/release
   }
   const foreclosure_active = distress.some(d => d.state === "active"
@@ -311,6 +319,7 @@ export function resolveState(
     d.doc_type === "mechanics_lien" || d.doc_type === "judgment_lien" || d.doc_type === "tax_lien",
   ) as LienDoc[];
   for (const L of liens) {
+    L.released_by = releaseNaming(L);
     L.enforceability = "live";
     if (L.doc_type !== "tax_lien" && anchor.date && L.recording_date
       && L.recording_date < anchor.date)

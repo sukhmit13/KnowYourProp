@@ -1,5 +1,6 @@
 import { sameHouse } from "./cityAddress";
 import { load } from "cheerio";
+import { getShared, putShared } from "./sharedCache";
 
 const CITY_BASE = "https://www.chicago.gov";
 const MONTH_NAMES = [
@@ -162,8 +163,28 @@ async function parseHearingPage(year: number, monthIndex: number): Promise<DpdAp
   }));
 }
 
-export async function getDpdApplications(monthsToCheck = 6): Promise<{ applications: DpdApplication[]; coverage: DpdCoverage }> {
-  if (cached && Date.now() - cached.cachedAt < CACHE_MS) return { applications: cached.value, coverage: cached.coverage };
+type DpdAnswer = { applications: DpdApplication[]; coverage: DpdCoverage };
+const isFresh = (checkedAt: string) => Date.now() - Date.parse(checkedAt) < CACHE_MS;
+let running: Promise<DpdAnswer> | null = null;
+
+/** Reading the city's pages takes several seconds, so the answer is saved for everyone and survives a restart. */
+export function getDpdApplications(): Promise<DpdAnswer> {
+  if (cached && Date.now() - cached.cachedAt < CACHE_MS) return Promise.resolve({ applications: cached.value, coverage: cached.coverage });
+  running ??= (async () => {
+    const saved = await getShared<DpdAnswer>("dpd-applications", "recent", 1);
+    if (saved && isFresh(saved.body.coverage.checkedAt)) {
+      cached = { value: saved.body.applications, coverage: saved.body.coverage, cachedAt: Date.parse(saved.body.coverage.checkedAt) };
+      return saved.body;
+    }
+    const answer = await readDpdApplications();
+    // The newest month's page may not be posted yet. With more missing, the city's site is having trouble.
+    if (answer.coverage.successfulPageCount >= answer.coverage.pageCount - 1) await putShared("dpd-applications", "recent", answer);
+    return answer;
+  })().finally(() => { running = null; });
+  return running;
+}
+
+export async function readDpdApplications(monthsToCheck = 6): Promise<DpdAnswer> {
   const now = new Date();
   const dates = Array.from({ length: monthsToCheck }, (_, index) => {
     const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - index, 1));

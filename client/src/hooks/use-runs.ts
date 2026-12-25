@@ -1610,7 +1610,7 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
       if (query.state.status === 'error') return query.state.errorUpdateCount <= 5 ? 15000 : false;
       if (!data) return false;
       if (data.buildingFactsPending) return 2000;
-      if (data.treasurerLookupStatus === 'pending') return 5000;
+      if (data.treasurerLookupStatus === 'pending') return 2000;
       if (data.treasurerLookupStatus === 'failed' || data.treasurerLookupStatus === 'ready') return false;
       if (data.isStale) return 15000;
       if (data.paymentStatus === null && city !== 'philadelphia') return 8000;
@@ -1714,7 +1714,7 @@ export function useLienSearch(pin: string | null | undefined, ownerName?: string
       const data = query.state.data;
       if (city === 'philadelphia') return false;
       // Each check only reads what is saved, so a running lookup's results show within seconds.
-      if (data?.detailsPending || data?.ownerLiensPending) return 5000;
+      if (data?.detailsPending || data?.ownerLiensPending) return 2000;
       return (data?.isStale || data?.ownerLienIsStale) ? 30000 : false;
     },
     queryFn: async () => {

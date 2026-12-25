@@ -5,8 +5,8 @@ import { isCurrentDebtSnapshot } from "../../../shared/debtSnapshotVersion";
 
 const start = Date.parse("2026-11-07T20:58:00Z");
 test("a long or disconnected build polls saved results until a fresh snapshot arrives", () => {
-  assert.equal(debtTimelinePollInterval(null, start, start + 120000), 10000);
-  assert.equal(debtTimelinePollInterval("2026-11-07T20:50:00Z", start, start + 120000), 10000);
+  assert.equal(debtTimelinePollInterval(null, start, start + 120000), 3_000);
+  assert.equal(debtTimelinePollInterval("2026-11-07T20:50:00Z", start, start + 120000), 3_000);
   assert.equal(debtTimelinePollInterval("2026-11-07T21:00:00Z", start, start + 130000), false);
 });
 test("polling is bounded and does not run before a build starts", () => {
@@ -19,7 +19,8 @@ test("snapshots predating official release reconciliation are not current", () =
   assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 1 }), false);
   assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 2 }), false);
   assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 3 }), false);
-  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 4 }), true);
+  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 4 }), false);
+  assert.equal(isCurrentDebtSnapshot({ schema_version: 4, reconciliation_version: 5 }), true);
 });
 test("a refreshed Recorder index allows new reconciliation without repeated attempts for unchanged history", () => {
   assert.equal(debtTimelineAttemptKey("17-071170240000", "2026-11-07"), debtTimelineAttemptKey("17071170240000", "2026-11-07"));
@@ -28,7 +29,7 @@ test("a refreshed Recorder index allows new reconciliation without repeated atte
 
 test("the title status waits for releases and documents, and a failed read ends the wait", () => {
   const docs = { documents: [{}], scrapedAt: "2026-12-25T15:00:00Z" };
-  const current = { snap: { schema_version: 4, reconciliation_version: 4 }, updatedAt: "2026-12-25T15:02:00Z" };
+  const current = { snap: { schema_version: 4, reconciliation_version: 5 }, updatedAt: "2026-12-25T15:02:00Z" };
   const pending = (over: Partial<Parameters<typeof titleDocumentsPending>[0]>) => titleDocumentsPending({
     pin: "17-07-117-024-0000", city: "chicago", lienData: docs, snapshot: null,
     snapshotFetched: true, snapshotReadFailed: false, build: "idle", ...over });

@@ -33,3 +33,8 @@ test("an error is asked again at once, and two errors are a failure, not an empt
   assert.deepEqual([again.ok, again.asked], [true, 2]);
   assert.equal((await run([[1, 500], [1, 500]])).ok, false);
 });
+test("when two requests stall, a third overtakes them", async () => {
+  const result = await run([[1500, 200], [1500, 200], [10, 200]]);
+  assert.deepEqual([result.ok, result.asked], [true, 3]);
+  assert.ok(result.ms < 1000, `${result.ms} ms`);
+});

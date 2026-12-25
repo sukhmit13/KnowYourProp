@@ -1,4 +1,5 @@
 import { genuineSales, isNewOrigination, parseFlexDate, type SaleRowLike } from "./lienDistress";
+import { lienPastTimeLimit } from "./lienAge";
 import { groundedJudgmentDetails, type JudgmentDetails } from "./judgmentDetails";
 
 export interface RecorderFilingDetails extends JudgmentDetails {
@@ -33,6 +34,24 @@ export function needsFilingDetails(doc: any, index?: any): boolean {
     && !Object.prototype.hasOwnProperty.call(doc, "filing_details");
 }
 
+/** Banks are often a "National Association"; an owners' association is something else. */
+const ownersAssociation = (name: string | null | undefined) =>
+  /\b(?:association|assn|assoc|condominiums?|homeowners?)\b/i.test((name || "").replace(/\b(?:national|savings|loan|banking|trust)\s+(?:association|assn|assoc)\b/gi, ""));
+const cityOfChicago = (name: string | null | undefined) => /\bcity of chicago\b/i.test(name || "");
+
+type LawsuitCause = "contractor’s lien" | "mortgage foreclosure" | "association dues" | "building violation" | "foreclosure" | "other lawsuit" | "cause not stated";
+/** What the lawsuit is about, from the words of the document only. */
+function lawsuitCause(details: any): LawsuitCause {
+  const text = `${details?.document_title || ""} ${details?.basis || ""}`;
+  if (/mechanic|contractor|labor (?:and|&|or) materials?/i.test(text)) return "contractor’s lien";
+  if (/foreclos/i.test(text) && /mortgage|trust deed|deed of trust/i.test(text)) return "mortgage foreclosure";
+  if (/common expenses|(?:unpaid|delinquent|association|condominium) assessments?|association (?:lien|dues)/i.test(text)
+    || (/foreclos|assessment/i.test(text) && ownersAssociation(details?.creditor))) return "association dues";
+  if (/building code|municipal code|code violations?|building violations?|violations? of|unsafe|demoli/i.test(text)) return "building violation";
+  if (/foreclos/i.test(text)) return "foreclosure";
+  return details?.basis ? "other lawsuit" : "cause not stated";
+}
+
 /** Titles describe instruments, not unpaid balances or final court outcomes. */
 export function filingPresentation(index: any, doc?: any) {
   const details = supported(doc) ? doc.filing_details || doc.judgment_details : null;
@@ -62,11 +81,17 @@ export function filingPresentation(index: any, doc?: any) {
   const indexTitle = kindOf(rawTitle);
   const specificTax = sourceTitle === "Tax lien" || (!sourceTitle && supported(doc) && doc.doc_type === "tax_lien")
     ? /^(Federal|State) tax lien$/.test(indexTitle || "") ? indexTitle : null : null;
-  const title = specificTax || sourceTitle || (supported(doc) && canonical[doc.doc_type])
+  const instrument = specificTax || sourceTitle || (supported(doc) && canonical[doc.doc_type])
     || kindOf(rawTitle) || canonical[index?.category] || "Recorded lien — type not identified";
-  const isProceeding = /Foreclosure|Lis pendens|Litigation|Notice of default/.test(title);
+  const isProceeding = /Foreclosure|Lis pendens|Litigation|Notice of default/.test(instrument);
+  const cause = isProceeding && supported(doc) && doc.filing_details ? lawsuitCause(doc.filing_details) : null;
+  const named = !!cause && !/foreclosure|cause not stated/.test(cause);
+  const title = !cause || /Notice of default/.test(instrument) ? instrument
+    : /Foreclosure/.test(instrument) ? named && cause !== "other lawsuit" ? `${instrument}: ${cause}` : instrument
+    : `Lis pendens: ${cause}`;
   return {
-    title, isProceeding,
+    title, isProceeding, cause,
+    isForeclosure: /Foreclosure|Notice of default/.test(instrument) || cause === "mortgage foreclosure" || cause === "foreclosure",
     basis: details?.basis || "Underlying claim not specified in the available record",
     claimant: details?.creditor || "Not identified in the available document",
     debtor: details?.debtor || "Not identified in the available document",
@@ -82,25 +107,13 @@ export function filingPresentation(index: any, doc?: any) {
  * owner-name search hits. Explicit releases win over heuristic historical flags. */
 export const isOpenClaim = (claim: any) => !claim.isReleased && !claim.isProbablyCleared;
 
-/** A foreclosure filing this old with nothing after it is listed to verify, not reported as current. */
-const FORECLOSURE_CURRENT_YEARS = 2;
-
 /** The one reading of the filings that the report header, the section and the assistant all use. */
-export function summarizeClaims(claims: any[], nowMs = Date.now()) {
-  const oldest = new Date(nowMs);
-  oldest.setUTCFullYear(oldest.getUTCFullYear() - FORECLOSURE_CURRENT_YEARS);
+export function summarizeClaims(claims: any[]) {
   const foreclosures: any[] = [], lawsuits: any[] = [], liens: any[] = [], verify: any[] = [];
   for (const claim of claims) {
     if (claim.isReleased) continue;
-    const { title, isProceeding } = filingPresentation(claim, claim.extracted);
-    if (!isOpenClaim(claim)) verify.push(claim);
-    else if (!isProceeding) liens.push(claim);
-    else if (!/Foreclosure|Notice of default/.test(title)) lawsuits.push(claim);
-    else {
-      const filed = parseFlexDate(claim.recordedDate || claim.recordingDate);
-      // A filing with no readable date is never assumed to be old.
-      (filed !== null && filed < oldest.getTime() ? verify : foreclosures).push(claim);
-    }
+    const { isProceeding, isForeclosure } = filingPresentation(claim, claim.extracted);
+    (!isOpenClaim(claim) ? verify : isForeclosure ? foreclosures : isProceeding ? lawsuits : liens).push(claim);
   }
   return { foreclosures, lawsuits, liens, verify };
 }
@@ -112,7 +125,7 @@ const nameWords = (name: string | null | undefined) => new Set((name || "").toUp
   .filter(word => word.length > 2 && !/^(LLC|INC|CORP|TRUST|TRUSTEE|THE|AND|COMPANY)$/.test(word)));
 
 const DAY = 86_400_000;
-/** Recording can trail a closing by weeks. */
+/** Recording can trail a closing by weeks, so a loan this soon after a filing may have closed before it. */
 const RECORDING_LAG = 60 * DAY;
 
 /** The sequence of sales and loans says what happened to an older filing. A lender
@@ -122,11 +135,11 @@ const RECORDING_LAG = 60 * DAY;
 function titleSequence(index: any, snap: any, sales?: SaleRowLike[] | null) {
   const loans = [
     ...[...(index?.documents || []), ...(index?.mortgages || [])].filter((doc: any) => doc.category === "mortgage" && isNewOrigination(doc))
-      .map((doc: any) => ({ time: parseFlexDate(doc.recordedDate || doc.recordingDate), borrower: doc.grantor })),
+      .map((doc: any) => ({ time: parseFlexDate(doc.recordedDate || doc.recordingDate), borrower: doc.grantor, doc: doc.documentNumber })),
     ...[...(snap?.active || []), ...(snap?.satisfied || []), ...(snap?.cleared_by_sale || [])]
-      .map((loan: any) => ({ time: parseFlexDate(loan.recording_date), borrower: null })),
-  ].filter((loan): loan is { time: number; borrower: any } => loan.time !== null).sort((a, b) => b.time - a.time);
-  const closings = genuineSales(sales).map(sale => ({ ...sale, financed: loans.some(loan => {
+      .map((loan: any) => ({ time: parseFlexDate(loan.recording_date), borrower: null, doc: loan.doc_number })),
+  ].filter((loan): loan is { time: number; borrower: any; doc: any } => loan.time !== null).sort((a, b) => b.time - a.time);
+  const closings = genuineSales(sales).map(sale => ({ ...sale, financed: loans.find(loan => {
     if (loan.time < sale.time - 7 * DAY || loan.time > sale.time + RECORDING_LAG) return false;
     const buyer = nameWords(sale.buyer), borrower = nameWords(loan.borrower);
     // A seller's late-recorded loan is not the buyer's financing.
@@ -135,10 +148,39 @@ function titleSequence(index: any, snap: any, sales?: SaleRowLike[] | null) {
   return { loans, closings };
 }
 
-export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[] | null): any[] {
+/** Deeds that finish a foreclosure by order of the court. Land-trust "trustee's deeds" and deeds in lieu are not. */
+function courtSaleDeeds(index: any): { time: number; doc: any }[] {
+  return [...(index?.documents || []), ...(index?.deeds || [])]
+    .filter((doc: any) => doc.category === "deed" && !/in lieu/i.test(doc.documentType || "")
+      && (/judicial|sheriff|foreclos/i.test(doc.documentType || "") || /judicial sales|sheriff/i.test(doc.grantor || "")))
+    .map((doc: any) => ({ time: parseFlexDate(doc.recordedDate || doc.recordingDate), doc: doc.documentNumber }))
+    .filter((deed, i, all): deed is { time: number; doc: any } => deed.time !== null && all.findIndex(other => other.time === deed.time) === i)
+    .sort((a, b) => a.time - b.time);
+}
+
+/** Whether a filing on a condo parcel is against this unit or the whole building. */
+function condoScope(row: any, doc: any): "unit" | "building" | "unclear" {
+  const { isProceeding, isForeclosure, cause, title } = filingPresentation(row, doc);
+  const details = supported(doc) ? doc.filing_details || doc.judgment_details : null;
+  const pins = new Set((supported(doc) ? doc.pins || [] : []).map((pin: string) => pin.replace(/\D/g, "")).filter((pin: string) => pin.length === 14));
+  // Two PINs can be one home and its parking space.
+  if (pins.size > 2 || ownersAssociation(details?.debtor) || (isProceeding && cityOfChicago(details?.creditor))) return "building";
+  if (isForeclosure || cause === "association dues" || /tax|judgment|association/i.test(title)) return "unit";
+  return details?.debtor && pins.size ? "unit" : "unclear";
+}
+
+/**
+ * Every filing against the property, with what has resolved it. Only something recorded after the
+ * filing can: a release or dismissal naming it, a court-ordered foreclosure sale, or a new mortgage.
+ * Age alone never does. A sale without a mortgage, a quitclaim or a loan modification does not either.
+ */
+export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[] | null, { isCondo = false, nowMs = Date.now() } = {}): any[] {
   const { loans, closings } = titleSequence(index, snap, sales);
+  const courtSales = courtSaleDeeds(index);
   const extracted = [...(snap?.claim_documents || []), ...(snap?.liens || []), ...(snap?.distress || [])];
-  const byDoc = new Map(extracted.map((doc: any) => [docKey(doc), doc]));
+  // Later lists repeat a document with more known about it.
+  const byDoc = new Map<string, any>();
+  for (const doc of extracted) byDoc.set(docKey(doc), { ...byDoc.get(docKey(doc)), ...doc });
   const rows = new Map<string, any>();
   for (const row of [...(index?.documents || []).filter(isClaimRecord),
     ...(index?.foreclosures || []), ...(index?.litigation || []), ...(index?.liens || [])]) {
@@ -150,35 +192,58 @@ export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[]
     if (!key) continue;
     rows.set(key, { documentNumber: doc.doc_number, recordedDate: doc.recording_date, ...rows.get(key) });
   }
-  return [...rows.values()].map(row => {
+  const filedOn = (row: any) => parseFlexDate(row.recordedDate || row.recordingDate);
+  const releaseOf = (row: any) => (index?.documents || []).find((candidate: any) =>
+    (candidate.category === "release" || /release|satisfaction|dismiss/i.test(candidate.documentType || ""))
+    && (candidate.releasesDocNumbers || []).some((ref: string) => docKey({ doc_number: ref }) === docKey(row)));
+  const isReleased = (row: any) => !!row.isReleased || !!byDoc.get(docKey(row))?.released_by || !!releaseOf(row);
+  const year = (time: number) => new Date(time).getUTCFullYear();
+  /** Names the record behind a status, so it can be looked up. */
+  const cite = (record: { time: number; doc: any }) =>
+    ` (${record.doc ? `document #${record.doc}, ` : ""}recorded ${new Date(record.time).toLocaleDateString("en-US", { timeZone: "UTC" })})`;
+
+  // A court sale ends the foreclosure it came from: the newest one still open when its deed was recorded.
+  const endedBy = new Map<string, { time: number; doc: any }>();
+  const openForeclosures = Array.from(rows.values())
+    .filter(row => filedOn(row) !== null && !isReleased(row) && filingPresentation(row, byDoc.get(docKey(row))).isForeclosure)
+    .sort((a, b) => filedOn(b)! - filedOn(a)!);
+  for (const deed of courtSales) {
+    const ended = openForeclosures.find(row => filedOn(row)! < deed.time && !endedBy.has(docKey(row)));
+    if (!ended) continue;
+    const caseOf = (row: any) => (byDoc.get(docKey(row))?.filing_details?.case_number || "").replace(/\W/g, "").toUpperCase();
+    // The same case is often recorded more than once.
+    for (const row of openForeclosures) {
+      if (row === ended || (caseOf(ended) && caseOf(row) === caseOf(ended) && filedOn(row)! < deed.time)) endedBy.set(docKey(row), deed);
+    }
+  }
+
+  return Array.from(rows.values()).map(row => {
     const doc = byDoc.get(docKey(row));
-    const release = (index?.documents || []).find((candidate: any) =>
-      (candidate.category === "release" || /release|satisfaction/i.test(candidate.documentType || ""))
-      && (candidate.releasesDocNumbers || []).some((ref: string) => docKey({ doc_number: ref }) === docKey(row)));
-    const filed = parseFlexDate(row.recordedDate || row.recordingDate);
-    const after = filed === null ? [] : closings.filter(sale => sale.time > filed);
     const { title, isProceeding } = filingPresentation(row, doc);
-    // Tax liens stay attached to the property until released, whoever owns it.
-    const taxLien = /tax/i.test(title);
-    const financed = taxLien ? undefined : after.find(sale => sale.financed);
-    // A loan recorded within weeks of the filing may have closed before it.
-    const newLoan = taxLien || filed === null ? undefined : loans.find(loan => loan.time > filed + RECORDING_LAG);
-    const sequence = financed ? `Likely cleared: sold with a mortgage in ${financed.year}. No release on record`
-      : newLoan ? `Likely cleared: a new loan was recorded in ${new Date(newLoan.time).getUTCFullYear()}. No release on record`
-      // Foreclosure cases usually end in a sale, financed or not.
-      : isProceeding && after.length ? `Recorded before the ${after[0].year} sale. No dismissal on record` : null;
-    // The debt summary marks any later sale as resolving a filing. Whether the sale
-    // was financed decides that here, so its wording is not used.
-    const evidence = /resolved by sale/i.test(doc?.enforceability || "") ? "" : doc?.enforceability || "";
-    return {
-      ...row, extracted: doc,
-      isReleased: !!row.isReleased || !!release,
-      isProbablyCleared: !!row.isProbablyCleared || doc?.state === "resolved"
-        || /resolved|expired|satisfied/i.test(evidence) || !!sequence,
-      resolutionNote: doc?.state === "resolved" ? "Reconciliation marked this proceeding historical — verify court disposition"
-        : sequence ? sequence
-        : evidence && evidence !== "live" ? evidence : row.resolutionNote
-          || (after.length ? `Sold in ${after[0].year}${taxLien ? "" : " with no mortgage found"}. No release on record` : null),
-    };
+    const filed = filedOn(row);
+    const scope = isCondo ? condoScope(row, doc) : null;
+    const base = { ...row, extracted: doc, scope, isReleased: isReleased(row), isProbablyCleared: false, resolutionNote: null as string | null };
+    if (base.isReleased) return { ...base, status: "released" };
+    const settle = (status: "ended" | "likely_cleared" | "verify", resolutionNote: string) => ({ ...base, status, isProbablyCleared: true, resolutionNote });
+
+    const courtSale = endedBy.get(docKey(row));
+    if (courtSale !== undefined) return settle("ended", `Ended by a court-ordered foreclosure sale. The deed was recorded in ${year(courtSale.time)}${cite(courtSale)}`);
+
+    const after = filed === null ? [] : closings.filter(sale => sale.time > filed);
+    const financed = after.find(sale => sale.financed);
+    const newLoan = filed === null ? undefined : loans.find(loan => loan.time > filed + RECORDING_LAG);
+    const event = financed ? `Sold with a mortgage in ${financed.year}${cite(financed.financed!)}` : newLoan ? `A new mortgage was recorded in ${year(newLoan.time)}${cite(newLoan)}` : null;
+    // A unit's sale or loan says nothing about a filing against the whole building.
+    if (event && scope === "unclear") return settle("verify", `${event}, but the record does not show whether this was filed against the unit or the building. No release on record`);
+    if (event && scope !== "building") return settle("likely_cleared", `Likely cleared: ${event.charAt(0).toLowerCase()}${event.slice(1)}. No release on record${
+      // The IRS and the state can let a new lender go first and leave the lien in place.
+      !financed && /tax/i.test(title) ? ". The lender may instead have been placed ahead of this lien" : ""}`);
+
+    const pastLimit = isProceeding ? null : lienPastTimeLimit(title, row.recordedDate || row.recordingDate, nowMs)
+      ?? lienPastTimeLimit(row.documentType, row.recordedDate || row.recordingDate, nowMs);
+    if (pastLimit) return settle("verify", pastLimit);
+    return { ...base, status: "open", resolutionNote:
+      scope === "building" ? "Filed against the building. A sale or loan on this unit does not clear it. No release on record"
+        : after.length ? `Sold in ${after[0].year} with no mortgage found. No release on record` : null };
   });
 }

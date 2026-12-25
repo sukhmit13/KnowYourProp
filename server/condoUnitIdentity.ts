@@ -1,3 +1,4 @@
+import { askCounty } from "./askCounty";
 import { isVacantClass } from "../shared/assessorClasses";
 import { addressUnit, buildingAddressKey, normalizedStreetAddress, withoutAddressUnit } from "../shared/addressUnit";
 
@@ -51,9 +52,9 @@ async function parcelsHere(rows: Row[], building: string): Promise<ParcelChoice[
   }
   const here = Array.from(latest.values()).filter(row => buildingAddressKey(withoutAddressUnit(row.prop_address_full.trim())) === buildingAddressKey(building));
   if (here.length < 2 || here.length > 50) return [];
-  const response = await fetch(`https://datacatalog.cookcountyil.gov/resource/pabr-t5kh.json?${new URLSearchParams({
+  const response = await askCounty(`https://datacatalog.cookcountyil.gov/resource/pabr-t5kh.json?${new URLSearchParams({
     "$select": "pin,class", "$where": `pin in (${here.map(row => `'${row.pin}'`).join(",")})`, "$limit": "100",
-  })}`, { signal: AbortSignal.timeout(12000) });
+  })}`);
   if (!response.ok) return [];
   const active = new Map((await response.json() as { pin: string; class?: string }[]).map(row => [row.pin, row.class]));
   const inUse = here.filter(row => active.has(row.pin));
@@ -85,7 +86,7 @@ export async function resolveCondoUnitIdentity(address: string): Promise<UnitIde
         "$where": `upper(prop_address_full) like '${prefix}%' AND prop_address_city_name='CHICAGO'`,
         "$group": "pin,prop_address_full", "$limit": "1000",
       });
-      const response = await fetch(`https://datacatalog.cookcountyil.gov/resource/3723-97qp.json?${params}`, { signal: AbortSignal.timeout(12000) });
+      const response = await askCounty(`https://datacatalog.cookcountyil.gov/resource/3723-97qp.json?${params}`);
       if (!response.ok) throw new Error(`County parcel addresses HTTP ${response.status}`);
       const rows = await response.json() as Row[];
       if (!Array.isArray(rows) || rows.length >= 1000) throw new Error("County parcel address coverage incomplete");
@@ -98,7 +99,7 @@ export async function resolveCondoUnitIdentity(address: string): Promise<UnitIde
         if (unit && pins.length !== 1) return { applies: true, error: `Unit ${unit} could not be verified in county property addresses. No parcel was selected.` };
         if (unit && pins.length === 1) {
           const params = new URLSearchParams({ "$select": "class", "$where": `pin='${pins[0]}'`, "$order": "year DESC", "$limit": "1" });
-          const classification = await fetch(`https://datacatalog.cookcountyil.gov/resource/x54s-btds.json?${params}`, { signal: AbortSignal.timeout(12000) });
+          const classification = await askCounty(`https://datacatalog.cookcountyil.gov/resource/x54s-btds.json?${params}`);
           if (!classification.ok) throw new Error("Building classification unavailable");
           const classes = await classification.json() as { class: string }[];
           // Only a positively identified non-condo building can ignore an apartment
@@ -114,7 +115,7 @@ export async function resolveCondoUnitIdentity(address: string): Promise<UnitIde
       // Only show unit choices where the county condo characteristics confirm condo PINs.
       const pinSet = Array.from(new Set(candidates.map(row => row.pin)));
       const condoParams = new URLSearchParams({ "$select": "distinct pin", "$where": `pin in (${pinSet.map(pin => `'${pin}'`).join(",")}) AND class='299'`, "$limit": "1000" });
-      const condoResponse = await fetch(`https://datacatalog.cookcountyil.gov/resource/3r7i-mrz4.json?${condoParams}`, { signal: AbortSignal.timeout(12000) });
+      const condoResponse = await askCounty(`https://datacatalog.cookcountyil.gov/resource/3r7i-mrz4.json?${condoParams}`);
       if (!condoResponse.ok) throw new Error(`County condo classification HTTP ${condoResponse.status}`);
       const condoRows = await condoResponse.json() as { pin: string }[];
       const condoPins = new Set(condoRows.map(row => row.pin));

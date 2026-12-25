@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getDpdApplications } from "./dpdApplications";
+import { readDpdApplications } from "./dpdApplications";
 
 const originalFetch = globalThis.fetch;
 const hearingPage = `
@@ -23,7 +23,7 @@ try {
     return new Response(hearingPage, { status: 200 });
   }) as typeof fetch;
 
-  const { applications } = await getDpdApplications(1);
+  const { applications } = await readDpdApplications(1);
   assert.equal(applications.length, 1);
   assert.equal(applications[0].units, 200);
   assert.equal(applications[0].unitsAmbiguous, true);

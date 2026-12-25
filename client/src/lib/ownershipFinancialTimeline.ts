@@ -171,9 +171,6 @@ export function buildOwnershipFinancialTimeline(input: {
   }
   for (const claim of input.claims) {
     const facts = filingPresentation(claim, claim.extracted);
-    const details = claim.extracted?.filing_details;
-    const supported = !claim.extracted?.index_only && ["high", "medium"].includes(claim.extracted?.extraction_confidence);
-    const foreclosure = /foreclos/i.test(facts.title) || (supported && /foreclos/i.test(details?.basis || ""));
     const known = (value: string) => /^(Not (identified|specified)|Underlying claim not specified)/.test(value) ? "" : value;
     const doc = String(claim.doc_number || claim.documentNumber || "");
     const status = claim.isReleased ? "Released / dismissed in the available records"
@@ -181,8 +178,8 @@ export function buildOwnershipFinancialTimeline(input: {
       : claim.resolutionNote ? claim.resolutionNote
       : facts.isProceeding ? "Filing recorded — court outcome not confirmed" : "No release found";
     events.push({
-      key: `claim-${doc}`, kind: foreclosure ? "foreclosure" : "claim", ...dateInfo(claim.recordingDate || claim.recordedDate),
-      label: foreclosure && !/foreclos/i.test(facts.title) ? "Foreclosure-related litigation notice" : facts.title,
+      key: `claim-${doc}`, kind: facts.isForeclosure ? "foreclosure" : "claim", ...dateInfo(claim.recordingDate || claim.recordedDate),
+      label: facts.title,
       amount: facts.amount, amountLabel: facts.amount == null ? "" : "Stated claim amount",
       description: [known(facts.claimant), known(facts.basis)].filter(Boolean).join(" · "), terms: [], status,
       targetId: `ownership-claim-${token(doc)}`,

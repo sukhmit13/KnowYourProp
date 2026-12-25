@@ -34,6 +34,7 @@ import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
+import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -2282,14 +2283,15 @@ export default function RunDetail() {
     const sales = pinLookupData?.saleHistory ?? [];
     // The same list, read the same way, as the Ownership & Title section.
     const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null;
-    const { foreclosures, lawsuits, liens, verify } = summarizeClaims(mergePropertyClaims(lienData, snap, sales));
+    const { foreclosures, lawsuits, liens, verify } = summarizeClaims(mergePropertyClaims(lienData, snap, sales,
+      { isCondo: (pinLookupData?.characteristicsData as any)?.isCondo === true }));
     return {
       lis: { activeCount: lawsuits.length },
       liens: { activeCount: liens.length, verifyCount: verify.length },
       hasForeclosureActive: foreclosures.length > 0,
       foreclosureDate: foreclosures[0]?.recordedDate || null,
     };
-  }, [lienData, pinLookupData?.saleHistory, debtSnapRec]);
+  }, [lienData, pinLookupData?.saleHistory, pinLookupData?.characteristicsData, debtSnapRec]);
   const debtSnapAttemptedRef = useRef<string | null>(null);
   const primaryDocNos = (pinLookupData?.saleHistory ?? []).map(s => s.docNo).filter(Boolean);
   const legalDescriptionPins = lienData?.legalDescriptionPins ?? [];
@@ -7796,7 +7798,7 @@ export default function RunDetail() {
                           if (lienDistress.liens.activeCount > 0) lienParts.push(`${lienDistress.liens.activeCount} open lien${lienDistress.liens.activeCount !== 1 ? 's' : ''}`);
                           if (lienData.mortgages?.length > 0) lienParts.push(`${lienData.mortgages.length} mortgage${lienData.mortgages.length !== 1 ? 's' : ''}`);
                           lienBullet = `⚠ Title: ${lienParts.join(' · ')}`;
-                        } else if (lienData.overallStatus === 'clear') {
+                        } else if (hasVerifiedRecorderSearch(lienData)) {
                           lienBullet = lienDistress.liens.verifyCount > 0
                             ? `Title: ${lienDistress.liens.verifyCount} older filing${lienDistress.liens.verifyCount !== 1 ? 's' : ''} to verify` : `Title: no open liens found`;
                         }

@@ -20,15 +20,17 @@ const loan = { documentNumber: "3333333333", documentType: "MORTGAGE", category:
 const claim = (documents: any[], n: string, sales: any[] = [sale]) =>
   mergePropertyClaims({ documents, liens }, null, sales).find(c => c.documentNumber === n);
 
-test("a financed sale makes an older lien likely cleared, never released, and never clears a tax lien", () => {
-  assert.equal(countOpenPropertyLiens({ documents: [loan], liens }, null, [sale]), 1);
+test("a financed sale makes an older lien likely cleared, never released, tax liens included", () => {
+  assert.equal(countOpenPropertyLiens({ documents: [loan], liens }, null, [sale]), 0);
   assert.equal(claim([loan], "4444444444").isReleased, false);
-  assert.match(claim([loan], "4444444444").resolutionNote, /Likely cleared: sold with a mortgage in 2020\. No release on record/);
-  assert.equal(claim([loan], "2222222222").isProbablyCleared, false);
+  assert.match(claim([loan], "4444444444").resolutionNote, /Likely cleared: sold with a mortgage in 2020 \(document #3333333333, recorded 6\/20\/2020\)\. No release on record/);
+  assert.equal(claim([loan], "2222222222").status, "likely_cleared");
+  assert.equal(claim([loan], "2222222222").isReleased, false);
 });
 test("a sale with no mortgage found keeps the lien open and says so", () => {
   for (const documents of [[], [{ ...loan, recordedDate: "02/10/2015" }], [{ ...loan, documentType: "MORTGAGE MODIFICATION" }]]) {
-    assert.equal(countOpenPropertyLiens({ documents, liens }, null, [sale]), 3);
+    assert.equal(countOpenPropertyLiens({ documents, liens }, null, [sale]), 1, "the other two are past their legal limits: to verify");
+    assert.deepEqual(["1111111111", "2222222222"].map(n => claim(documents, n).status), ["verify", "verify"]);
     assert.match(claim(documents, "4444444444").resolutionNote, /Sold in 2020 with no mortgage found/);
   }
 });
@@ -43,12 +45,13 @@ test("the debt summary cannot clear a lien through a cash sale", () => {
 });
 test("a refinance after the lien also makes it likely cleared, even with no sale", () => {
   const refi = { ...loan, recordedDate: "09/01/2018", grantor: "SAM POE" };
-  assert.equal(countOpenPropertyLiens({ documents: [refi], liens }, null, []), 1, "only the tax lien stays open");
-  assert.match(claim([refi], "4444444444", []).resolutionNote, /Likely cleared: a new loan was recorded in 2018\. No release on record/);
+  assert.equal(countOpenPropertyLiens({ documents: [refi], liens }, null, []), 0);
+  assert.match(claim([refi], "2222222222", []).resolutionNote, /placed ahead of this lien/);
+  assert.match(claim([refi], "4444444444", []).resolutionNote, /Likely cleared: a new mortgage was recorded in 2018 \(document #3333333333, recorded 9\/1\/2018\)\. No release on record/);
   assert.equal(claim([refi], "4444444444", []).isReleased, false);
   const modification = { ...refi, documentType: "MORTGAGE MODIFICATION" };
   assert.equal(claim([modification], "4444444444", []).isProbablyCleared, false);
 });
 test("a cash sale followed by the new owner's loan is likely cleared by that loan", () => {
-  assert.match(claim([{ ...loan, recordedDate: "06/20/2021" }], "4444444444").resolutionNote, /new loan was recorded in 2021/);
+  assert.match(claim([{ ...loan, recordedDate: "06/20/2021" }], "4444444444").resolutionNote, /new mortgage was recorded in 2021/);
 });
