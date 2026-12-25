@@ -7521,12 +7521,11 @@ export default function RunDetail() {
                       state={incMeta.state('hubzone') === 0 ? "good" : incMeta.state('hubzone') === 1 ? "caution" : "na"}
                       name="SBA HUBZone" type="Program" pill_label={incMeta.badge('hubzone')}
                       verdict={<span data-testid="text-hubzone-status">{isLoadingHubzone ? 'Checking HUBZone status…' : hubzoneData?.status === 'yes' ? 'This property is in an SBA HUBZone' : hubzoneData?.status === 'no' ? 'This property is not in an SBA HUBZone' : "The SBA map did not respond, so this could not be checked"}</span>}
-                      verdict_sub={hubzoneData?.zoneName || (hubzoneData?.eligible ? 'The business must also be HUBZone-certified by the SBA and meet employee residency requirements.' : undefined)}
+                      verdict_sub={hubzoneData?.eligible ? [hubzoneData.zoneName, hubzoneData.detail].filter(Boolean).join('. ') || undefined : undefined}
                       keyfacts={hubzoneData?.eligible ? [
                         { label: 'Set-aside contracts', value: <span style={{ fontSize: 16 }}>Federal</span>, detail: 'contracts reserved for HUBZone-certified small businesses' },
-                        { label: 'Sole-source awards', value: '$7M', detail: 'up to ($4.5M mfg) without competition' },
-                        { label: 'Price preference', value: '10%', detail: 'in full-and-open competition bids' },
-                        { label: 'SBA lending', value: <span style={{ fontSize: 16 }}>Priority</span>, detail: 'for SBA 7(a) and 504 loan programs' },
+                        { label: 'Sole-source awards', value: '$4.5M', detail: 'limit without competition; $7M for manufacturing' },
+                        { label: 'Price preference', value: '10%', detail: 'against larger firms in open bidding' },
                       ] : undefined}
                       columns={[
                         { head: 'Who can apply', items: [
@@ -7535,18 +7534,19 @@ export default function RunDetail() {
                           'Businesses seeking federal contracts in target categories',
                         ] },
                         { head: 'Eligibility', items: [
-                          'Property located in a designated HUBZone',
+                          "The business's principal office is in a HUBZone",
                           'Business must qualify as a small business per SBA size standards',
                           '51%+ owned by U.S. citizens, community development corps, or tribal entities',
                           'At least 35% of employees must reside in a HUBZone',
                         ] },
                       ]}
-                      note={{ icon: 'clock', text: 'HUBZone certification is maintained by the SBA and must be renewed annually. Location eligibility alone does not confer certification.' }}
+                      note={{ icon: 'clock', text: 'A HUBZone address alone does not certify a business. The SBA certifies the business, which must recertify every three years.' }}
                       links={[
                         { label: 'SBA HUBZone Map', href: 'https://maps.certify.sba.gov/hubzone/map' },
+                        { label: 'Federal HUBZone rules', href: 'https://www.law.cornell.edu/cfr/text/13/part-126' },
                         { label: 'HUBZone Program', href: 'https://www.sba.gov/federal-contracting/contracting-assistance-programs/hubzone-program' },
                       ]}
-                      source={hubzoneData?.source ?? 'SBA HUBZone Certification Map'} />
+                      source={hubzoneData ? `${hubzoneData.source}, checked ${new Date(hubzoneData.lastChecked).toLocaleDateString()}` : 'SBA HUBZone map'} />
                     )}
 
                     {/* HUD Qualified Census Tract (QCT) */}

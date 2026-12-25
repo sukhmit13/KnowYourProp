@@ -185,5 +185,7 @@ export function historicMatch(key: string, rec: HistoricRecord): { status: "pote
   if (reg.place === "building") return { status: "potentially_eligible", source, note: `Potentially eligible. ${reg.name} is listed on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
   if (reg.place === "district") return { status: "manual_check", source, note: `The one thing to confirm: whether this building contributes to the ${reg.name}, which is on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
   if (reg.place === "nearby") return { status: "manual_check", source, note: `The one thing to confirm: whether this property is part of ${reg.name}, a National Register listing right next to this address.` };
+  // 26 USC 47(c)(3)(B)(ii): a locally designated district counts too, but only if the Interior Department certified it.
+  if (rec.isLandmarkDistrict) return { status: "manual_check", source, note: "The one thing to confirm: whether the National Park Service has certified this Chicago Landmark district. The district is not on the National Register, and only certified local districts count." };
   return { status: "not_applicable", source, note: "Not applicable. This credit needs a building that is on the National Register of Historic Places or contributes to a listed district, and this address is in neither." };
 }

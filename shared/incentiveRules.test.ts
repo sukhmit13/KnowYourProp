@@ -62,6 +62,7 @@ test("Class L follows City landmarks; the historic credits follow the National R
   const reg = (status: "yes" | "no" | "unknown", place?: "building" | "district" | "nearby") =>
     historicMatch("historic_fed", { isOfficialLandmark: true, register: { status, place, name: "Test Hall", source: "", sourceUrl: "", checkedAt: "" } }).status;
   assert.equal(reg("no"), "not_applicable");
+  assert.equal(historicMatch("historic_fed", { isLandmarkDistrict: true, register: { status: "no", source: "", sourceUrl: "", checkedAt: "" } }).status, "manual_check");
   assert.equal(reg("yes", "building"), "potentially_eligible");
   assert.equal(reg("yes", "district"), "manual_check");
   assert.equal(reg("no", "nearby"), "manual_check");
