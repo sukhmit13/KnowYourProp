@@ -1,3 +1,4 @@
+import { buildingAddressKey } from "@shared/addressUnit";
 import React, { useState } from "react";
 import { ExternalLink, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ function pinLabel(pin: unknown): string {
 
 function sourceLabel(source: string | undefined): string {
   if (source === "exempt_api") return "Exempt-property assessment record";
-  if (source === "geo_fallback") return "Nearest-parcel match";
+  if (source === "geo_fallback" || source === "address_neighbor") return "Nearest-parcel match";
   if (source === "commercial_api") return "Cook County Assessor commercial record";
   if (source === "cache") return "Cook County record";
   return "Cook County Assessor record";
@@ -81,6 +82,7 @@ function sourceLabel(source: string | undefined): string {
 
 interface Fact { label: string; value: React.ReactNode; sub?: React.ReactNode; wide?: boolean }
 
+const sameBuilding = (a: string | null | undefined, b: string) => !!a && buildingAddressKey(a) === buildingAddressKey(b);
 const blank = (value: unknown) => value === null || value === undefined || value === "";
 
 function RecordField({ label, value, sub, wide }: Fact) {
@@ -292,7 +294,13 @@ export function CountyRecordSection({
       {lots.length > 1 && (
         <div className="kyp-caveat" data-testid="county-record-lots"><b>One building, {lots.length} tax parcels.</b> The county files this building across {lots.map(lot => `${pinLabel(lot.pin)}${lot.landSf ? ` (${fmtNumber(lot.landSf)} sq ft of land)` : ""}`).join(", ")}. Building figures cover the whole building; land is this parcel only.</div>
       )}
-      {pinLookupData?.confidence === "medium" && lookupSource !== "geo_fallback" && (
+      {lookupSource === "address_neighbor" && (
+        <div className="kyp-caveat" data-testid="county-record-neighbor"><b>Nearby address.</b> The county has no lot on file at this address. The figures below describe {pinLookupData?.filedAs || "the closest number on this side of the street"}. Enter the PIN if yours is different.</div>
+      )}
+      {lookupSource === "address_matcher" && pinLookupData?.filedAs && !sameBuilding(run?.address, pinLookupData.filedAs) && (
+        <div className="kyp-caveat" data-testid="county-record-filed-as"><b>Filed under {pinLookupData.filedAs}.</b> {pinLookupData.confidence === "high" ? "The county lists both addresses on this lot." : "This address stands on that lot on the City’s lot map."}</div>
+      )}
+      {pinLookupData?.confidence === "medium" && !["geo_fallback", "address_neighbor", "address_matcher"].includes(lookupSource ?? "") && (
         <div className="kyp-caveat" data-testid="county-record-medium-match"><b>Confirm the parcel match.</b> Confirm it is your parcel before relying on the figures.</div>
       )}
       {lookupSource === "exempt_api" && (
@@ -410,7 +418,7 @@ export function CountyRecordSection({
         ].filter(Boolean).join(" · ")} />
         <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "unavailable"} />
       </div>
-      {!condo && lookupSource !== "geo_fallback" && (
+      {!condo && lookupSource !== "geo_fallback" && lookupSource !== "address_neighbor" && (
         <UnitSources homes={homes} previous={county?.previous ?? null} saving={updateManualProperty.isPending} onSave={onSaveUnits}
           rangeText={units === null && county?.range ? `The county classes this as ${county.range[0]} to ${county.range[1]} homes but left the exact count blank.` : null} />
       )}

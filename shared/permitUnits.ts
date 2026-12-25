@@ -1,3 +1,4 @@
+import { buildingAddressKey } from "./addressUnit";
 /** A change in the number of homes that a City building permit states in its own words. */
 export interface PermitUnits { count: number; from: number | null; issued: string | null; complete: boolean; permit: string | null; text: string }
 
@@ -34,6 +35,8 @@ export function permitUnits(permits: any[] | null | undefined): PermitUnits | nu
   }).sort((a, b) => (b.issued ?? '').localeCompare(a.issued ?? ''))[0] ?? null;
 }
 
-/** Permits for this address only. The report also loads permits for neighboring lots with the same owner. */
-export const permitsAt = (address: string | null | undefined, data: any): any[] =>
-  [...(data?.permits ?? []), ...(data?.olderPermits ?? [])].filter(permit => !permit.sourceAddress || permit.sourceAddress === address);
+/** Permits for this lot's own addresses only. The report also loads permits for neighboring lots with the same owner. */
+export const permitsAt = (addresses: Array<string | null | undefined>, data: any): any[] => {
+  const own = new Set(addresses.filter(Boolean).map(address => buildingAddressKey(address!)));
+  return [...(data?.permits ?? []), ...(data?.olderPermits ?? [])].filter(permit => !permit.sourceAddress || own.has(buildingAddressKey(permit.sourceAddress)));
+};

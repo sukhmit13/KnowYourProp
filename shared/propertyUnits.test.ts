@@ -75,7 +75,7 @@ test("your number wins, the county beats the listing, and nothing becomes a gues
 
 test("a neighboring lot's permits never describe this building", () => {
   const data = { permits: [{ sourceAddress: "1 A ST" }, { sourceAddress: "3 A ST" }], olderPermits: [{}] };
-  assert.equal(permitsAt("1 A ST", data).length, 2);
+  assert.equal(permitsAt(["1 A St, Chicago, IL", null], data).length, 2);
 });
 
 test("the listing's unit count is checked against the county before zoning", () => {

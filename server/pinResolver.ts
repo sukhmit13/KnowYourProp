@@ -4,7 +4,7 @@ import { ASSESSOR_APPEALS_SINCE, readAssessorAppeals, type AssessorAppeal } from
 import { db } from './db';
 import { pinLookupCache, type PinLookupResult } from '@shared/schema';
 import { eq } from 'drizzle-orm';
-import { matchAddress } from './addressMatcher';
+import { filedCondoAddress, matchAddress } from './addressMatcher';
 import { parseExemptionHistory } from './exemptionHistory';
 import { watched, withBackup } from './sharedCache';
 import { askCounty } from './askCounty';
@@ -493,6 +493,7 @@ interface CacheResult {
   propertyType: string | null;
   commercialData: any | null;
   isNegativeCache: boolean;
+  filedAs: string | null;
 }
 
 async function getCachedPin(cacheKey: string): Promise<CacheResult | null> {
@@ -519,6 +520,7 @@ async function getCachedPin(cacheKey: string): Promise<CacheResult | null> {
     source: record.source || null,
     propertyType: record.propertyType || null,
     commercialData: record.commercialData || null,
+    filedAs: record.filedAs || null,
     isNegativeCache: !record.pin,
   };
 }
@@ -546,6 +548,7 @@ async function cachePin(cacheKey: string, address: string, options: CachePinOpti
         source: options.source,
         propertyType: options.propertyType,
         commercialData: options.commercialData,
+        filedAs: options.nearestAddress ?? null,
         cachedAt: new Date(),
       })
       .where(eq(pinLookupCache.addressHash, cacheKey));
@@ -558,6 +561,7 @@ async function cachePin(cacheKey: string, address: string, options: CachePinOpti
       source: options.source,
       propertyType: options.propertyType,
       commercialData: options.commercialData,
+      filedAs: options.nearestAddress ?? null,
     });
   }
 }
@@ -762,6 +766,8 @@ async function findParcelNow(
         confidence: cached.confidence as 'high' | 'medium' | 'low',
         propertyType: cached.propertyType || undefined,
         commercialData: cached.commercialData || undefined,
+        filedAs: cached.filedAs || undefined,
+        nearestAddress: cached.source === 'geo_fallback' ? cached.filedAs || undefined : undefined,
         matchedUnit: identity.matchedUnit,
       };
     }
@@ -798,29 +804,27 @@ async function findParcelNow(
 
   // Try enhanced address matching (Address Points + Parcel Addresses datasets)
   console.log('[PIN RESOLVER] Trying enhanced address matching...');
-  const addressMatchResult = await matchAddress(address);
-  if (addressMatchResult && addressMatchResult.pin) {
-    console.log(`[PIN RESOLVER] Address matcher found PIN: ${addressMatchResult.pin} (${addressMatchResult.matchType}, ${addressMatchResult.confidence}%)`);
-
-    // Determine confidence level from percentage
-    const confidenceLevel: 'high' | 'medium' | 'low' = 
-      // A neighboring number on the lot is likely, not certain.
-      addressMatchResult.confidence >= 80 && addressMatchResult.matchType === 'exact' ? 'high' :
-      addressMatchResult.confidence >= 50 ? 'medium' : 'low';
-    
-    outcome.save = {
-      pin: addressMatchResult.pin,
-      confidence: confidenceLevel,
-      source: `address_matcher_${addressMatchResult.matchType}`,
+  const match = await matchAddress(address, lat, lon);
+  if (match) {
+    if (match.condo) {
+      const unit = match.filedAs ? await resolveCondoUnitIdentity(filedCondoAddress(match, address)) : null;
+      if (unit?.pin) {
+        const found = { pin: unit.pin, source: 'address_matcher' as const, confidence: 'high' as const };
+        outcome.save = { ...found, nearestAddress: match.filedAs };
+        return { ...found, matchedUnit: unit.matchedUnit, filedAs: match.filedAs ?? undefined };
+      }
+      return {
+        pin: null, source: 'assessor_api', confidence: 'none', unitCandidates: unit?.unitCandidates,
+        error: unit?.error ?? 'This address is a condo building, where every unit has its own PIN. Add the unit number.',
+      };
+    }
+    const found = {
+      pin: match.pin,
+      source: match.how === 'neighbor' ? 'address_neighbor' as const : 'address_matcher' as const,
+      confidence: match.how === 'listed' ? 'high' as const : 'medium' as const,
     };
-    
-    return {
-      pin: addressMatchResult.pin,
-      source: `address_matcher` as any,
-      confidence: confidenceLevel,
-      note: addressMatchResult.details || `Matched via ${addressMatchResult.matchType} (${addressMatchResult.confidence}% confidence)`,
-      nearestAddress: addressMatchResult.matchedAddress !== address ? addressMatchResult.matchedAddress : undefined,
-    };
+    outcome.save = { ...found, nearestAddress: match.filedAs };
+    return { ...found, filedAs: match.filedAs ?? undefined };
   }
   
   // Try exempt parcel lookup (for non-profits, government, religious properties)

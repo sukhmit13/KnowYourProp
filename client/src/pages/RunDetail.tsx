@@ -2522,10 +2522,10 @@ export default function RunDetail() {
   // One count of homes for incentives, projections and the listing check. A nearest-parcel match is another building.
   const unitInputs = {
     chosen: run?.manualUnits,
-    county: pinLookupData?.source === "geo_fallback" ? null : countyUnits(propertyTaxData, pinLookupData),
+    county: pinLookupData?.source === "geo_fallback" || pinLookupData?.source === "address_neighbor" ? null : countyUnits(propertyTaxData, pinLookupData),
     listing: listingUnits(listingSnapshot, listingData),
     listingDate: listingSnapshot?.listedDate ?? null,
-    permits: permitsAt(run?.address, permitsData),
+    permits: permitsAt([run?.address, pinLookupData?.source === "address_matcher" ? pinLookupData.filedAs : null], permitsData),
   };
   const homes = propertyUnits(unitInputs);
 

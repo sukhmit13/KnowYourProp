@@ -222,6 +222,7 @@ export const pinLookupCache = pgTable("pin_lookup_cache", {
   source: text("source").default('none'),
   propertyType: text("property_type"),
   commercialData: jsonb("commercial_data"),
+  filedAs: text("filed_as"),
   cachedAt: timestamp("cached_at").defaultNow(),
 });
 
@@ -547,12 +548,14 @@ export interface PinLookupResult {
   matchedUnit?: string;
   unitCandidates?: Array<{ unit: string; pin: string; address: string }>;
   pin: string | null;
-  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'geo_fallback' | 'cache' | 'none';
+  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'address_matcher' | 'address_neighbor' | 'geo_fallback' | 'cache' | 'none';
   confidence: 'high' | 'medium' | 'low' | 'none';
   error?: string;
   propertyType?: string;
   units?: CountyUnits;
   nearestAddress?: string;
+  /** The address the county files the lot under, when it is not the one typed. */
+  filedAs?: string;
   note?: string;
   commercialData?: {
     bldgSf?: number;
