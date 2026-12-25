@@ -116,7 +116,7 @@ export const propertyTaxCache = pgTable("property_tax_cache", {
   pin: text("pin").notNull().unique(), // 14-digit PIN (no hyphens)
   taxYearMostRecent: integer("tax_year_most_recent"), // null if parsing failed
   totalAnnualTaxAmount: numeric("total_annual_tax_amount"), // null if parsing failed
-  paymentStatus: text("payment_status"), // 'current' | 'delinquent' | 'sold' | 'unknown'
+  paymentStatus: text("payment_status"), // 'current' | 'due' | 'delinquent' | 'sold' | 'unknown'
   taxYearsJson: jsonb("tax_years_json"), // Array of {year, billed, amountDue}
   soldTaxYearsJson: jsonb("sold_tax_years_json").$type<number[]>(), // null = not checked by the sale-year parser
   taxMailingJson: jsonb("tax_mailing_json").$type<TaxBillMailing>(),
@@ -410,12 +410,16 @@ export interface TaxYearEntry {
   installment2: number;
   amountDue: number;
   status: 'paid' | 'partial' | 'unpaid' | 'unknown';
+  /** The county's own DELINQUENT mark on this year's bill. */
+  markedDelinquent?: boolean;
 }
 
 export interface PropertyTaxResult {
   zeroTaxReview?: ZeroTaxReview;
   /** Bill-job state is distinct from successful delivery of Assessor fields. */
   treasurerLookupStatus?: 'pending' | 'ready' | 'failed';
+  /** The Assessor's building facts are still loading; the bill fields are complete without them. */
+  buildingFactsPending?: boolean;
   pin: string;
   taxYearMostRecent: number | null;
   treasurerBillUrl: string;
@@ -426,7 +430,7 @@ export interface PropertyTaxResult {
   error?: string;
   // Tax bill data from Cook County Treasurer (via scraper)
   totalAnnualTaxAmount: number | null;
-  paymentStatus: 'current' | 'delinquent' | 'sold' | 'unknown' | null;
+  paymentStatus: 'current' | 'due' | 'delinquent' | 'sold' | 'unknown' | null;
   taxYears: TaxYearEntry[];
   soldTaxYears?: number[] | null; // Explicit county sale warning; redemption disposition is not established
   treasurerScrapedAt: string | null;

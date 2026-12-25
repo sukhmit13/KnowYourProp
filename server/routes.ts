@@ -720,7 +720,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
           const annual = Number(taxData.totalAnnualTaxAmount);
           extraLines.push(`  Annual Tax Amount: $${annual.toLocaleString()} ($${Math.round(annual / 12).toLocaleString()}/month)`);
         }
-        if (taxData.paymentStatus) extraLines.push(`  Payment Status: ${taxData.paymentStatus}`);
+        if (taxData.paymentStatus) extraLines.push(`  Payment Status: ${taxData.paymentStatus === 'due' ? 'balance due, not marked delinquent' : taxData.paymentStatus}`);
         if (taxData.taxYears?.length) {
           const recent = taxData.taxYears.slice(0, 3);
           extraLines.push(`  Recent Years: ${recent.map((y: any) => `${y.year}: $${Number(y.billed || y.amountDue || 0).toLocaleString()}`).join(', ')}`);

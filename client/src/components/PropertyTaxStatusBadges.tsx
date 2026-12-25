@@ -19,6 +19,8 @@ export function PropertyTaxStatusBadges({
         ? "bg-red-700 text-white border-red-700"
         : badge.tone === "delinquent"
           ? "bg-red-600 text-white border-red-600"
+          : badge.tone === "due"
+            ? "bg-white text-foreground border-border"
           : "bg-green-600 text-white border-green-600"}`}
     >
       {coParcel ? "Co-parcel " : ""}{badge.label}

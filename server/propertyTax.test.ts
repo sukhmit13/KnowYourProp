@@ -175,3 +175,14 @@ Original Billed Amount: $450.00
   assert.equal(parsed.taxYears[0].status, "unknown");
   assert.equal(parsed.paymentStatus, "unknown");
 });
+
+test("paid-up bills keep 90 days; an open balance or half-billed year is rechecked after two weeks", () => {
+  const day = 86_400_000, year = new Date().getFullYear() - 1;
+  const row = (entry: object, days: number) => ({ totalAnnualTaxAmount: "100", paymentStatus: "current",
+    taxYearsJson: [{ year, billed: 100, installment1: 60, installment2: 40, amountDue: 0, ...entry }], treasurerScrapedAt: new Date(Date.now() - days * day) });
+  assert.equal(isTreasurerCacheStale(row({}, 80)), false);
+  assert.equal(isTreasurerCacheStale(row({}, 91)), true);
+  assert.equal(isTreasurerCacheStale(row({ amountDue: 40 }, 13)), false);
+  assert.equal(isTreasurerCacheStale(row({ amountDue: 40 }, 15)), true);
+  assert.equal(isTreasurerCacheStale(row({ installment2: 0 }, 15)), true);
+});

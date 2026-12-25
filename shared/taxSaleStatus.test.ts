@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractSoldTaxYears, taxStatusBadges } from "./taxSaleStatus";
+import { extractSoldTaxYears, taxStatusBadges, derivePaymentStatus, latestFullBillYear } from "./taxSaleStatus";
 
 test("reads the live county warning with line breaks and NBSP, without a SOLD TAXES heading", () => {
   assert.deepEqual(extractSoldTaxYears(`Are Your Taxes Paid?
@@ -67,4 +67,27 @@ test("sale-only, unknown, checked-negative and legacy states are distinct", () =
   assert.deepEqual(taxStatusBadges({ paymentStatus: "sold", taxYears: [], soldTaxYears: [] }), []);
   assert.equal(taxStatusBadges({ paymentStatus: "sold", taxYears: [], soldTaxYears: null })[0].label,
     "Tax-sale details unverified");
+});
+
+const bill = (year: number, installment1: number, installment2: number, amountDue: number, extra = {}) =>
+  ({ year, billed: installment1 + installment2, installment1, installment2, amountDue, status: amountDue ? "partial" as const : "paid" as const, ...extra });
+
+test("an unpaid new bill is a balance due, not a delinquency", () => {
+  const paid = bill(2024, 500, 450, 0);
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 480), paid]), "due");
+  assert.deepEqual(taxStatusBadges({ paymentStatus: "due", taxYears: [bill(2025, 520, 480, 480), paid], soldTaxYears: [] }).map(b => b.key), ["due"]);
+  assert.equal(derivePaymentStatus([{ ...bill(2025, 520, 0, 520), status: "unknown" }, paid]), "due", "first installment just issued");
+});
+test("late charges, a missed first installment, an older year or the county's mark are delinquent", () => {
+  const paid = bill(2024, 500, 450, 0);
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 483.6), paid]), "delinquent");
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 1000), paid]), "delinquent");
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 0), bill(2024, 500, 450, 77.3)]), "delinquent");
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 480, { markedDelinquent: true }), paid]), "delinquent");
+  assert.equal(derivePaymentStatus([{ ...bill(2025, 520, 0, 560), status: "unknown" as const }, paid]), "delinquent", "first installment with late charges");
+});
+test("paid years are current, and the bill's year is its own", () => {
+  assert.equal(derivePaymentStatus([bill(2025, 520, 480, 0)]), "current");
+  assert.equal(derivePaymentStatus([]), "unknown");
+  assert.equal(latestFullBillYear([bill(2026, 520, 0, 0), bill(2025, 520, 480, 0)]), 2025);
 });

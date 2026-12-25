@@ -7,7 +7,7 @@ import { PropertyTaxStatusBadges } from "./PropertyTaxStatusBadges";
 const data = {
   paymentStatus: "delinquent" as const,
   taxYears: [{ year: 2025, billed: 100, installment1: 50, installment2: 50,
-    amountDue: 50, status: "partial" as const }],
+    amountDue: 50, status: "partial" as const, markedDelinquent: true }],
   soldTaxYears: [2022],
 };
 

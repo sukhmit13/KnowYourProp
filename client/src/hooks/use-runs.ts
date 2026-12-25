@@ -1618,8 +1618,10 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
     // Poll when stale (background refresh) OR when paymentStatus is null (first-time Treasurer scrape running in background)
     refetchInterval: (query) => {
       const data = query.state.data;
+      // The bill lookup keeps running on the server when one request fails, so ask again a few times.
+      if (query.state.status === 'error') return query.state.errorUpdateCount <= 5 ? 15000 : false;
       if (!data) return false;
-      if (data.treasurerLookupStatus === 'pending') return 8000;
+      if (data.treasurerLookupStatus === 'pending' || data.buildingFactsPending) return 8000;
       if (data.treasurerLookupStatus === 'failed' || data.treasurerLookupStatus === 'ready') return false;
       if (data.isStale) return 15000;
       if (data.paymentStatus === null && city !== 'philadelphia') return 8000;

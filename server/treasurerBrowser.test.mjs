@@ -31,10 +31,8 @@ test("search readiness waits for the actual PIN fields, not network idle", async
   assert.equal(calls[5][1], "visible");
 });
 
-test("manual refresh reuses the background job instead of waiting past the HTTP deadline", () => {
-  const source = readFileSync("server/propertyTax.ts", "utf8");
-  assert.match(source, /const shouldBackgroundScrape = needsTreasurerScrape \|\| backgroundScrapes\.has\(normalizedPin\)/);
-  assert.doesNotMatch(source, /forceRefresh only — synchronous scrape/);
+// The refresh behavior itself is tested against a real database in treasurerJobs.test.ts.
+test("the build ships the browser helper the bill lookup needs", () => {
   assert.match(readFileSync("script/build.ts", "utf8"), /cp\("server\/treasurerBrowser\.mjs", "dist\/treasurerBrowser\.mjs"\)/);
 });
 

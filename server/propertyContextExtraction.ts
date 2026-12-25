@@ -23,6 +23,7 @@
  * or its context row is missing entirely.
  */
 
+import { derivePaymentStatus, latestFullBillYear } from "@shared/taxSaleStatus";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { sql as sqlTag } from "drizzle-orm";
@@ -434,7 +435,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         const f = ops.addSectionFact("taxes_assessment", {
           field: "annual_tax_amount",
           value: annualTax,
-          display_value: `${fmtUsd(annualTax)}${taxRow.taxYearMostRecent ? ` (tax year ${taxRow.taxYearMostRecent})` : ""}`,
+          display_value: `${fmtUsd(annualTax)}${latestFullBillYear(taxRow.taxYearsJson as any) ? ` (tax year ${latestFullBillYear(taxRow.taxYearsJson as any)})` : ""}`,
           fact_type: "confirmed_fact",
           verified: true,
           source_ref_ids: [srcTax],
@@ -442,14 +443,15 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         annualTaxFactId = f.id;
       }
       if (taxRow.paymentStatus) {
+        const taxStatus = derivePaymentStatus((taxRow.taxYearsJson as any) ?? [], taxRow.soldTaxYearsJson == null && taxRow.paymentStatus === "sold");
         ops.addSectionFact("taxes_assessment", {
           field: "tax_payment_status",
-          value: taxRow.paymentStatus,
-          display_value: `Payment status: ${taxRow.paymentStatus}`,
+          value: taxStatus,
+          display_value: `Payment status: ${taxStatus === "due" ? "balance due, not marked delinquent" : taxStatus}`,
           fact_type: "confirmed_fact",
           verified: true,
           source_ref_ids: [srcTax],
-          tags: taxRow.paymentStatus !== "current" ? ["distress_signal"] : [],
+          tags: ["delinquent", "sold"].includes(taxStatus) ? ["distress_signal"] : [],
         });
       }
       const taxYears = Array.isArray(taxRow.taxYearsJson) ? (taxRow.taxYearsJson as any[]) : [];

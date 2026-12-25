@@ -107,7 +107,8 @@ export function isFinished(body: any): boolean {
   if (typeof body !== "object" || Array.isArray(body)) return true;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
-    || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending");
+    || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"
+    || body.treasurerLookupStatus === "failed" || body.buildingFactsPending === true);
 }
 
 const digits = (v: unknown) => String(v).replace(/\D/g, "");

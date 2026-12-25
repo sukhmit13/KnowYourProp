@@ -1,7 +1,9 @@
 import { db } from './db';
 import { propertyTaxCache } from '@shared/schema';
-import { extractSoldTaxYears } from '@shared/taxSaleStatus';
+import { derivePaymentStatus, extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
+import { getShared, putShared, watched } from './sharedCache';
+import { lookupState, startLookup } from './treasurerJobs';
 import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
 import { retrieveTreasurerBill, runTreasurerProcess } from './treasurerProcess';
 import { existsSync } from 'fs';
@@ -98,7 +100,7 @@ interface PropertyData {
 
 interface TreasurerData {
   totalAnnualTaxAmount: number | null;
-  paymentStatus: 'current' | 'delinquent' | 'sold' | 'unknown';
+  paymentStatus: 'current' | 'due' | 'delinquent' | 'sold' | 'unknown';
   taxYears: TaxYearEntry[];
   mailingOwnerName: string | null;
   taxMailing?: TaxBillMailing | null;
@@ -163,26 +165,6 @@ async function scrapeTreasurerData(pin: string): Promise<TreasurerData> {
 // property-tax cache so a pilot scan cannot overwrite or refresh report data.
 export async function scrapeTreasurerDataUncached(pin: string): Promise<TreasurerData> {
   return scrapeTreasurerData(pin);
-}
-
-// Derive paymentStatus from taxYears — used by both the parser and cache-read path
-// so that cached data with stale status values is always recomputed correctly.
-function derivePaymentStatus(
-  taxYears: TaxYearEntry[],
-  isSold: boolean,
-  hasDelinquentKeyword: boolean = false,
-): TreasurerData['paymentStatus'] {
-  if (isSold) return 'sold';
-  // Only full years (both installments billed) count toward delinquency.
-  // 1st-installment-only years (e.g. TY2025 not due until Apr 1) are not yet delinquent.
-  const pastDueDue = taxYears
-    .filter(y => y.installment2 > 0)
-    .reduce((sum, y) => sum + y.amountDue, 0);
-  if (pastDueDue > 0 || hasDelinquentKeyword) return 'delinquent';
-  if (taxYears.some(year => year.installment2 > 0 && year.billed > 0)
-    && taxYears.filter(year => year.installment2 > 0 && year.billed > 0)
-      .every(year => year.status === 'paid' && year.amountDue === 0)) return 'current';
-  return 'unknown';
 }
 
 export function parseTreasurerText(bodyText: string): TreasurerData {
@@ -257,7 +239,8 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
       status = 'unknown';
     }
 
-    taxYears.push({ year, billed, installment1, installment2, amountDue, status });
+    taxYears.push({ year, billed, installment1, installment2, amountDue, status,
+      ...(hasDelinquent && amountDue > 0 ? { markedDelinquent: true } : {}) });
   }
 
   // Sort by year descending
@@ -497,72 +480,79 @@ function getEmptyPropertyData(): PropertyData {
   };
 }
 
-async function updateCache(
-  pin: string,
-  data: PropertyData,
-  treasurerData?: TreasurerData
-): Promise<void> {
+/** Saves a verified bill. Never touched by ordinary page loads. */
+export async function saveTreasurerBill(pin: string, bill: TreasurerData): Promise<void> {
   const normalizedPin = normalizePin(pin);
-  const treasurerBillUrl = buildTreasurerUrl(normalizedPin);
+  const row = { pin: normalizedPin, treasurerBillUrl: buildTreasurerUrl(normalizedPin) };
+  await db.insert(propertyTaxCache).values(row).onConflictDoNothing({ target: propertyTaxCache.pin });
+  const [existing] = await db.select().from(propertyTaxCache).where(eq(propertyTaxCache.pin, normalizedPin)).limit(1);
+  const existingTreasurer = getCachedTreasurerData(existing);
+  if (hasUsableTreasurerData(existingTreasurer) && !hasUsableTreasurerData(bill)) {
+    console.warn(`[TREASURER] Ignoring empty refresh for ${normalizedPin}; preserving the last verified tax bill.`);
+    return;
+  }
   const now = new Date();
-
-  const existing = await db.select()
-    .from(propertyTaxCache)
-    .where(eq(propertyTaxCache.pin, normalizedPin))
-    .limit(1);
-
-  const existingTreasurer = getCachedTreasurerData(existing[0]);
-  const shouldWriteTreasurer = !!treasurerData
-    && (!hasUsableTreasurerData(existingTreasurer) || hasUsableTreasurerData(treasurerData));
-  // Preserve affirmative historical evidence even if a later page omits its
-  // warning. An omitted warning does not prove redemption or undo a past sale.
-  const saleFields = treasurerData?.soldTaxYears != null ? {
-    soldTaxYearsJson: Array.from(new Set([
-      ...(existingTreasurer?.soldTaxYears ?? []), ...treasurerData.soldTaxYears,
-    ])).sort((a, b) => b - a),
-  } : {};
-  const treasurerFields = shouldWriteTreasurer && treasurerData
-    ? {
-        totalAnnualTaxAmount: treasurerData.totalAnnualTaxAmount !== null
-          ? String(treasurerData.totalAnnualTaxAmount)
-          : null,
-        paymentStatus: treasurerData.paymentStatus,
-        taxYearsJson: treasurerData.taxYears as any,
-        treasurerScrapedAt: now,
-      }
-    : {};
   // Mailing evidence has its own source timestamp and is independent of bill
   // parsing. An absent/failed mailing block cannot erase a verified record.
-  const taxMailing = mergeTaxMailing(existing[0]?.taxMailingJson, treasurerData?.taxMailing);
-  const mailingFields = taxMailing ? { taxMailingJson: taxMailing } : {};
+  const taxMailing = mergeTaxMailing(existing?.taxMailingJson, bill.taxMailing);
+  await db.update(propertyTaxCache).set({
+    totalAnnualTaxAmount: bill.totalAnnualTaxAmount !== null ? String(bill.totalAnnualTaxAmount) : null,
+    paymentStatus: bill.paymentStatus,
+    taxYearsJson: bill.taxYears as any,
+    treasurerScrapedAt: now,
+    fetchedAt: now,
+    // Preserve affirmative historical evidence even if a later page omits its
+    // warning. An omitted warning does not prove redemption or undo a past sale.
+    ...(bill.soldTaxYears != null ? {
+      soldTaxYearsJson: Array.from(new Set([...(existingTreasurer?.soldTaxYears ?? []), ...bill.soldTaxYears])).sort((a, b) => b - a),
+    } : {}),
+    ...(taxMailing ? { taxMailingJson: taxMailing } : {}),
+  }).where(eq(propertyTaxCache.pin, normalizedPin));
+}
 
-  if (treasurerData && !shouldWriteTreasurer) {
-    console.warn(`[TREASURER] Ignoring empty refresh for ${normalizedPin}; preserving the last verified tax bill.`);
-  }
+/** Other parts of the site read the assessment year from the tax row. */
+async function saveAssessmentYear(pin: string, taxYear: number | null): Promise<void> {
+  const facts = { taxYearMostRecent: taxYear, fetchedAt: new Date(), lastSuccessfulFetchAt: new Date() };
+  await db.insert(propertyTaxCache).values({ pin, treasurerBillUrl: buildTreasurerUrl(pin), ...facts })
+    .onConflictDoUpdate({ target: propertyTaxCache.pin, set: facts });
+}
 
-  if (existing.length > 0) {
-    await db.update(propertyTaxCache)
-      .set({
-        taxYearMostRecent: data.taxYear,
-        treasurerBillUrl,
-        fetchedAt: now,
-        lastSuccessfulFetchAt: data.success ? now : existing[0].lastSuccessfulFetchAt,
-        ...treasurerFields,
-        ...saleFields,
-        ...mailingFields,
-      })
-      .where(eq(propertyTaxCache.pin, normalizedPin));
-  } else {
-    await db.insert(propertyTaxCache).values({
-      pin: normalizedPin,
-      taxYearMostRecent: data.taxYear,
-      treasurerBillUrl,
-      lastSuccessfulFetchAt: data.success ? now : null,
-      ...treasurerFields,
-      ...saleFields,
-      ...mailingFields,
+interface BuildingFacts { data: PropertyData; coParcelPin?: string; coParcelAddress?: string; answered: boolean }
+const buildingLookups = new Map<string, { work: Promise<BuildingFacts>; until: number }>();
+
+/**
+ * The Assessor's building facts. The page asks every few seconds while a bill is
+ * being retrieved, so a complete answer is saved for everyone and an incomplete one
+ * is reused briefly instead of repeating up to 30 seconds of county lookups.
+ */
+function buildingFacts(pin: string, address: string | undefined, refresh: boolean): Promise<BuildingFacts> {
+  const key = [pin, address?.trim().toUpperCase() ?? null];
+  const id = JSON.stringify(key);
+  const current = buildingLookups.get(id);
+  if (current && current.until > Date.now() && !refresh) return current.work;
+  const entry = { work: null as unknown as Promise<BuildingFacts>, until: Infinity };
+  entry.work = (async () => {
+    const saved = refresh ? null : await getShared<BuildingFacts>('assessor-building', key, CACHE_DURATION_DAYS);
+    if (saved) return saved.body;
+    const { value, allAnswered } = await watched(async (): Promise<Omit<BuildingFacts, 'answered'>> => {
+      const data = await fetchBuildingCharacteristics(pin);
+      // Multi-lot properties: one lot is a vacant portion but an adjacent lot carries the
+      // building record (e.g. an old grocery store + parking lot spanning two PINs).
+      const sibling = !data.success && address ? await tryCoParcelCharacteristics(address) : null;
+      return sibling ? { data: sibling.data, coParcelPin: sibling.pin, coParcelAddress: sibling.parsedAddress } : { data };
     });
-  }
+    const facts = { ...value, answered: allAnswered };
+    if (facts.data.success) await saveAssessmentYear(pin, facts.data.taxYear);
+    if (allAnswered) await putShared('assessor-building', key, facts);
+    return facts;
+  })();
+  buildingLookups.set(id, entry);
+  const settle = () => {
+    entry.until = Date.now() + 5 * 60 * 1000;
+    if (buildingLookups.size > 500) buildingLookups.forEach((value, name) => { if (value.until <= Date.now()) buildingLookups.delete(name); });
+  };
+  entry.work.then(settle, () => { if (buildingLookups.get(id) === entry) buildingLookups.delete(id); });
+  return entry.work;
 }
 
 export function isTreasurerCacheStale(cached: any): boolean {
@@ -593,136 +583,64 @@ export function isTreasurerCacheStale(cached: any): boolean {
       return true;
     }
   }
-  const staleAfter = new Date(Date.now() - TREASURER_CACHE_DURATION_DAYS * 24 * 60 * 60 * 1000);
-  return scraped < staleAfter;
+  // An unpaid balance or a half-billed year changes as soon as someone pays or the
+  // second bill comes out. A fully paid year does not change until the next bill.
+  const newest = taxYears.reduce((a: any, b: any) => (b.year ?? 0) > (a?.year ?? 0) ? b : a, null);
+  const settled = !!newest && newest.installment2 > 0 && taxYears.every((y: any) => !(y.amountDue > 0));
+  const days = settled ? TREASURER_CACHE_DURATION_DAYS : CACHE_DURATION_DAYS;
+  return msSinceScraped > days * 24 * 60 * 60 * 1000;
 }
 
-// Track PINs with an in-progress background scrape so we don't double-spawn
-const backgroundScrapes = new Set<string>();
-const failedTreasurerLookups = new Map<string, { at: number; message: string }>();
-// Upgrade old bill caches once, without launching a new scrape on every poll after a failure.
-const saleCheckAttempts = new Map<string, number>();
+/** The page's own request gives up at 25 seconds. The bill must never be held up by building facts. */
+const BUILDING_FACTS_WAIT_MS = 15_000;
+
+function savedBill(cached: any): TreasurerData | null {
+  const bill = getCachedTreasurerData(cached);
+  return bill && {
+    ...bill,
+    paymentStatus: derivePaymentStatus(bill.taxYears, bill.soldTaxYears == null && bill.paymentStatus === 'sold'),
+  };
+}
 
 export async function getPropertyTax(pin: string, options: { forceRefresh?: boolean; address?: string } = {}): Promise<PropertyTaxResult> {
   const normalizedPin = normalizePin(pin);
   const treasurerBillUrl = buildTreasurerUrl(normalizedPin);
   const assessorUrl = buildAssessorUrl(normalizedPin);
   const now = new Date();
+  const readRow = async () => (await db.select().from(propertyTaxCache).where(eq(propertyTaxCache.pin, normalizedPin)).limit(1))[0];
 
-  const cached = await db.select()
-    .from(propertyTaxCache)
-    .where(eq(propertyTaxCache.pin, normalizedPin))
-    .limit(1);
+  // The bill and the building facts come from different county offices: ask both at once.
+  const wait = new Promise<null>(resolve => setTimeout(resolve, BUILDING_FACTS_WAIT_MS, null).unref());
+  const building = Promise.race([
+    buildingFacts(normalizedPin, options.address, options.forceRefresh === true)
+      .catch(error => { console.error('[PROPERTY-TAX] Building facts failed:', error.message); return null; }),
+    wait,
+  ]);
 
-  const cachedData = cached[0];
-  const needsSaleCheck = cachedData?.soldTaxYearsJson == null
-    && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
-  const needsMailingCheck = cachedData?.taxMailingJson == null
-    && Date.now() - (saleCheckAttempts.get(normalizedPin) ?? 0) > 60 * 60 * 1000;
-  const priorFailure = failedTreasurerLookups.get(normalizedPin);
-  const failureCoolingDown = !!priorFailure && Date.now() - priorFailure.at < 60 * 60 * 1000;
-  const needsTreasurerScrape = options.forceRefresh || (!failureCoolingDown
-    && (isTreasurerCacheStale(cachedData) || needsSaleCheck || needsMailingCheck));
-
-  // Always fetch assessor data (fast Socrata call ~500ms — building sqft, land sqft, year built, etc.)
-  let assessorData = await fetchBuildingCharacteristics(normalizedPin);
-  let coParcelPin: string | undefined;
-  let coParcelAddress: string | undefined;
-
-  // If no characteristics found for the primary PIN and we have an address, try sibling lots.
-  // This handles multi-lot properties where one lot is a vacant portion but an adjacent lot
-  // carries the building record (e.g. an old grocery store + parking lot spanning two PINs).
-  if (!assessorData.success && options.address) {
-    const fallback = await tryCoParcelCharacteristics(options.address);
-    if (fallback) {
-      assessorData = fallback.data;
-      coParcelPin = fallback.pin;
-      coParcelAddress = fallback.parsedAddress;
-    }
+  let cachedData: any = await readRow();
+  // Bills saved before sale years and mailing details were collected need one more look.
+  // A recent bill without them means the county page did not show them.
+  const missingDetails = (cachedData?.soldTaxYearsJson == null || cachedData?.taxMailingJson == null)
+    && !(new Date(cachedData?.treasurerScrapedAt ?? 0).getTime() > Date.now() - CACHE_DURATION_DAYS * 24 * 60 * 60 * 1000);
+  const state = await lookupState(normalizedPin);
+  if (state !== 'running' && (options.forceRefresh
+    || (state !== 'failed' && (isTreasurerCacheStale(cachedData) || missingDetails)))) {
+    const { started } = await startLookup(normalizedPin, async () => {
+      await saveTreasurerBill(normalizedPin, await scrapeTreasurerData(normalizedPin));
+      console.log(`[TREASURER] Bill verified and saved for ${normalizedPin}`);
+    });
+    if (started) console.log(`[TREASURER] Lookup started for ${normalizedPin}`);
   }
 
-  let finalTreasurer: TreasurerData | null = null;
-  let treasurerDataToCache: TreasurerData | undefined;
-  let isStaleResult = false;
+  const facts = await building;
+  const assessorData = facts?.data ?? getEmptyPropertyData();
+  const { coParcelPin, coParcelAddress } = facts ?? {};
 
-  // Refresh requests also use the existing background job. The scraper can take
-  // minutes, whereas the HTTP route times out at 25s; waiting guarantees a failed refresh.
-  const shouldBackgroundScrape = needsTreasurerScrape || backgroundScrapes.has(normalizedPin);
-
-  if (shouldBackgroundScrape) {
-    // Use whatever treasurer data we already have in cache (may be null for first-time lookups)
-    const cachedTreasurer = getCachedTreasurerData(cachedData);
-    if (cachedTreasurer) {
-      finalTreasurer = {
-        ...cachedTreasurer,
-        paymentStatus: derivePaymentStatus(
-          cachedTreasurer.taxYears,
-          cachedTreasurer.soldTaxYears == null && cachedTreasurer.paymentStatus === 'sold',
-        ),
-      };
-      isStaleResult = true;
-    }
-    // For first-time lookups, finalTreasurer stays null — assessor data will still return
-
-    // Kick off background scrape if one isn't already running for this PIN
-    if (!backgroundScrapes.has(normalizedPin)) {
-      backgroundScrapes.add(normalizedPin);
-      failedTreasurerLookups.delete(normalizedPin);
-      saleCheckAttempts.set(normalizedPin, Date.now());
-      const label = cachedData ? 'stale cache' : 'first-time lookup';
-      console.log(`[TREASURER] Starting background scrape (${label}) for ${normalizedPin}`);
-      scrapeTreasurerData(normalizedPin)
-        .then(async (fresh) => {
-          await updateCache(normalizedPin, assessorData, fresh);
-          console.log(`[TREASURER] Background bill verified and saved for ${normalizedPin}`);
-        })
-        .catch(err => {
-          failedTreasurerLookups.set(normalizedPin, { at: Date.now(), message: err.message });
-          console.error(`[TREASURER] Background scrape failed for ${normalizedPin}:`, err.message);
-        })
-        .finally(() => backgroundScrapes.delete(normalizedPin));
-    }
-  } else {
-    // Cache is fresh — use it directly
-    const cachedTreasurer = getCachedTreasurerData(cachedData);
-    if (cachedTreasurer) {
-      finalTreasurer = {
-        ...cachedTreasurer,
-        paymentStatus: derivePaymentStatus(
-          cachedTreasurer.taxYears,
-          cachedTreasurer.soldTaxYears == null && cachedTreasurer.paymentStatus === 'sold',
-        ),
-      };
-    }
-  }
-
-  // Only a newly fetched Treasurer result may update Treasurer fields. Cached data
-  // is returned as-is so ordinary page loads cannot reset its verification timestamp.
-  await updateCache(normalizedPin, assessorData, treasurerDataToCache);
-
-  // Race guard: if a background Treasurer scrape finished and saved to the DB
-  // while fetchBuildingCharacteristics was in flight, backgroundScrapes no longer
-  // contains this PIN even though our earlier cachedData snapshot was empty.
-  // Re-read the cache before returning so we never falsely report 'failed'.
-  let latestCached = cachedData;
-  if (!hasUsableTreasurerData(finalTreasurer) && !backgroundScrapes.has(normalizedPin)) {
-    const freshRow = await db.select()
-      .from(propertyTaxCache)
-      .where(eq(propertyTaxCache.pin, normalizedPin))
-      .limit(1);
-    const freshTreasurer = getCachedTreasurerData(freshRow[0]);
-    if (hasUsableTreasurerData(freshTreasurer)) {
-      latestCached = freshRow[0];
-      finalTreasurer = {
-        ...freshTreasurer,
-        paymentStatus: derivePaymentStatus(
-          freshTreasurer.taxYears,
-          freshTreasurer.soldTaxYears == null && freshTreasurer.paymentStatus === 'sold',
-        ),
-      };
-      isStaleResult = false;
-    }
-  }
+  // Ask whether the lookup is running before reading the bill, so a lookup that ends
+  // in between is still seen as running and the page asks once more.
+  const pending = await lookupState(normalizedPin) === 'running';
+  cachedData = await readRow();
+  const finalTreasurer = savedBill(cachedData);
 
   let apartmentsDisplay = assessorData.apartments;
   if (assessorData.isMultiCard && assessorData.numCards > 1) {
@@ -734,19 +652,17 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     taxYearMostRecent: assessorData.taxYear,
     treasurerBillUrl,
     fetchedAt: now.toISOString(),
-    isStale: isStaleResult || backgroundScrapes.has(normalizedPin),
+    isStale: pending,
     source: finalTreasurer ? 'cook_county_treasurer' : 'cook_county_assessor',
-    treasurerLookupStatus: backgroundScrapes.has(normalizedPin) ? 'pending'
-      : hasUsableTreasurerData(finalTreasurer) ? 'ready' : 'failed',
+    treasurerLookupStatus: pending ? 'pending' : hasUsableTreasurerData(finalTreasurer) ? 'ready' : 'failed',
+    ...(facts ? {} : { buildingFactsPending: true }),
     assessorUrl,
     // Treasurer data
     totalAnnualTaxAmount: finalTreasurer?.totalAnnualTaxAmount ?? null,
-    paymentStatus: finalTreasurer?.paymentStatus ?? (backgroundScrapes.has(normalizedPin) ? null : 'unknown'),
+    paymentStatus: finalTreasurer?.paymentStatus ?? (pending ? null : 'unknown'),
     taxYears: finalTreasurer?.taxYears ?? [],
     soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
-    treasurerScrapedAt: latestCached?.treasurerScrapedAt
-      ? latestCached.treasurerScrapedAt.toISOString()
-      : (needsTreasurerScrape && finalTreasurer ? now.toISOString() : null),
+    treasurerScrapedAt: cachedData?.treasurerScrapedAt?.toISOString() ?? null,
     // Assessor data
     landSquareFeet: assessorData.landSquareFeet,
     buildingSquareFeet: assessorData.buildingSquareFeet,
@@ -759,14 +675,15 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     stories: assessorData.stories,
     propertyClass: assessorData.propertyClass,
     mailingOwnerName: null,
-    taxMailing: mergeTaxMailing(latestCached?.taxMailingJson, finalTreasurer?.taxMailing),
+    taxMailing: finalTreasurer?.taxMailing ?? null,
     ...(coParcelPin ? { coParcelPin, coParcelAddress } : {}),
   };
 
-  // Only flag as "not found" when no co-parcel fallback saved us
-  if (!assessorData.success && !coParcelPin) {
-    baseResult.error = 'Property not found in assessor database. This may be a commercial property or the PIN may be invalid.';
-    baseResult.isStale = true;
+  if (facts && !assessorData.success && !coParcelPin) {
+    // A county outage is not proof that the property has no record.
+    baseResult.error = facts.answered
+      ? 'Property not found in assessor database. This may be a commercial property or the PIN may be invalid.'
+      : 'The county building records did not answer. This does not mean the property has no record.';
   }
 
   if (needsZeroTaxReview(baseResult)) {

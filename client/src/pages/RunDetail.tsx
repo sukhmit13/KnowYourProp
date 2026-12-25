@@ -4207,6 +4207,8 @@ export default function RunDetail() {
         ? "Prior exemption recorded" : "Exemption recorded"
     : propertyTaxData?.paymentStatus === "current"
     ? "Taxes current"
+    : propertyTaxData?.paymentStatus === "due"
+    ? "Balance due"
     : propertyTaxData?.paymentStatus === "delinquent"
       ? "Delinquent balance"
       : propertyTaxData?.paymentStatus === "sold"
@@ -4218,6 +4220,8 @@ export default function RunDetail() {
           : null;
   const propertyTaxTakeaway = pendingUnverifiedTaxBill
     ? "Retrieving the Treasurer bill. Assessor values are available while the bill lookup completes."
+    : propertyTaxData?.paymentStatus === "due"
+    ? "A balance is due on the latest bill. The county does not mark it delinquent."
     : propertyTaxData?.paymentStatus === "delinquent"
     ? "Delinquent balance reported — verify the payoff with the Treasurer before closing."
     : propertyTaxData?.paymentStatus === "sold"
@@ -9447,7 +9451,7 @@ export default function RunDetail() {
                           : "No complete two-installment year on record"}
                         {propertyTaxYears.some((year) => Number(year.year) > Number(lastCompleteTaxYear?.year ?? 0) && year.installment1 > 0 && !(year.installment2 > 0)) ? " · latest year part-billed" : ""}
                         {propertyTaxData?.paymentStatus === "current" ? " · paid/current" : ""}
-                        {propertyTaxData?.paymentStatus === "delinquent" ? " · balance due" : ""}
+                        {propertyTaxData?.paymentStatus === "delinquent" || propertyTaxData?.paymentStatus === "due" ? " · balance due" : ""}
                       </div>
                     </div>
                   </div>
@@ -9508,9 +9512,11 @@ export default function RunDetail() {
                         <span className={`kyp-tax-status ${propertyTaxData.paymentStatus ?? "unknown"}`}>
                           {propertyTaxData.paymentStatus === "current" ? "Paid and current" :
                             propertyTaxData.paymentStatus === "delinquent" ? "Delinquent balance" :
+                            propertyTaxData.paymentStatus === "due" ? "Balance due" :
                               propertyTaxData.paymentStatus === "sold" ? "Tax sale recorded" :
                                 propertyTaxData.paymentStatus === "unknown" ? "Status unverified" : "Status pending"}
                         </span>
+                        {propertyTaxYears.length > 0 && propertyTaxData.treasurerScrapedAt && <span className="kyp-tax-muted" data-testid="tax-bill-checked">Checked {new Date(propertyTaxData.treasurerScrapedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>}
                         {propertyTaxData.isStale && <span className="kyp-tax-muted">Refreshing the Treasurer record…</span>}
                       </div>
                       <TaxMailingDetails mailing={propertyTaxData.taxMailing} isRefreshing={propertyTaxData.isStale} />
@@ -9822,6 +9828,7 @@ export default function RunDetail() {
                       <div className={`kyp-tax-status ${coParcelTaxData.paymentStatus ?? "unknown"}`}>
                         {coParcelTaxData.paymentStatus === "current" ? "Paid and current" :
                           coParcelTaxData.paymentStatus === "delinquent" ? "Delinquent balance" :
+                          coParcelTaxData.paymentStatus === "due" ? "Balance due" :
                             coParcelTaxData.paymentStatus === "sold" ? "Tax sale recorded" :
                               coParcelTaxData.paymentStatus === "unknown" ? "Status unverified" : "Status pending"}
                       </div>

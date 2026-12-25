@@ -14,6 +14,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { storage } from './storage';
 import { getPropertyTax } from './propertyTax';
+import { latestFullBillYear } from '@shared/taxSaleStatus';
 import { resolvePinFromAddress } from './pinResolver';
 import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
@@ -432,8 +433,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </div>
     <h3 class="sub-h">Property Taxes</h3>
     <div class="grid3">
-      ${fact('Most recent bill', fmtMoney(t?.totalAnnualTaxAmount), t?.taxYearMostRecent ? `Tax year ${t.taxYearMostRecent}` : undefined)}
-      ${fact('Payment status', t?.paymentStatus ? t.paymentStatus.charAt(0).toUpperCase() + t.paymentStatus.slice(1) : '—')}
+      ${fact('Most recent bill', fmtMoney(t?.totalAnnualTaxAmount), latestFullBillYear(t?.taxYears) ? `Tax year ${latestFullBillYear(t?.taxYears)}` : undefined)}
+      ${fact('Payment status', t?.paymentStatus === 'due' ? 'Balance due' : t?.paymentStatus ? t.paymentStatus.charAt(0).toUpperCase() + t.paymentStatus.slice(1) : '—')}
       ${fact('Assessor record', t?.assessorUrl ? 'cookcountyassessor.com' : '—')}
     </div>
     <h3 class="sub-h">Tax bill mailing information · Cook County Treasurer</h3>

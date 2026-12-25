@@ -1,5 +1,34 @@
-import type { PropertyTaxResult } from "./schema";
+import type { PropertyTaxResult, TaxYearEntry } from "./schema";
 import { hasTaxBillEvidence } from "./countyRecordEvidence";
+
+const billed = (year: TaxYearEntry) => year.installment1 > 0 || year.installment2 > 0;
+
+/** The bill amount is the latest year with both installments, so this is its year. */
+export const latestFullBillYear = (years: TaxYearEntry[] | null | undefined): number | null =>
+  (years ?? []).filter(year => year.installment2 > 0).reduce<number | null>((latest, year) => Math.max(latest ?? 0, year.year), null);
+
+/**
+ * Bills go out about a month before they are due, so a balance on its own does not
+ * mean late. On the newest bill, an amount no larger than its last installment that
+ * the county does not mark delinquent is a balance due. Anything more, or any
+ * balance on an older year, is past due.
+ */
+export function isPastDue(year: TaxYearEntry, years: TaxYearEntry[]): boolean {
+  if (!(year.amountDue > 0) || !billed(year)) return false;
+  if (year.markedDelinquent) return true;
+  const newest = Math.max(...years.filter(billed).map(entry => entry.year));
+  return year.year < newest || year.amountDue > (year.installment2 || year.installment1) + 0.005;
+}
+
+export function derivePaymentStatus(
+  years: TaxYearEntry[], isSold = false, countyMarksDelinquent = false,
+): "current" | "due" | "delinquent" | "sold" | "unknown" {
+  if (isSold) return "sold";
+  if (countyMarksDelinquent || years.some(year => isPastDue(year, years))) return "delinquent";
+  const full = years.filter(year => year.installment2 > 0 && year.billed > 0);
+  if (years.some(year => billed(year) && year.amountDue > 0)) return "due";
+  return full.length && full.every(year => year.status === "paid" && year.amountDue === 0) ? "current" : "unknown";
+}
 
 /** Read the county's affirmative, parcel-specific warning, not sale navigation or eligibility text. */
 export function extractSoldTaxYears(bodyText: string): number[] {
@@ -21,7 +50,7 @@ export function extractSoldTaxYears(bodyText: string): number[] {
 export interface TaxStatusBadge {
   key: string;
   label: string;
-  tone: "delinquent" | "sold" | "current";
+  tone: "delinquent" | "sold" | "current" | "due";
   title: string;
 }
 
@@ -31,7 +60,7 @@ export function taxStatusBadges(
   if (!data) return [];
   const badges: TaxStatusBadge[] = [];
   const delinquentYears = Array.from(new Set(data.taxYears
-    .filter(year => year.installment2 > 0 && year.amountDue > 0)
+    .filter(year => isPastDue(year, data.taxYears))
     .map(year => year.year))).sort((a, b) => b - a);
   for (const year of delinquentYears) {
     badges.push({ key: `delinquent-${year}`, label: `Delinquent · TY${year}`, tone: "delinquent",
@@ -49,6 +78,10 @@ export function taxStatusBadges(
   if (!soldYears.length && data.paymentStatus === "sold" && data.soldTaxYears == null) {
     badges.push({ key: "sold-unverified", label: "Tax-sale details unverified", tone: "sold",
       title: "A legacy sale flag needs a new county lookup to establish the tax year." });
+  }
+  if (!badges.length && data.paymentStatus === "due") {
+    badges.push({ key: "due", label: "Balance Due", tone: "due",
+      title: "The latest bill has a balance. The county does not mark it delinquent." });
   }
   if (!badges.length && data.paymentStatus === "current" && hasTaxBillEvidence(data)) {
     badges.push({ key: "current", label: "Taxes Current", tone: "current",

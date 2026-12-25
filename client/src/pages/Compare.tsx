@@ -1547,7 +1547,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                               propertyTaxData.paymentStatus === 'sold' ? 'bg-red-700 text-white' :
                               'bg-[#faf9f6] text-muted-foreground border border-[#eae8e2]'
                             }`}>
-                              {propertyTaxData.paymentStatus === 'current' ? '✓' : propertyTaxData.paymentStatus === 'delinquent' ? '⚠' : propertyTaxData.paymentStatus === 'sold' ? '🚨' : '?'}
+                              {propertyTaxData.paymentStatus === 'current' ? '✓' : propertyTaxData.paymentStatus === 'delinquent' ? '⚠' : propertyTaxData.paymentStatus === 'sold' ? '🚨' : propertyTaxData.paymentStatus === 'due' ? 'Due' : '?'}
                             </span>
                           )}
                         </div>
