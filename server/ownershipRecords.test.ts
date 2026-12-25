@@ -18,7 +18,7 @@ const doc = (documentNumber: string, category: string, documentType: string, rec
   ({ documentNumber, category, documentType, recordedDate, grantor, grantee, ...extra }) as any;
 test("an old tax lien stays open and a judgment before a paid loan is not called released", () => {
   const r = deriveResult("17071170240000", [
-    doc("1000000001", "lien", "FEDERAL TAX LIEN", "01/05/2021", "OWNER", "IRS"),
+    doc("1000000001", "lien", "FEDERAL TAX LIEN", "01/05/2019", "OWNER", "IRS"),
     doc("1000000002", "lien", "JUDGMENT", "01/05/2020", "OWNER", "CREDITOR"),
     doc("1000000003", "mortgage", "MORTGAGE", "03/01/2020", "OWNER", "ALPHA BANK"),
     doc("1000000004", "release", "RELEASE", "03/01/2023", "OMEGA SERVICING", "OWNER", { releasesDocNumbers: ["1000000003"] }),

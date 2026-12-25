@@ -178,6 +178,7 @@ export function buildOwnershipFinancialTimeline(input: {
     const doc = String(claim.doc_number || claim.documentNumber || "");
     const status = claim.isReleased ? "Released / dismissed in the available records"
       : claim.isProbablyCleared ? claim.resolutionNote || "Historical — disposition requires verification"
+      : claim.resolutionNote ? claim.resolutionNote
       : facts.isProceeding ? "Filing recorded — court outcome not confirmed" : "No release found";
     events.push({
       key: `claim-${doc}`, kind: foreclosure ? "foreclosure" : "claim", ...dateInfo(claim.recordingDate || claim.recordedDate),

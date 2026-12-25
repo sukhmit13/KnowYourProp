@@ -2502,7 +2502,7 @@ export default function RunDetail() {
     const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null;
     const claims = mergePropertyClaims(lienData, snap, sales);
     const liens = { activeCount: countOpenPropertyLiens(lienData, snap, sales),
-      verifyCount: claims.filter(claim => !claim.isReleased && !isOpenClaim(claim)).length + fc.staleCount };
+      verifyCount: claims.filter(claim => !claim.isReleased && !isOpenClaim(claim)).length };
     return { lis, fc, liens, hasForeclosureActive: fc.activeCount > 0 };
   }, [lienData, pinLookupData?.saleHistory, derivedOwnerName, debtSnapRec]);
   const debtSnapAttemptedRef = useRef<string | null>(null);

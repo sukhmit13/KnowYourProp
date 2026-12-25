@@ -822,7 +822,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim" key={normalizedDocNumber(lien) || index}>
               <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
               <div className="xgrid">
-                <div className="xf"><span className="k">Status</span><span className="v">No release or dismissal matched — current enforceability not confirmed</span></div>
+                <div className="xf"><span className="k">Status</span><span className="v">{lien.resolutionNote || "No release or dismissal matched — current enforceability not confirmed"}</span></div>
               </div>
               <FilingFacts filing={lien} />
               <DocRef
@@ -850,7 +850,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                   <div id={`ownership-claim-${targetToken(documentNumber || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim cleared" key={`historical-${documentNumber || index}`}>
                     <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
                     <div className="xtags">
-                      <span className="kyp-mt cleared">{lien.isReleased ? "Released" : "Probably cleared"}</span>
+                      <span className="kyp-mt cleared">{lien.isReleased ? "Released" : "Likely cleared"}</span>
                       {lien.isProbablyCleared && !lien.isReleased && <span className="xtag att">No matching release — verify</span>}
                     </div>
                     <div className="xgrid">

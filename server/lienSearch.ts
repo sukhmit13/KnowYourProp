@@ -157,7 +157,8 @@ export function deriveResult(pin: string, documents: LienDocument[], scrapedAt: 
     const filedOn = parseRecordedDate(filing.recordedDate);
     if (!filedOn) continue;
     const pastLimit = filing.category === 'lien' ? lienPastTimeLimit(filing.documentType, filing.recordedDate, now) : null;
-    const laterPaidLoan = mortgages.some(m => {
+    // Tax liens stay attached to the property until released, whatever is recorded later.
+    const laterPaidLoan = !/tax/i.test(filing.documentType || '') && mortgages.some(m => {
       const loanDate = m.documentNumber && releasedDocNumbers.has(m.documentNumber) ? parseRecordedDate(m.recordedDate) : null;
       return loanDate !== null && loanDate > filedOn;
     });
