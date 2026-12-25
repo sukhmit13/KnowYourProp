@@ -88,7 +88,7 @@ export interface IStorage {
   toggleFavoriteRun(id: number): Promise<Run | undefined>;
   updateRunProjectType(id: number, projectType: string | null): Promise<Run | undefined>;
   updateRunLabel(id: number, label: string | null): Promise<Run | undefined>;
-  findRecentListingSnapshotForAddress(userId: string, address: string, excludeRunId: number, maxAgeMs: number): Promise<any | null>;
+  findRecentListingSnapshotForAddress(address: string, excludeRunId: number, maxAgeMs: number): Promise<any | null>;
   updateRunFunnelAnswers(id: number, data: FunnelAnswersData): Promise<Run | undefined>;
   updateRunManualProperty(id: number, data: Partial<ManualPropertyData>): Promise<Run | undefined>;
   updateRunReportContext(id: number, data: ReportContextData): Promise<Run | undefined>;
@@ -221,18 +221,14 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
-  async findRecentListingSnapshotForAddress(userId: string, address: string, excludeRunId: number, maxAgeMs: number): Promise<any | null> {
-    const rows = await db.select({ id: runs.id, listingSnapshot: runs.listingSnapshot })
+  /** The newest lookup of this address by anyone: only the public listing facts are returned, never whose report it was. */
+  async findRecentListingSnapshotForAddress(address: string, excludeRunId: number, maxAgeMs: number): Promise<any | null> {
+    const rows = await db.select({ snapshot: runs.listingSnapshot })
       .from(runs)
-      .where(sql`LOWER(${runs.userId}) = ${userId.toLowerCase()} AND LOWER(${runs.address}) = ${address.toLowerCase()} AND ${runs.id} <> ${excludeRunId} AND ${runs.listingSnapshot} IS NOT NULL`)
-      .orderBy(desc(runs.createdAt));
-    const now = Date.now();
-    for (const row of rows) {
-      const snap = row.listingSnapshot as any;
-      const checkedAt = snap?.checkedAt ? new Date(snap.checkedAt).getTime() : NaN;
-      if (!isNaN(checkedAt) && now - checkedAt < maxAgeMs) return snap;
-    }
-    return null;
+      .where(sql`LOWER(TRIM(${runs.address})) = ${address.trim().toLowerCase()} AND ${runs.id} <> ${excludeRunId} AND ${runs.listingSnapshot} IS NOT NULL`);
+    const checked = (snapshot: any) => Date.parse(snapshot?.checkedAt ?? "") || 0;
+    const newest = rows.map((row) => row.snapshot).sort((x, y) => checked(y) - checked(x))[0];
+    return newest && Date.now() - checked(newest) < maxAgeMs ? newest : null;
   }
 
   async updateRunProjectType(id: number, projectType: string | null): Promise<Run | undefined> {

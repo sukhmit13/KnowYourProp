@@ -2301,3 +2301,7 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 /* Keep opened report sections from being scrolled to their end, and leave a little room above the heading. */
 .kyp-acc{overflow-anchor:none}
 .kyp-accrow{scroll-margin-top:12px}
+
+/* Market status under the report address: a state, so indigo or slate, never a verdict. */
+.kyp-market{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:13px;color:var(--kyp-ink2)}
+.kyp-market a{color:var(--kyp-indigo);font-weight:600;text-decoration:none}

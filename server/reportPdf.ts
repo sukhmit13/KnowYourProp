@@ -41,6 +41,7 @@ import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfter
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
 import { incentiveContext, localApi } from './reportInputs';
+import { marketStatus } from '../shared/marketStatus';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
 const __pdfDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -584,11 +585,12 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       hasArmLengthSaleAfterFinding: pdfArmLengthSale,
       hasPermittedWorkAfterFinding: false,
     });
-    sections.push({ title: 'Active Listing', html: (no) => `
+    const market = marketStatus(L, d.pinDetail?.saleHistory);
+    sections.push({ title: 'Listing Status', html: (no) => `
   <section class="chap">
-    <h2 class="sec-h"><span class="sec-no">${no}</span> Active Listing</h2>
+    <h2 class="sec-h"><span class="sec-no">${no}</span> Listing Status</h2>
     <div class="grid3">
-      ${fact('Status', L.statusLabel ?? L.status ?? '—')}
+      ${fact('Status', market?.label ?? '—', [market?.detail, L.checkedAt ? `Checked ${new Date(L.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ') || undefined)}
       ${fact('List price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : undefined)}
       ${fact('Source', L.sourceName ?? '—', L.listedDate ? `Listed ${L.listedDate}` : undefined)}
       ${L.soldPrice != null && (L.status === 'off_market' || L.status === 'pending') ? fact('Sold price', fmtMoney(L.soldPrice), L.soldDate ?? undefined) : ''}

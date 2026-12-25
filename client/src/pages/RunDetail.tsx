@@ -72,6 +72,7 @@ import { CountyRecordSection } from "@/components/report/CountyRecordSection";
 import { CountyLookupStatus } from "@/components/report/CountyLookupStatus";
 import { useReportCountyRecords } from "@/hooks/use-runs";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
+import { listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
@@ -1680,7 +1681,7 @@ export default function RunDetail() {
     runId: run?.id,
     enabled: isReportUnlocked && !isAuthLoading && !!authUser && !isStandaloneReport,
     fetched: listingSnapshotFetched,
-    hasSnapshot: !!listingSnapshot,
+    hasSnapshot: !!listingSnapshot && !listingNeedsRecheck(listingSnapshot),
     loadError: isListingSnapshotError,
     pending: generateListingSnapshot.isPending,
     lookupError: generateListingSnapshot.isError,
@@ -4269,6 +4270,7 @@ export default function RunDetail() {
     ["appeals", !!pinLookupData],
   ]);
   const listingChecking = generateListingSnapshot.isPending || (!listingSnapshotFetched && !isListingSnapshotError);
+  const market = marketStatus(listingSnapshot, pinLookupData?.saleHistory);
   const listingNeverChecked = !listingSnapshot && !isListingSnapshotError && !generateListingSnapshot.isError && !listingChecking;
   const listingStillChecking = listingChecking || listingNeverChecked;
   const listingCheckedDate = listingSnapshot?.checkedAt && !Number.isNaN(new Date(listingSnapshot.checkedAt).getTime())
@@ -4318,8 +4320,8 @@ export default function RunDetail() {
     "Listing check unavailable — try again."
   ) : listingSnapshot ? (
     <>
-      {listingSnapshot.listPrice != null ? `Asking $${listingSnapshot.listPrice.toLocaleString()}` : listingSnapshot.statusLabel}
-      {listingDom && (listingDom.tone === "orange" || listingDom.tone === "red") ? ` — ${listingSnapshot.daysOnMarket} days unsold` : ""}
+      {market?.state === 'for_sale' && listingSnapshot.listPrice != null ? `Asking $${listingSnapshot.listPrice.toLocaleString()}` : [market?.label, market?.detail].filter(Boolean).join(' · ')}
+      {market?.state.startsWith('for_') && listingDom && (listingDom.tone === "orange" || listingDom.tone === "red") ? ` — ${listingSnapshot.daysOnMarket} days unsold` : ""}
       {listingMaterialCheck
         ? `, ${listingClaimLabel(listingMaterialCheck.field)} ${listingMaterialCheck.result === "wrong" ? "conflicts with the public record" : "needs confirmation"}`
         : listingChecks.length > 0 && listingChecks.every((check) => check.result === "match")
@@ -4868,6 +4870,16 @@ export default function RunDetail() {
                       <ChevronDown className={cn("w-4 h-4 transition-transform duration-300", !mobileFactsCollapsed && "rotate-180")} />
                     </button>
                   </h1>
+                  {market && listingSnapshot && (
+                    <div className="kyp-market" data-testid="text-market-status">
+                      <span className={`kyp-pill ${market.state === 'sold' || market.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market.label}</span>
+                      <span>
+                        {market.detail && <>{market.detail} · </>}
+                        {market.sourceUrl && <><a href={market.sourceUrl} target="_blank" rel="noopener noreferrer">{market.sourceName || 'Listing source'}</a> · </>}
+                        {listingChecking ? 'checking again now' : `checked ${listingCheckedDate}`}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Button
@@ -5949,7 +5961,8 @@ export default function RunDetail() {
                       return (
                         <div>
                           <div className="kyp-lstat" data-testid="text-listing-currency">
-                            <span className="pill">{listingSnapshot.statusLabel}</span>
+                            <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market?.label}</span>
+                            {market?.detail && <span>{market.detail}</span>}
                             <span><b>Seller-side listing claims</b>{listingSnapshot.listedDate ? ` · listed ${listingSnapshot.listedDate}` : ''} · checked {checkedDate}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
                             <button type="button" className="rc no-print" onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">Re-check now</button>

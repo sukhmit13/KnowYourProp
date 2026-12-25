@@ -1,5 +1,6 @@
 import type { ReportRecord } from "./reportRecord";
-import { fetchListingSnapshot } from "./listingSnapshot";
+import { listingForAddress } from "./listingLookup";
+import { marketStatus } from "../shared/marketStatus";
 import { localApi } from "./reportInputs";
 import { getZoningHistory } from "./zoningHistory";
 import { getRentcastMarket, getRentcastRadius } from "./rentcast";
@@ -13,7 +14,6 @@ import { pool } from "./db";
 import { fetchAppealHistory, fetchExemptionHistory } from "./pinResolver";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
 
-const listingRequests = new Map<string, Promise<any>>();
 const failedListingAttempts = new Map<string, number>();
 
 /** Preserve previously verified unit identity through an outage, never through
@@ -48,20 +48,13 @@ export async function insightListing(run: any, refresh: boolean, save: (id: numb
   if (Date.now() - (failedListingAttempts.get(key) ?? 0) < 10 * 60 * 1000) {
     return { snapshot: null, error: "Listing lookup recently failed." };
   }
-  let request = listingRequests.get(key);
-  if (!request) {
-    request = fetchListingSnapshot(run.address);
-    listingRequests.set(key, request);
-  }
   try {
-    const snapshot = await request;
+    const snapshot = await listingForAddress(run.address, run.id);
     await save(run.id, snapshot);
     return { snapshot, error: null };
   } catch (error) {
     failedListingAttempts.set(key, Date.now());
     return { snapshot: null, error: "Current listing retrieval failed." };
-  } finally {
-    if (listingRequests.get(key) === request) listingRequests.delete(key);
   }
 }
 
@@ -147,6 +140,7 @@ export async function insightReportSources(input: {
     "\nPROPERTY PURCHASE SCOPE:\n" + JSON.stringify(policy),
     "\nSAVED QUESTIONNAIRE AND REFERRAL REQUESTS:\n" + JSON.stringify(questionnaireEvidence(run)),
     "\nSUBJECT LISTING SNAPSHOT (listing claims, not county facts):\n" + JSON.stringify({
+      marketStatus: marketStatus(snapshot, parcel?.saleHistory),
       snapshot: snapshot ?? null, refreshError: input.listingError ?? null,
       currentAskingPrice: !input.listingError && listingIsRecent && ["active", "pending"].includes(snapshot?.status) ? snapshot.listPrice : null,
       dateRule: listingIsRecent ? null : "This listing check is over a day old. State its checkedAt date with any price or status; do not call it current.",

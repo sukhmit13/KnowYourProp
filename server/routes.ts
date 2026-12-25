@@ -53,6 +53,7 @@ import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus"
 import { captureReportData, loadReportRecord } from "./reportRecord";
 import { shareAnswers } from "./sharedCache";
 import { incentiveContext } from "./reportInputs";
+import { marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
 import { getHmdaRankings } from "./hmdaRankings";
@@ -1658,10 +1659,8 @@ export async function registerRoutes(
   // GET returns the cached snapshot (or null); POST generates/refreshes it.
   // Both are owner-only: POST triggers a PAID Anthropic web-search call, so it is
   // additionally serialized per run (no concurrent duplicates) with a cooldown.
-  const listingSnapshotInFlight = new Set<string>();
   const listingSnapshotLastRun = new Map<number, number>();
   const LISTING_SNAPSHOT_COOLDOWN_MS = 60 * 1000;
-  const LISTING_SNAPSHOT_ADDRESS_CACHE_MS = 7 * 24 * 60 * 60 * 1000; // reuse same-address snapshots < 7 days old
 
   const loadOwnedRun = async (req: any, res: any): Promise<Run | null> => {
     const id = parseInt(req.params.id);
@@ -1760,47 +1759,21 @@ export async function registerRoutes(
   app.post('/api/runs/:id/listing-snapshot', async (req, res) => {
     const run = await loadOwnedRun(req, res);
     if (!run) return;
-    const address = ((run as any).facts)?.formattedAddress || run.address;
-    if (!address) return res.status(400).json({ message: 'Run has no address' });
+    if (!run.address) return res.status(400).json({ message: 'Run has no address' });
     const force = req.body?.force === true || req.query?.force === '1';
-    // In-flight lock is address-scoped (per user) so two runs of the same address can't
-    // both launch a paid lookup concurrently.
-    const addrKey = `${String((run as any).userId || '').toLowerCase()}|${run.address.toLowerCase()}`;
-    if (listingSnapshotInFlight.has(addrKey)) {
-      return res.status(409).json({ message: 'A listing lookup for this property is already running.' });
-    }
     const last = listingSnapshotLastRun.get(run.id);
-    if (last && Date.now() - last < LISTING_SNAPSHOT_COOLDOWN_MS) {
+    if (force && last && Date.now() - last < LISTING_SNAPSHOT_COOLDOWN_MS) {
       return res.status(429).json({ message: 'Please wait a minute before re-checking this listing.' });
     }
-    listingSnapshotInFlight.add(addrKey);
     try {
-      // Reuse a recent snapshot from another run of the same address (same user) — avoids
-      // paying for a duplicate lookup. A manual "Re-check" passes force to bypass.
-      // Checked inside the lock so a concurrent lookup's fresh result is seen.
-      if (!force) {
-        try {
-          const cached = await storage.findRecentListingSnapshotForAddress(
-            String((run as any).userId || ''), run.address, run.id, LISTING_SNAPSHOT_ADDRESS_CACHE_MS
-          );
-          if (cached) {
-            await storage.updateRunListingSnapshot(run.id, cached);
-            return res.json(cached);
-          }
-        } catch (e) {
-          console.error('[LISTING SNAPSHOT] Address-cache lookup failed (continuing to live fetch):', e);
-        }
-      }
-      const { fetchListingSnapshot } = await import('./listingSnapshot.js');
-      const snapshot = await fetchListingSnapshot(address);
+      const { listingForAddress } = await import('./listingLookup.js');
+      const snapshot = await listingForAddress(run.address, run.id, force);
       await storage.updateRunListingSnapshot(run.id, snapshot);
       listingSnapshotLastRun.set(run.id, Date.now());
       return res.json(snapshot);
     } catch (err) {
       console.error('[LISTING SNAPSHOT] Failed:', err);
       return res.status(502).json({ message: 'Listing lookup failed — please try again' });
-    } finally {
-      listingSnapshotInFlight.delete(addrKey);
     }
   });
 
@@ -3086,6 +3059,7 @@ export async function registerRoutes(
         const stored = await getPropertyContext(run.id);
         const savedSections = reportAssistantSections({
           "Saved property facts — all sections and subsections": stored,
+          "Market status (listing sites, not county records)": marketStatus(run.listingSnapshot),
           "Saved active listing — seller claims": run.listingSnapshot,
           "Saved listing details": run.listingData,
           "Saved insight report": run.insightReportContent,
