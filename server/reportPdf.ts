@@ -35,7 +35,6 @@ import { getNearbyNewConstruction } from './newConstruction';
 import { getVehicleOwnership, getSeniorsData, type VehicleOwnershipEntry, type SeniorsEntry } from './localDemographics';
 import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyHotels, findNearbyGasStations, findNearbyEvStations } from './ev-stations';
 import { getNearbyBusinessLicenses } from './businessLicenses';
-import { brandLogo, PRUNE_EMPTY_SCRIPT } from './reportPdfLayout';
 import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfterFinding } from './listingChecks';
 
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
@@ -139,7 +138,7 @@ function fmtPin(pin: string): string {
 }
 
 function titleCaseAddress(addr: string): string {
-  return addr.replace(/\w[^\s,]*/g, (w) =>
+  return addr.replace(/\w\S*/g, (w) =>
     /^(IL|USA|US|NE|NW|SE|SW|N|S|E|W)$/i.test(w) && w === w.toUpperCase()
       ? w.toUpperCase()
       : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(),
@@ -351,9 +350,9 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   // --- Cover ---
   const cover = `
   <section class="cover">
-    <div class="cov-brand"><span class="cov-mark">${brandLogo(30, true)}<b>KNOW YOUR PROPERTY</b></span><span class="cov-tag">CHICAGO / RESEARCH SERIES</span></div>
+    <div class="cov-brand"><span class="cov-mark">KnowYourProp</span><span class="cov-tag">Chicago Property Intelligence</span></div>
     <div class="cov-hero">
-      <div class="cov-kicker">PROPERTY INTELLIGENCE · CONSULTANT EDITION</div>
+      <div class="cov-kicker">PROPERTY REPORT</div>
       <h1 class="cov-addr">${esc(address)}</h1>
       <div class="cov-sub">${esc([d.communityArea, ward.ward ? `Ward ${ward.ward}` : null, d.zipCode ? `Chicago, IL ${d.zipCode}` : 'Chicago, IL'].filter(Boolean).join(' • '))}</div>
     </div>
@@ -363,7 +362,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${d.pin ? `<div><div class="cl">PARCEL (PIN)</div><div class="cv sm">${esc(fmtPin(d.pin))}</div></div>` : ''}
       ${opts.preparedFor ? `<div><div class="cl">PREPARED FOR</div><div class="cv sm">${esc(opts.preparedFor)}</div></div>` : ''}
     </div>
-    <div class="cov-foot">Compiled from Chicago &amp; Cook County public records • knowyourprop.com<br>Topics without data at the time of printing are left out; a missing topic does not mean nothing exists.</div>
+    <div class="cov-foot">Compiled from Chicago &amp; Cook County public records • knowyourprop.com</div>
   </section>`;
 
   // Sections are assembled as {title, html} so the TOC and numbering stay in sync.
@@ -412,7 +411,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Tax mailing address', t?.taxMailing?.addressLines?.join(', ') || 'Not returned by Cook County Treasurer')}
       ${fact('Mailing record checked', t?.taxMailing?.checkedAt ? new Date(t.taxMailing.checkedAt).toLocaleDateString('en-US') : 'Not available')}
     </div>
-    <p class="body-p" data-needs-grid>This is where the county sends the tax bill. It is not proof of legal ownership or occupancy and may differ from the property address.</p>
+    <p class="body-p">This is where the county sends the tax bill. It is not proof of legal ownership or occupancy and may differ from the property address.</p>
     ${t?.taxYears?.length ? `
     <table class="dt">
       <thead><tr><th>Tax year</th><th>Billed</th><th>Amount due</th></tr></thead>
@@ -465,7 +464,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       </div>
       <p class="body-p">${esc(`By type: single family ${NC.subject.byCategory.singleFamily} • multifamily ${NC.subject.byCategory.multifamily} • commercial ${NC.subject.byCategory.commercial}`)}</p>
       <p class="body-p">${NC.trend.suppressed ? esc(`12-month trend not shown: only ${NC.trend.current12Months + NC.trend.prior12Months} permits across both comparison windows.`) : esc(`Trailing 12 months: ${NC.trend.current12Months}; prior 12 months: ${NC.trend.prior12Months} (${NC.trend.changePct! > 0 ? '+' : ''}${NC.trend.changePct}%).`)}</p>
-      ${NC.permits.length ? `<table class="dt"><thead><tr><th>Address</th><th>Type</th><th>Issued</th><th>Distance</th><th>Units</th></tr></thead><tbody>${NC.permits.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.category)}</td><td>${esc(p.issueDate || '—')}</td><td>${p.distanceMiles.toFixed(2)} mi</td><td>${p.units ?? '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="body-p">No qualifying new-construction permits were found within one mile.</p>'}
+      ${NC.permits.length ? `<table class="dt"><thead><tr><th>Address</th><th>Type</th><th>Issued</th><th>Distance</th><th>Units</th></tr></thead><tbody>${NC.permits.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.category)}</td><td>${esc(p.issueDate || '—')}</td><td>${p.distanceMiles.toFixed(2)} mi</td><td>${p.units ?? '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="unavail">No qualifying new-construction permits were found within one mile.</p>'}
       <p class="fn">Source: Chicago Building Permits. Accessory and temporary structures are excluded. “Likely still building” is not a verified construction-status claim.</p>
     ` : '<p class="unavail">New construction permit data unavailable.</p>'}
   </section>` });
@@ -503,26 +502,26 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <table class="dt">
       <thead><tr><th>Project</th><th>Address</th><th>Units</th><th>Status</th><th>Date</th></tr></thead>
       <tbody>${d.developments.slice(0, 8).map((dev) => `<tr><td class="wrap">${esc(dev.title.slice(0, 80))}</td><td>${esc(dev.address ?? '—')}</td><td>${dev.units ?? '—'}</td><td>${esc(dev.status)}</td><td>${esc(dev.publishDate?.slice(0, 10) ?? '—')}</td></tr>`).join('')}</tbody>
-    </table>` : d.developments ? '<p class="body-p">No tracked upcoming developments in this ward.</p>' : ''}
+    </table>` : '<p class="unavail">No tracked upcoming developments in this ward.</p>'}
   </section>` });
 
   // --- Zoning & ward ---
   sections.push({ title: 'Zoning & Ward', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Zoning &amp; Ward</h2>
-    ${d.zoning ? `<div class="z-hero">
-      <div class="z-code">${esc(d.zoning)}</div>
+    <div class="z-hero">
+      <div class="z-code">${esc(d.zoning ?? '—')}</div>
       <div class="z-name">
-        ${d.zoningName ? `<div class="z-title">${esc(d.zoningName)}</div>` : ''}
+        <div class="z-title">${esc(d.zoningName ?? 'Zoning unavailable')}</div>
         ${d.zoningDescription ? `<div class="z-desc">${esc(d.zoningDescription)}</div>` : ''}
       </div>
-    </div>` : ''}
+    </div>
     <div class="grid3">
       ${fact('Ward', ward.ward ? `Ward ${ward.ward}` : '—')}
       ${fact('Alderman', ward.alderman ?? '—', ward.aldermanPhone ?? undefined)}
       ${fact('Community area', d.communityArea ?? '—')}
-      ${fact('TIF district', d.tifName ?? (d.lat != null ? 'Not in a TIF district' : '—'))}
-      ${fact('Opportunity Zone', d.lat != null ? (d.opportunityZone ? 'Yes' : 'No') : '—')}
+      ${fact('TIF district', d.tifName ?? 'Not in a TIF district')}
+      ${fact('Opportunity Zone', d.opportunityZone ? 'Yes' : 'No')}
       ${fact('Census tract', d.tractGeoid ?? '—')}
     </div>
     <div class="grid3">
@@ -719,7 +718,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
           if (winner) races.push(`${label}${yr}: ${winner}${pct ? ` ${pct}%` : ''}${turnout ? ` (turnout ${turnout}%)` : ''}`);
         }
       }
-      return races.length ? `<p class="body-p">${esc(races.join(' • '))}</p>` : '';
+      return races.length ? `<p class="body-p">${esc(races.join(' • '))}</p>` : '<p class="body-p">Election results for this community area are available on the web report.</p>';
     })() : '<p class="unavail">Election data unavailable.</p>'}
   </section>` });
 
@@ -801,9 +800,10 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   <section class="page-break toc">
     <h2 class="sec-h"><span class="sec-no">Contents</span></h2>
     <ol class="toc-list">
+      ${sections.map((s) => `<li><span>${esc(s.title)}</span></li>`).join('\n      ')}
     </ol>
   </section>`;
-  const sectionHtml = sections.map((s) => s.html('').replace('<section ', `<section data-title="${esc(s.title)}" `)).join('\n');
+  const sectionHtml = sections.map((s, i) => s.html(String(i + 1).padStart(2, '0'))).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -825,24 +825,22 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   section{page-break-inside:auto}
 
   /* Cover */
-  .cover{display:flex;flex-direction:column;height:9.75in;background:var(--navy);color:var(--paper);padding:.45in .45in .35in}
-  .cover .cl{color:#aeb9ff}.cover .cv{color:#fff}
-  .cov-brand{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e5e8ff45;padding-bottom:14px}
-  .cov-mark{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:9px;letter-spacing:.16em}
-  .cov-tag{font-family:var(--mono);font-size:8.5px;letter-spacing:.11em;color:#d9def7}
-  .cov-hero{margin-top:.75in}
-  .cov-kicker{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:#aeb9ff;margin-bottom:18px}
-  .cov-addr{font-family:var(--disp);font-weight:400;font-size:44px;line-height:1.02;letter-spacing:-.02em;margin-bottom:14px}
-  .cov-sub{font-size:13px;color:#d9def0}
-  .cov-map{width:100%;height:300px;object-fit:cover;margin-top:30px}
-  .cov-meta{display:flex;gap:44px;margin-top:26px;padding-top:16px;border-top:1px solid #e5e8ff40}
-  .cov-foot{margin-top:auto;font-size:9px;line-height:1.6;color:#c4cbea;border-top:1px solid #e5e8ff40;padding-top:10px}
+  .cover{display:flex;flex-direction:column;height:9.2in}
+  .cov-brand{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--navy);padding-bottom:10px}
+  .cov-mark{font-family:var(--disp);font-size:19px;color:var(--navy)}
+  .cov-tag{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:var(--muted)}
+  .cov-hero{background:var(--navy);border-bottom:3px solid var(--gold);border-radius:10px;color:#fff;padding:34px 34px 30px;margin-top:34px}
+  .cov-kicker{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.18em;color:#aab0d8;margin-bottom:10px}
+  .cov-addr{font-family:var(--disp);font-weight:400;font-size:37px;line-height:1.05;margin-bottom:10px}
+  .cov-sub{font-size:12px;color:#c9cde6}
+  .cov-map{width:100%;height:330px;object-fit:cover;border:1px solid var(--line);border-radius:10px;margin-top:16px}
+  .cov-meta{display:flex;gap:44px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+  .cov-foot{margin-top:auto;font-size:9px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
 
   /* Section headers */
-  .sec-h{font-family:var(--disp);font-weight:400;font-size:29px;letter-spacing:-.015em;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
-  .sec-no{display:block;font-family:var(--mono);font-size:9px;color:var(--indigo);letter-spacing:.11em;margin-bottom:6px}
-  .toc .sec-no{font-family:var(--disp);font-size:29px;color:var(--ink);letter-spacing:0}
-  .sub-h{font-family:var(--sans);font-size:12px;font-weight:700;color:var(--ink);border-top:1px solid var(--line);padding-top:12px;margin:18px 0 8px}
+  .sec-h{font-family:var(--disp);font-weight:400;font-size:23px;color:var(--ink);border-bottom:2px solid var(--navy);padding-bottom:8px;margin-bottom:16px;display:flex;align-items:baseline;gap:12px}
+  .sec-no{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--indigo);letter-spacing:.08em}
+  .sub-h{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin:16px 0 8px}
 
   /* TOC */
   .toc-list{list-style:none;counter-reset:toc;margin-top:6px}
@@ -861,15 +859,15 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
 
   /* Fact grids */
   .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:6px}
-  .cell{background:var(--indigo-soft);padding:10px 12px;page-break-inside:avoid}
+  .cell{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px 11px;page-break-inside:avoid}
   .cl{font-family:var(--mono);font-size:7.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:3px}
-  .cv{font-family:var(--disp);font-size:18px;line-height:1.15;color:var(--indigo)}
+  .cv{font-family:var(--disp);font-size:16px;line-height:1.15;color:var(--ink)}
   .cv.sm{font-size:13px}
   .cn{font-size:8.5px;color:var(--muted);margin-top:3px}
 
   /* Tables */
   .dt{width:100%;border-collapse:collapse;margin-top:8px;font-size:9.5px}
-  .dt th{font-family:var(--mono);font-size:8px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;border-bottom:1px solid var(--line);padding:5px 8px}
+  .dt th{font-family:var(--mono);font-size:8px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;border-bottom:1.5px solid var(--navy);padding:5px 8px}
   .dt td{border-bottom:1px solid var(--line);padding:5px 8px}
   .dt tr{page-break-inside:avoid}
 
@@ -902,7 +900,6 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   .rk{font-family:var(--mono);font-size:8.5px;color:var(--muted);width:18px}
   .wrap{word-break:break-word}
   .chap{margin-top:30px}
-  .toc + .chap{page-break-before:always;margin-top:0}
   .chap .sec-h{page-break-after:avoid}
   .sub-h{page-break-after:avoid}
   .fn{font-size:8.5px;color:var(--muted);margin-top:8px}
@@ -953,7 +950,6 @@ async function renderRunPdfNow(run: Run, ward: WardInfo, opts: { preparedFor?: s
     await page.setContent(html, { waitUntil: 'load', timeout: 45000 });
     // Give web fonts a beat to settle before rasterizing
     await page.evaluate(() => (document as any).fonts?.ready);
-    await page.evaluate(PRUNE_EMPTY_SCRIPT);
     // Scale the embedded insight page to fit ONE pdf page exactly. Stored
     // insight HTML varies by template generation (some run taller than the
     // nominal 1056px), so wait for the srcdoc frame, then measure the real
@@ -979,7 +975,7 @@ async function renderRunPdfNow(run: Run, ward: WardInfo, opts: { preparedFor?: s
       printBackground: true,
       displayHeaderFooter: true,
       margin: { top: '0.55in', bottom: '0.6in', left: '0.6in', right: '0.6in' },
-      headerTemplate: `<div style="width:100%;font-family:Helvetica,Arial,sans-serif;font-size:7px;color:#2b3a9e;padding:0 0.6in;display:flex;justify-content:space-between;align-items:center;"><span style="display:flex;align-items:center;gap:5px;letter-spacing:.11em;">${brandLogo(11)}KNOW YOUR PROPERTY / RESEARCH NOTE</span><span style="color:#8b8a84;">${esc(address)}</span></div>`,
+      headerTemplate: `<div style="width:100%;font-family:Helvetica,Arial,sans-serif;font-size:7px;color:#8b8a84;padding:0 0.6in;display:flex;justify-content:space-between;"><span>${esc(address)}</span><span>Property Report</span></div>`,
       footerTemplate: `<div style="width:100%;font-family:Helvetica,Arial,sans-serif;font-size:7px;color:#8b8a84;padding:0 0.6in;display:flex;justify-content:space-between;"><span>Generated by KnowYourProp • knowyourprop.com</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`,
     });
     return pdf;

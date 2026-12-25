@@ -57,8 +57,8 @@ import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatSta
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
 import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
-import { condoPurchasePolicy, validateInsightEditorialPolicy } from "./insightReportPolicy";
-import { applyShortened, overLengthFields, shortenPrompt } from "./insightReportRepair";
+import { condoPurchasePolicy, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
+import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPrompt } from "./insightReportRepair";
 import { cachedInsightParcel, insightListing, insightReportSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
 import type { ListingSnapshot } from "./listingSnapshot";
@@ -1273,8 +1273,11 @@ async function generateInsightReportContent(
   // Drafts often miss a layout or wording rule. Repair the draft in place —
   // shorten just the long text, or correct the one rejected point — instead of
   // generating the whole report again.
-  const MAX_REPAIRS = 3;
-  for (let repair = 0; ; repair++) {
+  // Shortening and correcting have separate budgets: a few stubborn sentences
+  // must not use up the chance to fix a wording rule afterwards.
+  let shortens = 0;
+  let corrections = 0;
+  for (;;) {
     try {
       let parsed: any;
       try {
@@ -1283,17 +1286,24 @@ async function generateInsightReportContent(
         throw new Error(`Insight report content was not valid JSON (${e?.message}) — not saving`);
       }
       const long = overLengthFields(parsed);
-      if (long.length && repair < MAX_REPAIRS) {
+      if (long.length && shortens < 4) {
+        shortens++;
         const reply = await ask(`shorten ${long.length} field(s)`, [{ role: 'user', content: shortenPrompt(long) }]);
         raw = JSON.stringify(applyShortened(parsed, long, parseJson(reply)));
         continue;
       }
-      const content = validateInsightReportContent(parsed);
-      validateInsightEditorialPolicy(content, editorialPolicy);
+      const content = validateInsightReportContent(dropUnflaggedTitleFindings(parsed));
+      validateInsightEditorialPolicy(content, editorialPolicy, { requiredOnly: corrections >= 2 });
       return { html: renderInsightReport(run.address, generationDate, content) };
     } catch (err: any) {
       console.error(`[insight-report] run ${runId} draft rejected: ${err?.message}`);
-      if (repair >= MAX_REPAIRS) throw err;
+      // Out of corrections: leave out the card that breaks a rule rather than
+      // lose the whole report, if at least four sound cards remain.
+      if (corrections >= 2) {
+        const salvaged = salvageInsightDraft(raw, editorialPolicy);
+        if (salvaged) return { html: renderInsightReport(run.address, generationDate, salvaged) };
+      }
+      if (++corrections > 2) throw err;
       raw = await ask('correction', [
         { role: 'user', content: assembledPrompt },
         { role: 'assistant', content: raw },

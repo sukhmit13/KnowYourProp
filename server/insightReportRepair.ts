@@ -21,7 +21,7 @@ export function overLengthFields(content: unknown, path = ""): LongField[] {
 }
 
 export function shortenPrompt(fields: LongField[]) {
-  const asks = fields.map(f => ({ path: f.path, target_characters: Math.floor(f.max * 0.8), text: f.text }));
+  const asks = fields.map(f => ({ path: f.path, target_characters: Math.floor(f.max * 0.7), text: f.text }));
   return "Shorten each text below to its target_characters or fewer. Keep every number, name, date and qualification "
     + "such as \"unconfirmed\" or \"listing claim\"; cut repetition and secondary detail instead. Add no new facts. "
     + "Return only a JSON object mapping each path to its new text.\n" + JSON.stringify(asks);
@@ -36,5 +36,14 @@ export function applyShortened(content: any, fields: LongField[], reply: Record<
     const last = keys.pop()!;
     keys.reduce((node, key) => node[key], content)[last] = next.trim();
   }
+  return content;
+}
+
+/** Title cards are exception-only, so with nothing flagged they are simply removed
+ * (as long as the report keeps its minimum of four findings). */
+export function dropUnflaggedTitleFindings(content: any) {
+  if (content?.metadata?.title_status?.flagged !== false || !Array.isArray(content.findings)) return content;
+  const kept = content.findings.filter((f: any) => !/\btitle\b|\bforeclosure\b|\bliens?\b/i.test(String(f?.title ?? "")));
+  if (kept.length >= 4) content.findings = kept;
   return content;
 }

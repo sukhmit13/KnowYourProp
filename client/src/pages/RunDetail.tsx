@@ -4607,19 +4607,6 @@ export default function RunDetail() {
         sections={PRINT_SECTIONS}
         onPrint={handlePrint}
         onPrintWithInsight={handlePrintWithInsight}
-        onPrintNow={run && isReportUnlocked && !isStandaloneReport ? async () => {
-          const token = localStorage.getItem("kyp_auth_token");
-          const res = await fetch(`/api/runs/${run.id}/pdf`, {
-            credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
-          if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || "Could not prepare the report.");
-          const url = URL.createObjectURL(await res.blob());
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "property-report.pdf";
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        } : undefined}
         insightEnabled={isReportUnlocked}
         projectType={selectedProjectType}
       />
