@@ -42,4 +42,7 @@ test("the title status waits for releases and documents, and a failed read ends 
   assert.equal(pending({ snapshotReadFailed: true }), false);
   assert.equal(pending({ lienData: { documents: [] } }), false);
   assert.equal(pending({ city: "philadelphia" }), false);
+  const owner = { ...docs, ownerLiensPending: true };
+  assert.equal(pending({ lienData: owner, snapshot: current }), true, "the owner-name search is part of the section");
+  assert.equal(pending({ lienData: { ...owner, ownerLienScrapedAt: "2026-11-01T00:00:00Z" }, snapshot: current }), false, "saved owner liens stay up");
 });

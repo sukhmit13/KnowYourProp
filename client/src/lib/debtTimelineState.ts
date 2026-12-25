@@ -21,13 +21,15 @@ export function debtTimelinePollInterval(
 export function titleDocumentsPending({ pin, city, lienData, snapshot, snapshotFetched, snapshotReadFailed, build }: {
   pin: string | null | undefined;
   city?: string | null;
-  lienData: { detailsPending?: boolean; documents?: unknown[]; scrapedAt?: string | null } | null | undefined;
+  lienData: { detailsPending?: boolean; ownerLiensPending?: boolean; ownerLienScrapedAt?: string | null; documents?: unknown[]; scrapedAt?: string | null } | null | undefined;
   snapshot: { snap?: any; updatedAt?: string | null } | null | undefined;
   snapshotFetched: boolean;
   snapshotReadFailed: boolean;
   build: "idle" | "pending" | "success" | "error";
 }): boolean {
   if (lienData?.detailsPending) return true;
+  // The owner's own liens are part of the section. Saved ones stay up while they are refreshed.
+  if (lienData?.ownerLiensPending && !lienData.ownerLienScrapedAt) return true;
   if ((pin ?? "").replace(/\D/g, "").length !== 14 || city === "philadelphia" || !lienData?.documents?.length) return false;
   if (snapshotReadFailed) return false;
   if (!snapshotFetched) return true;

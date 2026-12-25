@@ -5965,6 +5965,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const signedIn = !!(await recorderUser(req));
       if (!signedIn && refresh === true) return res.status(401).json({ message: 'Sign in to refresh Recorder records.' });
       const result = await getLienData(pin, { forceRefresh: refresh === true, ownerName: cleanOwnerName, cacheOnly: !signedIn });
+      // The list is in but the detail pages are still being opened: read the documents meanwhile.
+      if (signedIn && result.detailsPending && result.documents.length) {
+        void import('./debtSnapshot').then(m => m.prepareRecordedDocuments(normalizedPin))
+          .catch(error => console.error('[debtSnapshot] Could not read documents ahead:', error.message));
+      }
       res.json(result);
     } catch (err) {
       console.error('Lien search error:', err);

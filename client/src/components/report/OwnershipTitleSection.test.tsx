@@ -108,4 +108,9 @@ assert.match(waiting([]), /Looking up this property at the County Recorder/);
 const partial = waiting([{ documentNumber: "1", detailStatus: "complete" }, { documentNumber: "2", detailStatus: "pending" }]);
 assert.match(partial, /2 documents found, 1 checked so far/);
 assert.doesNotMatch(partial, /kyp-subhead|Early Owner|Potential liens|No open/, "nothing partial is shown while documents are being read");
+const unread = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><SectionNumberContext.Provider value={7}>
+  <OwnershipTitleSection pinLookupData={{ pin: subject }} lienData={{ pin: subject, searchVerified: true, detailsUnavailable: true,
+    documents: [{ documentNumber: "1", documentType: "RELEASE", category: "release", detailStatus: "unavailable" }] }} />
+</SectionNumberContext.Provider></QueryClientProvider>);
+assert.match(unread, /1 recorded document page could not be opened. A release may be missing/);
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");

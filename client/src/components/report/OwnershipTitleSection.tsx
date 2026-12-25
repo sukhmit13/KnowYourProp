@@ -606,7 +606,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
           <b>Still reading recorded documents.</b>{" "}
           {!found ? "Looking up this property at the County Recorder."
             : unread ? `${found} document${found === 1 ? "" : "s"} found, ${found - unread} checked so far.`
-            : `${found} document${found === 1 ? "" : "s"} found. Reading the loan and lien terms.`}{" "}
+            : `${found} document${found === 1 ? "" : "s"} found. Reading the loan and lien terms and checking the owner’s name.`}{" "}
           Ownership, loans, liens and the timeline appear together when this is done.
         </div>
       </div>
@@ -826,6 +826,12 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         <span className="rule" />
       </KypSubhead>
       <div>
+      {titleKnown && lienData?.detailsUnavailable && (
+        <div className="kyp-status-empty unknown" data-testid="ownership-unread-documents">
+          {(() => { const n = (lienData.documents ?? []).filter((doc: any) => doc.detailStatus === "unavailable").length;
+            return `${n} recorded document page${n === 1 ? "" : "s"} could not be opened. A release may be missing from this record.`; })()}
+        </div>
+      )}
       {!titleKnown ? (
         <div className="kyp-status-empty unknown" data-testid="ownership-title-unknown">
           <b>Title status is unavailable.</b>{" "}

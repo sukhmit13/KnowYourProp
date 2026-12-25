@@ -1,6 +1,7 @@
 import type { Browser, Page, chromium } from "playwright";
 
 interface RecorderBrowserOptions {
+  skipDirect?: boolean;
   url: string;
   pin?: string;
   ownerName?: string;

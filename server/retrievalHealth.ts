@@ -2,6 +2,7 @@ import { ReplitConnectors } from "@replit/connectors-sdk";
 import type { Readable } from "node:stream";
 import { pool } from "./db";
 import { ALERT_RECIPIENT } from "./loginAlerts";
+import { noteRecorderRoute } from "./recorderRoute";
 import { isRetrievalAttempt, updateMethodHealth, type RetrievalAttempt, type MethodHealth } from "./retrievalHealthPolicy";
 
 export async function sendRetrievalHealthEmail(subject: string, text: string, idempotencyKey?: string) {
@@ -26,6 +27,7 @@ export async function sendRetrievalHealthEmail(subject: string, text: string, id
 
 export async function recordRetrievalAttempt(event: RetrievalAttempt) {
   if (!isRetrievalAttempt(event)) return;
+  noteRecorderRoute(event);
   const now = new Date();
   const key = `${now.toISOString().slice(0, 10)}:${event.source}:${event.method}:${event.scope}`;
   const client = await pool.connect();

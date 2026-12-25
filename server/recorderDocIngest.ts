@@ -13,6 +13,7 @@ import { recorderDocCache, type LienDocument } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { getLienData } from "./lienSearch";
 import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./recorderBrowser.mjs";
+import { directRecorderResting } from "./recorderRoute";
 import { recordRetrievalAttempt } from "./retrievalHealth";
 import { groundedJudgmentDetails, needsJudgmentDetails, type JudgmentDetails } from "@shared/judgmentDetails";
 import { groundedFilingDetails, isClaimRecord, needsFilingDetails, type RecorderFilingDetails } from "@shared/recorderFilingDetails";
@@ -257,7 +258,7 @@ export type RecorderIndexRow = Pick<LienDocument, "documentNumber" | "documentTy
  */
 export async function ingestDoc(indexRow: RecorderIndexRow, fetchBytes: () => Promise<Buffer>): Promise<ExtractedRecorderDoc> {
   const cached = await cacheGet(indexRow.documentNumber); // recorder docs are immutable — cache forever
-  if (cached && !needsJudgmentDetails(cached) && !needsFilingDetails(cached, indexRow)) return cached;
+  if (cached && !needsJudgmentDetails(cached) && !needsFilingDetails(cached, indexRow)) return withIndexAmount(cached, indexRow);
   const bytes = await fetchBytes();
   const { text, source } = await getDocText(bytes);
   const doc = await extractDoc({
@@ -267,12 +268,17 @@ export async function ingestDoc(indexRow: RecorderIndexRow, fetchBytes: () => Pr
     text,
     ocrSource: source,
   });
-  // Deterministic backfill: the recorder index carries the consideration figure
-  // even when the document body doesn't restate it (e.g. receiver's deeds).
-  if (doc.index_consideration_amount == null && typeof indexRow.amount === "number" && indexRow.amount > 0) {
-    doc.index_consideration_amount = indexRow.amount;
+  await cacheSet(indexRow.documentNumber, withIndexAmount(doc, indexRow));
+  return doc;
+}
+
+/** The Recorder's detail page carries the consideration figure even when the document
+ *  body doesn't restate it (e.g. receiver's deeds). A document read before that page was
+ *  opened is saved without it, so the figure is filled in again whenever a save is used. */
+export function withIndexAmount(doc: ExtractedRecorderDoc, row: RecorderIndexRow): ExtractedRecorderDoc {
+  if (doc.index_consideration_amount == null && typeof row.amount === "number" && row.amount > 0) {
+    doc.index_consideration_amount = row.amount;
   }
-  await cacheSet(indexRow.documentNumber, doc);
   return doc;
 }
 
@@ -305,6 +311,7 @@ export async function downloadParcelDocs(pin: string, docNumbers: Set<string>, o
   const listUrl = `https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=${pin}`;
   const session = await openRecorderBrowser(chromium, {
     scope: "document-session",
+    skipDirect: directRecorderResting(),
     observe: event => { void recordRetrievalAttempt(event).catch(() => console.error("[retrieval-health] Recorder document-session health could not be recorded.")); },
     url: listUrl, pin,
     log: (message: string) => console.log(`[docIngest] ${message}`),
@@ -438,7 +445,7 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
     // Keep useful historical extractions outside the read window. Within the
     // window, upgrade legacy judgments once to obtain their document details.
     const outsideWindow = cached && classifyIngest([row], opts?.windowStart ?? null, alwaysRead).read.length === 0;
-    if (cached && ((!needsJudgmentDetails(cached) && !needsFilingDetails(cached, row)) || outsideWindow)) results.push(cached);
+    if (cached && ((!needsJudgmentDetails(cached) && !needsFilingDetails(cached, row)) || outsideWindow)) results.push(withIndexAmount(cached, row));
     else uncached.push(row);
   }
   // Read-window split applies only to uncached docs. Stubs are NEVER written

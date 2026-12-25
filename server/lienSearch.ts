@@ -15,6 +15,7 @@ import { createRecorderProgressReader, settleRecorderCheckpoint, settleRecorderD
 import { LookupBusy, lookupState, startLookup } from './countyLookups';
 
 const CACHE_DURATION_DAYS = 30;
+import { directRecorderResting } from "./recorderRoute";
 const recorderJobs = createRecorderJobBudget();
 
 const workspaceBrowsersPath = path.join(process.cwd(), 'playwright-browsers');
@@ -44,7 +45,9 @@ function isCacheStale(cachedData: any): boolean {
   if (cachedData.documentsJson?.some?.((doc: LienDocument) => doc.detailStatus === "pending")) return true;
   if (!cachedData.ownerName && new Date(cachedData.scrapedAt).getTime() < Date.parse(RECORDER_ACCESS_REPAIR_BEFORE)) return true;
   const scraped = new Date(cachedData.scrapedAt);
-  const staleAfter = new Date(Date.now() - CACHE_DURATION_DAYS * 24 * 60 * 60 * 1000);
+  // A document whose page would not open may be the release that clears a lien: try again the next day.
+  const unread = cachedData.documentsJson?.some?.((doc: LienDocument) => doc.detailStatus === "unavailable");
+  const staleAfter = new Date(Date.now() - (unread ? 1 : CACHE_DURATION_DAYS) * 24 * 60 * 60 * 1000);
   return scraped < staleAfter;
 }
 
@@ -405,7 +408,7 @@ async function runScraper(pin: string): Promise<RecorderScrape | null> {
 
     console.log(`[lienSearch] Spawning recorder scraper for PIN ${normalizedPin}`);
     const child = spawn('node', [scraperPath, normalizedPin], {
-      env: { ...process.env, ...playwrightEnv },
+      env: { ...process.env, ...playwrightEnv, ...(directRecorderResting() ? { RECORDER_SKIP_DIRECT: '1' } : {}) },
       timeout: 360000,
     });
 
@@ -513,7 +516,7 @@ async function runOwnerLienScraper(ownerName: string): Promise<{ ownerLiens: Lie
     const scraperPath = path.join(path.dirname(new URL(import.meta.url).pathname), 'recorder-name-scraper.mjs');
     console.log(`[lienSearch] Spawning owner lien scraper for: ${ownerName}`);
     const child = spawn('node', [scraperPath, ownerName], {
-      env: { ...process.env, ...playwrightEnv },
+      env: { ...process.env, ...playwrightEnv, ...(directRecorderResting() ? { RECORDER_SKIP_DIRECT: '1' } : {}) },
       timeout: 120000,
     });
     let stdout = '';

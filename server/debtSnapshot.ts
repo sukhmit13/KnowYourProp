@@ -15,6 +15,7 @@ import { db } from "./db";
 import { ingestParcel, type ExtractedRecorderDoc } from "./recorderDocIngest";
 import { debtReadWindowStart } from "./debtReadWindow";
 import { withRecorderReleaseEvidence } from "./debtIndexEvidence";
+import { lookupState, startLookup } from "./countyLookups";
 import { DEBT_RECONCILIATION_VERSION } from "@shared/debtSnapshotVersion";
 import { isClaimRecord } from "@shared/recorderFilingDetails";
 import { reconcile } from "./debtReconcile";
@@ -173,6 +174,49 @@ async function loadSalesSection(pin: string): Promise<SalesSectionRef | null> {
   }
 }
 
+const documentLookup = (pin: string) => `documents:${pin}`;
+const PREPARE_LIMIT = 2;
+const PREPARE_AGAIN_MS = 10 * 60_000;
+const preparedAt = new Map<string, number>();
+let preparing = 0;
+
+/**
+ * Reads the recorded documents while the Recorder lookup is still opening each document's
+ * page, instead of after it. The list of documents, which is all this needs, is complete
+ * from the start. Everything read is saved one document at a time, so the debt record is
+ * then built from saved reads. If this fails, the build reads what is missing itself.
+ */
+export async function prepareRecordedDocuments(pin: string, read: (pin: string) => Promise<unknown> = async p => {
+  const sales = await loadSalesSection(p);
+  return ingestParcel(p, { windowStart: debtReadWindowStart(sales?.most_recent_sale_date ?? null) });
+}): Promise<boolean> {
+  const normalizedPin = pin.replace(/\D/g, "");
+  const now = Date.now();
+  if (preparing >= PREPARE_LIMIT || now - (preparedAt.get(normalizedPin) ?? 0) < PREPARE_AGAIN_MS) return false;
+  preparedAt.forEach((at, key) => { if (now - at >= PREPARE_AGAIN_MS) preparedAt.delete(key); });
+  preparedAt.set(normalizedPin, now);
+  preparing++;
+  try {
+    const { started, finished } = await startLookup(documentLookup(normalizedPin), async () => {
+      await read(normalizedPin);
+      console.log(`[title-timing] ${normalizedPin}: documents read ahead in ${Math.round((Date.now() - now) / 1000)}s`);
+    });
+    void finished.finally(() => { preparing--; });
+    return started;
+  } catch (error) {
+    preparing--;
+    throw error;
+  }
+}
+
+/** Waits for documents already being read, on this server or another, so none is read twice. */
+export async function recordedDocumentsReady(pin: string, { everyMs = 1500, limitMs = 5 * 60_000 } = {}): Promise<void> {
+  const until = Date.now() + limitMs;
+  while (Date.now() < until && await lookupState(documentLookup(pin.replace(/\D/g, ""))) === "running") {
+    await new Promise(resolve => setTimeout(resolve, everyMs));
+  }
+}
+
 /** Build `snap` for a PIN: ingest (per-doc cached, immutable) → reconcile → resolve. */
 export async function buildDebtSnap(
   pin: string,
@@ -190,6 +234,7 @@ export async function buildDebtSnap(
   // stubs instead of download/OCR work. No genuine sale ⇒ null ⇒ full ingest.
   const salesSection = await loadSalesSection(normalizedPin);
   const windowStart = debtReadWindowStart(salesSection?.most_recent_sale_date ?? null);
+  await recordedDocumentsReady(normalizedPin);
   const extracted = await ingestParcel(normalizedPin, { windowStart });
   const lienData = await getLienData(normalizedPin); // cached — count of ALL indexed docs
   const docs = withRecorderReleaseEvidence(extracted, lienData);
@@ -444,8 +489,8 @@ function extractJson(s: string): any {
 }
 
 // ---------------------------------------------------------------------------
-/** Full pipeline: build snap, cache it, (re)generate the takeaway only when
- *  hash(snap) changed. Returns the persisted record. */
+/** Full pipeline: build snap and cache it. Returns the persisted record. The written
+ *  takeaway is not generated: no page shows it, and the section waited for it. */
 export async function refreshDebtSnapshot(
   pin: string,
   ctx?: {
@@ -455,19 +500,15 @@ export async function refreshDebtSnapshot(
   },
 ): Promise<DebtSnapshotRecord> {
   const normalizedPin = pin.replace(/\D/g, "");
+  const started = Date.now();
   const snap = await buildDebtSnap(normalizedPin, ctx);
   assertCollateralEvidence(snap, normalizedPin);
   const snapHash = hashSnap(snap);
   const cached = await getCachedDebtSnapshot(normalizedPin);
 
-  let { takeaway, takeawayHash, generatedAt } = reusableDebtTakeaway(cached, snapHash, snap.docs_total);
-  const needsGeneration = takeawayHash !== snapHash && snap.docs_total > 0;
-  if (needsGeneration) {
-    takeaway = await generateDebtTakeaway(snap); // null = fail-closed sentinel for this hash
-    takeawayHash = snapHash;
-    generatedAt = new Date().toISOString();
-  }
-  console.log(`[debtSnapshot] ${normalizedPin}: hash=${snapHash} regenerated=${needsGeneration} active=${snap.active.length} cleared=${snap.cleared_by_sale.length} foreclosure_active=${snap.foreclosure_active}`);
+  const { takeaway, takeawayHash, generatedAt } = reusableDebtTakeaway(cached, snapHash, snap.docs_total);
+  console.log(`[debtSnapshot] ${normalizedPin}: hash=${snapHash} active=${snap.active.length} cleared=${snap.cleared_by_sale.length} foreclosure_active=${snap.foreclosure_active}`);
+  console.log(`[title-timing] ${normalizedPin}: debt record built in ${Math.round((Date.now() - started) / 1000)}s`);
   const rec = { pin: normalizedPin, snap, snapHash, takeaway, takeawayHash, generatedAt };
   await saveRecord(rec);
   return { ...rec, updatedAt: new Date().toISOString() };

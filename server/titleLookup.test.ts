@@ -69,3 +69,39 @@ test("a shared report reads saved records without starting a lookup", { skip }, 
   assert.equal(result.detailsPending, false);
   assert.equal(await lookupState(id), "idle");
 });
+
+test("documents are read during the title lookup, once, and the debt record waits for them", { skip }, async () => {
+  const { prepareRecordedDocuments, recordedDocumentsReady } = await import("./debtSnapshot");
+  await clean();
+  let release!: () => void, reads = 0;
+  const read = () => { reads++; return new Promise<void>(resolve => { release = resolve; }); };
+  assert.equal(await prepareRecordedDocuments(pin, read), true);
+  assert.equal(await prepareRecordedDocuments(pin, read), false, "repeated page checks start nothing");
+  assert.equal(reads, 1);
+  let ready = false;
+  const waiting = recordedDocumentsReady(pin, { everyMs: 20 }).then(() => { ready = true; });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(ready, false);
+  release();
+  await waiting;
+  await recordedDocumentsReady("99999999990002"); // nothing running: no wait
+});
+
+test("a deed read before its detail page opened still gets the recorded amount", async () => {
+  const { withIndexAmount } = await import("./recorderDocIngest");
+  const deed = (amount: number | null) => ({ index_consideration_amount: amount }) as any;
+  const row = (amount: number) => ({ documentNumber: "1", documentType: "DEED", recordedDate: "", category: "deed", amount }) as any;
+  assert.equal(withIndexAmount(deed(null), row(0)).index_consideration_amount, null);
+  assert.equal(withIndexAmount(deed(null), row(475000)).index_consideration_amount, 475000);
+  assert.equal(withIndexAmount(deed(450000), row(475000)).index_consideration_amount, 450000);
+});
+
+test("a record with unread documents is looked up again the next day, a complete one is not", { skip }, async () => {
+  const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000);
+  for (const [detailStatus, isStale] of [["unavailable", true], ["complete", false]] as const) {
+    await clean();
+    await save(detailStatus);
+    await db.update(lienCache).set({ scrapedAt: twoDaysAgo }).where(eq(lienCache.pin, pin));
+    assert.equal((await getLienData(pin, { cacheOnly: true })).isStale, isStale);
+  }
+});

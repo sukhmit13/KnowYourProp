@@ -72,9 +72,14 @@ export async function openRecorderBrowser(chromium, options, dependencies = {}) 
   const load = dependencies.load || loadRecorderResults;
   let browser;
   const directStarted = Date.now();
-  try {
+  // Set by the server when direct access failed minutes ago (recorderRoute.ts).
+  const skipDirect = options.skipDirect ?? process.env.RECORDER_SKIP_DIRECT === "1";
+  if (skipDirect) log(`Direct ${label} access failed recently; using the connected hosted browser.`);
+  else try {
     browser = await chromium.launch(launchOptions(chromium));
-    const page = await browser.newPage();
+    // browser.newPage() makes a context that refuses more tabs, and documents are read in several.
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.setViewportSize({ width: 1280, height: 900 });
     const validation = await load(page, options);
     observe({ source, scope, method: "direct", outcome: "success", elapsedMs: Date.now() - directStarted });

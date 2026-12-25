@@ -7,7 +7,7 @@ import { createRecorderJobBudget } from "./recorderJobBudget";
 function fixture() {
   const events: string[] = [];
   const page = { setViewportSize: async () => {} };
-  const direct = { newPage: async () => page, close: async () => { events.push("direct-close"); } };
+  const direct = { newContext: async () => ({ newPage: async () => page }), close: async () => { events.push("direct-close"); } };
   const remote = {
     contexts: () => [{ newPage: async () => page }],
     close: async () => { events.push("remote-close"); },
