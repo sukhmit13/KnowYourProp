@@ -16,6 +16,8 @@ export interface PrintSection {
 }
 
 interface PrintSettingsDialogProps {
+  /** Downloads the formatted consultant report; absent when this viewer cannot. */
+  onPrintNow?: () => Promise<void>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sections: PrintSection[];
@@ -26,7 +28,7 @@ interface PrintSettingsDialogProps {
   projectType?: string | null;
 }
 
-export function PrintSettingsDialog({ open, onOpenChange, sections, onPrint, onPrintWithInsight, insightEnabled, projectType }: PrintSettingsDialogProps) {
+export function PrintSettingsDialog({ open, onOpenChange, sections, onPrint, onPrintWithInsight, insightEnabled, projectType, onPrintNow }: PrintSettingsDialogProps) {
   const [selectedSections, setSelectedSections] = useState<Set<string>>(new Set());
 
   const filteredSections = useMemo(() => {
@@ -103,6 +105,21 @@ export function PrintSettingsDialog({ open, onOpenChange, sections, onPrint, onP
     onOpenChange(false);
   };
 
+  const [preparing, setPreparing] = useState(false);
+  const [printError, setPrintError] = useState("");
+  const printNow = async () => {
+    setPreparing(true);
+    setPrintError("");
+    try {
+      await onPrintNow!();
+      onOpenChange(false);
+    } catch (error) {
+      setPrintError(error instanceof Error ? error.message : "Could not prepare the report.");
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   const selectedCount = selectedSections.size;
   const totalCount = filteredSections.length;
 
@@ -115,6 +132,17 @@ export function PrintSettingsDialog({ open, onOpenChange, sections, onPrint, onP
             Print / Save as PDF
           </DialogTitle>
         </DialogHeader>
+
+        {onPrintNow && (
+          <div className="border-b border-border pb-3">
+            <Button className="w-full" onClick={printNow} disabled={preparing} data-testid="button-print-now">
+              {preparing ? "Preparing your report…" : "Print right away"}
+            </Button>
+            <p className="mt-1.5 text-xs text-muted-foreground">A formatted consultant-style PDF of the whole property.</p>
+            {printError && <p className="mt-1 text-xs text-destructive" role="alert">{printError}</p>}
+            <p className="mt-3 text-sm font-medium">Or print chosen sections as they look on screen</p>
+          </div>
+        )}
 
         <div className="rounded-md bg-muted border border-border px-3 py-2 text-xs text-muted-foreground leading-relaxed">
           To save as PDF: click <span className="font-semibold text-foreground">Print / Save PDF</span> below, then in your browser's print dialog change the <span className="font-semibold text-foreground">Destination</span> to <span className="font-semibold text-foreground">"Save as PDF"</span>.

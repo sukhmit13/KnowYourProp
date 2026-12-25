@@ -1121,5 +1121,125 @@
       "status": "complete"
     },
     "ts": 1786646596660
+  },
+  "41.948_-87.687_daycare_center": {
+    "result": {
+      "places": [
+        {
+          "name": "The Goddard School of Chicago - Roscoe Village",
+          "address": "2500 W Bradley Pl Ste 1, Chicago, IL 60618, USA",
+          "rating": 4.9,
+          "reviewsCount": 89,
+          "distanceMiles": 0.3,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJQbMPb1vTD4gRpEIPZoSL_Ts",
+          "phone": null
+        },
+        {
+          "name": "Tiny Giants Early Learning Center North Center",
+          "address": "3911 N Western Ave, Chicago, IL 60618, USA",
+          "rating": 5,
+          "reviewsCount": 8,
+          "distanceMiles": 0.34,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJYw45cXLSD4gReHHpSyqEIDg",
+          "phone": null
+        },
+        {
+          "name": "Discover the World Daycare",
+          "address": "2127 W School St, Chicago, IL 60618, USA",
+          "rating": 5,
+          "reviewsCount": 3,
+          "distanceMiles": 0.53,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJg1Ip8V3SD4gRzZaBCEGDvR0",
+          "phone": null
+        },
+        {
+          "name": "Roscoe Village KinderCare",
+          "address": "3215 N Western Ave, Chicago, IL 60618, USA",
+          "rating": null,
+          "reviewsCount": null,
+          "distanceMiles": 0.53,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJIejP85LTD4gRBCtPPZ2jVVM",
+          "phone": null
+        },
+        {
+          "name": "Children's Lighthouse of Chicago - North Center Chicago",
+          "address": "2600 W Irving Park Rd, Chicago, IL 60618, USA",
+          "rating": 4.8,
+          "reviewsCount": 69,
+          "distanceMiles": 0.56,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJvdM6knTSD4gRXoCQwFVoZU8",
+          "phone": null
+        },
+        {
+          "name": "Kids' Work Chicago Riverview",
+          "address": "3429 N California Ave, Chicago, IL 60618, USA",
+          "rating": 4.8,
+          "reviewsCount": 130,
+          "distanceMiles": 0.61,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJG2hwFXfSD4gRMjnR__mfn4U",
+          "phone": null
+        },
+        {
+          "name": "Kidz Creative Corner",
+          "address": "3811 N Lincoln Ave, Chicago, IL 60613, USA",
+          "rating": 5,
+          "reviewsCount": 39,
+          "distanceMiles": 0.61,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJq1DDiEHSD4gRbZipegjrDHg",
+          "phone": null
+        },
+        {
+          "name": "Children's Creative Center",
+          "address": "2026-2028 W Belmont Ave, Chicago, IL 60618, USA",
+          "rating": 4.9,
+          "reviewsCount": 30,
+          "distanceMiles": 0.67,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJCVYzwmDSD4gRzgH-Pmo8IYc",
+          "phone": null
+        },
+        {
+          "name": "Newport Children's Academy Daycare",
+          "address": "1825 W Newport Ave, Chicago, IL 60657, USA",
+          "rating": 4.6,
+          "reviewsCount": 11,
+          "distanceMiles": 0.68,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJoRQ45VzSD4gRjwyHLpqKhOk",
+          "phone": null
+        },
+        {
+          "name": "Kidz Creative Corner on Western",
+          "address": "4259 N Western Ave, Chicago, IL 60618, USA",
+          "rating": 5,
+          "reviewsCount": 92,
+          "distanceMiles": 0.81,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJAQDwkQ3SD4gRfNCw8z8CVso",
+          "phone": null
+        },
+        {
+          "name": "Meaningful Milestones",
+          "address": "2930 N Campbell Ave, Chicago, IL 60618, USA",
+          "rating": 4.9,
+          "reviewsCount": 21,
+          "distanceMiles": 0.9,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJDe0Bat_TD4gRt3jVbk_rqLI",
+          "phone": null
+        },
+        {
+          "name": "Avondale Loving Care",
+          "address": "3420 N Elston Ave, Chicago, IL 60618, USA",
+          "rating": 5,
+          "reviewsCount": 26,
+          "distanceMiles": 0.92,
+          "url": "https://www.google.com/maps/place/?q=place_id:ChIJC6JKnbfND4gR_w1cdcqXN8Q",
+          "phone": null
+        }
+      ],
+      "count": 12,
+      "searchTerm": "daycare center",
+      "avgRating": 4.9,
+      "fetchedAt": "2026-12-25T01:32:44.911Z",
+      "status": "complete"
+    },
+    "ts": 1798162364911
   }
 }
