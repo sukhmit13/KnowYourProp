@@ -6,7 +6,7 @@ import { PlusCircle, History, Trash2, MapPin, Star, Filter, Scale, X, ChevronDow
 import { FunnelModal, type FunnelAnswers } from "@/components/FunnelModal";
 import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
-import { useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRun, useGeocodeLookup } from "@/hooks/use-runs";
+import { listingSnapshotAuthHeaders, useRuns, useDeleteRun, useDeleteAllRuns, useToggleFavorite, useCreateRun, useGeocodeLookup } from "@/hooks/use-runs";
 import { formatStreetAddress } from "@/lib/formatAddress";
 import { preserveAddressUnit } from "@shared/addressUnit";
 import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
@@ -197,7 +197,7 @@ export function Sidebar() {
           const fa = JSON.parse(funnelRaw);
           await fetch(`/api/runs/${run.id}/funnel-answers`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
             body: JSON.stringify({
               role: fa.role || null,
               transactionType: fa.transactionType || null,

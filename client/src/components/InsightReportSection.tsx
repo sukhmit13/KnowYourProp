@@ -28,6 +28,8 @@ interface ChecklistItem {
 
 interface Props {
   runId: number;
+  /** Report number for the owner, or the signed share key on a shared report. */
+  accessKey: number | string;
   canAccess: boolean;
   currentProjectType: string | null;
   projectTypeComplete: boolean;
@@ -54,12 +56,12 @@ function prioritizedSectionsFor(use: string | null): string {
 }
 
 export default function InsightReportSection(props: Props) {
-  const { runId, canAccess, currentProjectType } = props;
+  const { runId, accessKey, canAccess, currentProjectType } = props;
   const { toast } = useToast();
 
   // ---- saved report (same cache key as the standalone page) ----------------
   const { data: cached, isLoading: loadingCached } = useQuery<any, Error, { html: string; generatedAt: string | null; generatedForProjectType: string | null | undefined; mode: string | null } | undefined>({
-    queryKey: [`/api/runs/${runId}/insight-report`],
+    queryKey: [`/api/runs/${accessKey}/insight-report`],
     enabled: !!runId && canAccess,
     retry: false,
     select: (data: any) => {
@@ -77,9 +79,9 @@ export default function InsightReportSection(props: Props) {
   const [genMode, setGenMode] = useState<"tailored" | "as_is">("tailored");
 
   const generateMutation = useMutation({
-    mutationFn: async (mode: "tailored" | "as_is") => (await apiRequest("POST", `/api/runs/${runId}/insight-report/generate`, { mode })).json(),
+    mutationFn: async (mode: "tailored" | "as_is") => (await apiRequest("POST", `/api/runs/${accessKey}/insight-report/generate`, { mode })).json(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/runs/${runId}/insight-report`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/runs/${accessKey}/insight-report`] });
       setGenerating(false);
       setOpen(true); // State C auto-expands
       toast({ title: "Insight report ready" });
@@ -101,7 +103,7 @@ export default function InsightReportSection(props: Props) {
   // REAL progress — polls streamed finding completions while generating; also
   // checked once on mount so a still-running server generation resumes State B.
   const { data: progress } = useQuery<any>({
-    queryKey: [`/api/runs/${runId}/insight-report/progress`],
+    queryKey: [`/api/runs/${accessKey}/insight-report/progress`],
     enabled: !!runId && canAccess,
     refetchInterval: generating ? 2000 : false,
     retry: false,
@@ -115,7 +117,7 @@ export default function InsightReportSection(props: Props) {
     if (generating && !generateMutation.isPending && (progress?.status === "ready" || progress?.status === "error")) {
       setGenerating(false);
       if (progress.status === "ready") {
-        queryClient.invalidateQueries({ queryKey: [`/api/runs/${runId}/insight-report`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/runs/${accessKey}/insight-report`] });
         setOpen(true);
       }
     }
@@ -213,7 +215,7 @@ export default function InsightReportSection(props: Props) {
                   {!generating && cached?.html && (
                     <>
                       <button type="button" data-testid="button-insight-export" className="text-xs font-semibold inline-flex items-center gap-1.5 text-white" 
-                        onClick={() => window.open(`/api/runs/${runId}/insight-report/view`, "_blank")}>
+                        onClick={() => window.open(`/api/runs/${accessKey}/insight-report/view`, "_blank")}>
                         <Printer className="w-3 h-3" /> Export / Print PDF
                       </button>
                       <button type="button" data-testid="button-insight-regenerate" className="text-xs font-semibold inline-flex items-center gap-1.5 text-white" 

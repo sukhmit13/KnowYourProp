@@ -19,16 +19,18 @@ export default function InsightReport() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const isPublicRoute = !!publicParams?.id;
+  // Shared reports are reached with their signed key, never the bare number.
+  const accessKey = publicParams?.id ?? runId;
 
   const { data: privateRun } = useRun(isPublicRoute ? 0 : runId);
-  const { data: publicRun } = usePublicRun(isPublicRoute ? runId : 0);
+  const { data: publicRun } = usePublicRun(publicParams?.id ?? null);
   const run = privateRun || publicRun;
 
   const hasPurchased = !!(run as any)?.purchasedAt;
   const canAccess = isSubscriber || hasPurchased;
 
   const { data: cached, isLoading: loadingCached } = useQuery<any, Error, { html: string; generatedAt: string; generatedForProjectType: string | null | undefined } | undefined>({
-    queryKey: [`/api/runs/${runId}/insight-report`],
+    queryKey: [`/api/runs/${accessKey}/insight-report`],
     enabled: !!runId && canAccess,
     retry: false,
     select: (data: any) => {
@@ -62,14 +64,14 @@ export default function InsightReport() {
   }, [cached]);
 
   const generateMutation = useMutation({
-    mutationFn: async () => (await apiRequest("POST", `/api/runs/${runId}/insight-report/generate`)).json(),
+    mutationFn: async () => (await apiRequest("POST", `/api/runs/${accessKey}/insight-report/generate`)).json(),
     onSuccess: (data: any) => {
       const newHtml = data?.html || data?.content?.html;
       if (newHtml) setHtml(newHtml);
       setGeneratedAt(data?.generatedAt ?? null);
       setGeneratedFor(data?.generatedForProjectType ?? null);
       setReportMode(data?.mode ?? null);
-      queryClient.invalidateQueries({ queryKey: [`/api/runs/${runId}/insight-report`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/runs/${accessKey}/insight-report`] });
       toast({ title: "Insight report generated" });
     },
     onError: (err: any) => {
@@ -95,7 +97,7 @@ export default function InsightReport() {
   const isStaleProjectType = !!html && reportMode !== "as_is" && generatedFor !== undefined && generatedFor !== currentProjectType;
 
   const handleOpenFull = () => {
-    window.open(`/api/runs/${runId}/insight-report/view`, "_blank");
+    window.open(`/api/runs/${accessKey}/insight-report/view`, "_blank");
   };
 
   const isGenerating = generateMutation.isPending;
@@ -112,7 +114,7 @@ export default function InsightReport() {
           variant="ghost"
           size="sm"
           className="gap-2"
-          onClick={() => navigate(isPublicRoute ? `/report/${runId}` : `/run/${runId}`)}
+          onClick={() => navigate(isPublicRoute ? `/report/${accessKey}` : `/run/${runId}`)}
         >
           <ArrowLeft className="w-4 h-4" />
           <span className="hidden sm:inline">Back to Report</span>

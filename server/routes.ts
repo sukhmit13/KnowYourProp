@@ -19,6 +19,7 @@ import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess,
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea, resetGroceryCache } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
+import { buyerKeyFor, publicRunView, readReportKey, sharedKeyFor } from "./shareLinks";
 import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
 import { checkHubZoneEligibility } from "./hubzone";
 import { checkQctEligibility } from "./qct";
@@ -1336,12 +1337,26 @@ export async function registerRoutes(
   // === PUBLIC REPORT ACCESS (no auth required) ===
 
   app.get('/api/public/run/:runId', async (req, res) => {
-    const runId = parseInt(req.params.runId);
-    if (isNaN(runId)) return res.status(404).json({ message: 'Invalid ID' });
-    const run = await storage.getRun(runId);
+    const link = readReportKey(req.params.runId);
+    if (link?.expired) return res.status(410).json({ message: 'This shared link has expired. Ask the person who sent it for a new one.' });
+    const run = link ? await storage.getRun(link.runId) : undefined;
     if (!run) return res.status(404).json({ message: 'Report not found' });
     if (!run.purchasedAt) return res.status(403).json({ message: 'This report has not been purchased' });
-    res.json(run);
+    // insightAccess: the AI insight report stays with the owner or buyer, not everyone they share with.
+    res.json({
+      ...publicRunView(run),
+      insightAccess: link!.kind === 'buyer',
+      linkExpiresAt: link!.kind === 'shared' ? link!.expiresAt.toISOString() : null,
+    });
+  });
+
+  // The signed link the owner copies when sharing a report.
+  app.get('/api/runs/:id/share-link', async (req, res) => {
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
+    if (!owned.purchasedAt) return res.status(403).json({ message: 'Only individually purchased reports can be shared by link.' });
+    const { key, expiresAt } = sharedKeyFor(owned.id);
+    res.json({ path: `/report/${key}`, expiresAt: expiresAt.toISOString() });
   });
 
   // === RUNS ===
@@ -1470,10 +1485,9 @@ export async function registerRoutes(
 
   // Toggle favorite
   app.patch('/api/runs/:id/favorite', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-    
-    const run = await storage.toggleFavoriteRun(id);
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
+    const run = await storage.toggleFavoriteRun(owned.id);
     if (!run) return res.status(404).json({ message: "Run not found" });
     
     res.json(run);
@@ -1492,11 +1506,10 @@ export async function registerRoutes(
 
   // Update project use
   app.patch('/api/runs/:id/project-type', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-    
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
     const { projectType } = req.body;
-    const run = await storage.updateRunProjectType(id, projectType || null);
+    const run = await storage.updateRunProjectType(owned.id, projectType || null);
     if (!run) return res.status(404).json({ message: "Run not found" });
     
     res.json(run);
@@ -1504,11 +1517,10 @@ export async function registerRoutes(
 
   // Update all funnel answers (role, transactionType, projectType, freeformDescription)
   app.patch('/api/runs/:id/funnel-answers', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
     const { role, transactionType, projectType, freeformDescription, referralNeeds } = req.body;
-    const run = await storage.updateRunFunnelAnswers(id, {
+    const run = await storage.updateRunFunnelAnswers(owned.id, {
       role: role || null,
       transactionType: transactionType || null,
       projectType: projectType || null,
@@ -1533,15 +1545,10 @@ export async function registerRoutes(
   });
 
   app.patch('/api/runs/:id/report-context', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(404).json({ message: "Invalid ID" });
-
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).json({ message: "Run not found" });
-    if (!req.user || !req.isAuthenticated()) {
-      return res.status(401).json({ message: "You must be signed in to save report inputs." });
-    }
-    const isSubscriber = req.user.plan === 'subscriber';
+    const run = await loadOwnedRun(req, res);
+    if (!run) return;
+    const id = run.id;
+    const isSubscriber = req.user?.plan === 'subscriber';
     if (!run.purchasedAt && !isSubscriber) {
       return res.status(403).json({ message: "Only subscribers can re-run reports." });
     }
@@ -1562,10 +1569,9 @@ export async function registerRoutes(
 
   // GET /api/runs/:id/listing-data — Scrape and cache MLS listing details (units, rents)
   app.get('/api/runs/:id/listing-data', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ message: 'Invalid ID' });
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).json({ message: 'Run not found' });
+    const run = await loadOwnedOrSharedRun(req, res);
+    if (!run) return;
+    const id = run.id;
     // Only scrape if sourceListingUrl is an actual HTTP URL (not a plain address string)
     const isValidUrl = run.sourceListingUrl && /^https?:\/\//i.test(run.sourceListingUrl);
     if (!isValidUrl) return res.json(null);
@@ -1618,16 +1624,44 @@ export async function registerRoutes(
     return run;
   };
 
-  registerProfessionalRecordRoutes(app, async (req, res, publicView) => {
-    if (!publicView) return loadOwnedRun(req, res);
-    const id = Number(req.params.id);
-    if (!Number.isSafeInteger(id) || id <= 0) { res.status(404).json({ message: "Report not found" }); return null; }
-    const run = await storage.getRun(id);
+  // Same access boundary as /api/public/run/:runId: a signed link to a purchased report.
+  const loadSharedRun = async (req: any, res: any): Promise<Run | null> => {
+    const link = readReportKey(req.params.id);
+    if (link?.expired) { res.status(410).json({ message: "This shared link has expired" }); return null; }
+    const run = link ? await storage.getRun(link.runId) : undefined;
     if (!run) { res.status(404).json({ message: "Report not found" }); return null; }
-    // Same public access boundary as /api/public/run/:runId.
     if (!run.purchasedAt) { res.status(403).json({ message: "This report has not been purchased" }); return null; }
     return run;
-  });
+  };
+  const isLinkRequest = (req: any) => readReportKey(req.params.id) !== null;
+  const loadOwnedOrSharedRun = (req: any, res: any) =>
+    isLinkRequest(req) ? loadSharedRun(req, res) : loadOwnedRun(req, res);
+  // Insight reports: the owner (with a subscription or purchase), or the buyer's own link.
+  const loadInsightRun = async (req: any, res: any): Promise<Run | null> => {
+    if (readReportKey(req.params.id)?.kind === 'shared') {
+      res.status(403).json({ message: 'The insight report is not included in shared links', error: 'The insight report is not included in shared links' });
+      return null;
+    }
+    const run = await loadOwnedOrSharedRun(req, res);
+    if (!run) return null;
+    if (!run.purchasedAt && req.user?.plan !== 'subscriber') {
+      res.status(403).json({ message: 'Access requires a purchase or subscription', error: 'Access requires a purchase or subscription' });
+      return null;
+    }
+    return run;
+  };
+
+  // Maintenance endpoints are off unless ADMIN_EMAILS names the signed-in account.
+  const requireAdmin = async (req: any, res: any): Promise<boolean> => {
+    const email = (await getRequestUserEmail(req))?.toLowerCase();
+    const admins = (process.env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map(e => e.trim()).filter(Boolean);
+    if (email && admins.includes(email)) return true;
+    res.status(403).json({ message: 'Admin access required' });
+    return false;
+  };
+
+  registerProfessionalRecordRoutes(app, async (req, res, publicView) =>
+    publicView ? loadSharedRun(req, res) : loadOwnedRun(req, res));
 
   app.get('/api/runs/:id/listing-snapshot', async (req, res) => {
     const run = await loadOwnedRun(req, res);
@@ -6329,6 +6363,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.delete('/api/property-tax/cache', async (req, res) => {
+    if (!(await getRequestUserEmail(req))) return res.status(401).json({ message: 'Sign in to clear property tax records.' });
     try {
       const count = await storage.clearTaxCache();
       res.json({ cleared: count });
@@ -8162,6 +8197,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.post('/api/zba/clear-cache', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       clearCache();
       res.json({ success: true, message: "Cache cleared" });
@@ -9332,6 +9368,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.post('/api/zba-approvals/refresh', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       const { forceRefreshZbaCache } = await import('./zbaApprovals');
       console.log('[ZBA-APPROVALS] Manual refresh triggered');
@@ -10376,6 +10413,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const stripe = await getUncachableStripeClient();
       const session = await stripe.checkout.sessions.retrieve(req.params.sessionId);
 
+      if (session.mode === 'subscription') {
+        const { paidSubscriptionFrom } = await import('./subscriptionAccess');
+        const { activateSubscription } = await import('./auth');
+        const paid = await paidSubscriptionFrom(stripe, session.id);
+        if (paid) await activateSubscription(paid);
+      }
+
       // If this was a single-report purchase that succeeded, mark the run as purchased and email the link
       if (
         session.payment_status === 'paid' &&
@@ -10392,7 +10436,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           const reportAddress = session.metadata?.address || updatedRun?.address || '';
           const resendApiKey = process.env.RESEND_API_KEY;
           const host = `${req.protocol}://${req.get('host')}`;
-          const reportUrl = `${host}/report/${runId}`;
+          const reportUrl = `${host}/report/${buyerKeyFor(runId)}`;
           if (isFirstPurchase && resendApiKey && buyerEmail) {
             try {
               await fetch('https://api.resend.com/emails', {
@@ -10419,7 +10463,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
               console.error('Failed to send report email:', emailErr);
             }
           } else {
-            console.log(`[report] Link for run ${runId}: ${reportUrl}`);
+            console.log(`[report] No email sent for purchased run ${runId}`);
           }
         }
       }
@@ -10432,6 +10476,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         stripeSubscriptionId: typeof session.subscription === 'string' ? session.subscription : session.subscription?.id ?? null,
         metadata: session.metadata,
         runId: session.metadata?.runId ? Number(session.metadata.runId) : null,
+        shareKey: session.payment_status === 'paid' && session.metadata?.type === 'single_report' && Number(session.metadata?.runId)
+          ? buyerKeyFor(Number(session.metadata.runId)) : null,
         address: session.metadata?.address || null,
       });
     } catch (err: any) {
@@ -10485,17 +10531,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // GET — return cached insight report if present
   app.get('/api/runs/:id/insight-report', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: 'Invalid run ID' });
-
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).json({ error: 'Run not found' });
-
-    const isSubscriber = !!(req.user as any)?.plan && (req.user as any).plan === 'subscriber';
-    const hasPurchased = !!run.purchasedAt;
-    if (!isSubscriber && !hasPurchased) {
-      return res.status(403).json({ error: 'Access requires a purchase or subscription' });
-    }
+    const run = await loadInsightRun(req, res);
+    if (!run) return;
+    const id = run.id;
 
     const report = await storage.getInsightReport(id);
     if (!report) return res.status(404).json({ error: 'No insight report generated yet' });
@@ -10520,16 +10558,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   }
 
   app.post('/api/runs/:id/insight-report/generate', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: 'Invalid run ID' });
-
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).json({ error: 'Run not found' });
-
-    const isSubscriber = !!(req.user as any)?.plan && (req.user as any).plan === 'subscriber';
-    const hasPurchased = !!run.purchasedAt;
-    if (!isSubscriber && !hasPurchased) {
-      return res.status(403).json({ error: 'Access requires a purchase or subscription' });
+    const run = await loadInsightRun(req, res);
+    if (!run) return;
+    const id = run.id;
+    // A buyer without an account may create the first insight report from their
+    // link, but only the signed-in owner may regenerate it.
+    if (isLinkRequest(req) && await storage.getInsightReport(id)) {
+      return res.status(403).json({ error: 'Only the report owner can regenerate this report' });
     }
 
     // Populate the property memory context from already-cached sources before
@@ -10600,30 +10635,17 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // GET — live generation progress (real section-completion events, not a timer)
   app.get('/api/runs/:id/insight-report/progress', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: 'Invalid run ID' });
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).json({ error: 'Run not found' });
-    const isSubscriber = !!(req.user as any)?.plan && (req.user as any).plan === 'subscriber';
-    if (!isSubscriber && !run.purchasedAt) {
-      return res.status(403).json({ error: 'Access requires a purchase or subscription' });
-    }
+    const run = await loadInsightRun(req, res);
+    if (!run) return;
+    const id = run.id;
     res.json(insightProgress.get(id) ?? { status: 'idle' });
   });
 
   // GET — serve raw HTML for clean printing
   app.get('/api/runs/:id/insight-report/view', async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).send('Invalid run ID');
-
-    const run = await storage.getRun(id);
-    if (!run) return res.status(404).send('Run not found');
-
-    const isSubscriber = !!(req.user as any)?.plan && (req.user as any).plan === 'subscriber';
-    const hasPurchased = !!run.purchasedAt;
-    if (!isSubscriber && !hasPurchased) {
-      return res.status(403).send('Access requires a purchase or subscription');
-    }
+    const run = await loadInsightRun(req, res);
+    if (!run) return;
+    const id = run.id;
 
     const report = await storage.getInsightReport(id);
     if (!report) return res.status(404).send('No insight report generated yet');
@@ -10675,6 +10697,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // POST /api/admin/refresh-landmark-districts — re-download Landmark Districts KMZ and regenerate GeoJSON
   app.post('/api/admin/refresh-landmark-districts', async (req: Request, res: Response) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       console.log('[/api/admin/refresh-landmark-districts] Starting refresh...');
       const result = await refreshLandmarkDistrictsData();
@@ -10691,6 +10714,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // POST /api/admin/refresh-chrs — re-download CHRS KMZ and regenerate chicago_chrs.geojson
   app.post('/api/admin/refresh-chrs', async (req: Request, res: Response) => {
+    if (!(await requireAdmin(req, res))) return;
     try {
       console.log('[/api/admin/refresh-chrs] Starting CHRS data refresh...');
       const result = await refreshChrsData();
