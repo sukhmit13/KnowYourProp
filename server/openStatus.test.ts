@@ -6,20 +6,45 @@ import { buildResult } from "./google-places";
 const biz = (name: string) => ({ name, address: "100 N State St" });
 const listing = (name: string, businessStatus: string) => ({ name, address: "100 N State St, Chicago, IL", businessStatus });
 
-test("known listings are free, answers are kept, failures are unknown and retried", async () => {
-  let calls = 0;
-  const search = async (b: { name: string }) => {
-    calls++;
-    if (b.name === "Broken") throw new Error("down");
-    return b.name === "Gone" ? [listing("Gone", "CLOSED_PERMANENTLY")] : [];
+const listed = (id: string, name: string, status: string) => ({ id, ...listing(name, status) });
+function fakes(places: Record<string, ReturnType<typeof listed>>) {
+  const ids = new Map<string, string>(), calls = { search: 0, byId: 0 };
+  return {
+    ids, calls,
+    google: {
+      search: async (b: { name: string }) => {
+        calls.search++;
+        if (b.name.startsWith("Broken")) throw new Error("down");
+        return places[b.name] ? [places[b.name]] : [];
+      },
+      byId: async (id: string) => { calls.byId++; return Object.values(places).find((p) => p.id === id) ?? null; },
+    },
+    saved: { get: async (k: string) => ids.get(k), put: async (k: string, v: string) => void ids.set(k, v) },
   };
-  const kept = new Map<string, any>();
-  const saved = { get: async (k: string) => kept.get(k), put: async (k: string, v: any) => void kept.set(k, v) };
-  const run = () => lookupOpenStatuses([biz("Alpha"), biz("Gone"), biz("Missing"), biz("Broken")], 41.9, -87.6, [listing("Alpha", "OPERATIONAL")], search, saved);
-  assert.deepEqual(await run(), ["open", "closed", "not_found", "unknown"]);
-  assert.equal(calls, 3);
+}
+
+test("known listings are free, failures are unknown and retried, and only place IDs are saved", async () => {
+  const f = fakes({ Gone: listed("id-gone", "Gone", "CLOSED_PERMANENTLY"), Kept: listed("id-kept", "Kept", "OPERATIONAL") });
+  const run = () => lookupOpenStatuses([biz("Alpha"), biz("Gone"), biz("Missing"), biz("Broken"), biz("Kept")], 41.9, -87.6, [listing("Alpha", "OPERATIONAL")], f.google, f.saved);
+  assert.deepEqual(await run(), ["open", "closed", "not_found", "unknown", "open"]);
+  assert.equal(f.calls.search, 4);
+  assert.deepEqual(Array.from(f.ids.values()).sort(), ["id-gone", "id-kept"]);
   await run();
-  assert.equal(calls, 4, "only the failed lookup is tried again");
+  assert.equal(f.calls.search, 5, "only the failed lookup is tried again");
+});
+
+test("a saved place ID replaces the search, except when that listing is closed, retired or a different business", async () => {
+  const f = fakes({
+    Steady: listed("id-steady", "Steady", "OPERATIONAL"), Moved: listed("id-new", "Moved", "OPERATIONAL"),
+    Shut: listed("id-shut", "Shut", "CLOSED_PERMANENTLY"), Taken: listed("id-taken", "Taken", "OPERATIONAL"),
+    Other: listed("id-other", "Somebody Else", "OPERATIONAL"),
+  });
+  for (const [name, id] of [["steady", "id-steady"], ["moved", "id-retired"], ["shut", "id-shut"], ["taken", "id-other"]]) f.ids.set(`${name}|100 n state st`, id);
+  assert.deepEqual(await lookupOpenStatuses([biz("Steady"), biz("Moved"), biz("Shut"), biz("Taken")], 41.9, -87.6, [], f.google, f.saved),
+    ["open", "open", "closed", "open"]);
+  assert.deepEqual(f.calls, { search: 3, byId: 4 });
+  assert.equal(f.ids.get("moved|100 n state st"), "id-new");
+  assert.equal(f.ids.get("taken|100 n state st"), "id-taken");
 });
 
 test("permanently closed places are not competitors; a full page of results is marked as capped", () => {

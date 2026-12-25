@@ -26,7 +26,8 @@ const SECTIONS: Record<string, string> = {
   "/api/zoning": "Zoning rules",
   "/api/zoning/check-compatibility": "Zoning compatibility with the selected use",
   "/api/zba-approvals": "Zoning Board approvals",
-  "/api/zba/ward-summary": "Zoning Board activity in the ward",
+  "/api/zoning-cases/ward": "Who has filed zoning cases in the ward",
+  "/api/zoning-cases/similar": "Zoning Board decisions on the same kind of use",
   "/api/landmark-status": "Landmark and historic status",
   "/api/landmarks-designated/nearby": "Designated landmarks nearby",
   "/api/incentives": "Incentives: every program and its status",
@@ -85,6 +86,9 @@ const SECTIONS: Record<string, string> = {
   "/api/neighborhood-news": "Neighborhood news",
   "/api/corridor-news": "Corridor news",
 };
+/** Google does not allow this content to be stored. It is looked up live and never written to a report's record. */
+export const NEVER_STORED: ReadonlySet<string> = new Set(["/api/google-places", "/api/open-status"]);
+
 const MAX_BYTES = 3_000_000;
 const MAX_ENTRIES = 250;
 
@@ -175,6 +179,7 @@ function ensureTable(): Promise<unknown> {
 const logSaveError = (err: Error) => console.error("[reportRecord] Could not save:", err.message);
 
 async function save(runId: number, path: string, params: RecordParams, body: unknown, collected = new Date().toISOString()): Promise<void> {
+  if (NEVER_STORED.has(path.toLowerCase())) return;
   // Postgres JSON cannot hold NUL characters, which some scraped text contains.
   const json = JSON.stringify(body)?.replace(/\\u0000/g, "");
   if (!json || json.length > MAX_BYTES) return;

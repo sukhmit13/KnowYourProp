@@ -2,15 +2,16 @@
  * Competitive landscape via Google Places API (classic Text Search)
  *
  * Direct synchronous API call — results in ~200ms instead of 60-90s.
- * Cache: 7 days in the database, shared by everyone; empty answers are not kept.
+ * Google does not allow its names, ratings or statuses to be stored, so results are only
+ * held in memory for a few minutes, long enough for one report to reuse its own search.
  * Requires: GOOGLE_PLACES_API_KEY environment variable
  * Endpoint: https://maps.googleapis.com/maps/api/place/textsearch/json
  */
 
 import axios from 'axios';
-import { getShared, putShared } from './sharedCache';
 
-const CACHE_DAYS = 7;
+const HOLD_MS = 10 * 60_000;
+const held = new Map<string, { until: number; result: Promise<GooglePlacesResult> }>();
 const MAX_RADIUS_MILES = 1.0;
 const MAX_RADIUS_METERS = Math.round(MAX_RADIUS_MILES * 1609.34);
 
@@ -44,8 +45,7 @@ export interface GooglePlacesResult {
 
 function cacheKey(lat: number, lon: number, searchTerm: string): string {
   const slug = searchTerm.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 50);
-  // v2: entries saved before open/closed status was kept are not reused.
-  return `v2_${lat.toFixed(3)}_${lon.toFixed(3)}_${slug}`;
+  return `${lat.toFixed(3)}_${lon.toFixed(3)}_${slug}`;
 }
 
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -138,14 +138,19 @@ export async function fetchGooglePlacesData(
     throw new Error('Google Maps search is not configured');
   }
 
-  // Paid search: kept in the database so a restart or publish does not buy it again.
+  // One paid search serves every part of the report that asks for it within a few minutes.
+  const now = Date.now();
+  held.forEach((v, k) => { if (v.until <= now) held.delete(k); });
   const key = cacheKey(lat, lon, searchTerm);
-  const cached = (await getShared<GooglePlacesResult>('google-places', key, CACHE_DAYS))?.body;
-  if (cached) {
-    console.log(`[GPLACES] Cache hit for "${searchTerm}" (${cached.count} places)`);
-    return cached;
-  }
+  const recent = held.get(key);
+  if (recent) return recent.result;
+  const result = searchGoogle(lat, lon, searchTerm, apiKey);
+  held.set(key, { until: now + HOLD_MS, result });
+  result.catch(() => held.delete(key));
+  return result;
+}
 
+async function searchGoogle(lat: number, lon: number, searchTerm: string, apiKey: string): Promise<GooglePlacesResult> {
   try {
     console.log(`[GPLACES] Fetching "${searchTerm}" near ${lat.toFixed(4)},${lon.toFixed(4)}`);
     const resp = await axios.get(PLACES_TEXT_SEARCH_URL, {
@@ -165,10 +170,7 @@ export async function fetchGooglePlacesData(
 
     const items = results ?? [];
     console.log(`[GPLACES] Got ${items.length} results for "${searchTerm}"`);
-    const result = buildResult(items, lat, lon, searchTerm);
-    // An empty answer is not kept, so a brand-new business can show up on the next look.
-    if (result.count > 0) await putShared('google-places', key, result);
-    return result;
+    return buildResult(items, lat, lon, searchTerm);
   } catch (err: any) {
     const msg = err.response?.data?.error_message ?? err.message;
     console.error(`[GPLACES] API error: ${msg}`);
