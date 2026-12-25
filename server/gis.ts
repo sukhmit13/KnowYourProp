@@ -225,7 +225,6 @@ interface GeoConfig {
   zoning?: FeatureCollection<Polygon | MultiPolygon>;
   communityAreas?: FeatureCollection<Polygon | MultiPolygon>;
   wards?: FeatureCollection<Polygon | MultiPolygon>;
-  aduZones?: FeatureCollection<Polygon | MultiPolygon>;
 }
 
 let aldermenData: AldermenData = {};
@@ -293,7 +292,6 @@ export function initGIS() {
   geoData.zoning = loadGeoJSON('chicago_zoning.geojson');
   geoData.communityAreas = loadGeoJSON('chicago_community_areas.geojson');
   geoData.wards = loadGeoJSON('chicago_wards.geojson');
-  geoData.aduZones = loadGeoJSON('chicago_adu_zones.geojson');
   aldermenData = loadAldermenData();
 }
 
@@ -302,22 +300,20 @@ export function getAldermanForWard(ward: string): AldermanInfo | null {
   return aldermenData[ward] || null;
 }
 
-// In-memory cache for ADU RS zone lookups (keyed by "lat,lon")
 interface AduZoneResult {
   zone: string;
   display: string;
   limitations: string;
 }
-const aduZoneCache = new Map<string, AduZoneResult | null>();
-
 // Determine ADU eligibility based on zoning and location
 // Per Chicago Zoning Ordinance §17-7-0570:
 //   RT, RM, B, C1, C2 → eligible by zoning alone
 //   RS1, RS2, RS3     → query Chicago's live ADU Allowed RS Areas service
+// undefined means the City's service did not answer, which is not a no.
 const ADU_SERVICE_URL =
   'https://services7.arcgis.com/A03QrhyHnDaUmK0W/arcgis/rest/services/ADUAllowedRS2AA_view/FeatureServer/0/query';
 
-export async function lookupAduZoneByCoordinates(lat: number, lon: number, zoning?: string | null): Promise<AduZoneResult | null> {
+export async function lookupAduZoneByCoordinates(lat: number, lon: number, zoning?: string | null): Promise<AduZoneResult | null | undefined> {
   const zoningUpper = (zoning || '').toUpperCase();
 
   // RT, RM, any B, C1, or C2 → eligible by zoning alone (no API call needed)
@@ -329,51 +325,22 @@ export async function lookupAduZoneByCoordinates(lat: number, lon: number, zonin
   const isRS = /^RS-?[123]/.test(zoningUpper);
   if (!isRS) return null;
 
-  const cacheKey = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-  if (aduZoneCache.has(cacheKey)) return aduZoneCache.get(cacheKey)!;
-
   try {
     const params = new URLSearchParams({
-      geometry: `${lon},${lat}`,
-      geometryType: 'esriGeometryPoint',
-      inSR: '4326',
-      spatialRel: 'esriSpatialRelIntersects',
-      outFields: 'Zone,Display_Te,Text',
-      f: 'json',
+      geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects', outFields: 'Zone,Display_Te,Text', returnGeometry: 'false', f: 'json',
     });
     const res = await fetch(`${ADU_SERVICE_URL}?${params}`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`ADU service HTTP ${res.status}`);
     const data = await res.json() as {
       features?: Array<{ attributes: { Zone?: string; Display_Te?: string; Text?: string } }>;
     };
-    const attrs = data.features?.[0]?.attributes;
-    if (!attrs) {
-      aduZoneCache.set(cacheKey, null);
-      return null;
-    }
-    const result: AduZoneResult = {
-      zone: attrs.Zone || 'RS Area',
-      display: attrs.Display_Te || '',
-      limitations: attrs.Text || 'No Limitations',
-    };
-    aduZoneCache.set(cacheKey, result);
-    return result;
+    if (!Array.isArray(data.features)) throw new Error('ADU service sent an unexpected reply');
+    const attrs = data.features[0]?.attributes;
+    return attrs ? { zone: attrs.Zone || 'RS Area', display: attrs.Display_Te || '', limitations: attrs.Text || 'No Limitations' } : null;
   } catch (err: any) {
-    console.error('[ADU] Live lookup failed, falling back to local GeoJSON:', err.message);
-    // Fallback to local GeoJSON if the live API is unavailable
-    if (geoData.aduZones) {
-      const point = turf.point([lon, lat]);
-      for (const feature of geoData.aduZones.features) {
-        if (turf.booleanPointInPolygon(point, feature)) {
-          const zone = feature.properties?.area || 'RS Area';
-          const result: AduZoneResult = { zone, display: '', limitations: 'No Limitations' };
-          aduZoneCache.set(cacheKey, result);
-          return result;
-        }
-      }
-    }
-    aduZoneCache.set(cacheKey, null);
-    return null;
+    console.error('[ADU] Live lookup failed:', err.message);
+    return undefined;
   }
 }
 
@@ -415,6 +382,7 @@ export interface GISResult {
   aduZone: string | null;
   aduZoneDisplay: string | null;
   aduZoneLimitations: string | null;
+  aduCheck: { status: 'yes' | 'no' | 'unknown' };
   formattedAddress: string;
   city: 'chicago' | 'philadelphia';
 }
@@ -767,6 +735,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     aduZone: city === 'philadelphia' ? null : (aduZone?.zone || null),
     aduZoneDisplay: city === 'philadelphia' ? null : (aduZone?.display || null),
     aduZoneLimitations: city === 'philadelphia' ? null : (aduZone?.limitations || null),
+    aduCheck: { status: aduZone === undefined ? 'unknown' : aduZone ? 'yes' : 'no' },
     formattedAddress,
     city,
   };

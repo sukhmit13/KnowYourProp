@@ -3576,6 +3576,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           aduZone: cachedCity === 'philadelphia' ? null : (aduResult?.zone || null),
           aduZoneDisplay: cachedCity === 'philadelphia' ? null : (aduResult?.display || null),
           aduZoneLimitations: cachedCity === 'philadelphia' ? null : (aduResult?.limitations || null),
+          aduCheck: { status: aduResult === undefined ? 'unknown' : aduResult ? 'yes' : 'no' },
           neighborhood: cachedCity === 'philadelphia' ? null : neighborhood,
           formattedAddress: (() => {
             const raw = withoutAddressUnit(cached.address.toUpperCase()).replace(/,\s*(\d{5})/, ', $1');
@@ -4400,68 +4401,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     res.json({ groups });
   });
 
-  // === FAIR MARKET RENT (HUD FY2026) ===
-  
-  let fmrData: Record<string, { efficiency: number; oneBed: number; twoBed: number; threeBed: number; fourBed: number }> | null = null;
-  let fmrRankings: Record<string, { rank: number; total: number; percentile: number }> | null = null;
-  
-  function loadFmrData() {
-    if (fmrData) return fmrData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'chicago_fmr.json');
-      if (fs.existsSync(dataPath)) {
-        fmrData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        
-        const entries = Object.entries(fmrData!).map(([zip, d]) => ({
-          zip,
-          twoBed: d.twoBed
-        }));
-        entries.sort((a, b) => b.twoBed - a.twoBed);
-        
-        fmrRankings = {};
-        const total = entries.length;
-        entries.forEach((entry, index) => {
-          fmrRankings![entry.zip] = {
-            rank: index + 1,
-            total,
-            percentile: Math.round(((total - index) / total) * 100)
-          };
-        });
-        
-        console.log(`Loaded FMR data for ${Object.keys(fmrData!).length} Chicago ZIP codes`);
-      }
-    } catch (err) {
-      console.error('Error loading FMR data:', err);
-    }
-    return fmrData;
-  }
-  
+  // === FAIR MARKET RENT (HUD) ===
   app.get('/api/fmr/:zipCode', async (req, res) => {
     const zipCode = req.params.zipCode;
-    if (!zipCode || !/^\d{5}$/.test(zipCode)) {
-      return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
+    if (!/^\d{5}$/.test(zipCode)) return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
+    try {
+      const { getFairMarketRents, fiscalYearOn } = await import('./fairMarketRents');
+      const { fiscalYear, byZip } = await getFairMarketRents();
+      if (!byZip[zipCode]) return res.status(404).json({ message: "No FMR data available for this ZIP code" });
+      res.json({ zipCode, fiscalYear, currentFiscalYear: fiscalYearOn(new Date()), rents: byZip[zipCode] });
+    } catch (err: any) {
+      console.error('[fmr]', err.message);
+      res.status(503).json({ message: "HUD rents could not be checked" });
     }
-    
-    const data = loadFmrData();
-    if (!data || !data[zipCode]) {
-      return res.status(404).json({ message: "No FMR data available for this ZIP code" });
-    }
-    
-    const zipData = data[zipCode];
-    const ranking = fmrRankings?.[zipCode] || null;
-    
-    const allTwoBed = Object.values(data).map(d => d.twoBed);
-    const median = allTwoBed.sort((a, b) => a - b)[Math.floor(allTwoBed.length / 2)];
-    const min = Math.min(...allTwoBed);
-    const max = Math.max(...allTwoBed);
-    
-    res.json({
-      zipCode,
-      fiscalYear: 2026,
-      rents: zipData,
-      ranking,
-      cityStats: { median, min, max, totalZips: Object.keys(data).length }
-    });
   });
 
   // === CTA L RIDERSHIP DATA ===
@@ -8929,6 +8881,27 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   // RentCast real-time rental market data (ZIP-level)
+  /** Whether the City bars new short-term rentals in this building or precinct. */
+  app.get('/api/short-term-rental-rules', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon), address = String(req.query.address ?? '');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !lat || !lon || !address) return res.status(400).json({ message: 'lat, lon and address required' });
+    const { getShortTermRentalRules } = await import('./shortTermRentalRules');
+    res.json(await getShortTermRentalRules({ lat, lon, address, pins: String(req.query.pins ?? '').split(',').filter(Boolean) }));
+  });
+
+  /** Lot size measured from the City's parcel map, asked only when the county record has none. */
+  app.get('/api/lot-area', async (req, res) => {
+    const pin = String(req.query.pin ?? '').replace(/\D/g, '');
+    if (pin.length !== 14) return res.status(400).json({ message: 'pin required' });
+    try {
+      const { getLotArea } = await import('./lotArea');
+      res.json({ squareFeet: await getLotArea(pin) });
+    } catch (err: any) {
+      console.warn('[lot-area]', err.message);
+      res.status(503).json({ message: 'City parcel map could not be checked' });
+    }
+  });
+
   app.get('/api/rentcast', async (req, res) => {
     try {
       const zipCode = (req.query.zipCode as string || '').trim();

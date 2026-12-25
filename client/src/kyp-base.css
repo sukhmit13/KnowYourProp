@@ -2357,3 +2357,12 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-pinentry{display:flex;gap:8px;margin-top:10px;max-width:520px}
 .kyp-pinentry input{flex:1;min-width:0}
 @media (max-width:640px){.kyp-parcelnote li{flex-direction:column;align-items:stretch}.kyp-pinentry{flex-direction:column}}
+
+/* A wide table scrolls on a phone instead of squeezing its columns together. */
+.kyp-tscroll{overflow-x:auto}
+.kyp-tscroll .kyp-dtab td.hero .why{font-family:var(--kyp-sans)}
+.kyp-tscroll .kyp-dtab th+th,.kyp-tscroll .kyp-dtab td+td{padding-left:14px}
+@media (max-width:700px){.kyp-tscroll .kyp-dtab{min-width:560px}.kyp-tscroll .kyp-dtab:has(th:nth-child(3):last-child){min-width:0}}
+@media print{.kyp-tscroll{overflow:visible}.kyp-tscroll .kyp-dtab{min-width:0}}
+/* Links inside a sentence sit flush with their punctuation. */
+.kyp-src.flow a{margin:0;padding:0}

@@ -25,7 +25,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -60,10 +60,13 @@ import { Badge } from "@/components/ui/badge";
 import { PropertyTaxStatusBadges } from "@/components/PropertyTaxStatusBadges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MapPin, Building2, Ruler, Map as MapIcon, Layers, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, ClipboardCheck, Baby, Info, DollarSign, ExternalLink, User, Vote, Train, Bus, RefreshCw, Receipt, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingUp, TrendingDown, Star, Users, ChevronDown, ChevronUp, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Scale, Waves, Bike, Plane, BarChart3, HardHat, Navigation, Palette, Newspaper, GraduationCap, Link2, CreditCard, Lock, Mic, Gavel, Car, Tag, Copy, BookOpen, EyeOff, Calendar } from "lucide-react";
+import { MapPin, Building2, Ruler, Map as MapIcon, Layers, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, ClipboardCheck, Baby, Info, DollarSign, ExternalLink, User, Vote, Train, Bus, RefreshCw, Receipt, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingUp, TrendingDown, Star, Users, ChevronDown, ChevronUp, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Scale, Waves, Bike, Plane, BarChart3, HardHat, Navigation, Palette, Newspaper, GraduationCap, Link2, CreditCard, Lock, Mic, Gavel, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
 import { ZoningSection } from "@/components/report/ZoningSection";
+import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
+import { RentalMarketSection } from "@/components/report/RentalMarketSection";
+import { developmentPotential } from "@/lib/developmentPotential";
 import { useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
 import { CHICAGO_ZONING_DATA, heightText } from "@shared/zoningData";
 import { Button } from "@/components/ui/button";
@@ -602,9 +605,11 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'sba-loans', label: 'Commercial Lending (SBA)', defaultChecked: true, level: 1, group: 'Mortgage & Lending' },
 
   // Development Potential
-  { id: 'development-potential', label: 'Development Potential & Rental Market', defaultChecked: true, group: 'Development Potential & Rental Market' },
-  { id: 'airbnb-market', label: 'Short-Term Rental Market (Airbnb)', defaultChecked: true, level: 1, group: 'Development Potential & Rental Market' },
-  { id: 'rentcast-market', label: 'Long-Term Rental Market (RentCast)', defaultChecked: true, level: 1, group: 'Development Potential & Rental Market' },
+  { id: 'development-potential', label: 'Development Potential', defaultChecked: true, group: 'Development Potential' },
+  { id: 'rental-market', label: 'Rental Market', defaultChecked: true, group: 'Rental Market' },
+  { id: 'rentcast-market', label: 'Rental History & Asking Rents', defaultChecked: true, level: 1, group: 'Rental Market' },
+  { id: 'airbnb-market', label: 'Short-Term Rental', defaultChecked: true, level: 1, group: 'Rental Market' },
+  { id: 'commercial-leases', label: 'Commercial Leases', defaultChecked: true, level: 1, group: 'Rental Market' },
 
   // Proximity & Neighborhood
   { id: 'crime', label: 'Safety & Crime', defaultChecked: true, group: 'Safety & Crime' },
@@ -634,9 +639,6 @@ interface SectionStates {
   corridorNews: boolean;
   locationIncentives: boolean;
   propertyDetails: boolean;
-  developmentPotential: boolean;
-  farAnalysis: boolean;
-  fmrSubsection: boolean;
   vacantBuildings: boolean;
   proximityDetails: boolean;
   transitAccess: boolean;
@@ -671,10 +673,6 @@ interface SectionStates {
   sbaLoans: boolean;
   recentlySoldComps: boolean;
   schools: boolean;
-  airbnb: boolean;
-  rentcast: boolean;
-  loopnetSection: boolean;
-  googlePlacesSection: boolean;
   googlePlacesDaycareSection: boolean;
   businessLicenseHistory: boolean;
   zoningHistory: boolean;
@@ -682,8 +680,8 @@ interface SectionStates {
 
 const DEFAULT_SECTION_STATES: SectionStates = {
   addressNews: false, neighborhoodNews: false, corridorNews: false,
-  locationIncentives: false, propertyDetails: false, developmentPotential: false,
-  farAnalysis: true, fmrSubsection: true, vacantBuildings: false,
+  locationIncentives: false, propertyDetails: false,
+  vacantBuildings: false,
   proximityDetails: false, transitAccess: false,
   dob: false, recentLicenses: false,
   parcel: false, crime: false, proximity: false, entertainment: false,
@@ -692,9 +690,7 @@ const DEFAULT_SECTION_STATES: SectionStates = {
   mmrp: false, enterpriseZone: false, nof: false, investSw: false, hubzone: false, qct: false, chaOpportunity: false, class6b: false, class7: false, cdg: false, adu: false, ctaRail: false, ctaRidership: false, metra: false,
   ctaBus: false, ctaBusRidership: false, metraRidership: false,
   hmdaStats: false, transactionTrends: false, hmdaBuyer: false, sbaLoans: false, zoningHistory: false,
-  recentlySoldComps: false, schools: false, airbnb: false, rentcast: true,
-  loopnetSection: false,
-  googlePlacesSection: false,
+  recentlySoldComps: false, schools: false,
   googlePlacesDaycareSection: false,
   businessLicenseHistory: false,
 };
@@ -1182,14 +1178,15 @@ export default function RunDetail() {
   const ACC_BEFORE_HISTORIC_REORDER = ["ownership", "propertyTax", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "historic", "countyRecord", "permits", "analysis", "newBusinessLicenses", "newConstruction", "debt", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_HISTORIC_CORRECTION = ["ownership", "zoning", "zoningHistory", "historic", "propertyTax", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "newConstruction", "debt", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_COUNTY_REORDER = ["ownership", "propertyTax", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
-  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
+  const ACC_BEFORE_RENTAL_SPLIT = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
+  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
   // Merge a saved order with the default list: drop unknown ids, and slot any
   // NEW default ids in at their default position (right after their default
   // predecessor) rather than dumping them at the end of the user's order.
   const mergeAccOrder = (saved: string[], def: string[]): string[] => {
     // The app persisted its old default even for people who never dragged a row.
     // Migrate only that exact order; keep genuinely customized orders intact.
-    const oldDefault = [ACC_PREVIOUS_ORDER, ACC_LAST_DEFAULT_ORDER, ACC_BEFORE_REORDER, ACC_BEFORE_HISTORIC_REORDER, ACC_BEFORE_HISTORIC_CORRECTION, ACC_BEFORE_COUNTY_REORDER]
+    const oldDefault = [ACC_PREVIOUS_ORDER, ACC_LAST_DEFAULT_ORDER, ACC_BEFORE_REORDER, ACC_BEFORE_HISTORIC_REORDER, ACC_BEFORE_HISTORIC_CORRECTION, ACC_BEFORE_COUNTY_REORDER, ACC_BEFORE_RENTAL_SPLIT]
       .some((order) => JSON.stringify(saved) === JSON.stringify(order));
     let out = oldDefault ? [...def] : saved.filter((x) => def.includes(x));
     for (let idx = 0; idx < def.length; idx++) {
@@ -1322,7 +1319,7 @@ export default function RunDetail() {
   }, []);
 
   const collapseAllSections = useCallback(() => {
-    setSectionStates({ ...DEFAULT_SECTION_STATES, farAnalysis: false, fmrSubsection: false });
+    setSectionStates({ ...DEFAULT_SECTION_STATES });
     setNaIncOpen(false);
     setIsTifCardOpen(false);
     setIsOppZoneCardOpen(false);
@@ -1358,26 +1355,12 @@ export default function RunDetail() {
   const setIsAddressNewsOpen = useCallback((v: boolean) => setSectionOpen('addressNews', v), [setSectionOpen]);
   const isNeighborhoodNewsOpen = sectionStates.neighborhoodNews;
   const setIsNeighborhoodNewsOpen = useCallback((v: boolean) => setSectionOpen('neighborhoodNews', v), [setSectionOpen]);
-  const isAirbnbOpen = sectionStates.airbnb;
-  const setIsAirbnbOpen = useCallback((v: boolean) => setSectionOpen('airbnb', v), [setSectionOpen]);
-  const isLoopnetSectionOpen = sectionStates.loopnetSection;
-  const setIsLoopnetSectionOpen = useCallback((v: boolean) => setSectionOpen('loopnetSection', v), [setSectionOpen]);
-  const isGooglePlacesOpen = sectionStates.googlePlacesSection;
-  const setIsGooglePlacesOpen = useCallback((v: boolean) => setSectionOpen('googlePlacesSection', v), [setSectionOpen]);
   const isGooglePlacesDaycareOpen = sectionStates.googlePlacesDaycareSection;
   const setIsGooglePlacesDaycareOpen = useCallback((v: boolean) => setSectionOpen('googlePlacesDaycareSection', v), [setSectionOpen]);
-  const isRentcastOpen = sectionStates.rentcast;
-  const setIsRentcastOpen = useCallback((v: boolean) => setSectionOpen('rentcast', v), [setSectionOpen]);
   const isLocationIncentivesOpen = sectionStates.locationIncentives;
   const setIsLocationIncentivesOpen = useCallback((v: boolean) => setSectionOpen('locationIncentives', v), [setSectionOpen]);
   const isPropertyDetailsOpen = sectionStates.propertyDetails;
   const setIsPropertyDetailsOpen = useCallback((v: boolean) => setSectionOpen('propertyDetails', v), [setSectionOpen]);
-  const isDevelopmentPotentialOpen = sectionStates.developmentPotential;
-  const setIsDevelopmentPotentialOpen = useCallback((v: boolean) => setSectionOpen('developmentPotential', v), [setSectionOpen]);
-  const isFarAnalysisOpen = sectionStates.farAnalysis;
-  const setIsFarAnalysisOpen = useCallback((v: boolean) => setSectionOpen('farAnalysis', v), [setSectionOpen]);
-  const isFmrSubsectionOpen = sectionStates.fmrSubsection;
-  const setIsFmrSubsectionOpen = useCallback((v: boolean) => setSectionOpen('fmrSubsection', v), [setSectionOpen]);
   const isVacantBuildingsOpen = sectionStates.vacantBuildings;
   const setIsVacantBuildingsOpen = useCallback((v: boolean) => setSectionOpen('vacantBuildings', v), [setSectionOpen]);
   const isProximityDetailsOpen = sectionStates.proximityDetails;
@@ -1437,12 +1420,6 @@ export default function RunDetail() {
   const isMetraRidershipOpen = sectionStates.metraRidership;
   const setIsMetraRidershipOpen = useCallback((v: boolean) => setSectionOpen('metraRidership', v), [setSectionOpen]);
 
-  const rowDisplayNumber = (rowId: string) => {
-    const position = accOrder.indexOf(rowId);
-    return String((position < 0 ? accOrder.length : position) + 1).padStart(2, "0");
-  };
-  const subsectionJumpLabel = (rowId: string, subsection: number, label: string) =>
-    `${rowDisplayNumber(rowId)}.${subsection} · ${label}`;
 
   // AI takeaway bullets carry a code-validated `metric` — map it to the evidence anchor
   const crimeMetricAnchor = (m?: string) => !m ? undefined : (m.startsWith('ranks.') || m.startsWith('trend')) ? 'crime-area-ranking' : 'crime-breakdown';
@@ -1834,8 +1811,7 @@ export default function RunDetail() {
     setPlacesConfirmed(true);
     // Keep drillDownOpen so the input stays visible and editable after Save/Skip
     // Open the Nearby Competitors section immediately so the user sees it fetching
-    setSectionOpen('developmentPotential', true);
-    setSectionOpen('googlePlacesSection', true);
+    setAccOpen((current) => ({ ...current, analysis: true }));
   };
 
   // Save asking price for valuation calculator
@@ -2108,43 +2084,6 @@ export default function RunDetail() {
     ['traffic', !!trafficData && !isLoadingTraffic],
   ]);
 
-  // ── Linked takeaway jump chips: anchor id → display label + collapsible opener ──
-  const jumpTargets: Record<string, { label: string; open?: () => void }> = {
-    'ptax-bill': { label: 'Tax Bill' },
-    'ptax-assess': { label: 'Assessed Value', open: () => setAccOpen((m) => ({ ...m, propertyTax: true })) },
-    'ptax-exempt': { label: 'Exemptions', open: () => setAccOpen((m) => ({ ...m, propertyTax: true })) },
-    'ptax-appeal': { label: 'Appeal History', open: () => setAccOpen((m) => ({ ...m, propertyTax: true })) },
-    'far-analysis': { label: 'FAR Analysis', open: () => setSectionOpen('farAnalysis', true) },
-    'section-rentcast': { label: 'Rental Market', open: () => setSectionOpen('rentcast', true) },
-    'section-airbnb': { label: 'Short-Term Rental', open: () => setSectionOpen('airbnb', true) },
-    'crime-breakdown': { label: subsectionJumpLabel('crime', 1, 'Around this address') },
-    'crime-area-ranking': { label: subsectionJumpLabel('crime', 2, 'Community area') },
-    'transit-glance': { label: subsectionJumpLabel('transit', 1, 'Closest Mode of Transport') },
-    'transit-ridership': {
-      label: transitSubsections.ctaRidership
-        ? subsectionJumpLabel('transit', transitSubsections.ctaRidership, 'CTA L Ridership')
-        : 'CTA L Ridership',
-      open: () => setSectionOpen('ctaRidership', true),
-    },
-    'print-section-schools-daycare': { label: 'Schools & Day Care' },
-    'hmda-lenders': { label: 'Lenders', open: () => setSectionOpen('hmdaStats', true) },
-  };
-  const jumpTo = useCallback((id: string) => {
-    jumpTargets[id]?.open?.();
-    // opens the enclosing accordion row (rows default closed), then scrolls
-    revealAnchor(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setSectionOpen]);
-  const renderJump = (id: string | undefined) => {
-    if (!id || !jumpTargets[id]) return null;
-    return (
-      <button type="button" className="crm-jump" data-testid={`jump-${id}`} onClick={(e) => { e.stopPropagation(); jumpTo(id); }}>
-        {jumpTargets[id].label}
-        <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-      </button>
-    );
-  };
-
   // selectedProjectCategory must be declared before the useEffect below that references it in its CDG eligibility IIFE
   const selectedProjectCategory = selectedProjectType && businessUsesData?.uses
     ? businessUsesData.uses.find((u: any) => u.name === selectedProjectType)?.category || null
@@ -2256,18 +2195,6 @@ export default function RunDetail() {
   const { data: proximityResponse, isLoading: isLoadingProximity } = useProximityData(pinLookupData?.pin);
   const proximityData = proximityResponse?.found ? proximityResponse.data : null;
 
-  // Component-scope bedroom-per-unit inference — drives highlights in rental table, Airbnb, and summary
-  const compInferredBedroomsPerUnit: number | null = (() => {
-    const unitCount = countyUnits(propertyTaxData, pinLookupData)?.dwellings ?? listingUnits(listingSnapshot, listingData);
-    if (!unitCount) return null;
-    if (listingData?.unitTypes && (listingData.unitTypes as any[]).length > 0) {
-      const brs = (listingData.unitTypes as any[]).filter((u:any) => u.bedrooms != null).map((u:any) => Number(u.bedrooms));
-      if (brs.length > 0) return Math.round(brs.reduce((a:number,b:number) => a+b, 0) / brs.length);
-    }
-    if (pinLookupData?.characteristicsData?.bedrooms)
-      return Math.round(Number(pinLookupData.characteristicsData.bedrooms) / unitCount);
-    return null;
-  })();
 
   // Use the most recent arm's-length sale buyer name to trigger the lien/recorder search.
   // The recorder scraper extracts the true current owner from the most recent deed grantee
@@ -2410,6 +2337,8 @@ export default function RunDetail() {
   const isCondoUnit = (pinLookupData?.characteristicsData as any)?.isCondo === true
     || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
   const assessorClass: string | null = String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || '') || null;
+  // The City's ADU map did not answer: neither a yes nor a no.
+  const aduUnchecked = !facts?.aduZone && facts?.aduCheck?.status === "unknown";
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
@@ -2488,9 +2417,9 @@ export default function RunDetail() {
       'mmrp': { state: mmrpData?.inMmrpZone ? 0 : 3, type: 4, idx: 2, badge: mmrpData?.inMmrpZone ? 'Relevant · NHS Intake Closed' : 'Not in Zone', show: true },
       'cha-opportunity': { state: chaOpportunityData?.isOpportunityArea ? 0 : 3, type: 4, idx: 3, badge: chaOpportunityData?.isOpportunityArea ? 'Opportunity Area' : 'Not Designated', show: true },
       'adu': {
-        state: facts?.aduZone === 'Zoning-Eligible' ? 0 : facts?.aduZone ? 1 : 3,
+        state: facts?.aduZone === 'Zoning-Eligible' ? 0 : facts?.aduZone || aduUnchecked ? 1 : 3,
         type: 4, idx: 4,
-        badge: facts?.aduZone === 'Zoning-Eligible' ? 'Eligible by Zoning' : facts?.aduZone ? `RS Area: ${facts.aduZone}` : 'Not Eligible',
+        badge: facts?.aduZone === 'Zoning-Eligible' ? 'Eligible by Zoning' : facts?.aduZone ? `RS Area: ${facts.aduZone}` : aduUnchecked ? "Couldn't Check" : 'Not Eligible',
         show: true,
       },
     };
@@ -2719,6 +2648,7 @@ export default function RunDetail() {
           message: `ADU is permitted in the ${facts.aduZone} ADU-Allowed RS Area.`,
         };
       }
+      if (aduUnchecked) return null;
       return {
         permission: 'not_allowed' as const,
         message: `Accessory Dwelling Unit (ADU) is not permitted for RS zoning outside of a designated ADU-Allowed RS Area. A zoning change would be required.`,
@@ -2792,6 +2722,30 @@ export default function RunDetail() {
     run?.address,
     shouldFetchCrexi,
   );
+
+  const parcelPins = [pinLookupData?.pin, coParcelPin].filter((pin): pin is string => !!pin);
+  const { data: rentalRules, isLoading: isLoadingRentalRules } = useShortTermRentalRules(
+    geocode.data?.lat, geocode.data?.lon, run?.address, parcelPins, !isLoadingPinLookup);
+
+  // What stands here against what the zoning allows. The lot is measured only when the county has no size.
+  const countyLot = propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf;
+  const companionLot = coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf;
+  const lotNeeded = !run?.manualLandSqFt && !isLoadingPropertyTax && !isLoadingPinLookup;
+  const { data: mappedLot } = useLotArea(pinLookupData?.pin, lotNeeded && !countyLot);
+  const { data: companionMappedLot } = useLotArea(coParcelPin, lotNeeded && !companionLot && !!(coParcelTaxData || coParcelLookupData));
+  const potential = developmentPotential({
+    entered: { landSf: run?.manualLandSqFt, buildingSf: run?.manualBuildingSqFt },
+    subject: {
+      landSf: countyLot, mappedLotSf: mappedLot, propertyClass: assessorClass,
+      buildingSf: propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf,
+    },
+    companion: coParcelPin ? {
+      landSf: companionLot, mappedLotSf: companionMappedLot,
+      propertyClass: coParcelTaxData?.propertyClass || coParcelLookupData?.characteristicsData?.propertyClass,
+      buildingSf: coParcelTaxData?.buildingSquareFeet || coParcelLookupData?.commercialData?.bldgSf,
+    } : null,
+    maxFar: zoningInfo?.maxFAR, lotAreaPerHome: zoningInfo?.minLotAreaPerUnit,
+  });
 
   // Google Places only fires once a project use is explicitly set (non-daycare projects).
   // Term derivation lives in @shared/placesSearch so the insight-report evidence
@@ -3011,7 +2965,8 @@ export default function RunDetail() {
     "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData },
     "EV charging, registrations and filling stations": { evStationsData, evRegistrationsData, gasStationsData },
     "Culture, entertainment, murals and architecture": { proximityResponse, michelinData, jbaData, muralsData, artGalleriesData },
-    "Rental market and short-term rentals": { rentcastData, rentcastRadiusData, fmrData, airbnbData, loopnetData },
+    "Development potential": { potential, mappedLot, companionMappedLot },
+    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Transactions and market trends": transactionTrendsData,
@@ -3089,7 +3044,7 @@ export default function RunDetail() {
         }
         if (zoningInfo.minLotAreaPerUnit && lSf > 0) {
           const unitCap = Math.floor(lSf / zoningInfo.minLotAreaPerUnit);
-          lines.push(`  Max Units By-Right: ${unitCap}`);
+          lines.push(`  Homes the lot size allows (standard units, no bonuses or exceptions): ${unitCap}`);
         }
       }
     }
@@ -3105,11 +3060,11 @@ export default function RunDetail() {
 
     // Rental market
     const rentLines: string[] = [];
-    if (rentcastData?.averageRent) rentLines.push(`  Studio/1BR avg (Rentcast): $${rentcastData.averageRent.toLocaleString()}/mo`);
+    for (const row of rentcastData?.byBedroom ?? []) rentLines.push(`  ${row.label} median asking rent, ZIP ${facts.zipCode} (RentCast): $${row.medianRent.toLocaleString()}/mo`);
     if (fmrData?.rents) {
-      if (fmrData.rents.oneBed) rentLines.push(`  1BR Fair Market Rent: $${fmrData.rents.oneBed.toLocaleString()}/mo`);
-      if (fmrData.rents.twoBed) rentLines.push(`  2BR Fair Market Rent: $${fmrData.rents.twoBed.toLocaleString()}/mo`);
-      if (fmrData.rents.threeBed) rentLines.push(`  3BR Fair Market Rent: $${fmrData.rents.threeBed.toLocaleString()}/mo`);
+      if (fmrData.rents.oneBed) rentLines.push(`  1BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.oneBed.toLocaleString()}/mo`);
+      if (fmrData.rents.twoBed) rentLines.push(`  2BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.twoBed.toLocaleString()}/mo`);
+      if (fmrData.rents.threeBed) rentLines.push(`  3BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.threeBed.toLocaleString()}/mo`);
     }
     if (rentLines.length > 0) { lines.push(`\nRENTAL MARKET:`); rentLines.forEach(r => lines.push(r)); }
 
@@ -3301,17 +3256,11 @@ export default function RunDetail() {
     setSubmittedPin(pinLookupData?.pin ?? null);
   }, [pinLookupData?.pin, confirmedPin, run?.id]);
 
-  // Auto-open Nearby Competitors (Google Places) when a search fires or data arrives
+  // Open Project Use Analysis, which holds the Google Maps results, when a search fires or data arrives
   useEffect(() => {
     if (!googlePlacesSearchTerm) return;
     if (isLoadingGooglePlaces || googlePlacesData) {
-      // If this project use has a dedicated analysis card, open that; otherwise open Development Potential
-      if (isDaycareOrSchool || isGrocery || isGasStation || isAutoService || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis) {
-        setAccOpen((current) => ({ ...current, analysis: true }));
-      } else {
-        setSectionOpen('developmentPotential', true);
-      }
-      setSectionOpen('googlePlacesSection', true);
+      setAccOpen((current) => ({ ...current, analysis: true }));
     }
   }, [googlePlacesSearchTerm, isLoadingGooglePlaces, googlePlacesData]);
 
@@ -3892,7 +3841,8 @@ export default function RunDetail() {
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records", "Operator, term and license class", "Active, expired and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
     analysis: { title: "Project Use Analysis", summary: "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
-    potential: { title: "Development Potential & Rental Market", summary: "FAR, buildable envelope and rental potential.", info: ["FAR & buildable envelope", "Market rents (RentCast)", "Short-term rental (Airbnb)", "Commercial listings"] },
+    potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
+    rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
     schools: { title: "Schools & Childcare", summary: "Nearby childcare resources and CPS schools within 1.5 miles.", info: ["INCCRRA childcare supply", "Chicago Public Schools", "Attendance boundaries are not yet checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
@@ -4125,17 +4075,7 @@ export default function RunDetail() {
   // New badges fill only previously blank headers. A missing response is never a zero.
   const headerHasCoordinates = Number.isFinite(facts?.lat) && Number.isFinite(facts?.lon)
     && facts?.lat != null && facts?.lon != null;
-  const headerLotSf = headerBadgeNumber(run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf);
-  const headerCompanionLotSf = run?.manualLandSqFt ? 0
-    : headerBadgeNumber(coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf);
-  const headerFar = headerBadgeNumber(zoningInfo?.maxFAR);
-  const headerPotentialBadge = headerFarCeilingBadge({
-    lotSf: headerLotSf,
-    maxFar: headerFar,
-    hasCompanion: !!coParcelPin,
-    companionLotSf: headerCompanionLotSf,
-    manualCombinedLot: !!run?.manualLandSqFt,
-  });
+  const headerPotentialBadge = headerFarCeilingBadge({ lotSf: potential.lotSf, maxFar: potential.maxFar, hasCompanion: !!coParcelPin, manualCombinedLot: !potential.companionLotMissing });
   const headerCountyFacts = headerCountyRecordBadge({
     years: [
       propertyTaxData?.yearBuilt,
@@ -4210,6 +4150,14 @@ export default function RunDetail() {
       label: isPlannedDevelopment ? "PD review needed"
         : headerPotentialBadge,
       emptyLabel: "Inputs needed",
+    },
+    rentalMarket: {
+      loading: isLoadingRentcast && isLoadingRentalRules, hasData: !!rentcastData || !!rentcastRadiusData || !!rentalRules || !!fmrData,
+      label: (() => {
+        const near = rentcastRadiusData?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent ?? rentcastData?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent;
+        return near ? `2-bed median $${Math.round(near).toLocaleString("en-US")}/mo` : undefined;
+      })(),
+      emptyLabel: "No rents found",
     },
     incentives: { loading: isLoadingIncentives || isLoadingLocationIncentives, checked: headerHasCoordinates,
       hasData: !!incentivesData || !!locationIncentivesData, emptyLabel: "Eligibility to confirm" },
@@ -4404,8 +4352,8 @@ export default function RunDetail() {
             { label: 'Childcare Access (Project Analysis)', icon: Baby, action: () => { setAccOpen((current) => ({ ...current, analysis: true })); return 'print-section-childcare'; } },
             { label: 'Childcare Demographics', icon: Users, action: () => { setAccOpen((current) => ({ ...current, analysis: true })); return 'print-section-childcare-demographics'; } },
           ] : []),
-          { label: 'Short-Term Rentals (Airbnb)', icon: Home, action: () => { setSectionOpen('developmentPotential', true); setSectionOpen('airbnb', true); return 'section-airbnb'; } },
-          { label: 'Market Rent Estimates', icon: DollarSign, action: () => { setSectionOpen('developmentPotential', true); setSectionOpen('rentcast', true); return 'section-rentcast'; } },
+          { label: 'Short-Term Rentals (Airbnb)', icon: Home, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-airbnb'; } },
+          { label: 'Market Rent Estimates', icon: DollarSign, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-rentcast'; } },
           { label: 'Upcoming Real Estate Developments', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-proposed'; } },
           { label: 'ZBA Activity', icon: Gavel, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-zba'; } },
             { label: 'New Construction', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'print-section-new-construction'; } },
@@ -4415,15 +4363,15 @@ export default function RunDetail() {
           { label: 'Designated Landmarks Nearby', icon: Landmark, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-landmarks'; } },
           { label: 'Area News', icon: Newspaper, action: () => { setSectionOpen('addressNews', true); return 'print-section-address-news'; } },
           { label: 'Neighborhood News', icon: Newspaper, action: () => { setSectionOpen('neighborhoodNews', true); return 'print-section-neighborhood-news'; } },
-          { label: 'LoopNet Listings', icon: Building, action: () => { setSectionOpen('developmentPotential', true); setSectionOpen('loopnetSection', true); return 'section-loopnet'; } },
+          { label: 'LoopNet Listings', icon: Building, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-loopnet'; } },
           ...((googlePlacesSearchTerm || (isDaycare && placesConfirmed)) ? [{ label: 'Nearby Competitors (Google Maps)', icon: MapPin, action: () => {
             setAccOpen((m) => ({ ...m, analysis: true }));
             setAccHidden((m) => ({ ...m, analysis: false }));
-            setAccOpen((current) => ({ ...current, analysis: true }));
-            setSectionOpen(isDaycare ? 'googlePlacesDaycareSection' : 'googlePlacesSection', true);
+            if (isDaycare) setSectionOpen('googlePlacesDaycareSection', true);
             return isDaycare ? 'section-google-places-daycare' : 'section-google-places-inline';
           } }] : []),
-          { label: 'Development Potential & Rental Market', icon: Building2, action: () => { setSectionOpen('developmentPotential', true); return 'print-section-development-potential'; } },
+          { label: 'Development Potential', icon: Building2, action: () => { setAccOpen((m) => ({ ...m, potential: true })); return 'print-section-development-potential'; } },
+          { label: 'Rental Market', icon: DollarSign, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'print-section-rental-market'; } },
         ];
         const q = sectionSearchQuery.toLowerCase();
         const filtered = q.length > 0 ? jumpSections.filter(s => s.label.toLowerCase().includes(q)) : jumpSections;
@@ -7381,13 +7329,14 @@ export default function RunDetail() {
                         ? <>ADU Eligible — Permitted by Zoning (<em>{facts?.zoning}</em>)</>
                         : facts?.aduZone
                         ? <>ADU Eligible — RS Allowed Area: <em>{facts.aduZone}</em></>
-                        : 'Not ADU Eligible'}</span>}
+                        : aduUnchecked ? "Couldn't check" : 'Not ADU Eligible'}</span>}
                       verdict_sub={facts?.aduZoneDisplay
                         ? facts.aduZoneDisplay
                         : facts?.aduZone === 'Zoning-Eligible'
                         ? 'RT, RM, B, C1, and C2 zoned properties are permitted ADUs by right under the Chicago Zoning Ordinance §17-7-0570.'
                         : facts?.aduZone
                         ? 'RS1/RS2/RS3 properties in a designated ADU-Allowed RS Area may apply for ADU permits.'
+                        : aduUnchecked ? "The City's ADU map did not answer. RS lots qualify only inside a City-approved area."
                         : facts?.zoning && /^RS-?[123]/i.test(facts.zoning)
                         ? 'This RS-zoned property is outside the ADU-Allowed RS Areas and is not currently eligible for ADU permits.'
                         : 'This zoning classification is not currently eligible for ADU permits under Chicago Zoning Ordinance §17-7-0570.'}
@@ -8560,1629 +8509,25 @@ export default function RunDetail() {
 
           {/* Development Potential Section */}
           <AccordionSection {...accProps("potential")}>
-          {(() => {
-            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
-            const primaryLandSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
-            const coParcelLandSqFt = (!run?.manualLandSqFt && (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf)) ? (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf || 0) : 0;
-            const landSqFt = primaryLandSqFt + coParcelLandSqFt;
-            const currentStories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || null;
-            const maxFAR = zoningInfo?.maxFAR || null;
-            const maxHeightStr = heightText(zoningInfo?.maxHeight);
-            const maxStories = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*stories/i)?.[1] || '0') || null : null;
-            const maxFeet = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*feet/i)?.[1] || '0') || null : null;
-            const isVacantLand = landSqFt > 0 && !buildingSqFt;
-            const currentFAR = landSqFt > 0 ? (buildingSqFt > 0 ? buildingSqFt / landSqFt : 0) : null;
-            const remainingFAR = maxFAR !== null && currentFAR !== null ? maxFAR - currentFAR : null;
-            const maxTotalSqFt = maxFAR !== null && landSqFt > 0 ? Math.floor(maxFAR * landSqFt) : null;
-            const additionalSqFt = remainingFAR !== null && landSqFt > 0 ? Math.max(0, Math.floor(remainingFAR * landSqFt)) : null;
-            const utilization = currentFAR !== null && maxFAR ? (currentFAR / maxFAR) * 100 : null;
-            const overbuilt = currentFAR !== null && maxFAR !== null && currentFAR >= maxFAR;
-            const farAvailable = landSqFt > 0 && currentFAR !== null && maxFAR !== null;
-            const hasRent = !!rentcastData;
-            const hasAirbnb = !!airbnbData;
-            const hasCommercial = !!(shouldFetchCrexi && (loopnetData || isLoadingLoopnet));
-            const subsection = buildSubsectionNumbers([
-              ['envelope', farAvailable],
-              ['rental', hasRent || isLoadingRentcast],
-              ['airbnb', hasAirbnb || isLoadingAirbnb],
-              ['commercial', hasCommercial],
-            ]);
-            const money = (value: number | string | null | undefined) => {
-              const number = typeof value === 'number' ? value : Number(value);
-              return Number.isFinite(number) ? `$${Math.round(number).toLocaleString()}` : '—';
-            };
-            const rentRows = rentcastData?.byBedroom || [];
-            const fmrFor = (bedrooms: number) => !fmrData ? null : bedrooms === 0 ? fmrData.rents.efficiency : bedrooms === 1 ? fmrData.rents.oneBed : bedrooms === 2 ? fmrData.rents.twoBed : bedrooms === 3 ? fmrData.rents.threeBed : fmrData.rents.fourBed;
-            const bedroomLabel = (bedrooms: number) => bedrooms === 0 ? 'Efficiency / Studio' : `${bedrooms} Bedroom${bedrooms === 1 ? '' : 's'}`;
-            const strRows = (airbnbData?.entireHome?.bedroomBreakdown || []).filter((row: any) => row?.count > 0);
-            const strBedroom = (bedrooms: number) => strRows.find((row: any) => new RegExp(`^${bedrooms}\\s*bed`, 'i').test(row.label));
-            const compareRows = [1, 2, 3, 4].map((bedrooms) => {
-              const longTerm = rentRows.find((row: any) => row.bedrooms === bedrooms);
-              const shortTerm = strBedroom(bedrooms);
-              return longTerm && shortTerm ? { bedrooms, longTerm, shortTerm } : null;
-            }).filter(Boolean) as Array<{ bedrooms: number; longTerm: any; shortTerm: any }>;
-            const commercialListings = loopnetData?.listings || [];
-            const nearestCommercial = commercialListings
-              .filter((listing: any) => listing.distanceMiles != null)
-              .sort((a: any, b: any) => a.distanceMiles - b.distanceMiles)[0];
-            const commercialRates = commercialListings
-              .map((listing: any) => Number(listing.pricePerSqFtYear))
-              .filter((rate: number) => Number.isFinite(rate) && rate > 0)
-              .sort((a: number, b: number) => a - b);
-            const commercialMedianRaw = commercialRates.length === 0
-              ? null
-              : commercialRates.length % 2 === 1
-                ? commercialRates[Math.floor(commercialRates.length / 2)]
-                : (commercialRates[commercialRates.length / 2 - 1] + commercialRates[commercialRates.length / 2]) / 2;
-            const commercialMedian = commercialMedianRaw == null ? null : Math.ceil(commercialMedianRaw);
-            const twoBedRent = rentRows.find((row: any) => row.bedrooms === 2);
-            const twoBedRadius = rentcastRadiusData?.byBedroom?.find((row: any) => row.bedrooms === 2);
-            const twoBedMarketRent = twoBedRadius?.medianRent ?? twoBedRent?.medianRent ?? null;
-            const twoBedFmr = fmrFor(2);
-            const twoBedVsFmr = twoBedMarketRent != null && twoBedFmr
-              ? Math.round(((twoBedMarketRent - twoBedFmr) / twoBedFmr) * 100)
-              : null;
-            return (
-              <>
-                {farAvailable && <div className="kyp-blocks" data-testid="development-potential-envelope-blocks">
-                  <div className={`kyp-block ${overbuilt ? 'orange' : 'grn'}`}>
-                    <div className="bv">{overbuilt ? 0 : (additionalSqFt ?? 0).toLocaleString()}<u>sf</u></div>
-                    <div><div className="bl">{overbuilt ? 'Envelope used up' : 'Unused floor area'}</div><div className="bd">{overbuilt ? 'Current building meets or exceeds the zoning ceiling' : 'Available under current zoning; no rezoning needed'}</div></div>
-                  </div>
-                  <div className="kyp-block ind">
-                    <div className="bv">{maxTotalSqFt == null ? '—' : maxTotalSqFt.toLocaleString()}<u>sf</u></div>
-                    <div><div className="bl">The zoning ceiling</div><div className="bd">{maxTotalSqFt == null ? 'District FAR is not available' : `${landSqFt.toLocaleString()} sq ft lot × FAR ${maxFAR}`}</div></div>
-                  </div>
-                  <div className="kyp-block dark">
-                    <div className="bv">{maxFeet ?? maxStories ?? '—'}<u>{maxFeet != null ? 'ft' : maxStories != null ? 'stories' : ''}</u></div>
-                    <div><div className="bl">Height cap</div><div className="bd">{maxHeightStr ? `${maxHeightStr}; independent of FAR` : 'Height limit not recorded'}</div></div>
-                  </div>
-                </div>}
+            <div id="print-section-development-potential">
+              {facts && <DevelopmentPotentialSection
+                facts={facts} potential={potential} isCondo={isCondoUnit}
+                loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
+                homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
+              />}
+            </div>
+          </AccordionSection>
 
-                {farAvailable && <section data-testid="development-envelope">
-                  <KypSubhead subsection={subsection.envelope}><span className="lbl">The buildable envelope</span><span className="ct">{currentFAR != null && maxFAR != null ? `FAR ${currentFAR.toFixed(2)} of ${maxFAR} · ${Math.max(0, additionalSqFt || 0).toLocaleString()} sq ft unused` : 'FAR inputs incomplete'}</span><span className="rule" /></KypSubhead>
-                  <div>
-                  {currentFAR != null && maxFAR != null && <div className="kyp-far">
-                    <div className="kyp-farhd"><span className="l">FAR utilization</span><span className="p">{utilization?.toFixed(1)}<u>%</u></span></div>
-                    <div className="kyp-farbar"><span className="built" style={{ width: `${Math.min(100, Math.max(0, maxFAR ? currentFAR / maxFAR * 100 : 0))}%` }}><span>BUILT · FAR {currentFAR.toFixed(2)}</span></span><span className="head" style={{ width: `${Math.max(0, Math.min(100, maxFAR ? (maxFAR - currentFAR) / maxFAR * 100 : 0))}%` }}><span>{overbuilt ? 'OVER LIMIT' : `+${Math.max(0, maxFAR - currentFAR).toFixed(2)} FAR`}</span></span></div>
-                    <div className="kyp-farscale"><span>0</span><span>FAR {maxFAR} zoning limit</span></div>
-                  </div>}
-                  <div className="kyp-recgrid inline">
-                    <div><span className="k">Current FAR</span><span className="v">{currentFAR == null ? '—' : currentFAR.toFixed(2)}</span></div>
-                    <div><span className="k">Max allowed FAR</span><span className="v">{maxFAR ?? '—'}</span></div>
-                    <div className={additionalSqFt != null && additionalSqFt > 0 ? 'hi' : ''}><span className="k">Additional buildable</span><span className="v">{overbuilt ? '0' : additionalSqFt == null ? '—' : `+${additionalSqFt.toLocaleString()}`}<u>sf</u></span></div>
-                    <div><span className="k">Existing building</span><span className="v">{buildingSqFt ? buildingSqFt.toLocaleString() : '—'}<u>sf</u></span></div>
-                    <div><span className="k">Max height</span><span className="v">{maxHeightStr || '—'}</span></div>
-                    <div><span className="k">Lot size</span><span className="v">{landSqFt ? landSqFt.toLocaleString() : '—'}<u>sf</u></span></div>
-                  </div>
-                  <div className="kyp-yn">
-                    <div className="r n"><span className="m">✗</span><span><b>Basements</b> at or below 4 ft above grade do not count toward FAR.</span></div>
-                    <div className="r n"><span className="m">✗</span><span><b>Pilot houses / dog houses</b> at 33% or less of roof area do not count.</span></div>
-                    <div className="r y"><span className="m">✓</span><span><b>Garages and ADU spaces</b> count toward total FAR.</span></div>
-                    <div className="r"><span className="m">·</span><span>For exceptions or variances, consult a zoning attorney. This is an envelope, not a permit.</span></div>
-                  </div>
-                  </div>
-                </section>}
-
-                {(hasRent || isLoadingRentcast) && <section data-testid="development-rental-market">
-                  <KypSubhead subsection={subsection.rental}><span className="lbl">Rental market snapshot</span><span className="ct">RentCast · {rentcastData?.overall?.totalListings ?? '—'} listings in {facts?.zipCode || 'ZIP'} · {rentcastRadiusData?.totalListings ?? '—'} within 0.75 mi{(rentcastRadiusData?.fetchedAt || rentcastData?.fetchedAt) ? ` · As of ${new Date(rentcastRadiusData?.fetchedAt || rentcastData?.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span><span className="rule" /></KypSubhead>
-                  <div>
-                  {isLoadingRentcast ? <div className="kyp-status-empty unknown">Rental market data is loading.</div> : !rentcastData ? <div className="kyp-status-empty">No rental market records found for {facts?.zipCode || 'this ZIP code'}.</div> : <>
-                    {(() => {
-                      const latestHere = rentcastHistoryData?.items?.[0] ?? null;
-                      const latestMeta = latestHere ? [
-                        latestHere.unit ? `Unit ${latestHere.unit}` : 'At this address',
-                        [
-                          latestHere.bedrooms != null ? (latestHere.bedrooms === 0 ? 'Studio' : `${latestHere.bedrooms} bd`) : null,
-                          latestHere.bathrooms != null ? `${latestHere.bathrooms} ba` : null,
-                        ].filter(Boolean).join(' / ') || null,
-                        latestHere.listedDate
-                          ? new Date(latestHere.listedDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-                          : latestHere.removedDate
-                            ? new Date(latestHere.removedDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-                            : null,
-                      ].filter(Boolean).join(' · ') : null;
-                      return (
-                        <div className={latestHere ? "kyp-blocks four" : "kyp-blocks"} data-testid="development-rental-blocks">
-                          <div className="kyp-block ind">
-                            <div className="bv">{money(twoBedMarketRent)}<u>/mo</u></div>
-                            <div><div className="bl">Median 2-bed asking rent</div><div className="bd">{twoBedRadius ? 'Within 0.75 mi of the property' : `Across ZIP ${facts?.zipCode || ''}`}</div></div>
-                          </div>
-                          <div className={twoBedVsFmr != null && twoBedVsFmr >= 0 ? "kyp-block grn" : "kyp-block orange"}>
-                            <div className="bv">{twoBedVsFmr == null ? '—' : `${twoBedVsFmr >= 0 ? '+' : ''}${twoBedVsFmr}`}<u>%</u></div>
-                            <div><div className="bl">Vs. HUD baseline</div><div className="bd">{twoBedVsFmr == null ? 'Two-bedroom comparison unavailable' : `${money(twoBedMarketRent)} market rent vs ${money(twoBedFmr)} FMR`}</div></div>
-                          </div>
-                          <div className="kyp-block dark">
-                            <div className="bv">{rentcastData.overall.medianDaysOnMarket ?? '—'}<u>days</u></div>
-                            <div><div className="bl">Median days to lease</div><div className="bd">ZIP-level active rental listings</div></div>
-                          </div>
-                          {latestHere && (
-                            <div className="kyp-block slate" data-testid="latest-location-rental-card">
-                              <div className="bv">{money(latestHere.price)}<u>/mo</u></div>
-                              <div><div className="bl">Most recent listing here</div><div className="bd">{latestMeta}</div></div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                    {(rentcastHistoryData || isLoadingRentcastHistory) && <>
-                      <KypSubhead className="sub" subsection={undefined}>
-                        <span className="lbl">Rental history at this location</span>
-                        <span className="ct">
-                          {isLoadingRentcastHistory
-                            ? 'Checking RentCast'
-                            : rentcastHistoryData?.items?.length
-                              ? `RentCast · ${rentcastHistoryData.items.length} recorded listing${rentcastHistoryData.items.length === 1 ? '' : 's'}`
-                              : 'RentCast'}
-                        </span>
-                        <span className="rule" />
-                      </KypSubhead>
-                      {isLoadingRentcastHistory ? (
-                        <div className="kyp-method">Checking recorded rental listings at this location…</div>
-                      ) : rentcastHistoryData?.items?.length > 0 ? (
-                        <table className="kyp-dtab" data-testid="property-rent-history-table">
-                          <thead>
-                            <tr>
-                              <th>Unit</th>
-                              <th>Layout</th>
-                              <th>Asking rent</th>
-                              <th>Status</th>
-                              <th>Listed</th>
-                              <th>Removed / DOM</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {rentcastHistoryData.items.map((item: any, idx: number) => {
-                              const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-                              const bedBath = [
-                                item.bedrooms != null ? (item.bedrooms === 0 ? 'Studio' : `${item.bedrooms} bd`) : null,
-                                item.bathrooms != null ? `${item.bathrooms} ba` : null,
-                                item.squareFootage ? `${item.squareFootage.toLocaleString()} sf` : null,
-                              ].filter(Boolean).join(' · ') || '—';
-                              const unitLabel = rentcastHistoryData.unitRequested
-                                ? item.matchScope === 'unit'
-                                  ? `Unit ${item.unit} (This unit)`
-                                  : item.unit
-                                    ? `Unit ${item.unit} (Same building)`
-                                    : 'Building'
-                                : item.unit
-                                  ? `Unit ${item.unit}`
-                                  : 'Building';
-                              const isActive = String(item.status || '').toLowerCase() === 'active';
-                              return (
-                                <tr key={`${item.unit || 'bldg'}-${item.listedDate || item.removedDate || idx}-${item.price}`}>
-                                  <td>{unitLabel}</td>
-                                  <td>{bedBath}</td>
-                                  <td className="hero">{money(item.price)}/mo</td>
-                                  <td><span className={`vd ${isActive ? 'g' : ''}`}>{isActive ? 'Active' : 'Off market'}</span></td>
-                                  <td>{fmtDate(item.listedDate)}</td>
-                                  <td>{item.removedDate ? fmtDate(item.removedDate) : '—'}{item.daysOnMarket != null ? ` (${item.daysOnMarket}d)` : ''}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <div className="kyp-method" data-testid="property-rent-history-empty">No public rental listings recorded at this location (RentCast).</div>
-                      )}
-                    </>}
-                    {compareRows.length >= 2 && <div className="kyp-vs" data-testid="rental-economics-comparison"><div className="vh"><span>Gross rent per year</span><span>Long-term</span><span>Short-term</span><span>Difference</span></div>{compareRows.map(({ bedrooms, longTerm, shortTerm }) => { const ltr = longTerm.medianRent * 12; const str = shortTerm.avgListedPrice && shortTerm.avgBookedNights ? shortTerm.avgListedPrice * shortTerm.avgBookedNights : null; const delta = str != null ? Math.round(((str - ltr) / ltr) * 100) : null; return <div className="vr" key={bedrooms}><span className="nm">{bedroomLabel(bedrooms)}<s>{longTerm.totalListings ?? '—'} listings · {shortTerm.count ?? '—'} listings</s></span><span className="n">{money(ltr)}<s>{money(longTerm.medianRent)}/mo × 12</s></span><span className="n">{money(str)}<s>{shortTerm.avgListedPrice ? money(shortTerm.avgListedPrice) : 'No price'} × {shortTerm.avgBookedNights ?? '—'} booked nights</s></span><span className="d">{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}<s>{delta == null ? 'one side unavailable' : delta >= 0 ? 'short-term gross is higher' : 'long-term gross is higher'}</s></span></div>; })}</div>}
-                    <table className="kyp-dtab"><thead><tr><th>Bedroom</th><th>HUD FMR · FY{fmrData?.fiscalYear || '—'}</th><th>ZIP median</th><th>Within 0.75 mi</th><th>vs FMR</th><th>Median sf</th></tr></thead><tbody>{rentRows.map((row: any) => { const radius = rentcastRadiusData?.byBedroom?.find((item: any) => item.bedrooms === row.bedrooms); const fmr = fmrFor(row.bedrooms); const comp = radius?.medianRent ?? row.medianRent; const delta = fmr && comp ? Math.round((comp - fmr) / fmr * 100) : null; return <tr key={row.bedrooms}><td>{bedroomLabel(row.bedrooms)}</td><td className="base">{money(fmr)}</td><td className="hero">{money(row.medianRent)}</td><td>{money(radius?.medianRent)}</td><td><span className={`vd ${delta != null && delta >= 0 ? 'g' : ''}`}>{delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta}%`}</span></td><td>{(radius?.medianSqft ?? row.medianSqft)?.toLocaleString?.() || '—'}</td></tr>; })}</tbody></table>
-                    {rentcastData.qualityTiers?.length > 0 && <><KypSubhead className="sub" subsection={undefined}><span className="lbl">2-bedroom quality tiers</span><span className="ct">relative to HUD FMR</span><span className="rule" /></KypSubhead>{rentcastData.qualityTiers.map((tier: any) => <div className="kyp-tier" key={tier.tier}><span className="lab">{tier.label}</span><span className="kyp-tiertrack"><i className="kyp-tierfill" style={{ left: `${Math.max(0, (tier.minRent / (fmrData?.rents.twoBed * 2.4 || 1)) * 100)}%`, width: `${Math.max(4, ((tier.maxRent || tier.minRent * 1.2) - tier.minRent) / (fmrData?.rents.twoBed * 2.4 || 1) * 100)}%`, background: 'var(--kyp-indigo)' }} /></span><span className="rng">{money(tier.minRent)}{tier.maxRent ? `–${money(tier.maxRent)}` : '+'}</span></div>)}</>}
-                    <div className="kyp-method">RentCast medians reflect active asking rents as of the snapshot date (asking rents vary by season). HUD FMR is a conservative annual baseline, not a forecast.
-                      {rentcastRadiusData?.fetchedAt && <> Nearby 0.75-mile listings as of {new Date(rentcastRadiusData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 14 days).</>}
-                      {rentcastData?.fetchedAt && <> ZIP-level market stats as of {new Date(rentcastData.fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} (refreshed every 30 days).</>}
-                      {(rentcastRadiusData?.refreshError || rentcastData?.refreshError) && <> Refresh unavailable; these are the last retrieved figures, not current availability.</>}
-                    </div>
-                  </>}
-                  </div>
-                </section>}
-
-                {(hasAirbnb || isLoadingAirbnb) && <section data-testid="development-airbnb-market">
-                  <KypSubhead subsection={subsection.airbnb}><span className="lbl">Short-term rental (Airbnb)</span><span className="ct">Inside Airbnb · {airbnbData?.totalListings ?? '—'} listings · {facts?.communityArea || 'neighborhood'}</span><span className="rule" /></KypSubhead>
-                  <div>
-                  {isLoadingAirbnb ? <div className="kyp-status-empty unknown">Short-term rental data is loading.</div> : !airbnbData ? <div className="kyp-status-empty">No Airbnb records found for {facts?.communityArea || 'this neighborhood'}.</div> : (() => { const entire = airbnbData.entireHome; const two = strBedroom(2); const unreported = entire ? Math.max(0, (entire.count || 0) - strRows.reduce((sum: number, row: any) => sum + (row.count || 0), 0)) : 0; return <><div className="kyp-blocks"><div className="kyp-block ind"><div className="bv">{money(two?.medianListedPrice)}<u>/nt</u></div><div><div className="bl">Median 2-bed nightly rate</div><div className="bd">{two?.count ?? '—'} entire-home listings</div></div></div><div className="kyp-block dark"><div className="bv">{two?.avgOccupancyPct ?? '—'}<u>%</u></div><div><div className="bl">2-bed occupancy</div><div className="bd">Derived from availability_365</div></div></div><div className="kyp-block ind"><div className="bv">{two?.avgListedPrice && two?.avgBookedNights ? money(two.avgListedPrice * two.avgBookedNights) : '—'}<u>/yr</u></div><div><div className="bl">Implied gross per year</div><div className="bd">Listed rate × booked nights</div></div></div></div><table className="kyp-dtab"><thead><tr><th>Room / bedroom</th><th>Count</th><th>Asked / night</th><th>Booked nights</th><th>Implied / yr</th></tr></thead><tbody>{strRows.map((row: any) => <tr key={row.label} className={!row.avgListedPrice ? 'dim' : ''}><td>{row.label}</td><td>{row.count ?? 0}</td><td>{row.avgListedPrice ? money(row.avgListedPrice) : 'no price listed'}</td><td>{row.avgBookedNights ?? '—'}</td><td>{row.avgListedPrice && row.avgBookedNights ? money(row.avgListedPrice * row.avgBookedNights) : '—'}</td></tr>)}{unreported > 0 && <tr className="dim"><td>Bedroom count not reported</td><td>{unreported}</td><td>—</td><td>—</td><td>—</td></tr>}{(['privateRoom', 'sharedRoom', 'hotelRoom'] as const).map((key) => { const room = airbnbData[key]; return room && room.count > 0 && !room.bedroomBreakdown?.length ? <tr className={!room.avgListedPrice ? 'dim' : ''} key={key}><td>{key === 'privateRoom' ? 'Private room' : key === 'sharedRoom' ? 'Shared room' : 'Hotel room'}</td><td>{room.count}</td><td>{room.avgListedPrice ? money(room.avgListedPrice) : 'no price listed'}</td><td>{room.avgBookedNights ?? '—'}</td><td>{room.avgListedPrice && room.avgBookedNights ? money(room.avgListedPrice * room.avgBookedNights) : '—'}</td></tr> : null; })}</tbody></table>{(airbnbData.peakMonths?.length || airbnbData.slowMonths?.length || entire?.avgOccupancyPct != null) && <div className="kyp-method"><b>Seasonality</b>{airbnbData.peakMonths?.length ? ` · Peak: ${airbnbData.peakMonths.join(', ')}` : ''}{airbnbData.slowMonths?.length ? ` · Slow: ${airbnbData.slowMonths.join(', ')}` : ''}{entire?.avgOccupancyPct != null ? ` · Blended occupancy: ${entire.avgOccupancyPct}%` : ''}</div>}<div className="kyp-method">Airbnb rates are what hosts ask; occupancy comes from availability_365.</div></>; })()}
-                  </div>
-                </section>}
-
-                {hasCommercial && <section data-testid="development-commercial-market">
-                  <KypSubhead subsection={subsection.commercial}><span className="lbl">Commercial lease market</span><span className="ct">LoopNet · {loopnetData?.count ?? '—'} for-lease listings · within {loopnetData?.radiusMilesUsed ?? '—'} mi</span><span className="rule" /></KypSubhead>
-                  <div className="kyp-method">
-                    {loopnetData?.fetchedAt && <>Listings checked {new Date(loopnetData.fetchedAt).toLocaleDateString()} · reused for up to 30 days, so some may have leased since. </>}
-                    {loopnetData?.refreshPending && <>A refresh is in progress; showing the previous snapshot. </>}
-                    {loopnetData?.error && <>{loopnetData.error} </>}
-                    Availability and asking rents may have changed.
-                  </div>
-                  <div>
-                  {isLoadingLoopnet || loopnetData?.status === 'pending' ? <div className="kyp-status-empty unknown">Commercial lease records are loading.</div>
-                    : loopnetData?.error && !loopnetData.count ? <div className="kyp-status-empty unknown">Commercial listings could not be verified.</div>
-                    : !loopnetData?.count ? <div className="kyp-status-empty">No priced for-lease listings with verified nearby coordinates were returned.</div>
-                    : <><div className="kyp-blocks"><div className="kyp-block ind"><div className="bv">{commercialMedian == null ? '—' : `$${commercialMedian}`}<u>/sf/yr</u></div><div><div className="bl">Median retail asking</div><div className="bd">LoopNet asking-rate snapshot</div></div></div><div className="kyp-block dark"><div className="bv">{loopnetData.count}</div><div><div className="bl">Spaces in snapshot</div><div className="bd">Within {loopnetData.radiusMilesUsed ?? 'the search radius'} mi</div></div></div><div className="kyp-block ind"><div className="bv">{nearestCommercial?.distanceMiles == null ? '—' : nearestCommercial.distanceMiles}<u>mi</u></div><div><div className="bl">Nearest listed space</div><div className="bd">{nearestCommercial?.address || 'Distance not reported'}</div></div></div></div><table className="kyp-dtab"><thead><tr><th>Space</th><th>Use</th><th>Size</th><th>Asking</th><th>Lease type</th><th>Distance</th></tr></thead><tbody>{commercialListings.map((listing: any, index: number) => <tr key={index}><td>{listing.address || 'Address unavailable'}</td><td>{listing.propertyType || '—'}</td><td>{listing.sizeSqFt ? `${listing.sizeSqFt.toLocaleString()} sf` : '—'}</td><td>{listing.pricePerSqFtYear ? `$${listing.pricePerSqFtYear}/sf/yr` : '—'}</td><td>{listing.leaseType || '—'}</td><td>{listing.distanceMiles != null ? `${listing.distanceMiles} mi` : '—'}</td></tr>)}</tbody></table></>}
-                  </div>
-                </section>}
-
-                <div className="kyp-src">Sources: {[farAvailable && 'zoning records and assessor data for the envelope', fmrData && `HUD FY${fmrData.fiscalYear}`, rentcastData && 'RentCast', airbnbData && 'Inside Airbnb', loopnetData && 'LoopNet'].filter(Boolean).join(' · ') || 'No data sources available'}. Figures are retrieved records and estimates as of their stated dates, not live availability, permits, or guarantees.</div>
-              </>
-            );
-          })()}
-          {false && (<>{(() => {
-            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
-            const primaryLandSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
-            const coParcelLandSqFt = (!run?.manualLandSqFt && (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf)) ? (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf || 0) : 0;
-            const landSqFt = primaryLandSqFt + coParcelLandSqFt;
-            const currentStories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || null;
-            const maxFAR = zoningInfo?.maxFAR || null;
-            const maxHeightStr = heightText(zoningInfo?.maxHeight);
-            const maxStories = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*stories/i)?.[1] || '0') || null : null;
-            const maxFeet = maxHeightStr ? parseInt(maxHeightStr.match(/(\d+)\s*feet/i)?.[1] || '0') || null : null;
-
-            // Vacant land: assessor returned lot size but no building. Treat currentFAR = 0
-            const isVacantLand = landSqFt > 0 && !buildingSqFt;
-            const currentFAR = landSqFt > 0
-              ? buildingSqFt > 0 ? buildingSqFt / landSqFt : 0
-              : null;
-            const farUtilization = (currentFAR !== null && maxFAR) ? (currentFAR / maxFAR) * 100 : null;
-            // For vacant land the full allowed FAR is available; for built properties it's the remainder
-            const remainingFAR = (maxFAR !== null && currentFAR !== null) ? maxFAR - currentFAR : null;
-            const additionalSqFt = (remainingFAR !== null && landSqFt > 0 && remainingFAR > 0) ? Math.floor(remainingFAR * landSqFt) : 0;
-            const farStatus: 'underbuilt' | 'maxed' | 'overbuilt' | null = farUtilization !== null
-              ? farUtilization > 105 ? 'overbuilt' : farUtilization >= 90 ? 'maxed' : 'underbuilt'
-              : null;
-            return (
-              <motion.div
-                id="print-section-development-potential"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.186 }}
-              >
-                <Collapsible open={isDevelopmentPotentialOpen} onOpenChange={setIsDevelopmentPotentialOpen}>
-                  <Card className="border border-border">
-                    <CollapsibleTrigger asChild>
-                      <CardHeader className="pb-2 cursor-pointer hover-elevate rounded-t-lg">
-                        <div className="flex items-center justify-between">
-                          <CardTitle className="chead flex items-center gap-2">
-                            Development Potential &amp; Rental Market
-                          </CardTitle>
-                          <div className="flex items-center gap-2">
-                            {isDevelopmentPotentialOpen && farStatus === 'overbuilt' && (
-                              <span className="dvp-badge" data-testid="badge-legal-nonconforming"><span className="d" />Legal non-conforming</span>
-                            )}
-                            <span className="text-muted-foreground text-sm">{isDevelopmentPotentialOpen ? '▼' : '▶'}</span>
-                          </div>
-                        </div>
-                        {!isDevelopmentPotentialOpen && (
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            {isVacantLand && (
-                              <Badge variant="outline" className="text-xs font-semibold border-blue-400 text-blue-700 bg-blue-50" data-testid="badge-vacant-land">
-                                Vacant Land
-                              </Badge>
-                            )}
-                            {farStatus === 'underbuilt' && !isVacantLand && (
-                              <Badge className="text-xs bg-green-600 text-white border-green-600" data-testid="badge-far-status">
-                                Under-Built ({farUtilization?.toFixed(0)}% FAR used)
-                              </Badge>
-                            )}
-                            {farStatus === 'maxed' && (
-                              <Badge className="text-xs bg-amber-500 text-white border-amber-500" data-testid="badge-far-status">
-                                Maxed Out ({farUtilization?.toFixed(0)}% FAR used)
-                              </Badge>
-                            )}
-                            {farStatus === 'overbuilt' && (
-                              <Badge className="text-xs bg-red-600 text-white border-red-600" data-testid="badge-far-status">
-                                Over-Built ({farUtilization?.toFixed(0)}% FAR used)
-                              </Badge>
-                            )}
-                            {currentFAR !== null && !isVacantLand && (
-                              <Badge variant="outline" className="text-xs" data-testid="badge-current-far">
-                                Current FAR: {currentFAR.toFixed(2)}
-                              </Badge>
-                            )}
-                            {maxFAR !== null && (
-                              <Badge variant="outline" className="text-xs" data-testid="badge-max-far">
-                                Max FAR: {maxFAR}
-                              </Badge>
-                            )}
-                            {additionalSqFt > 0 && (
-                              <Badge variant="outline" className="text-xs" data-testid="badge-additional-sqft">
-                                {isVacantLand ? '' : '+'}{additionalSqFt.toLocaleString()} sq ft buildable
-                              </Badge>
-                            )}
-                            {!isLoadingFmr && fmrData && (
-                              <Badge variant="outline" className="text-xs" data-testid="badge-fmr-summary">
-                                2BR: ${fmrData.rents.twoBed.toLocaleString()}/mo
-                              </Badge>
-                            )}
-                          </div>
-                        )}
-                      </CardHeader>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <CardContent className="space-y-4">
-                        {/* Development Potential Takeaway */}
-                        {(() => {
-                          // --- Bullet 1: FAR + buildability (folds in height headroom) ---
-                          let farBullet = null;
-                          if (farStatus !== null) {
-                            if (isVacantLand && additionalSqFt > 0) {
-                              farBullet = `Vacant lot — up to ${additionalSqFt.toLocaleString()} SF buildable under current zoning`;
-                            } else if (farStatus === 'underbuilt' && farUtilization !== null) {
-                              const farPct = Math.round(farUtilization);
-                              const sfStr = additionalSqFt > 0 ? `${additionalSqFt.toLocaleString()} SF buildable as-of-right` : 'within zoning envelope';
-                              // Variance note: additional stories allowed by height but remaining SF < a full floor
-                              const additionalStories = (maxStories && currentStories) ? maxStories - currentStories : 0;
-                              const floorPlate = (buildingSqFt > 0 && currentStories) ? Math.round(buildingSqFt / currentStories) : 0;
-                              const varianceNote = additionalStories > 0 && floorPlate > 0 && additionalSqFt < floorPlate * 0.9
-                                ? ', additional floor zoning-permitted but requires variance'
-                                : additionalStories > 0 && additionalSqFt >= floorPlate * 0.9
-                                  ? `, ${additionalStories} additional ${additionalStories === 1 ? 'story' : 'stories'} permitted as-of-right`
-                                  : '';
-                              farBullet = `FAR at ${farPct}% — ${sfStr}${varianceNote}`;
-                            } else if (farStatus === 'maxed' && farUtilization !== null) {
-                              farBullet = `FAR at ${Math.round(farUtilization)}% — at the zoning ceiling, expansion requires a variance`;
-                            } else if (farStatus === 'overbuilt' && farUtilization !== null) {
-                              farBullet = `FAR at ${Math.round(farUtilization)}% — over the zoning limit, legal non-conforming, expansion restricted`;
-                            }
-                          }
-
-                          // --- Bullet 2: Unit potential (zoning-aware, new format) ---
-                          let unitBullet = null;
-                          let unitBulletMaxUnits: number | null = null;
-                          const unitBulletStories = currentStories && currentStories > 1 ? currentStories : null;
-                          const usedForUnits = isVacantLand && maxStories && maxStories > 1 && maxFAR && landSqFt > 0
-                            ? { totalSqFt: Math.round(landSqFt * maxFAR), stories: maxStories, label: 'max development' }
-                            : unitBulletStories && buildingSqFt > 0
-                              ? { totalSqFt: buildingSqFt, stories: unitBulletStories, label: 'current building' }
-                              : (!isVacantLand && !unitBulletStories && maxStories && maxStories > 1 && maxFAR && landSqFt > 0 && farStatus !== 'maxed' && farStatus !== 'overbuilt')
-                                ? { totalSqFt: Math.round(landSqFt * maxFAR), stories: maxStories, label: 'max zoning potential' }
-                                : null;
-                          if (usedForUnits) {
-                            const floorPlate = Math.round(usedForUnits.totalSqFt / usedForUnits.stories);
-                            const residentialFloors = Math.max(1, usedForUnits.stories - 1);
-                            const netFloorPlate = Math.round(floorPlate * 0.85);
-                            const residentialSqFt = netFloorPlate * residentialFloors;
-                            const sqft1br = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 1)?.medianSqft
-                              ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 1)?.medianSqft
-                              ?? 750;
-                            const sqft2br = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 2)?.medianSqft
-                              ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 2)?.medianSqft
-                              ?? 1050;
-                            const units1br = Math.floor(residentialSqFt / sqft1br);
-                            const units2br = Math.floor(residentialSqFt / sqft2br);
-                            const minLotPerUnit = zoningInfo?.minLotAreaPerUnit ?? null;
-                            const zoningUnitCap = (minLotPerUnit && landSqFt > 0) ? Math.floor(landSqFt / minLotPerUnit) : null;
-                            const effectiveCap = zoningUnitCap !== null ? Math.min(zoningUnitCap, Math.max(units1br, units2br)) : null;
-                            const isCapBinding = effectiveCap !== null && effectiveCap < Math.max(units1br, units2br);
-                            const zoningCode = facts?.zoning ?? 'residential';
-                            const needsElevator = usedForUnits.stories >= 5;
-                            const elevatorNote = needsElevator ? ' · elevator required' : '';
-                            const asIsPrefix = '';
-                            if (zoningUnitCap !== null && zoningUnitCap <= 0) {
-                              unitBulletMaxUnits = 1;
-                              unitBullet = `${asIsPrefix}1 Max Unit: 1BR (~${sqft1br.toLocaleString()} SF) — zoning restricts to 1 unit (${zoningCode}, ${minLotPerUnit?.toLocaleString()} SF/unit min)`;
-                            } else if (isCapBinding && zoningUnitCap !== null) {
-                              unitBulletMaxUnits = zoningUnitCap;
-                              const cap1 = Math.min(units1br, zoningUnitCap);
-                              const cap2 = Math.min(units2br, zoningUnitCap);
-                              const capParts = [];
-                              if (cap1 > 0) capParts.push(`${cap1} × 1BR (~${sqft1br.toLocaleString()} SF)`);
-                              if (cap2 > 0) capParts.push(`${cap2} × 2BR (~${sqft2br.toLocaleString()} SF)`);
-                              unitBullet = `${asIsPrefix}${zoningUnitCap} Max Unit${zoningUnitCap !== 1 ? 's' : ''}: ${capParts.join(' or ')}${elevatorNote}`;
-                            } else if (units1br > 0 || units2br > 0) {
-                              const fitParts = [];
-                              if (units1br > 0) fitParts.push(`${units1br} × 1BR (~${sqft1br.toLocaleString()} SF)`);
-                              if (units2br > 0) fitParts.push(`${units2br} × 2BR (~${sqft2br.toLocaleString()} SF)`);
-                              const maxUnits = zoningUnitCap !== null ? zoningUnitCap : Math.max(units1br, units2br);
-                              unitBulletMaxUnits = maxUnits;
-                              unitBullet = `${asIsPrefix}${maxUnits} Max Unit${maxUnits !== 1 ? 's' : ''}: ${fitParts.join(' or ')}${elevatorNote}`;
-                            }
-
-                          }
-
-                          // --- Bullets 3–5: Per-bedroom rows (market + HUD floor combined) ---
-                          const br0RC = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 0)
-                            ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 0);
-                          const br1RC = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 1)
-                            ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 1);
-                          const br2RC = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 2)
-                            ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 2);
-                          const br3RC = rentcastRadiusData?.byBedroom?.find((b: any) => b.bedrooms === 3)
-                            ?? rentcastData?.byBedroom?.find((b: any) => b.bedrooms === 3);
-                          const fmr0 = fmrData?.rents?.efficiency ?? null;
-                          const fmr1 = fmrData?.rents?.oneBed ?? null;
-                          const fmr2 = fmrData?.rents?.twoBed ?? null;
-                          const fmr3 = fmrData?.rents?.threeBed ?? null;
-
-                          // Single-family use detection: class codes 202/203/209/210
-                          // Note: propertyTaxData uses "2-02" format; CCAO characteristics uses "202" — normalize both
-                          const sfhClassCodes = ['202', '203', '209', '210'];
-                          const normalizeClass = (c: string | null | undefined) => String(c || '').replace(/[.\-]/g, '').trim();
-                          const isSFH = sfhClassCodes.includes(normalizeClass(compPropertyClass)) ||
-                            sfhClassCodes.includes(normalizeClass(pinLookupData?.characteristicsData?.propertyClass)) ||
-                            !!(propertyTaxData?.buildingUse?.toLowerCase().includes('single')) ||
-                            !!(propertyTaxData?.buildingType?.match(/\d+(\.\d+)?\s*story/i) && !propertyTaxData?.apartments);
-                          const actualBedrooms: number | null = pinLookupData?.characteristicsData?.bedrooms ?? null;
-                          // SFH: suppress unit bullet only when max units ≤ 1 (no upside beyond the existing home)
-                          // If FAR/lot allows 2+ units, keep the bullet — converting from SFH to multi-unit is real potential
-                          if (isSFH && (unitBulletMaxUnits === null || unitBulletMaxUnits <= 1)) { unitBullet = null; }
-                          // FAR-exceeds check: catches both computed farStatus and direct ratio when maxFAR is known
-                          const isExceedsFAR = farStatus === 'overbuilt' || (currentFAR !== null && maxFAR !== null && currentFAR > maxFAR);
-
-                          // Studio bullet — only shown when property is in TOD area
-                          let br0Bullet = null;
-                          if (!isSFH && todData?.inTOD && (br0RC?.medianRent || fmr0)) {
-                            const p0 = [];
-                            if (br0RC?.medianRent) p0.push(`$${br0RC.medianRent.toLocaleString()}/mo market`);
-                            if (fmr0) p0.push(`$${fmr0.toLocaleString()}/mo HUD floor`);
-                            if (br0RC?.medianSqft) p0.push(`~${br0RC.medianSqft.toLocaleString()} SF`);
-                            if (br0RC?.totalListings) p0.push(`${br0RC.totalListings} active listings`);
-                            br0Bullet = `Studio: ${p0.join(' · ')}`;
-                          }
-
-                          // For SFH: show only the tier matching actual bedrooms (or closest available).
-                          // For non-SFH: show 1BR and 2BR as before.
-                          let br1Bullet = null;
-                          let br2Bullet = null;
-                          let br3Bullet = null;
-
-                          if (isSFH && actualBedrooms !== null) {
-                            // Known SFH + known bedroom count: show only the matching tier
-                            const matchBr = actualBedrooms <= 1 ? 1 : actualBedrooms === 2 ? 2 : 3;
-                            const matchRC = matchBr === 1 ? br1RC : matchBr === 2 ? br2RC : br3RC;
-                            const matchFmr = matchBr === 1 ? fmr1 : matchBr === 2 ? fmr2 : fmr3;
-                            if (matchRC?.medianRent || matchFmr) {
-                              const p = [];
-                              if (matchRC?.medianRent) p.push(`$${matchRC.medianRent.toLocaleString()}/mo market`);
-                              if (matchFmr) p.push(`$${matchFmr.toLocaleString()}/mo HUD floor`);
-                              if (matchRC?.medianSqft) p.push(`~${matchRC.medianSqft.toLocaleString()} SF`);
-                              if (matchRC?.totalListings) p.push(`${matchRC.totalListings} active listings`);
-                              const label = matchBr === 1 ? '1BR' : matchBr === 2 ? '2BR' : '3BR+';
-                              if (matchBr === 1) br1Bullet = `${label} (whole home): ${p.join(' · ')}`;
-                              else if (matchBr === 2) br2Bullet = `${label} (whole home): ${p.join(' · ')}`;
-                              else br3Bullet = `${label} (whole home): ${p.join(' · ')}`;
-                            }
-                          } else {
-                            // Non-SFH, or SFH with unknown bedroom count: show 1BR, 2BR, 3BR
-                            // (for SFH with unknown bedrooms: "(whole home)" suffix still applied)
-                            const whSuffix = isSFH ? ' (whole home)' : '';
-                            if (br1RC?.medianRent || fmr1) {
-                              const p = [];
-                              if (br1RC?.medianRent) p.push(`$${br1RC.medianRent.toLocaleString()}/mo market`);
-                              if (fmr1) p.push(`$${fmr1.toLocaleString()}/mo HUD floor`);
-                              if (br1RC?.medianSqft) p.push(`~${br1RC.medianSqft.toLocaleString()} SF`);
-                              if (br1RC?.totalListings) p.push(`${br1RC.totalListings} active listings`);
-                              br1Bullet = `1BR${whSuffix}: ${p.join(' · ')}`;
-                            }
-                            if (br2RC?.medianRent || fmr2) {
-                              const p = [];
-                              if (br2RC?.medianRent) p.push(`$${br2RC.medianRent.toLocaleString()}/mo market`);
-                              if (fmr2) p.push(`$${fmr2.toLocaleString()}/mo HUD floor`);
-                              if (br2RC?.medianSqft) p.push(`~${br2RC.medianSqft.toLocaleString()} SF`);
-                              if (br2RC?.totalListings) p.push(`${br2RC.totalListings} active listings`);
-                              if (br2RC?.medianRent && br2RC?.medianSqft) {
-                                const psfMo = (br2RC.medianRent / br2RC.medianSqft).toFixed(2);
-                                p.push(`$${psfMo}/SF/mo`);
-                              }
-                              br2Bullet = `2BR${whSuffix}: ${p.join(' · ')}`;
-                            }
-                            if ((isSFH || compInferredBedroomsPerUnit === 3) && (br3RC?.medianRent || fmr3)) {
-                              const p = [];
-                              if (br3RC?.medianRent) p.push(`$${br3RC.medianRent.toLocaleString()}/mo market`);
-                              if (fmr3) p.push(`$${fmr3.toLocaleString()}/mo HUD floor`);
-                              if (br3RC?.medianSqft) p.push(`~${br3RC.medianSqft.toLocaleString()} SF`);
-                              if (br3RC?.totalListings) p.push(`${br3RC.totalListings} active listings`);
-                              br3Bullet = `3BR+${whSuffix}: ${p.join(' · ')}`;
-                            }
-                          }
-
-                          // --- ADU bullet ---
-                          // ADU counts toward total FAR — if property already exceeds FAR, it is NOT as-of-right
-                          let aduBullet: string | null = null;
-                          if (facts?.aduZone) {
-                            const aduZone = facts.aduZone as string;
-                            const aduType = zoningInfo?.residentialAllowed
-                              ? 'coach house (detached), interior conversion, or addition ADU'
-                              : 'interior conversion or addition ADU';
-                            if (isExceedsFAR) {
-                              // Property exceeds FAR — ADU addition counts toward FAR so needs a variance first
-                              const eligibleBy = aduZone === 'Zoning-Eligible' ? 'by Zoning' : `— ${aduZone} RS Allowed Area`;
-                              const farPct = farUtilization?.toFixed(0) ?? (currentFAR && maxFAR ? (currentFAR / maxFAR * 100).toFixed(0) : null);
-                              aduBullet = `ADU Eligible ${eligibleBy} — NOT as-of-right: FAR exception required (at ${farPct ?? '?'}%, exceeds ${maxFAR} limit; ADU counts toward total FAR)`;
-                            } else if (aduZone === 'Zoning-Eligible') {
-                              aduBullet = `ADU Eligible by Zoning — ${aduType} permitted as-of-right (max ~700 SF or 33% of lot coverage)`;
-                            } else {
-                              aduBullet = `ADU Eligible — ${aduZone} RS Allowed Area — ${aduType} permitted (max ~700 SF or 33% of lot coverage)`;
-                            }
-                          }
-
-                          // --- STR bullet: for SFH match the actual bedroom tier; for others show 1BR+2BR ---
-                          let airbnbBullet = null;
-                          if (airbnbData?.entireHome?.bedroomBreakdown?.length > 0) {
-                            const ab1 = airbnbData.entireHome.bedroomBreakdown.find((b: any) => /^1\s*bed/i.test(b.label));
-                            const ab2 = airbnbData.entireHome.bedroomBreakdown.find((b: any) => /^2\s*bed/i.test(b.label));
-                            const ab3 = airbnbData.entireHome.bedroomBreakdown.find((b: any) => /^3\s*bed/i.test(b.label));
-                            const ab4plus = airbnbData.entireHome.bedroomBreakdown.find((b: any) => /^4\s*bed|^5\s*bed|^6\s*bed/i.test(b.label));
-
-                            if (isSFH && actualBedrooms !== null) {
-                              // Show only the tier matching the actual home's bedroom count
-                              const abMatch = actualBedrooms <= 1 ? ab1 : actualBedrooms === 2 ? ab2 : actualBedrooms === 3 ? ab3 : (ab4plus ?? ab3);
-                              const abFallback = abMatch ?? ab2 ?? ab1;
-                              const occ = abFallback?.avgOccupancyPct ?? null;
-                              const strParts = [];
-                              if (occ) strParts.push(`${occ}% occupancy`);
-                              if (abFallback?.avgListedPrice) {
-                                const annual = occ ? `~$${Math.round(abFallback.avgListedPrice * (occ / 100) * 365).toLocaleString()}/yr` : null;
-                                const brLabel = actualBedrooms <= 1 ? '1BR' : actualBedrooms === 2 ? '2BR' : actualBedrooms === 3 ? '3BR' : `${actualBedrooms}BR`;
-                                strParts.push(`${brLabel} whole-home $${abFallback.avgListedPrice}/nt${annual ? ` (${annual})` : ''}`);
-                              }
-                              if (strParts.length > 0) {
-                                airbnbBullet = `STR (${facts?.communityArea ?? 'neighborhood'}): ${strParts.join(' · ')}`;
-                              }
-                            } else {
-                              // Non-SFH or unknown: show 1BR + 2BR as before
-                              const occ = ab1?.avgOccupancyPct ?? ab2?.avgOccupancyPct ?? null;
-                              const strParts = [];
-                              if (occ) strParts.push(`${occ}% occupancy`);
-                              if (ab1?.avgListedPrice) {
-                                const annual = occ ? `~$${Math.round(ab1.avgListedPrice * (occ / 100) * 365).toLocaleString()}/yr` : null;
-                                strParts.push(`1BR $${ab1.avgListedPrice}/nt${annual ? ` (${annual})` : ''}`);
-                              }
-                              if (ab2?.avgListedPrice) {
-                                const annual = occ ? `~$${Math.round(ab2.avgListedPrice * (occ / 100) * 365).toLocaleString()}/yr` : null;
-                                strParts.push(`2BR $${ab2.avgListedPrice}/nt${annual ? ` (${annual})` : ''}`);
-                              }
-                              if (strParts.length > 1) {
-                                airbnbBullet = `STR (${facts?.communityArea ?? 'neighborhood'}): ${strParts.join(' · ')}`;
-                              }
-                            }
-                          }
-
-                          const hasBullets = farBullet || unitBullet || aduBullet || br0Bullet || br1Bullet || br2Bullet || br3Bullet || airbnbBullet;
-                          if (!hasBullets) return null;
-
-                          function devBold(s: string) {
-                            const di = s.indexOf(' — ');
-                            const ci = s.indexOf(': ');
-                            if (di > -1) return <span><b>{s.slice(0, di)}</b>{s.slice(di)}</span>;
-                            if (ci > -1) return <span><b>{s.slice(0, ci)}</b>{s.slice(ci)}</span>;
-                            return <span>{s}</span>;
-                          }
-
-                          // Favorability per bullet (two-sided for over-built — never collapsed)
-                          const farFavor = farStatus === 'overbuilt' ? 'b' : farStatus === 'maxed' ? 'c' : 'g';
-                          const aduFavor = aduBullet ? (isExceedsFAR ? 'c' : 'g') : 'n';
-                          const headline = farStatus === 'overbuilt'
-                            ? 'Over the zoning limit, but the existing density is grandfathered.'
-                            : farStatus === 'maxed'
-                              ? 'Built to the zoning ceiling — expansion would need a variance.'
-                              : isVacantLand
-                                ? 'Vacant lot with buildable capacity under current zoning.'
-                                : farStatus === 'underbuilt'
-                                  ? 'Room to build under current zoning.'
-                                  : 'Development snapshot from zoning and market data.';
-
-                          // Rental-economics reference cards (bind to same data as Rental Market below)
-                          const rc1 = br1RC ?? null;
-                          const rc2 = br2RC ?? null;
-                          const ab1c = airbnbData?.entireHome?.bedroomBreakdown?.find((b: any) => /^1\s*bed/i.test(b.label)) ?? null;
-                          const ab2c = airbnbData?.entireHome?.bedroomBreakdown?.find((b: any) => /^2\s*bed/i.test(b.label)) ?? null;
-
-                          return (
-                            <>
-                            <div className="crm-take" data-testid="dev-potential-takeaway">
-                              <div className="crm-takeh">
-                                <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.5.4.8 1 .9 1.6l.1.7h6l.1-.7c.1-.6.4-1.2.9-1.6A7 7 0 0 0 12 2z"/></svg>
-                                Takeaway
-                              </div>
-                              <div className="crm-taket">{headline}</div>
-                              <div className="crm-conn">
-                              {farBullet && (
-                                <div className={`crm-cn ${farFavor}`} data-testid="dev-takeaway-far">
-                                  <span className="dt" /><span className="txt">{devBold(farBullet)}</span>{renderJump('far-analysis')}
-                                </div>
-                              )}
-                              {farStatus === 'overbuilt' && buildingSqFt > 0 && (
-                                <div className="crm-cn g" data-testid="dev-takeaway-grandfathered">
-                                  <span className="dt" /><span className="txt"><b>Grandfathered density is an asset</b> — the existing {buildingSqFt.toLocaleString()} SF could not be rebuilt at this size under today's zoning.</span>{renderJump('far-analysis')}
-                                </div>
-                              )}
-                              {farStatus === 'overbuilt' && (
-                                <div className="crm-cn c" data-testid="dev-takeaway-variance">
-                                  <span className="dt" /><span className="txt"><b>Expansion requires a variance</b> — additions are restricted while the building exceeds the FAR limit.</span>{renderJump('far-analysis')}
-                                </div>
-                              )}
-                              {historic?.delay && (
-                                <div className="crm-cn c" data-testid="dev-takeaway-demolition-hold">
-                                  <span className="dt" /><span className="txt"><b>A demolition permit here can be held up to 90 days</b> under Municipal Code § 14A-4-407.6.</span>
-                                </div>
-                              )}
-                              {unitBullet && (
-                                <div className="crm-cn n" data-testid="dev-takeaway-units">
-                                  <span className="dt" />{devBold(unitBullet)}
-                                </div>
-                              )}
-                              {aduBullet && (
-                                <div className={`crm-cn ${aduFavor}`} data-testid="dev-takeaway-adu">
-                                  <span className="dt" />{devBold(aduBullet)}
-                                </div>
-                              )}
-                              {(br0Bullet || br1Bullet || br2Bullet || br3Bullet) && (
-                                <div className="crm-cn n" data-testid="dev-takeaway-ltr">
-                                  <span className="dt" />
-                                  <div className="txt">
-                                    <b>Long-Term Rental{isSFH ? ' (as single-family home)' : ''}</b>
-                                    <ul className="mt-0.5 space-y-0.5">
-                                      {br0Bullet && (() => { const isMatch = compInferredBedroomsPerUnit === 0; return (
-                                        <li className={`flex items-start gap-2 ${isMatch ? 'font-semibold' : ''}`} data-testid="dev-takeaway-studio">
-                                          <span className={`mt-0.5 shrink-0 ${isMatch ? 'br-star' : 'text-muted-foreground'}`}>{isMatch ? '★' : '–'}</span>
-                                          {devBold(br0Bullet)}
-                                        </li>
-                                      ); })()}
-                                      {br1Bullet && (() => { const isMatch = compInferredBedroomsPerUnit === 1; return (
-                                        <li className={`flex items-start gap-2 ${isMatch ? 'font-semibold' : ''}`} data-testid="dev-takeaway-1br">
-                                          <span className={`mt-0.5 shrink-0 ${isMatch ? 'br-star' : 'text-muted-foreground'}`}>{isMatch ? '★' : '–'}</span>
-                                          {devBold(br1Bullet)}
-                                        </li>
-                                      ); })()}
-                                      {br2Bullet && (() => { const isMatch = compInferredBedroomsPerUnit === 2; return (
-                                        <li className={`flex items-start gap-2 ${isMatch ? 'font-semibold' : ''}`} data-testid="dev-takeaway-2br">
-                                          <span className={`mt-0.5 shrink-0 ${isMatch ? 'br-star' : 'text-muted-foreground'}`}>{isMatch ? '★' : '–'}</span>
-                                          {devBold(br2Bullet)}
-                                        </li>
-                                      ); })()}
-                                      {br3Bullet && (() => { const isMatch = compInferredBedroomsPerUnit === 3; return (
-                                        <li className={`flex items-start gap-2 ${isMatch ? 'font-semibold' : ''}`} data-testid="dev-takeaway-3br">
-                                          <span className={`mt-0.5 shrink-0 ${isMatch ? 'br-star' : 'text-muted-foreground'}`}>{isMatch ? '★' : '–'}</span>
-                                          {devBold(br3Bullet)}
-                                        </li>
-                                      ); })()}
-                                    </ul>
-                                  </div>
-                                  {renderJump('section-rentcast')}
-                                </div>
-                              )}
-                              {airbnbBullet && (
-                                <div className="crm-cn n" data-testid="dev-takeaway-airbnb">
-                                  <span className="dt" /><span className="txt">{devBold(airbnbBullet)}</span>{renderJump('section-airbnb')}
-                                </div>
-                              )}
-                              {loopnetData && loopnetData.count > 0 && (() => {
-                                const n = loopnetData.count;
-                                const price = loopnetData.avgPricePerSqFtYear ? `avg $${loopnetData.avgPricePerSqFtYear}/sf/yr` : null;
-                                const corr = loopnetData.corridorListingCount > 0 ? `${loopnetData.corridorListingCount} on corridor` : null;
-                                const parts = [price, corr].filter(Boolean);
-                                return (
-                                  <div className="crm-cn n" data-testid="dev-takeaway-loopnet">
-                                    <span className="dt" />
-                                    <span>
-                                      <b>{n} commercial lease{n !== 1 ? 's' : ''} nearby</b> (LoopNet){parts.length > 0 ? `: ${parts.join(' · ')}` : ''}
-                                    </span>
-                                  </div>
-                                );
-                              })()}
-                              {isLoadingLoopnet && shouldFetchCrexi && (
-                                <div className="crm-cn n" data-testid="dev-takeaway-loopnet-loading">
-                                  <span className="dt" />
-                                  <span>Searching commercial leases nearby…</span>
-                                </div>
-                              )}
-                              </div>
-                            </div>
-
-                            {/* Rental Economics — reference cards (detail lives in Rental Market below) */}
-                            {((rc1?.medianRent || rc2?.medianRent || fmr1 || fmr2) || (ab1c?.avgListedPrice || ab2c?.avgListedPrice)) && (
-                              <>
-                              <div className="dvp-rehd">Rental Economics <span>· detail in Rental Market below</span></div>
-                              <div className="dvp-recards" data-testid="dev-rental-economics">
-                                {(rc1?.medianRent || rc2?.medianRent || fmr1 || fmr2) && (() => {
-                                  const counts = [rc1?.totalListings, rc2?.totalListings].filter((n: any) => n > 0);
-                                  return (
-                                  <div className="dvp-recard" data-testid="recard-ltr">
-                                    <div className="top">
-                                      <span className="ic"><Home /></span>
-                                      <span className="ml">Long-Term Rental</span>
-                                    </div>
-                                    {(rc1?.medianRent || fmr1) && (
-                                      <div className="dvp-rerow">
-                                        <span className="u">1 Bedroom {rc1?.medianSqft ? <small>· ~{rc1.medianSqft.toLocaleString()} SF</small> : fmr1 ? <small>· HUD floor ${fmr1.toLocaleString()}</small> : null}</span>
-                                        <span className="val">{rc1?.medianRent ? <>${rc1.medianRent.toLocaleString()}<small> /mo</small></> : <>${fmr1!.toLocaleString()}<small> /mo HUD</small></>}</span>
-                                      </div>
-                                    )}
-                                    {(rc2?.medianRent || fmr2) && (
-                                      <div className="dvp-rerow">
-                                        <span className="u">2 Bedroom {rc2?.medianSqft ? <small>· ~{rc2.medianSqft.toLocaleString()} SF</small> : fmr2 ? <small>· HUD floor ${fmr2.toLocaleString()}</small> : null}</span>
-                                        <span className="val">{rc2?.medianRent ? <>${rc2.medianRent.toLocaleString()}<small> /mo</small></> : <>${fmr2!.toLocaleString()}<small> /mo HUD</small></>}</span>
-                                      </div>
-                                    )}
-                                    <div className="extra">
-                                      {(rc1?.medianRent || rc2?.medianRent)
-                                        ? <>Market rate{counts.length > 0 ? ` · ${counts.join(' & ')} active listings` : ''}</>
-                                        : 'HUD FMR floor · no live listings'}
-                                    </div>
-                                  </div>
-                                  );
-                                })()}
-                                {(ab1c?.avgListedPrice || ab2c?.avgListedPrice) && (() => {
-                                  const annual = (c: any) => c?.avgListedPrice && c?.avgOccupancyPct
-                                    ? Math.round(c.avgListedPrice * 365 * (c.avgOccupancyPct / 100)) : null;
-                                  const occ = airbnbData?.entireHome?.avgOccupancyPct ?? ab1c?.avgOccupancyPct ?? ab2c?.avgOccupancyPct;
-                                  const area = facts?.communityArea ?? null;
-                                  const extra = [occ ? `${occ}% occupancy` : null, area].filter(Boolean).join(' · ');
-                                  return (
-                                  <div className="dvp-recard" data-testid="recard-str">
-                                    <div className="top">
-                                      <span className="ic"><Calendar /></span>
-                                      <span className="ml">Short-Term Rental · STR</span>
-                                    </div>
-                                    {ab1c?.avgListedPrice && (
-                                      <div className="dvp-rerow">
-                                        <span className="u">1 Bedroom <small>· ${ab1c.avgListedPrice}/nt</small></span>
-                                        <span className="val">{annual(ab1c) ? <>~${annual(ab1c)!.toLocaleString()}<small> /yr</small></> : <>${ab1c.avgListedPrice}<small> /nt</small></>}</span>
-                                      </div>
-                                    )}
-                                    {ab2c?.avgListedPrice && (
-                                      <div className="dvp-rerow">
-                                        <span className="u">2 Bedroom <small>· ${ab2c.avgListedPrice}/nt</small></span>
-                                        <span className="val">{annual(ab2c) ? <>~${annual(ab2c)!.toLocaleString()}<small> /yr</small></> : <>${ab2c.avgListedPrice}<small> /nt</small></>}</span>
-                                      </div>
-                                    )}
-                                    {extra && <div className="extra">{extra}</div>}
-                                  </div>
-                                  );
-                                })()}
-                              </div>
-                              </>
-                            )}
-                            </>
-                          );
-                        })()}
-
-                        {/* FAR Analysis Subsection */}
-                        {(currentFAR !== null || maxFAR !== null) && (
-                          <Collapsible id="far-analysis" open={isFarAnalysisOpen} onOpenChange={setIsFarAnalysisOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-far-analysis">
-                                <div className="flex items-center gap-2">
-                                  <BarChart3 className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">FAR Analysis</h4>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isFarAnalysisOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isVacantLand && (
-                                        <Badge variant="outline" className="text-xs font-semibold border-blue-400 text-blue-700 bg-blue-50">
-                                          Vacant Land
-                                        </Badge>
-                                      )}
-                                      {farStatus === 'underbuilt' && !isVacantLand && (
-                                        <Badge className="text-xs bg-green-600 text-white border-green-600">
-                                          Under-Built ({farUtilization?.toFixed(0)}%)
-                                        </Badge>
-                                      )}
-                                      {farStatus === 'maxed' && (
-                                        <Badge className="text-xs bg-amber-500 text-white border-amber-500">
-                                          Maxed ({farUtilization?.toFixed(0)}%)
-                                        </Badge>
-                                      )}
-                                      {farStatus === 'overbuilt' && (
-                                        <Badge className="text-xs bg-red-600 text-white border-red-600">
-                                          Over-Built ({farUtilization?.toFixed(0)}%)
-                                        </Badge>
-                                      )}
-                                      {currentFAR !== null && !isVacantLand && (
-                                        <Badge variant="outline" className="text-xs">
-                                          FAR: {currentFAR.toFixed(2)}/{maxFAR || '?'}
-                                        </Badge>
-                                      )}
-                                      {additionalSqFt > 0 && (
-                                        <Badge variant="outline" className="text-xs">
-                                          {isVacantLand ? '' : '+'}{additionalSqFt.toLocaleString()} sq ft
-                                        </Badge>
-                                      )}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isFarAnalysisOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="px-4 space-y-3 pt-2">
-                        {currentFAR !== null && maxFAR !== null && (
-                          <div className="space-y-3">
-                            {(() => {
-                              const calloutTone = farStatus === 'underbuilt' ? 'good' : farStatus === 'maxed' ? 'caution' : '';
-                              return (
-                            <div className={`dvp-callout ${calloutTone}`} data-testid="panel-far-status">
-                              <span className="ic">
-                                {farStatus === 'underbuilt' ? <TrendingUp /> : <AlertTriangle />}
-                              </span>
-                              <div>
-                                <div className="h">
-                                  {farStatus === 'underbuilt' && (isVacantLand ? 'Vacant Land — Full FAR Available to Build' : 'Under-Built — Development Potential Available')}
-                                  {farStatus === 'maxed' && 'Maxed Out — At or Near Zoning Limit'}
-                                  {farStatus === 'overbuilt' && 'Over-Built — Exceeds Current Zoning (Legal Non-Conforming)'}
-                                </div>
-                                <div className="s">
-                                  {farStatus === 'underbuilt' && isVacantLand && `This is a vacant lot with no existing structure. Under the current zoning${maxFAR ? ` (max FAR ${maxFAR})` : ''}, up to ${additionalSqFt > 0 ? additionalSqFt.toLocaleString() + ' sq ft' : 'the full FAR allowance'} of floor area can be built.`}
-                                  {farStatus === 'underbuilt' && !isVacantLand && `This property uses ${farUtilization?.toFixed(0)}% of its allowed floor area. There is room to expand or build additional square footage under current zoning.`}
-                                  {farStatus === 'maxed' && `This property uses ${farUtilization?.toFixed(0)}% of its allowed floor area. Any significant expansion would likely require a zoning variance.`}
-                                  {farStatus === 'overbuilt' && `This property uses ${farUtilization?.toFixed(0)}% of its allowed floor area, exceeding the zoning limit. It is likely a legal non-conforming structure (grandfathered). Expansion is generally not permitted without a variance.`}
-                                </div>
-                              </div>
-                            </div>
-                              );
-                            })()}
-
-                            {/* FAR utilization bar — two segments: built (indigo) + available headroom (green); overbuilt shows amber over-limit segment. Capacity measure — never a good/bad position gradient. */}
-                            {(() => {
-                              const util = farUtilization || 0;
-                              const isOver = currentFAR > maxFAR;
-                              // Under/at-limit: track = 0→zoning limit; built + green headroom fill it.
-                              // Overbuilt: track = 0→built; indigo up to the limit, amber for the over-limit portion.
-                              const limPct = isOver ? (maxFAR / currentFAR) * 100 : 100;
-                              const builtPct = isOver ? limPct : Math.min(util, 100);
-                              const headPct = isOver ? 0 : Math.max(0, 100 - builtPct);
-                              return (
-                                <div className="dvp-ubar-wrap" data-testid="bar-far-utilization">
-                                  <div className="dvp-utop">
-                                    <span className="l">FAR Utilization</span>
-                                    <span className={`v${isOver ? ' over' : ''}`}>{util.toFixed(1).replace(/\.0$/, '')}%</span>
-                                  </div>
-                                  <div className="dvp-ubar">
-                                    {builtPct > 0.5 && <i className="built" style={{ width: `${builtPct}%` }} />}
-                                    {!isOver && headPct > 0.5 && <i className="head" style={{ width: `${headPct}%` }} />}
-                                    {isOver && <i className="over" style={{ width: `${100 - limPct}%` }} />}
-                                  </div>
-                                  <div className="dvp-ulabs">
-                                    <span>0</span>
-                                    <span className="limlab">{isOver ? `Zoning limit · FAR ${maxFAR}` : `Built · FAR ${currentFAR.toFixed(2)}`}</span>
-                                    <span>{isOver ? `Built · FAR ${currentFAR.toFixed(2)}` : `Zoning limit · FAR ${maxFAR}`}</span>
-                                  </div>
-                                  <div className="dvp-uleg">
-                                    <span className="lg"><span className="sw" style={{ background: 'var(--indigo)' }} />Built <b>FAR {currentFAR.toFixed(2)}</b></span>
-                                    {!isOver && headPct > 0.5 && (
-                                      <span className="lg"><span className="sw" style={{ background: '#5aa15f' }} />Available headroom <b>+{(maxFAR - currentFAR).toFixed(2)} FAR{additionalSqFt > 0 ? ` · +${additionalSqFt.toLocaleString()} sq ft` : ''}</b></span>
-                                    )}
-                                    {isOver && (
-                                      <span className="lg"><span className="sw" style={{ background: 'var(--caution)' }} />Over limit <b>+{(currentFAR - maxFAR).toFixed(2)} FAR</b></span>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-
-                            {/* Key Metrics Grid */}
-                            <div className="dvp-kpis">
-                              <div className={`dvp-kpi${farStatus === 'overbuilt' ? ' flag' : ''}`} data-testid="metric-current-far">
-                                <p className="l">Current FAR</p>
-                                <p className="n">{currentFAR.toFixed(2)}</p>
-                              </div>
-                              <div className="dvp-kpi" data-testid="metric-max-far">
-                                <p className="l">Max Allowed FAR</p>
-                                <p className="n">{maxFAR}</p>
-                              </div>
-                              <div className="dvp-kpi" data-testid="metric-building-sqft">
-                                <p className="l">Existing Building</p>
-                                {isVacantLand
-                                  ? <p className="n"><small>Vacant / No Building</small></p>
-                                  : <p className="n">{buildingSqFt.toLocaleString()} <small>sq ft</small></p>
-                                }
-                              </div>
-                              {additionalSqFt > 0 ? (
-                                <div className="dvp-kpi hi" data-testid="metric-additional-sqft">
-                                  <p className="l">{isVacantLand ? 'Max Buildable' : 'Additional Buildable'}</p>
-                                  <p className="n">{isVacantLand ? '' : '+'}{additionalSqFt.toLocaleString()} <small>sq ft</small></p>
-                                </div>
-                              ) : (
-                                <div className="dvp-kpi" data-testid="metric-lot-sqft">
-                                  <p className="l">Lot Size</p>
-                                  <p className="n">{landSqFt.toLocaleString()} <small>sq ft</small></p>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Additional capacity details for under-built */}
-                            {farStatus === 'underbuilt' && additionalSqFt > 0 && (
-                              <div className="p-3 rounded-lg bg-secondary border border-border" data-testid="panel-additional-capacity">
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                                  <div>
-                                    <span className="text-muted-foreground">Remaining FAR:</span>
-                                    <span className="ml-2 font-medium text-muted-foreground">{remainingFAR?.toFixed(2)}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-muted-foreground">Max total building:</span>
-                                    <span className="ml-2 font-medium">{Math.floor(maxFAR * landSqFt).toLocaleString()} sq ft</span>
-                                  </div>
-                                  {maxHeightStr && (
-                                    <div>
-                                      <span className="text-muted-foreground">Max height:</span>
-                                      <span className="ml-2 font-medium">{maxHeightStr}</span>
-                                    </div>
-                                  )}
-                                  <div>
-                                    <span className="text-muted-foreground">Lot size:</span>
-                                    <span className="ml-2 font-medium">{landSqFt.toLocaleString()} sq ft</span>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Co-parcel lot note — shown when lot sizes are combined */}
-                            {coParcelLandSqFt > 0 && (
-                              <div className="flex items-start gap-1.5 text-xs text-muted-foreground px-1">
-                                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                <span>
-                                  {primaryLandSqFt > 0
-                                    ? <>Lot size combines {primaryLandSqFt.toLocaleString()} sq ft (primary) + {coParcelLandSqFt.toLocaleString()} sq ft ({coParcelAddress}) = <span className="font-semibold text-foreground">{landSqFt.toLocaleString()} sq ft total</span>. FAR calculated on combined parcel area.</>
-                                    : <>Lot size sourced from co-parcel {coParcelAddress}: <span className="font-semibold text-foreground">{coParcelLandSqFt.toLocaleString()} sq ft</span>. Primary parcel lot area not available in Assessor data.</>
-                                  }
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {(currentFAR !== null || maxFAR !== null) && (
-                          <div className="p-3 rounded-lg bg-secondary border border-border space-y-2" data-testid="panel-far-clarifications">
-                            <div className="flex items-center gap-1.5 mb-1">
-                              <Info className="w-3.5 h-3.5 text-foreground" />
-                              <span className="text-xs font-semibold text-foreground">What Counts Toward FAR</span>
-                            </div>
-                            <div className="space-y-1.5 text-xs text-muted-foreground">
-                              <div className="flex items-start gap-1.5">
-                                <span className="far-rule-out font-bold mt-0.5">✗</span>
-                                <span><span className="font-medium">Basements</span> where the ceiling height is 4 ft or less above ground elevation do not count toward FAR.</span>
-                              </div>
-                              <div className="flex items-start gap-1.5">
-                                <span className="far-rule-out font-bold mt-0.5">✗</span>
-                                <div>
-                                  <span><span className="font-medium">Pilot houses / dog houses</span> that are 33% or less of the roof area do not count toward FAR.</span>
-                                  {buildingSqFt > 0 && currentStories && currentStories > 0 && (
-                                    <div className="mt-1 pl-2 border-l-2 border-blue-300 text-xs text-foreground">
-                                      Approx. roof area: {Math.round(buildingSqFt / currentStories).toLocaleString()} sq ft ({buildingSqFt.toLocaleString()} ÷ {currentStories} stories)
-                                      <span className="mx-1">→</span>
-                                      Max pilot house: <span className="font-semibold">{Math.round((buildingSqFt / currentStories) * 0.33).toLocaleString()} sq ft</span> (33%)
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-start gap-1.5">
-                                <span className="far-rule-in font-bold mt-0.5">✓</span>
-                                <span><span className="font-medium">Garages and ADU spaces</span> count toward total FAR as-is.</span>
-                              </div>
-                              <div className="mt-1.5 pt-1.5 border-t border-border text-xs text-foreground italic">
-                                For exceptions or variances to these rules, consult a zoning attorney.
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Partial data - only zoning FAR available */}
-                        {currentFAR === null && maxFAR !== null && (
-                          <div className="p-4 rounded-lg bg-muted border border-border">
-                            <p className="text-sm text-muted-foreground mb-2">
-                              Zoning allows a maximum FAR of <span className="font-semibold">{maxFAR}</span>
-                              {maxFeet && <> with a height limit of <span className="font-semibold">{maxHeightStr}</span></>}.
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Enter building and lot square footage in Property Details to calculate FAR utilization.
-                            </p>
-                          </div>
-                        )}
-
-                        {/* Partial data - only property data available */}
-                        {currentFAR !== null && maxFAR === null && (
-                          <div className="p-4 rounded-lg bg-muted border border-border">
-                            <p className="text-sm text-muted-foreground">
-                              Current FAR: <span className="font-semibold">{currentFAR.toFixed(2)}</span> ({buildingSqFt.toLocaleString()} sq ft building on {landSqFt.toLocaleString()} sq ft lot).
-                              Zoning max FAR data is not available for this zoning classification.
-                            </p>
-                          </div>
-                        )}
-
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                        {/* Fair Market Rent Subsection */}
-                        {facts?.zipCode && fmrData && (
-                          <Collapsible open={isFmrSubsectionOpen} onOpenChange={setIsFmrSubsectionOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-fmr-subsection">
-                                <div className="flex items-center gap-2">
-                                  <Home className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Fair Market Rent (HUD FY2026)</h4>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isFmrSubsectionOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      <Badge variant="outline" className="text-xs" data-testid="badge-fmr-collapsed-2br">
-                                        2BR: ${fmrData.rents.twoBed.toLocaleString()}/mo
-                                      </Badge>
-                                      {fmrData.ranking && (
-                                        <Badge variant={fmrData.ranking.rank <= 10 ? 'default' : 'secondary'} className="text-xs">
-                                          #{fmrData.ranking.rank} of {fmrData.ranking.total}
-                                        </Badge>
-                                      )}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isFmrSubsectionOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                            <div className="px-4 space-y-3 pt-2">
-                              <div className="flex items-center gap-2">
-                                <Badge variant="outline" className="text-xs" data-testid="badge-fmr-zip">
-                                  ZIP: {fmrData.zipCode}
-                                </Badge>
-                                <Badge variant="outline" className="text-xs" data-testid="badge-fmr-fy">
-                                  FY{fmrData.fiscalYear}
-                                </Badge>
-                                {fmrData.ranking && (
-                                  <Badge variant={fmrData.ranking.rank <= 10 ? 'default' : 'secondary'} className="text-xs" data-testid="badge-fmr-rank">
-                                    #{fmrData.ranking.rank} of {fmrData.ranking.total} ZIPs
-                                  </Badge>
-                                )}
-                              </div>
-
-                              <div className="market-fmr-tiles">
-                                {[
-                                  { label: 'Efficiency', value: fmrData.rents.efficiency, testId: 'fmr-efficiency' },
-                                  { label: '1 Bedroom', value: fmrData.rents.oneBed, testId: 'fmr-1bed' },
-                                  { label: '2 Bedroom', value: fmrData.rents.twoBed, testId: 'fmr-2bed' },
-                                  { label: '3 Bedroom', value: fmrData.rents.threeBed, testId: 'fmr-3bed' },
-                                  { label: '4 Bedroom', value: fmrData.rents.fourBed, testId: 'fmr-4bed' },
-                                ].map(item => (
-                                  <div key={item.testId} className="market-fmr-tile" data-testid={`card-${item.testId}`}>
-                                    <p className="market-fmr-label">{item.label}</p>
-                                    <p className="market-fmr-value" data-testid={`text-${item.testId}`}>
-                                      ${item.value.toLocaleString()}
-                                    </p>
-                                    <p className="market-fmr-unit">/month</p>
-                                  </div>
-                                ))}
-                              </div>
-
-                              {fmrData.cityStats && (() => {
-                                const { min, max, median } = fmrData.cityStats;
-                                const rent = fmrData.rents.twoBed;
-                                const range = max - min;
-                                if (range <= 0) return null;
-                                const zipPct = Math.min(Math.max(((rent - min) / range) * 100, 0), 100);
-                                const medianPct = Math.min(Math.max(((median - min) / range) * 100, 0), 100);
-                                const pctDiff = Math.round(((rent - median) / median) * 100);
-                                const state: 'good' | 'bad' | 'neu' = pctDiff >= 3 ? 'good' : pctDiff <= -3 ? 'bad' : 'neu';
-                                const labelPct = Math.min(Math.max(zipPct, 8), 92);
-                                const verdict = state === 'good'
-                                  ? `▲ +${pctDiff}% above city median`
-                                  : state === 'bad'
-                                  ? `▼ −${Math.abs(pctDiff)}% below city median`
-                                  : '● At city median · average';
-                                const reading = state === 'good'
-                                  ? <>This ZIP's 2-bedroom FMR sits <b>{pctDiff}% above the Chicago median</b> — a higher conservative rent baseline, favorable for underwriting downside.</>
-                                  : state === 'bad'
-                                  ? <>This ZIP's 2-bedroom FMR is <b>{Math.abs(pctDiff)}% below the Chicago median</b> — a lower rent baseline; income assumptions should stay conservative.</>
-                                  : <>This ZIP's 2-bedroom FMR is <b>right at the Chicago median</b> — a typical rent baseline for the city.</>;
-                                return (
-                                  <div className="market-range" data-testid="panel-fmr-range">
-                                    <div className="fmr-range-head">
-                                      <p className="market-section-label">This ZIP vs Chicago · 2-bedroom</p>
-                                      <span className={`fmr-verdict fmr-verdict-${state}`} data-testid="badge-fmr-verdict">{verdict}</span>
-                                    </div>
-                                    <div className="fmr-barwrap">
-                                      <div className="fmr-track">
-                                        <span className="fmr-zone fmr-zone-red" style={{ width: `${medianPct}%` }} />
-                                        <span className="fmr-zone fmr-zone-green" style={{ width: `${100 - medianPct}%` }} />
-                                      </div>
-                                      <div className="fmr-med" style={{ left: `${medianPct}%` }} />
-                                      <div className={`fmr-zip fmr-zip-${state}`} style={{ left: `${zipPct}%` }} />
-                                      <div className={`fmr-zipdot fmr-zipdot-${state}`} style={{ left: `${zipPct}%` }} />
-                                      <div className={`fmr-lab fmr-ziptop fmr-ziptop-${state}`} style={{ left: `${labelPct}%` }}>This ZIP <b>${rent.toLocaleString()}</b></div>
-                                      <div className="fmr-lab fmr-medlab" style={{ left: `${medianPct}%`, ...(Math.abs(zipPct - medianPct) < 12 && zipPct >= medianPct ? { transform: 'translateX(-70%)' } : {}) }}>City median <b className="fmr-v">${median.toLocaleString()}</b><small>average</small></div>
-                                      <div className="fmr-lab fmr-endmin">Min <b className="fmr-v">${min.toLocaleString()}</b></div>
-                                      <div className="fmr-lab fmr-endmax">Max <b className="fmr-v">${max.toLocaleString()}</b></div>
-                                    </div>
-                                    <div className="fmr-read">{reading}</div>
-                                  </div>
-                                );
-                              })()}
-
-                              <div className="p-3 rounded-lg bg-secondary border border-border" data-testid="panel-fmr-clarification">
-                                <div className="flex items-start gap-1.5">
-                                  <Info className="w-3.5 h-3.5 text-foreground mt-0.5 flex-shrink-0" />
-                                  <p className="text-xs text-muted-foreground">
-                                    <span className="font-semibold text-foreground">Why FMR matters for underwriting:</span> HUD Fair Market Rent provides a standardized, conservative rent baseline, effectively serving as a worst-case revenue scenario. If a deal works at FMR levels, it signals strong downside protection and a compelling opportunity.
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="text-xs text-muted-foreground pt-2 border-t flex items-start gap-1">
-                                <Info className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                                <span>
-                                  Source: HUD Small Area Fair Market Rents, FY2026. Rankings based on 2-bedroom rates across {fmrData.cityStats?.totalZips} Chicago ZIP codes.
-                                </span>
-                              </div>
-                            </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                        {/* Real-Time Rental Data (RentCast) */}
-                        {facts?.zipCode && (
-                          <Collapsible id="section-rentcast" open={isRentcastOpen} onOpenChange={setIsRentcastOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-rentcast-subsection">
-                                <div className="flex items-center gap-2">
-                                  <TrendingUp className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Real-Time Rental Data</h4>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isRentcastOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isLoadingRentcast ? (
-                                        <Badge variant="secondary" className="text-xs">Loading...</Badge>
-                                      ) : rentcastData ? (
-                                        <>
-                                          <Badge variant="outline" className="text-xs" data-testid="badge-rentcast-zip-median">
-                                            ZIP ${rentcastData.overall.medianRent.toLocaleString()}
-                                          </Badge>
-                                          {rentcastRadiusData && (
-                                            <Badge variant="outline" className="text-xs" data-testid="badge-rentcast-radius-median">
-                                              0.75mi ${rentcastRadiusData.overall.medianRent.toLocaleString()}
-                                            </Badge>
-                                          )}
-                                        </>
-                                      ) : null}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isRentcastOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                            <div className="px-4 space-y-4 pt-1 pb-3">
-                              {isLoadingRentcast ? (
-                                <div className="text-xs text-muted-foreground animate-pulse py-4 text-center">Loading rental market data…</div>
-                              ) : !rentcastData ? (
-                                <div className="text-xs text-muted-foreground py-2">No rental market data available for this ZIP code.</div>
-                              ) : (
-                                <>
-                                  {/* Side-by-side column headers */}
-                                      <div className="grid grid-cols-2 gap-2">
-                                    <div className="market-scope">
-                                      <p className="text-xs font-bold uppercase tracking-wide text-foreground">ZIP {rentcastData.zipCode}</p>
-                                      <p className="text-xs text-muted-foreground">{rentcastData.overall.totalListings} active listings</p>
-                                    </div>
-                                    <div className="market-scope">
-                                      <p className="text-xs font-bold uppercase tracking-wide text-foreground">Within 0.75 mi</p>
-                                      <p className="text-xs text-muted-foreground">
-                                        {isLoadingRentcastRadius ? 'Loading…' : rentcastRadiusData ? `${rentcastRadiusData.totalListings} active listings` : 'No data'}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {/* Overall headline stats: side-by-side */}
-                                  <div className="market-overview">
-                                    <p className="market-section-label market-overview-label">Market overview</p>
-                                    <div className="market-overview-head"><span>Metric</span><span>ZIP {rentcastData.zipCode}</span><span>Within 0.75 mi</span></div>
-                                    {[
-                                      {
-                                        label: 'Median rent',
-                                        zip: `$${rentcastData.overall.medianRent.toLocaleString()}`,
-                                        radius: rentcastRadiusData ? `$${rentcastRadiusData.overall.medianRent.toLocaleString()}` : '—',
-                                        kind: 'amount',
-                                      },
-                                      {
-                                        label: 'Average rent',
-                                        zip: `$${rentcastData.overall.avgRent.toLocaleString()}`,
-                                        radius: rentcastRadiusData ? `$${rentcastRadiusData.overall.avgRent.toLocaleString()}` : '—',
-                                        kind: 'amount',
-                                      },
-                                      {
-                                        label: 'Median days on market',
-                                        zip: rentcastData.overall.medianDaysOnMarket,
-                                        radius: rentcastRadiusData ? rentcastRadiusData.overall.medianDaysOnMarket : '—',
-                                        kind: 'days',
-                                      },
-                                    ].map(row => (
-                                      <div key={row.label} className="market-overview-row">
-                                        <span className="metric">{row.label}</span>
-                                        <span className={row.kind === 'days' ? 'days' : 'amount'}>{row.zip}{row.kind === 'days' && <small> days</small>}</span>
-                                        <span className={row.kind === 'days' ? 'days' : 'amount'}>{row.radius}{row.kind === 'days' && row.radius !== '—' && <small> days</small>}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-
-                                  {/* Bedroom breakdown — side-by-side */}
-                                  {rentcastData.byBedroom?.length > 0 && (
-                                    <div className="space-y-1.5">
-                                      <p className="font-jbmono text-xs font-bold uppercase tracking-wider text-foreground">By Bedroom — Median Rent</p>
-                                      {/* Header row */}
-                                      <div className="grid grid-cols-[1fr_58px_58px_52px_52px] gap-x-1 pb-0.5">
-                                        <span></span>
-                                        <span className="text-xs font-semibold text-center text-foreground uppercase">ZIP</span>
-                                        <span className="text-xs font-semibold text-center text-foreground uppercase">0.75mi</span>
-                                        <span className="text-xs font-semibold text-center text-muted-foreground uppercase whitespace-nowrap">vs FMR</span>
-                                        <span className="text-xs font-semibold text-center text-muted-foreground uppercase whitespace-nowrap">Sq Ft</span>
-                                      </div>
-                                      {rentcastData.byBedroom.map((br: any) => {
-                                        const radiusBr = rentcastRadiusData?.byBedroom?.find((r: any) => r.bedrooms === br.bedrooms);
-                                        // Map bedroom count to per-bedroom FMR value
-                                        const fmrRentForBr = fmrData ? (
-                                          br.bedrooms === 0 ? fmrData.rents.efficiency :
-                                          br.bedrooms === 1 ? fmrData.rents.oneBed :
-                                          br.bedrooms === 2 ? fmrData.rents.twoBed :
-                                          br.bedrooms === 3 ? fmrData.rents.threeBed :
-                                          fmrData.rents.fourBed
-                                        ) : null;
-                                        // Use 0.75mi radius median if available, else fall back to ZIP
-                                        const compRent = radiusBr?.medianRent ?? br.medianRent;
-                                        const vsFmr = fmrRentForBr && compRent
-                                          ? Math.round(((compRent - fmrRentForBr) / fmrRentForBr) * 100)
-                                          : br.fmrComparison?.marketVsFmrPct;
-                                        const fmrColor = (pct: number | undefined) => {
-                                          if (pct === undefined) return 'text-muted-foreground';
-                                          if (pct >= 30) return 'text-green-700';
-                                          if (pct >= 15) return 'text-green-600';
-                                          if (pct >= 5)  return 'text-green-500';
-                                          if (pct >= -5) return 'text-foreground';
-                                          if (pct >= -15) return 'text-red-500';
-                                          if (pct >= -25) return 'text-red-600';
-                                          return 'text-red-700';
-                                        };
-                                        // Prefer nearby-listing median sq ft; fall back to ZIP market figure
-                                        const medSqft = radiusBr?.medianSqft ?? br.medianSqft;
-                                        // Highlight the row matching the actual property's bedroom count
-                                        const sfhCodes = ['202','203','209','210'];
-                                        const normCls = (c: string | null | undefined) => String(c || '').replace(/[.\-]/g, '').trim();
-                                        const propIsSFH = sfhCodes.includes(normCls(compPropertyClass)) ||
-                                          sfhCodes.includes(normCls(pinLookupData?.characteristicsData?.propertyClass)) ||
-                                          !!(propertyTaxData?.buildingUse?.toLowerCase().includes('single')) ||
-                                          !!(propertyTaxData?.buildingType?.match(/\d+(\.\d+)?\s*story/i) && !propertyTaxData?.apartments);
-                                        const propBedrooms: number | null = pinLookupData?.characteristicsData?.bedrooms ?? null;
-                                        const propMatchBr = propBedrooms !== null ? (propBedrooms <= 1 ? 1 : propBedrooms === 2 ? 2 : 3) : null;
-                                        // Multi-unit: use inferred bedrooms-per-unit; SFH: use total bedrooms
-                                        const isMatchRow = compInferredBedroomsPerUnit !== null
-                                          ? br.bedrooms === compInferredBedroomsPerUnit
-                                          : propIsSFH && propMatchBr !== null && br.bedrooms === propMatchBr;
-                                        return (
-                                          <div key={br.bedrooms} className="grid grid-cols-[1fr_58px_58px_52px_52px] gap-x-1 items-center py-0.5 border-t border-border/40" data-testid={`row-rentcast-br-${br.bedrooms}`}>
-                                            <span className={`text-xs ${isMatchRow ? 'font-bold text-foreground' : 'font-medium'}`}>
-                                              {isMatchRow && <span className="br-star">★ </span>}{br.label}
-                                            </span>
-                                            <span className={`text-xs font-semibold text-center ${isMatchRow ? 'text-foreground' : 'text-foreground'}`}>${br.medianRent.toLocaleString()}</span>
-                                            <span className="text-xs font-semibold text-center text-foreground">
-                                              {radiusBr ? `$${radiusBr.medianRent.toLocaleString()}` : '—'}
-                                            </span>
-                                            <span className={`text-xs font-semibold text-center ${fmrColor(vsFmr)}`}>
-                                              {vsFmr !== undefined ? (vsFmr >= 0 ? `+${vsFmr}%` : `${vsFmr}%`) : '—'}
-                                            </span>
-                                            <span className="text-xs text-center text-muted-foreground" data-testid={`text-sqft-br-${br.bedrooms}`}>
-                                              {medSqft ? medSqft.toLocaleString() : '—'}
-                                            </span>
-                                          </div>
-                                        );
-                                      })}
-                                      <p className="text-xs text-muted-foreground">vs FMR = % above/below HUD Fair Market Rent · Sq Ft = median from 0.75mi listings (or ZIP if unavailable)</p>
-                                    </div>
-                                  )}
-
-                                  {/* Quality tiers */}
-                                  {rentcastData.qualityTiers?.length > 0 && fmrData && (
-                                    <div className="space-y-1.5">
-                                      <p className="market-section-label">2-Bedroom Quality Tier Guide</p>
-                                      {rentcastData.qualityTiers.map((t: any) => {
-                                        return (
-                                          <div key={t.tier} className="market-tier" data-testid={`row-rentcast-tier-${t.tier}`}>
-                                            <div className="market-tier-name"><span className="market-tier-swatch" style={{ background: t.tier === 'dated' ? '#aab4e0' : t.tier === 'average' ? '#7d8ccf' : t.tier === 'nice' ? '#4f61bd' : '#2b3a9e' }} />{t.label}</div>
-                                            <div className="market-tier-track"><div className="market-tier-bar" style={{ left: `${Math.max(0, ((t.minRent - fmrData.rents.twoBed * .6) / (fmrData.rents.twoBed * 1.8)) * 100)}%`, width: `${Math.max(4, (((t.maxRent || t.minRent * 1.25) - t.minRent) / (fmrData.rents.twoBed * 1.8)) * 100)}%`, background: t.tier === 'dated' ? '#aab4e0' : t.tier === 'average' ? '#7d8ccf' : t.tier === 'nice' ? '#4f61bd' : '#2b3a9e' }} /></div>
-                                            <div className="market-tier-range">${t.minRent.toLocaleString()}{t.maxRent ? `–$${t.maxRent.toLocaleString()}` : '+'}</div>
-                                          </div>
-                                        );
-                                      })}
-                                      <div className="market-tier-axis"><span>${Math.round(fmrData.rents.twoBed * 0.6).toLocaleString()}</span><span>${Math.round(fmrData.rents.twoBed * 1.5).toLocaleString()}</span><span>${Math.round(fmrData.rents.twoBed * 2.4).toLocaleString()}+</span></div>
-                                      <p className="market-fmr-unit">Ranges relative to the HUD FMR 2-bedroom baseline. Darker = higher tier.</p>
-                                    </div>
-                                  )}
-
-                                  <div className="text-xs text-muted-foreground pt-1 border-t flex items-start gap-1">
-                                    <Info className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                                    <span>
-                                      Source: <a href="https://www.rentcast.io" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">RentCast</a> · ZIP market updated {new Date(rentcastData.lastUpdated).toLocaleDateString()} · 0.75mi = active listings within walking distance · Quality tiers based on HUD FMR 2BR baseline
-                                    </span>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                        {/* Airbnb Short-Term Rental Subsection */}
-                        {facts?.communityArea && (
-                          <Collapsible id="section-airbnb" open={isAirbnbOpen} onOpenChange={setIsAirbnbOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-airbnb-subsection">
-                                <div className="flex items-center gap-2">
-                                  <Calendar className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Short-Term Rental Market (Airbnb)</h4>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isAirbnbOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isLoadingAirbnb ? (
-                                        <Badge variant="secondary" className="text-xs">Loading...</Badge>
-                                      ) : airbnbData ? (
-                                        <>
-                                          <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                            {airbnbData.totalListings} listings
-                                          </Badge>
-                                          {airbnbData.entireHome && (
-                                            <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                              Entire home avg ${airbnbData.entireHome.avgListedPrice}/nt
-                                            </Badge>
-                                          )}
-                                        </>
-                                      ) : null}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isAirbnbOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="px-4 mt-2">
-                              {isLoadingAirbnb ? (
-                                <div className="space-y-2 py-3">
-                                  <div className="h-20 rounded-lg bg-muted animate-pulse" />
-                                </div>
-                              ) : !airbnbData ? (
-                                <p className="text-xs text-muted-foreground py-2">No Airbnb data available for {facts.communityArea}</p>
-                              ) : (
-                                <div className="pb-3">
-                                  {/* Room type tables — mockup brz style */}
-                                  {([
-                                    { key: 'entireHome', label: 'Entire Home / Apt', testId: 'entire-home' },
-                                    { key: 'privateRoom', label: 'Private Room', testId: 'private-room' },
-                                    { key: 'sharedRoom', label: 'Shared Room', testId: 'shared-room' },
-                                    { key: 'hotelRoom', label: 'Hotel Room', testId: 'hotel-room' },
-                                  ] as const).map(({ key, label, testId }) => {
-                                    const rt = airbnbData[key];
-                                    if (!rt || !(rt.bedroomBreakdown && rt.bedroomBreakdown.length > 0)) return null;
-                                    return (
-                                      <div key={key} data-testid={`row-airbnb-${testId}`}>
-                                        <div className="abz-subh">{label} · {rt.count} listings</div>
-                                        <table className="abz" style={{ marginBottom: 16 }}>
-                                          <thead><tr><td>Type</td><td>Avg Price</td><td>Booked Nights</td><td>Occupancy</td></tr></thead>
-                                          <tbody>
-                                            {rt.bedroomBreakdown.map((br: any) => {
-                                              const brNumMatch = br.label.match(/^(\d+)\s*bed/i);
-                                              const isAirbnbMatch = compInferredBedroomsPerUnit !== null && brNumMatch
-                                                && parseInt(brNumMatch[1], 10) === compInferredBedroomsPerUnit;
-                                              return (
-                                                <tr key={br.label} data-testid={`row-airbnb-br-${br.label.replace(/\s+/g,'-').toLowerCase()}`}>
-                                                  <td>{isAirbnbMatch && <span className="br-star">★ </span>}{br.label}<span className="sub">{br.count} · {br.pct}%</span></td>
-                                                  <td>${br.avgListedPrice}/nt</td>
-                                                  <td>{br.avgBookedNights} /yr</td>
-                                                  <td><span className="abz-occ"><i style={{ width: `${br.avgOccupancyPct}%` }} /></span>{br.avgOccupancyPct}%</td>
-                                                </tr>
-                                              );
-                                            })}
-                                          </tbody>
-                                        </table>
-                                      </div>
-                                    );
-                                  })}
-                                  {/* Room types without bedroom breakdown — same table style */}
-                                  {(() => {
-                                    const others = ([
-                                      { key: 'entireHome', label: 'Entire Home / Apt', testId: 'entire-home' },
-                                      { key: 'privateRoom', label: 'Private Room', testId: 'private-room' },
-                                      { key: 'sharedRoom', label: 'Shared Room', testId: 'shared-room' },
-                                      { key: 'hotelRoom', label: 'Hotel Room', testId: 'hotel-room' },
-                                    ] as const).filter(({ key }) => {
-                                      const rt = airbnbData[key];
-                                      return rt && !(rt.bedroomBreakdown && rt.bedroomBreakdown.length > 0);
-                                    });
-                                    if (others.length === 0) return null;
-                                    return (
-                                      <table className="abz" style={{ marginBottom: 4 }}>
-                                        <tbody>
-                                          {others.map(({ key, label, testId }) => {
-                                            const rt = airbnbData[key];
-                                            return (
-                                              <tr key={key} data-testid={`row-airbnb-${testId}`}>
-                                                <td>{label}<span className="sub">{rt.count} · {rt.pct}%</span></td>
-                                                <td>${rt.avgListedPrice}/nt</td>
-                                                <td>{rt.avgBookedNights} /yr</td>
-                                                <td><span className="abz-occ"><i style={{ width: `${rt.avgOccupancyPct}%` }} /></span>{rt.avgOccupancyPct}%</td>
-                                              </tr>
-                                            );
-                                          })}
-                                        </tbody>
-                                      </table>
-                                    );
-                                  })()}
-
-                                  {/* Seasonal activity */}
-                                  {(airbnbData.peakMonths?.length > 0 || airbnbData.slowMonths?.length > 0) && (
-                                    <div className="abz-season" data-testid="airbnb-seasonal">
-                                      <b>Seasonal booking</b>
-                                      {airbnbData.peakMonths?.length > 0 && <> · Peak: {airbnbData.peakMonths.join(', ')}</>}
-                                      {airbnbData.slowMonths?.length > 0 && <> &nbsp;·&nbsp; Slow: {airbnbData.slowMonths.join(', ')}</>}
-                                    </div>
-                                  )}
-
-                                  <div className="kyp-src abz-src">
-                                    Source: <a href={airbnbData.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">Inside Airbnb</a> · {facts.communityArea} · snapshot {airbnbData.dataDate} · prices are average <em>listed</em> (not per-night booked) · occupancy estimated from availability_365
-                                  </div>
-                                </div>
-                              )}
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                        {/* Commercial Lease Market Subsection (LoopNet) */}
-                        {shouldFetchCrexi && (loopnetData || isLoadingLoopnet) && (
-                          <Collapsible id="section-loopnet" open={isLoopnetSectionOpen} onOpenChange={setIsLoopnetSectionOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-loopnet-subsection">
-                                <div className="flex items-center gap-2">
-                                  <Building2 className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Commercial Lease Market</h4>
-                                  <span className="text-xs text-muted-foreground">(LoopNet)</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isLoopnetSectionOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isLoadingLoopnet || (loopnetData && loopnetData.status === 'pending') ? (
-                                        <Badge variant="secondary" className="text-xs animate-pulse">Fetching…</Badge>
-                                      ) : loopnetData && loopnetData.count > 0 ? (
-                                        <>
-                                          <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                            {loopnetData.count} listing{loopnetData.count !== 1 ? 's' : ''}
-                                          </Badge>
-                                          {loopnetData.avgPricePerSqFtYear && (
-                                            <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                              Avg ${loopnetData.avgPricePerSqFtYear}/sf/yr
-                                            </Badge>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <span className="text-xs text-muted-foreground">No listings found</span>
-                                      )}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isLoopnetSectionOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="px-4 mt-2 pb-3">
-                                {(isLoadingLoopnet || (loopnetData && loopnetData.status === 'pending')) && (
-                                  <p className="text-sm text-muted-foreground animate-pulse">Fetching LoopNet listings — updates automatically in ~30s…</p>
-                                )}
-                                {loopnetData && !isLoadingLoopnet && loopnetData.status !== 'pending' && (() => {
-                                  if (!loopnetData.count || loopnetData.count === 0) {
-                                    return <p className="text-sm text-muted-foreground">No active for-lease listings found in this ZIP code.</p>;
-                                  }
-                                  return (
-                                    <div className="space-y-2">
-                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                        <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="crexi-count">
-                                          <div className="text-muted-foreground">Listings</div>
-                                          <div className="font-semibold text-sm">{loopnetData.count}</div>
-                                        </div>
-                                        {loopnetData.avgPricePerSqFtYear && (
-                                          <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="crexi-avg-price">
-                                            <div className="text-muted-foreground">Avg Ask</div>
-                                            <div className="font-semibold text-sm">${loopnetData.avgPricePerSqFtYear}<span className="font-normal text-muted-foreground">/sf/yr</span></div>
-                                          </div>
-                                        )}
-                                        {loopnetData.medianSqFt && (
-                                          <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="crexi-median-sqft">
-                                            <div className="text-muted-foreground">Median Size</div>
-                                            <div className="font-semibold text-sm">{loopnetData.medianSqFt.toLocaleString()} sf</div>
-                                          </div>
-                                        )}
-                                        {loopnetData.radiusMilesUsed > 0 && (
-                                          <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="crexi-radius">
-                                            <div className="text-muted-foreground">Search Radius</div>
-                                            <div className="font-semibold text-sm">{loopnetData.radiusMilesUsed} mi{loopnetData.corridorListingCount > 0 && <span className="font-normal text-primary ml-1">({loopnetData.corridorListingCount} corridor)</span>}</div>
-                                          </div>
-                                        )}
-                                      </div>
-                                      {loopnetData.listings && loopnetData.listings.length > 0 && (
-                                        <div className="space-y-1 mt-1">
-                                          {loopnetData.listings.map((l: any, i: number) => (
-                                            <div
-                                              key={i}
-                                              className={`flex items-start justify-between gap-2 rounded px-2 py-1.5 text-xs ${l.onCorridor ? 'bg-primary/5 border border-primary/15' : 'bg-muted'}`}
-                                              data-testid={`crexi-listing-${i}`}
-                                            >
-                                              <div className="min-w-0">
-                                                <div className="truncate font-medium">{l.address || 'Address unavailable'}</div>
-                                                <div className="text-muted-foreground flex gap-2 flex-wrap">
-                                                  {l.propertyType && <span>{l.propertyType}</span>}
-                                                  {l.sizeSqFt && <span>{l.sizeSqFt.toLocaleString()} sf</span>}
-                                                  {l.leaseType && <span>{l.leaseType}</span>}
-                                                  {l.onCorridor && <span className="text-primary font-medium">same corridor</span>}
-                                                  {!l.onCorridor && l.distanceMiles != null && <span>{l.distanceMiles} mi away</span>}
-                                                </div>
-                                              </div>
-                                              <div className="shrink-0 text-right">
-                                                <div className="font-semibold">${l.pricePerSqFtYear}<span className="text-muted-foreground font-normal">/sf/yr</span></div>
-                                                {l.totalMonthly && (
-                                                  <div className="text-muted-foreground">${l.totalMonthly.toLocaleString()}/mo</div>
-                                                )}
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                        {/* Google Places — Nearby Competitors Subsection (non-daycare only) */}
-                        {!isDaycare && googlePlacesSearchTerm && (googlePlacesData || isLoadingGooglePlaces) && (
-                          <Collapsible id="section-google-places" open={isGooglePlacesOpen} onOpenChange={setIsGooglePlacesOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-google-places-subsection">
-                                <div className="flex items-center gap-2">
-                                  <MapPin className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">{(() => { const t = selectedProjectType || run?.lastProjectType; return t ? `Nearby ${t} Competitors` : 'Nearby Competitors'; })()}</h4>
-                                  <span className="text-xs text-muted-foreground">(Google Maps)</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isGooglePlacesOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isLoadingGooglePlaces || (googlePlacesData && googlePlacesData.status === 'pending') ? (
-                                        <Badge variant="secondary" className="text-xs animate-pulse">Fetching…</Badge>
-                                      ) : googlePlacesData && googlePlacesData.count > 0 ? (
-                                        <>
-                                          <Badge variant="outline" className="text-xs">{googlePlacesData.count} nearby</Badge>
-                                          {googlePlacesData.avgRating && (
-                                            <Badge variant="outline" className="text-xs">Avg ★ {googlePlacesData.avgRating}</Badge>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <Badge variant="secondary" className="text-xs text-muted-foreground">None found</Badge>
-                                      )}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isGooglePlacesOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="px-4 mt-2 pb-3">
-                                <ProjectUseGoogleMaps
-                                  data={googlePlacesData}
-                                  isLoading={isLoadingGooglePlaces}
-                                  isError={isGooglePlacesError}
-                                  confirmed={!!googlePlacesSearchTerm}
-                                  searchTerm={googlePlacesSearchTerm || undefined}
-                                  projectUse={selectedProjectType || run?.lastProjectType || undefined}
-                                />
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
-
-                      </CardContent>
-                    </CollapsibleContent>
-                  </Card>
-                </Collapsible>
-              </motion.div>
-            );
-          })()}</>)}
+          {/* Rents here and nearby, short-term rental rules and commercial leases */}
+          <AccordionSection {...accProps("rentalMarket")}>
+            <div id="print-section-rental-market">
+              {facts && <RentalMarketSection
+                facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory}
+                zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
+                fmr={fmrData} fmrLoading={isLoadingFmr} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
+                showCommercial={shouldFetchCrexi} commercial={loopnetData} commercialLoading={isLoadingLoopnet}
+              />}
+            </div>
           </AccordionSection>
 
           {/* Property Proximity Details Section - Contains Crime Statistics and Proximity Info */}

@@ -6,9 +6,9 @@ import { heightTile } from "@/lib/wardZoningDisplay";
 import { KypSubhead } from "./AccordionSection";
 
 const CITY_MAP = "https://gisapps.chicago.gov/ZoningMapWeb/?liab=1&config=zoning";
-const CODE = "https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750";
+export const CODE = "https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750";
 const PARKING_LAW = "https://chicityclerkelms.chicago.gov/Matter/?matterId=06383958-E5EE-EF11-BE20-001DD83045C9";
-const Out = ({ href, children }: { href: string; children: React.ReactNode }) =>
+export const Out = ({ href, children }: { href: string; children: React.ReactNode }) =>
   <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { dateStyle: "long" });
 

@@ -65,6 +65,8 @@ const SECTIONS: Record<string, string> = {
   "/api/rentcast": "Rental market: ZIP, radius and property history",
   "/api/fmr": "HUD Fair Market Rents",
   "/api/airbnb-stats": "Short-term rentals",
+  "/api/short-term-rental-rules": "Whether short-term rentals are allowed here",
+  "/api/lot-area": "Lot size measured from the City parcel map",
   "/api/loopnet": "Commercial space for lease",
   "/api/comparable-sales": "Comparable sales",
   "/api/transaction-trends": "Sale trends",

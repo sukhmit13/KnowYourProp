@@ -243,6 +243,8 @@ export function ValuationCalculator({
   const selectedSource = rentalSources.find((source) => source.key === rentSource) ?? rentalSources[0];
   const selectedSourceHref = selectedSource?.key.startsWith("listing_") ? "#section-listing"
     : selectedSource?.key.startsWith("rentcast_") || selectedSource?.key.startsWith("fmr_") ? "#section-rentcast" : null;
+  // The source sits in another report row, which may be closed.
+  const revealSource = (href: string) => window.dispatchEvent(new CustomEvent("kyp-reveal-anchor", { detail: href.slice(1) }));
   const isSba = loan.loanType.startsWith("sba_");
   const hoaVisible = !isSba && !isDaycare && !commercialOnly;
   const hoaValue = enteredCost(activeHoaString) ? parse(activeHoaString) : 0;
@@ -824,12 +826,12 @@ export function ValuationCalculator({
                 <NumberField label="Annual gross rent · manual" value={rentalOverride} onChange={setRentalOverride} tag={<ValuationTag kind="assume">{rentalOverride ? "Entered" : "Unknown"}</ValuationTag>} />
                 <div className="kyp-ourest"><span className="cl">Our estimate</span><span className="cv">{selectedSource ? fmt(selectedSource.annualRent) : "Unavailable"}</span>
                   <span className="cd">{selectedSource?.source ?? "No automated estimate"}{rentalOverride && selectedSource?.annualRent ? ` · ${((parse(rentalOverride) / selectedSource.annualRent - 1) * 100).toFixed(1)}% variance` : " · available if you want it"}</span>
-                  {selectedSourceHref && <a href={selectedSourceHref}>View rent source</a>}
+                  {selectedSourceHref && <a href={selectedSourceHref} onClick={() => revealSource(selectedSourceHref)}>View rent source</a>}
                   <button type="button" className="kyp-btn ghost sm" onClick={() => { setRentalOverride(""); setRentSource(lastBuildUpSource.current ?? rentalSources[0]?.key ?? "direct"); }}>Use ours instead</button>
                 </div>
               </div> :
               <><LedgerRow label="Selected rent basis" detail={selectedSource?.source ?? "No rent source"} tag={<ValuationTag kind={selectedSource?.basis === "actual" ? "rec" : "est"}>{selectedSource?.basis === "actual" ? "Derived · listing data" : selectedSource?.basis === "market" ? "Derived · market estimate" : "Manual source"}</ValuationTag>} value={fmt(effectiveRent)} />
-                {selectedSourceHref && <a href={selectedSourceHref}>View rent source</a>}</>}
+                {selectedSourceHref && <a href={selectedSourceHref} onClick={() => revealSource(selectedSourceHref)}>View rent source</a>}</>}
             {commercialOnly && !isDirect && !isListingNoi && !isOwnNoi && <p className="kyp-calchelp">The existing property is commercial-only. Residential market-rent estimates are not counted; enter commercial rent in Detailed, or use an actual listing income basis.</p>}
             {tier === "advanced" && !isListingNoi && !isDirect && !isOwnNoi && <>
               {commercialIncomeAllowed && <NumberField label="Commercial rent · annual" value={commercialRent} onChange={setCommercialRent} />}

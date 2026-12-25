@@ -640,8 +640,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${A ? `
     <div class="grid3">
       ${fact('Active listings', fmtNum(A.totalListings), `${fmtNum(A.hostCount)} hosts`)}
-      ${A.entireHome ? fact('Entire home median rate', A.entireHome.medianListedPrice != null ? fmtMoney(A.entireHome.medianListedPrice) + '/night' : '—', A.entireHome.count != null ? `${A.entireHome.count} listings • ${A.entireHome.avgOccupancyPct != null ? A.entireHome.avgOccupancyPct + '% avg occupancy' : ''}` : undefined) : ''}
-      ${fact('Peak months', A.peakMonths?.length ? A.peakMonths.join(', ') : '—')}
+      ${A.entireHome ? fact('Entire home median rate', A.entireHome.medianListedPrice != null ? fmtMoney(A.entireHome.medianListedPrice) + '/night' : '—', A.entireHome.count != null ? `${A.entireHome.count} listings` : undefined) : ''}
+      ${fact('Most guest reviews', A.peakMonths?.length ? A.peakMonths.join(', ') : '—')}
     </div>
     <p class="fn">Airbnb data as of ${esc(A.dataDate ?? '—')} (Inside Airbnb).</p>` : '<p class="unavail">Short-term rental data unavailable for this community area.</p>'}
   </section>` });

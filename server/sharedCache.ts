@@ -28,6 +28,7 @@ const PROPERTY = [
   "/api/nmtc/check", "/api/hubzone/check", "/api/qct/check", "/api/location-incentives/check", "/api/mmrp/check",
   "/api/cha-opportunity/check", "/api/crime-stats", "/api/schools-nearby", "/api/traffic-count", "/api/comparable-sales",
   "/api/business-license-history", "/api/nearby-business-licenses", "/api/new-construction-nearby", "/api/sidewalk-cafe",
+  "/api/short-term-rental-rules", "/api/lot-area",
 ];
 export const SHARED_PATHS: ReadonlySet<string> = new Set([...AREA, ...PROPERTY]);
 

@@ -1,3 +1,5 @@
+import { developmentPotential } from "@/lib/developmentPotential";
+import { aduAnswer } from "@/components/report/DevelopmentPotentialSection";
 import { useState, useEffect, useMemo } from "react";
 import { historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { useAuth } from "@/contexts/AuthContext";
@@ -146,7 +148,9 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'ctaRidership', label: 'CTA L Ridership', isDefault: false, alwaysAvailable: true, group: 'Transit & Location' },
   { id: 'ctaBusRidership', label: 'CTA Bus Ridership', isDefault: false, alwaysAvailable: true, group: 'Transit & Location' },
   { id: 'developmentPotential', label: 'Development Potential / FAR', isDefault: false, alwaysAvailable: true, group: 'Development Potential' },
-  { id: 'fairMarketRent', label: 'Fair Market Rent (HUD)', isDefault: false, alwaysAvailable: true, group: 'Development Potential' },
+  { id: 'rentcastMarket', label: 'Asking Rents (RentCast)', isDefault: false, alwaysAvailable: true, group: 'Rental Market' },
+  { id: 'fairMarketRent', label: 'Fair Market Rent (HUD)', isDefault: false, alwaysAvailable: true, group: 'Rental Market' },
+  { id: 'airbnbMarket', label: 'Short-Term Rental (Airbnb)', isDefault: false, alwaysAvailable: true, group: 'Rental Market' },
   { id: 'languagesSpoken', label: 'Languages Spoken', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'demographicTrends', label: 'Demographic Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'electionData', label: 'Voting Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
@@ -157,8 +161,6 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'mortgageMarket', label: 'Local Mortgage Market (HMDA)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
   { id: 'sbaLoans', label: 'SBA Commercial Loans', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
   { id: 'recentlySoldComps', label: 'Recently Sold Comps', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
-  { id: 'airbnbMarket', label: 'Short-Term Rental (Airbnb)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
-  { id: 'rentcastMarket', label: 'Long-Term Rental Market (RentCast)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
 ];
 
 function getDefaultSections(): Set<SectionId> {
@@ -1592,18 +1594,11 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   ADU Eligibility
                 </h4>
                 {(() => {
-                  const zoning = facts?.zoning || '';
-                  const isAduEligible = /^RS-[1-3]$/i.test(zoning) || /^RT/i.test(zoning);
+                  const adu = facts ? aduAnswer(facts) : null;
                   return (
-                    <div className={`rounded-lg p-2 text-xs bg-white border border-[#eae8e2]`}>
-                      {isAduEligible ? (
-                        <div className="flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-foreground" />
-                          <span className="font-medium">ADU Eligible Zone ({zoning})</span>
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">Not in ADU eligible zone ({zoning || 'N/A'})</span>
-                      )}
+                    <div className="rounded-lg p-2 text-xs bg-white border border-[#eae8e2]">
+                      <span className="font-medium">{adu?.answer ?? 'Not available'}</span>
+                      {adu?.why && <p className="text-muted-foreground mt-1">{adu.why}</p>}
                     </div>
                   );
                 })()}
@@ -1858,18 +1853,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                       <span className="text-muted-foreground">4 Bed:</span>
                       <span className="font-medium">${fmrData.rents.fourBed.toLocaleString()}</span>
                     </div>
-                    {fmrData.ranking && (
-                      <div className="flex justify-between pt-1 border-t border-emerald-200">
-                        <span className="text-muted-foreground">Rank:</span>
-                        <span className="font-medium">#{fmrData.ranking.rank} of {fmrData.ranking.total}</span>
-                      </div>
-                    )}
-                    {fmrData.cityStats && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">City Median (2BR):</span>
-                        <span className="font-medium">${fmrData.cityStats.median.toLocaleString()}</span>
-                      </div>
-                    )}
+                    <div className="flex justify-between pt-1 border-t border-[#eae8e2]">
+                      <span className="text-muted-foreground">HUD year:</span>
+                      <span className="font-medium">FY{fmrData.fiscalYear}</span>
+                    </div>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No FMR data</p>
@@ -2021,51 +2008,30 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   Development Potential
                 </h4>
                 {(() => {
-                  const bSqFt = runData?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
-                  const lSqFt = runData?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
-                  const maxFAR = zoningInfo?.maxFAR || null;
-                  const currentFAR = (bSqFt && lSqFt) ? bSqFt / lSqFt : null;
-                  const farUtilization = (currentFAR && maxFAR) ? (currentFAR / maxFAR) * 100 : null;
-                  const remainingFAR = (maxFAR && currentFAR) ? maxFAR - currentFAR : null;
-                  const additionalSqFt = (remainingFAR && lSqFt && remainingFAR > 0) ? Math.floor(remainingFAR * lSqFt) : 0;
-                  const farStatus = farUtilization !== null
-                    ? farUtilization > 105 ? 'Over-Built' : farUtilization >= 90 ? 'Maxed Out' : 'Under-Built'
-                    : null;
-                  
-                  if (!currentFAR && !maxFAR) return <p className="text-xs text-muted-foreground">No FAR data available</p>;
-                  
+                  const p = developmentPotential({
+                    entered: { landSf: runData?.manualLandSqFt, buildingSf: runData?.manualBuildingSqFt },
+                    subject: {
+                      landSf: propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf,
+                      buildingSf: propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf,
+                      propertyClass: propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass,
+                    },
+                    maxFar: zoningInfo?.maxFAR, lotAreaPerHome: zoningInfo?.minLotAreaPerUnit,
+                  });
+                  const rows: [string, string][] = [
+                    ['Existing building', p.vacant ? 'Vacant land' : p.buildingSf == null ? 'Size not on record' : `${p.buildingSf.toLocaleString()} sf`],
+                    ['Lot size', p.lotSf == null ? 'Not on record' : `${p.lotSf.toLocaleString()} sf`],
+                    ['Existing FAR', p.currentFar == null ? '—' : p.currentFar.toFixed(2)],
+                    ['Zoning maximum FAR', p.maxFar == null ? '—' : String(p.maxFar)],
+                    [p.unusedSf != null && p.unusedSf < 0 ? 'Over the maximum by' : 'Unused floor area', p.unusedSf == null ? '—' : `${Math.abs(p.unusedSf).toLocaleString()} sf`],
+                  ];
                   return (
                     <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                      {farStatus && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Status:</span>
-                          <span className={`font-medium ${farStatus === 'Under-Built' ? 'text-foreground' : farStatus === 'Over-Built' ? 'text-muted-foreground' : 'text-muted-foreground'}`}>{farStatus}</span>
+                      {rows.map(([label, value]) => (
+                        <div key={label} className="flex justify-between">
+                          <span className="text-muted-foreground">{label}:</span>
+                          <span className="font-medium">{value}</span>
                         </div>
-                      )}
-                      {currentFAR !== null && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Current FAR:</span>
-                          <span className="font-medium">{currentFAR.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {maxFAR !== null && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Max FAR:</span>
-                          <span className="font-medium">{maxFAR}</span>
-                        </div>
-                      )}
-                      {farUtilization !== null && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Utilization:</span>
-                          <span className="font-medium">{farUtilization.toFixed(0)}%</span>
-                        </div>
-                      )}
-                      {additionalSqFt > 0 && (
-                        <div className="flex justify-between pt-1 border-t border-[#eae8e2]">
-                          <span className="text-muted-foreground">Additional Sq Ft:</span>
-                          <span className="font-medium text-foreground">+{additionalSqFt.toLocaleString()}</span>
-                        </div>
-                      )}
+                      ))}
                     </div>
                   );
                 })()}
@@ -2315,16 +2281,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         <span className="font-medium">{airbnbMarketData.totalListings?.toLocaleString()}</span>
                       </div>
                     )}
-                    {airbnbMarketData.medianNightlyRate != null && (
+                    {airbnbMarketData.entireHome?.medianListedPrice != null && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Median nightly rate:</span>
-                        <span className="font-medium">${airbnbMarketData.medianNightlyRate}</span>
-                      </div>
-                    )}
-                    {airbnbMarketData.medianOccupancyRate != null && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Median occupancy:</span>
-                        <span className="font-medium">{(airbnbMarketData.medianOccupancyRate * 100).toFixed(0)}%</span>
+                        <span className="text-muted-foreground">Entire home, median asking:</span>
+                        <span className="font-medium">${Math.round(airbnbMarketData.entireHome.medianListedPrice).toLocaleString()}/night</span>
                       </div>
                     )}
                   </div>
@@ -2338,7 +2298,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
                   <BarChart3 className="w-3 h-3" />
-                  Long-Term Rental Market
+                  Asking Rents
                 </h4>
                 {isLoadingRentcastMarket ? <Skeleton className="h-10 w-full" /> : rentcastMarketData ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">

@@ -10,6 +10,8 @@ const numberedSubsectionConsumers = [
   "client/src/components/report/OwnershipTitleSection.tsx",
   "client/src/components/report/CountyRecordSection.tsx",
   "client/src/components/report/DevelopmentSection.tsx",
+  "client/src/components/report/DevelopmentPotentialSection.tsx",
+  "client/src/components/report/RentalMarketSection.tsx",
   "client/src/components/report/OwnerLiensSection.tsx",
   "client/src/components/report/NewBusinessLicensesSection.tsx",
   "client/src/components/report/ProfessionalRecordSection.tsx",

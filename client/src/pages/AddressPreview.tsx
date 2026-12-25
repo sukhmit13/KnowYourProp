@@ -27,7 +27,7 @@ import { Logo } from "@/components/Logo";
 const SECTION_BADGES: Record<string, string[]> = {
   "Location Based Incentives":     ["TOD: Not in TOD", "SBIF: Eligible", "NMTC: Not Eligible", "Enterprise Zone: Not in Zone", "ADU: Eligible by Zoning"],
   "Property Details":              ["Class C", "Built 1924", "4,200 sq ft", "5 Permits", "0 Open Violations", "Taxes Current"],
-  "Development Potential":         ["Current FAR: 0.8", "Max FAR: 1.2", "2BR: $2,220/mo", "ADU Eligible"],
+  "Development Potential":         ["Current FAR: 0.8", "Max FAR: 1.2", "Unused floor area", "ADU Eligible"],
   "Property Proximity Details":    ["New Construction", "Crime Statistics", "Nearby Landmarks", "Environmental Factors", "Entertainment & Culture"],
   "Transit Access & Ridership":    ["5 CTA Rail Stations", "2 Metra Stations", "5 Bus Routes"],
   "Can I Finance This Property?":  ["LIKELY FINANCEABLE", "Score: 100/100", "SBA Active"],

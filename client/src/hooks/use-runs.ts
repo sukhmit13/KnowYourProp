@@ -7,6 +7,7 @@ import type { ExemptionRecord } from "@shared/exemptions";
 import type { ListingClaim } from "@shared/listingChecks";
 import { api, buildUrl, type RunInput, type ScenarioInput, type LookupInput } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
+import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligibilityResult } from "@shared/schema";
 import type { ZoningPermission } from "@shared/businessUses";
 import type { NearbyLicensesResponse } from "@shared/businessLicenses";
@@ -2897,23 +2898,14 @@ export function useChildcareCapacityZip(zipCode: string | null | undefined) {
 export interface FairMarketRentData {
   zipCode: string;
   fiscalYear: number;
+  /** The set in force today. Later than fiscalYear while HUD's public data lags. */
+  currentFiscalYear?: number;
   rents: {
     efficiency: number;
     oneBed: number;
     twoBed: number;
     threeBed: number;
     fourBed: number;
-  };
-  ranking: {
-    rank: number;
-    total: number;
-    percentile: number;
-  } | null;
-  cityStats: {
-    median: number;
-    min: number;
-    max: number;
-    totalZips: number;
   };
 }
 
@@ -3595,6 +3587,37 @@ export function useUpcomingDevelopments(
       );
     },
     staleTime: 1000 * 60 * 60 * 4,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useShortTermRentalRules(lat: number | undefined, lon: number | undefined, address: string | undefined, pins: string[], ready: boolean) {
+  const pinList = pins.join(',');
+  return useQuery<ShortTermRentalRules>({
+    queryKey: ['/api/short-term-rental-rules', lat, lon, address, pinList],
+    enabled: ready && lat != null && lon != null && !!address,
+    queryFn: async () => {
+      const params = new URLSearchParams({ lat: String(lat), lon: String(lon), address: address!, pins: pinList });
+      const res = await fetch(`/api/short-term-rental-rules?${params}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to check short-term rental lists');
+      return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Lot size measured from the City's parcel map. Ask only when the county record has none. */
+export function useLotArea(pin: string | null | undefined, needed: boolean) {
+  return useQuery<number | null>({
+    queryKey: ['/api/lot-area', pin],
+    enabled: needed && !!pin,
+    queryFn: async () => {
+      const res = await fetch(`/api/lot-area?pin=${encodeURIComponent(pin!)}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to measure the lot');
+      return (await res.json()).squareFeet;
+    },
+    staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
   });
 }

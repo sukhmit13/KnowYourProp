@@ -5,11 +5,9 @@
  *
  * Cache strategy: PostgreSQL rentcast_cache table (survives server restarts and redeployments)
  * - ZIP market data: 30-day TTL, keyed by ZIP code
- * - Radius listings: 14-day TTL, shared by coordinates, radius, and ZIP/FMR context
+ * - Radius listings: 14-day TTL, shared by coordinates, radius, and ZIP
  */
 
-import fs from 'fs';
-import path from 'path';
 import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
 import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
@@ -30,13 +28,8 @@ export interface BedroomRentData {
   maxRent: number;
   avgPricePerSqft: number | null;
   medianSqft: number | null;
-  avgDaysOnMarket: number;
+  avgDaysOnMarket: number | null;
   totalListings: number;
-  fmrComparison?: {
-    fmr: number;
-    marketVsFmrPct: number;
-    tier: 'dated' | 'average' | 'nice' | 'luxury';
-  };
 }
 
 export interface RentTrend {
@@ -44,15 +37,6 @@ export interface RentTrend {
   avgRent: number;
   medianRent: number;
   totalListings: number;
-}
-
-export interface QualityTier {
-  tier: 'dated' | 'average' | 'nice' | 'luxury';
-  label: string;
-  description: string;
-  premiumDesc: string;
-  minRent: number;
-  maxRent: number | null;
 }
 
 export interface RentcastMarketData {
@@ -66,13 +50,12 @@ export interface RentcastMarketData {
     minRent: number;
     maxRent: number;
     avgPricePerSqft: number | null;
-    avgDaysOnMarket: number;
-    medianDaysOnMarket: number;
+    avgDaysOnMarket: number | null;
+    medianDaysOnMarket: number | null;
     totalListings: number;
   };
   byBedroom: BedroomRentData[];
   trend: RentTrend[];
-  qualityTiers: QualityTier[];
   fetchedAt: number;
 }
 
@@ -90,8 +73,8 @@ export interface RadiusRentData {
     medianRent: number;
     minRent: number;
     maxRent: number;
-    avgDaysOnMarket: number;
-    medianDaysOnMarket: number;
+    avgDaysOnMarket: number | null;
+    medianDaysOnMarket: number | null;
   };
   byBedroom: BedroomRentData[];
   fetchedAt: number;
@@ -136,20 +119,6 @@ async function setCached<T>(cacheType: string, key: string, value: T & { fetched
   }
 }
 
-// ---------- FMR loader ----------
-
-let fmrCache: Record<string, any> | null = null;
-function getFmrForZip(zipCode: string): Record<string, number> | null {
-  if (!fmrCache) {
-    try {
-      fmrCache = JSON.parse(
-        fs.readFileSync(path.join(process.cwd(), 'server/data/chicago_fmr.json'), 'utf8')
-      );
-    } catch { fmrCache = {}; }
-  }
-  return fmrCache?.[zipCode] ?? null;
-}
-
 // ---------- Helpers ----------
 
 const BEDROOM_LABELS: Record<number, string> = {
@@ -157,61 +126,24 @@ const BEDROOM_LABELS: Record<number, string> = {
   3: '3 Bedrooms', 4: '4 Bedrooms', 5: '5 Bedrooms',
 };
 
-function fmrForBedrooms(fmr: Record<string, number>, bedrooms: number): number | null {
-  const map: Record<number, string> = {
-    0: 'efficiency', 1: 'oneBed', 2: 'twoBed', 3: 'threeBed', 4: 'fourBed',
-  };
-  const key = map[bedrooms];
-  return key ? fmr[key] ?? null : null;
+/** The middle value, or halfway between the middle two. */
+function middle(values: number[]): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b), mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
+const known = (values: unknown[]) => values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
 
-function bedroomTier(median: number, fmr: number): 'dated' | 'average' | 'nice' | 'luxury' {
-  const r = median / fmr;
-  if (r < 0.85) return 'dated';
-  if (r <= 1.15) return 'average';
-  if (r <= 1.50) return 'nice';
-  return 'luxury';
-}
-
-function buildQualityTiers(fmr2Bed: number): QualityTier[] {
-  return [
-    {
-      tier: 'dated', label: 'Dated',
-      description: 'Older units, basic finishes, may need updates',
-      premiumDesc: '-15% to -30% below HUD FMR',
-      minRent: Math.round(fmr2Bed * 0.70), maxRent: Math.round(fmr2Bed * 0.85),
-    },
-    {
-      tier: 'average', label: 'Average',
-      description: 'Standard finishes, functional condition',
-      premiumDesc: '±15% of HUD FMR baseline',
-      minRent: Math.round(fmr2Bed * 0.85), maxRent: Math.round(fmr2Bed * 1.15),
-    },
-    {
-      tier: 'nice', label: 'Nice',
-      description: 'Updated units, modern finishes, in-unit W/D, central AC',
-      premiumDesc: '+15% to +50% above HUD FMR',
-      minRent: Math.round(fmr2Bed * 1.15), maxRent: Math.round(fmr2Bed * 1.50),
-    },
-    {
-      tier: 'luxury', label: 'Luxury',
-      description: 'New construction, premium finishes, high-end amenities',
-      premiumDesc: '+50% or more above HUD FMR',
-      minRent: Math.round(fmr2Bed * 1.50), maxRent: null,
-    },
-  ];
-}
-
-function computeStats(prices: number[], doms: number[]) {
-  const sorted = [...prices].sort((a, b) => a - b);
-  const sortedDom = [...doms].sort((a, b) => a - b);
+export function computeStats(prices: number[], doms: number[]) {
+  const mean = (v: number[]) => (v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null);
+  const days = middle(doms);
   return {
-    avg: Math.round(sorted.reduce((a, b) => a + b, 0) / sorted.length),
-    median: sorted[Math.floor(sorted.length / 2)],
-    min: sorted[0],
-    max: sorted[sorted.length - 1],
-    avgDom: Math.round(sortedDom.reduce((a, b) => a + b, 0) / sortedDom.length),
-    medianDom: sortedDom[Math.floor(sortedDom.length / 2)],
+    avg: mean(prices)!,
+    median: Math.round(middle(prices)!),
+    min: Math.min(...prices),
+    max: Math.max(...prices),
+    avgDom: mean(doms),
+    medianDom: days == null ? null : Math.round(days),
   };
 }
 
@@ -247,30 +179,20 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
     const rd = raw.rentalData;
     if (!rd) return fallback;
 
-    const fmr = getFmrForZip(zipCode);
-
     const byBedroom: BedroomRentData[] = (rd.dataByBedrooms ?? [])
       .filter((b: any) => b.bedrooms <= 5 && b.totalListings >= 3)
-      .map((b: any) => {
-        const fmrRent = fmr ? fmrForBedrooms(fmr, b.bedrooms) : null;
-        return {
-          bedrooms: b.bedrooms,
-          label: BEDROOM_LABELS[b.bedrooms] ?? `${b.bedrooms} Bedrooms`,
-          avgRent: Math.round(b.averageRent),
-          medianRent: Math.round(b.medianRent),
-          minRent: Math.round(b.minRent),
-          maxRent: Math.round(b.maxRent),
-          avgPricePerSqft: b.averageRentPerSquareFoot ? Math.round(b.averageRentPerSquareFoot * 100) / 100 : null,
-          medianSqft: b.medianSquareFootage ?? null,
-          avgDaysOnMarket: Math.round(b.averageDaysOnMarket),
-          totalListings: b.totalListings,
-          fmrComparison: fmrRent ? {
-            fmr: fmrRent,
-            marketVsFmrPct: Math.round(((b.medianRent - fmrRent) / fmrRent) * 100),
-            tier: bedroomTier(b.medianRent, fmrRent),
-          } : undefined,
-        };
-      });
+      .map((b: any) => ({
+        bedrooms: b.bedrooms,
+        label: BEDROOM_LABELS[b.bedrooms] ?? `${b.bedrooms} Bedrooms`,
+        avgRent: Math.round(b.averageRent),
+        medianRent: Math.round(b.medianRent),
+        minRent: Math.round(b.minRent),
+        maxRent: Math.round(b.maxRent),
+        avgPricePerSqft: b.averageRentPerSquareFoot ? Math.round(b.averageRentPerSquareFoot * 100) / 100 : null,
+        medianSqft: b.medianSquareFootage ?? null,
+        avgDaysOnMarket: b.averageDaysOnMarket == null ? null : Math.round(b.averageDaysOnMarket),
+        totalListings: b.totalListings,
+      }));
 
     const historyEntries = Object.entries(rd.history ?? {}) as [string, any][];
     const trend: RentTrend[] = historyEntries
@@ -283,8 +205,6 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
         totalListings: d.totalListings,
       }));
 
-    const fmr2Bed = fmr?.twoBed ?? rd.medianRent;
-
     const result: RentcastMarketData = {
       zipCode,
       lastUpdated: rd.lastUpdatedDate,
@@ -294,13 +214,12 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
         minRent: Math.round(rd.minRent),
         maxRent: Math.round(rd.maxRent),
         avgPricePerSqft: rd.averageRentPerSquareFoot ? Math.round(rd.averageRentPerSquareFoot * 100) / 100 : null,
-        avgDaysOnMarket: Math.round(rd.averageDaysOnMarket),
-        medianDaysOnMarket: Math.round(rd.medianDaysOnMarket),
+        avgDaysOnMarket: rd.averageDaysOnMarket == null ? null : Math.round(rd.averageDaysOnMarket),
+        medianDaysOnMarket: rd.medianDaysOnMarket == null ? null : Math.round(rd.medianDaysOnMarket),
         totalListings: rd.totalListings,
       },
       byBedroom,
       trend,
-      qualityTiers: buildQualityTiers(fmr2Bed),
       fetchedAt: Date.now(),
     };
 
@@ -316,7 +235,7 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
 
 // ---------- Radius-based rental listings ----------
 
-/** Match the actual search and its FMR context, not a different property's
+/** Match the actual search not a different property's
  * one-kilometre grid cell. Equivalent geocodes still share cached results.
  */
 export function radiusCacheKey(lat: number, lng: number, radiusMiles = 0.75, zipCode = ''): string {
@@ -366,10 +285,8 @@ async function getRentcastRadiusLocked(
     );
     if (!valid.length) return fallback;
 
-    const fmr = zipCode ? getFmrForZip(zipCode) : null;
-
     const allPrices = valid.map(l => l.price);
-    const allDoms   = valid.map(l => l.daysOnMarket ?? 30);
+    const allDoms   = known(valid.map(l => l.daysOnMarket));
     const overall   = computeStats(allPrices, allDoms);
 
     const bedroomGroups = new Map<number, { prices: number[]; doms: number[]; sqfts: number[] }>();
@@ -379,7 +296,7 @@ async function getRentcastRadiusLocked(
       if (!bedroomGroups.has(beds)) bedroomGroups.set(beds, { prices: [], doms: [], sqfts: [] });
       const g = bedroomGroups.get(beds)!;
       g.prices.push(l.price);
-      g.doms.push(l.daysOnMarket ?? 30);
+      g.doms.push(...known([l.daysOnMarket]));
       if (l.squareFootage) g.sqfts.push(l.squareFootage);
     }
 
@@ -387,11 +304,8 @@ async function getRentcastRadiusLocked(
     for (const [beds, g] of [...bedroomGroups.entries()].sort((a, b) => a[0] - b[0])) {
       if (g.prices.length < 2) continue;
       const stats   = computeStats(g.prices, g.doms);
-      const medSqft = g.sqfts.length > 0
-        ? [...g.sqfts].sort((a, b) => a - b)[Math.floor(g.sqfts.length / 2)]
-        : null;
+      const sizes = middle(g.sqfts), medSqft = sizes == null ? null : Math.round(sizes);
       const avgPsf   = medSqft && stats.median ? Math.round((stats.median / medSqft) * 100) / 100 : null;
-      const fmrRent  = fmr ? fmrForBedrooms(fmr, beds) : null;
 
       byBedroom.push({
         bedrooms: beds,
@@ -404,11 +318,6 @@ async function getRentcastRadiusLocked(
         medianSqft: medSqft,
         avgDaysOnMarket: stats.avgDom,
         totalListings: g.prices.length,
-        fmrComparison: fmrRent ? {
-          fmr: fmrRent,
-          marketVsFmrPct: Math.round(((stats.median - fmrRent) / fmrRent) * 100),
-          tier: bedroomTier(stats.median, fmrRent),
-        } : undefined,
       });
     }
 

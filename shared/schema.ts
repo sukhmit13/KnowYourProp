@@ -321,6 +321,8 @@ export interface LocationFacts {
   aduZone?: string | null;
   aduZoneDisplay?: string | null;
   aduZoneLimitations?: string | null;
+  /** "unknown" when the City's map did not answer. Missing on reports saved before this was added. */
+  aduCheck?: { status: 'yes' | 'no' | 'unknown' };
   formattedAddress: string;
   city?: 'chicago' | 'philadelphia';
 }
