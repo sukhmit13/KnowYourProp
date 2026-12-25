@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SectionNumberContext } from "./AccordionSection";
-import { OwnershipTitleSection, deriveSaleHistory } from "./OwnershipTitleSection";
+import { filingKinds, OwnershipTitleSection, deriveSaleHistory } from "./OwnershipTitleSection";
 import { DEBT_RECONCILIATION_VERSION } from "../../../../shared/debtSnapshotVersion";
 
 const subject = "17071170240000";
@@ -89,7 +89,7 @@ for (const markup of [html, render(4, { historical: true }), render(4, { noTimel
   const actual = numbers(markup);
   assert.deepEqual(actual, actual.map((_, index) => index + 1), "visible ownership subsection numbers are consecutive and unique");
 }
-assert.match(render(4, { historical: true }), /<span class="n">07\.5<\/span><span class="lbl">Historical filings<\/span>/);
+assert.match(render(4, { historical: true }), /<span class="n">07\.5<\/span><span class="lbl">Older filings<\/span>/);
 assert.match(render(4, { noTimeline: true }), /<span class="n">07\.5<\/span><span class="lbl">All recorded documents<\/span>/);
 const merged = render(4, { withSale: true });
 assert.match(merged, /Ownership &amp; financing history/);
@@ -114,3 +114,5 @@ const unread = renderToStaticMarkup(<QueryClientProvider client={new QueryClient
 </SectionNumberContext.Provider></QueryClientProvider>);
 assert.match(unread, /1 recorded document page could not be opened. A release may be missing/);
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");
+const olderFilings = [{ documentType: "LIS PENDENS" }, { documentType: "LIS PENDENS" }, { documentType: "FEDERAL TAX LIEN" }, { documentType: "MECHANICS LIEN" }, { documentType: "MECHANICS LIEN" }];
+assert.equal(filingKinds(olderFilings), "2 lis pendens, 1 federal tax lien, 2 mechanic’s liens", "a closed list says what it holds");

@@ -9,6 +9,8 @@ UI/UX pass follows once every section is done.
 
 ## To decide in the pass
 
+- **Subsection display rule.** Draft in `subsection-display-rule.md`; the user has yet
+  to approve it.
 - **Collapsible subsections (user's idea, not yet decided).** This would change the
   current rule in `report-section-hierarchy.md`, which keeps numbered subsections
   open under their row. Decide it once for the whole report, not per section.
@@ -18,7 +20,5 @@ UI/UX pass follows once every section is done.
 
 ## Noticed so far
 
-- Ownership & Title: the "Historical filings" heading sits directly above a closed
-  row labeled "Older filings". Two names for one thing.
 - Phone width: long section one-liners wrap to one word per line beside the badge.
 - Several different expand/collapse styles are in use across the report.

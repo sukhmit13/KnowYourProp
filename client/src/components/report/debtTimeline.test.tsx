@@ -103,7 +103,7 @@ test("historical judgments retain details and release evidence", () => {
     lienData: { searchVerified: true, documents: [
       judgmentIndex, { documentNumber: "55555555", category: "release", releasesDocNumbers: ["44444444"] },
     ], liens: [{ ...judgmentIndex, isReleased: true }] } });
-  assert.match(html, /Historical filings/);
+  assert.match(html, /Older filings/);
   assert.match(html, /breach of contract/);
   assert.match(html, /Release document #55555555/);
 });
@@ -127,7 +127,7 @@ test("historical generic liens show contractor identity and cause without losing
   assert.match(html, /labor and materials/);
   assert.match(html, /Example Construction/);
   assert.match(html, /Release document #55555555/);
-  assert.match(html, /Historical filings/);
+  assert.match(html, /Older filings/);
 });
 test("foreclosure and litigation filings appear as proceedings and click through to full records", () => {
   const foreclosure = { ...judgment, doc_type: "foreclosure",

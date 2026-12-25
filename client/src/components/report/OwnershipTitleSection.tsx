@@ -8,6 +8,17 @@ import { courtCaseSearch } from "@shared/courtCase";
 import { buildLoanSpans, buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
 import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
+/** What a closed list holds, e.g. "2 lis pendens, 1 federal tax lien". */
+export function filingKinds(filings: any[]): string {
+  const kinds = new Map<string, number>();
+  for (const filing of filings) {
+    const kind = filingPresentation(filing, filing.extracted).title.split(/ — |: /)[0].replace(/^Contractor \/ mechanic/, "mechanic");
+    const name = kind[0].toLowerCase() + kind.slice(1);
+    kinds.set(name, (kinds.get(name) ?? 0) + 1);
+  }
+  return Array.from(kinds, ([name, n]) => `${n} ${n === 1 || name === "lis pendens" ? name : name === "notice of default" ? "notices of default" : `${name}s`}`).join(", ");
+}
+
 function FilingFacts({ filing }: { filing: any }) {
   const facts = filingPresentation(filing, filing.extracted);
   const judgment = /judgment/i.test(facts.title);
@@ -882,12 +893,12 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
           {showHistoricalFilings && (
             <>
               <KypSubhead className="kyp-subhead-minor" subsection={subsections.historical}>
-                <span className="lbl">Historical filings</span>
-                
+                <span className="lbl">Older filings</span>
+                <span className="ct">{historicalLiens.length} on record</span>
                 <span className="rule" />
               </KypSubhead>
               <details className="kyp-recorder-details" data-print-open data-testid="ownership-historical-filings">
-              <summary><span className="kyp-recorder-label">Older filings</span><span className="kyp-recorder-count">{unconfirmed.length ? `${unconfirmed.length} with no release — verify` : "All released"}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+              <summary><span className="kyp-recorder-label">{filingKinds(historicalLiens)}</span><span className="kyp-recorder-count">{unconfirmed.length ? `${unconfirmed.length} with no release — verify` : "All released"}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
               <div className="kyp-recorder-content">
               {historicalLiens.map((lien: any, index: number) => {
                 const documentNumber = normalizedDocNumber(lien);
