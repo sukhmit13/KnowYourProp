@@ -3,7 +3,7 @@ import { fetchGooglePlacesData } from "./google-places";
 
 /** Each lookup is a paid Google search, so answers are kept a week and the daily total is capped. */
 export const MAX_BUSINESSES = 10;
-const DAILY_LOOKUPS = 2_000;
+const DAILY_LOOKUPS = 500;
 const KEEP_MS = 7 * 24 * 60 * 60_000;
 const cache = new Map<string, { status: OpenStatus; until: number }>();
 let day = "", used = 0;
