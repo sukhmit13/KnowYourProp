@@ -15,6 +15,7 @@ const entry = (name: string, key: string, overrides: Partial<ProfessionalEntry> 
   lastSeen: "2024-06-18",
   lastSeenPrecision: "day",
   recordCount: 1,
+  jobs: [],
   facts: [],
   ...overrides,
 });
@@ -59,9 +60,8 @@ test("rich roll-up uses a fixed profession order, neutral chips, and no person-l
   for (let index = 1; index <= 6; index += 1) assert.match(html, new RegExp(`25\\.${index}`));
   assert.match(html, /Aug 2023/);
   assert.match(html, />2022</);
-  assert.match(html, /outcome as the Board of Review recorded it/);
-  assert.match(html, /outcome as the Zoning Board of Appeals recorded it/);
-  assert.doesNotMatch(html, /outcome as the Assessor recorded it/);
+  assert.match(html, /results are for this property only/);
+  assert.match(html, /with the result of each case/);
   assert.match(html, /GRANTED/);
   assert.match(html, /2 of 3 decreased/);
   assert.match(html, /class="kyp-pill ind"/);
@@ -70,10 +70,11 @@ test("rich roll-up uses a fixed profession order, neutral chips, and no person-l
   assert.doesNotMatch(html, /kyp-block [^"]*\b(grn|orange|red|bad)\b|kyp-pill (good|watch|bad)/);
   assert.equal((html.match(/<p>/g) ?? []).length, 1, "the source is exactly one paragraph");
   assert.equal((html.match(/class="kyp-src"/g) ?? []).length, 1);
-  assert.match(html, /class="kyp-professional-record"><div class="kyp-blocks">/, "loaded data starts with summary badges");
-  assert.equal((html.match(/<a\b/g) ?? []).length, 1, "only the eligible Discovery name is linked");
+  assert.match(html, /class="kyp-professional-record kyp-records"><div class="kyp-blocks">/, "loaded data starts with summary badges");
+  assert.equal((html.match(/class="nm"/g) ?? []).length, 1, "only the eligible Discovery name is linked");
+  assert.equal((html.match(/Find contact details/g) ?? []).length, 5, "everyone but the lender can be looked up");
   assert.match(html, /Diaz Plumbing/);
-  assert.doesNotMatch(html, /href="[^"]*diaz/);
+  assert.doesNotMatch(html, /class="nm" href="[^"]*diaz/i);
   const metas = html.match(/<div class="kyp-biz-cardmeta">.*?<\/div>/g) ?? [];
   assert.ok(metas.length > 0);
   for (const meta of metas) assert.ok((meta.match(/class="f"/g) ?? []).length <= 2);
@@ -171,4 +172,21 @@ test("date formatting preserves supplied precision and uses an em dash for inval
   assert.match(html, /Feb 2024/);
   assert.match(html, />2024</);
   assert.ok((html.match(/class="kyp-biz-distance">—</g) ?? []).length >= 1);
+});
+test("the newest record is open, earlier ones are counted, and a long list keeps every name for print", () => {
+  const job = (date: string, what: string) => ({ date, datePrecision: "day" as const, what, ref: "Permit 100", result: what === "Old roof" ? "Permit expired" : undefined });
+  const names = Array.from({ length: 7 }, (_, i) => entry(`Builder ${i}`, `b${i}`, { jobs: [job("2021-01-02", "New roof"), job("2015-01-02", "Old roof"), job("2010-01-02", "Porch")] }));
+  const html = render(record([{ key: "contractors", label: "Contractors", entries: names }]));
+  assert.match(html, /Show all 7 contractors/);
+  assert.match(html, /hidden print:block/);
+  for (const name of names) assert.match(html, new RegExp(name.name));
+  assert.match(html, /<details[^>]*data-print-open[^>]*><summary><span[^>]*>2 earlier records<\/span><span[^>]*>2010–2015/);
+  assert.match(html, /<b>Permit expired<\/b>/);
+});
+
+test("names show while a slow source is still being checked, and nothing reads as missing", () => {
+  const html = render(record([{ key: "contractors", label: "Contractors", entries: [entry("Fast Co", "fast")] }], { sourceCoverage: { permits: { status: "available" }, recorder: { status: "pending" }, taxAppeals: { status: "pending" } } }), { loading: true });
+  assert.match(html, /Fast Co/);
+  assert.match(html, /Still checking recorded loans and liens, tax appeals\. More names may be added/);
+  assert.doesNotMatch(html, /unavailable|not confirmed/);
 });

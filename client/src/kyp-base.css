@@ -986,6 +986,7 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
 .kyp-facts.modelled .kyp-fs{font-size:10.5px;color:var(--kyp-muted);margin-top:5px}
 .kyp-src a,.kyp-src button{display:inline-flex;align-items:center;gap:4px;color:var(--kyp-indigo);font-weight:700;text-decoration:none;margin-right:10px}
 .kyp-src>*+*{margin-left:8px}
+.kyp-src p>a{display:inline;margin-right:0}
 
 /* ============================================================
    KYP-BASE PATCH — Step 9c DELTA (empty states).
@@ -2154,6 +2155,14 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-biz-card.pro .f+.f::before{content:"\00B7";margin-right:6px;opacity:.55}
 .kyp-biz-list.pro{margin-bottom:4px}
 .kyp-professional-identity{min-width:0;overflow-wrap:anywhere}
+.kyp-projobs{grid-column:1/-1;min-width:0}
+.kyp-projob{padding:4px 0}
+.kyp-projob .what{display:block;font-size:12.5px;line-height:1.45;color:var(--kyp-ink2);overflow-wrap:anywhere}
+.kyp-projob .when{display:block;font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted);margin-top:2px}
+.kyp-projob .when b{display:inline;font-size:10px;color:var(--kyp-ink2)}
+.kyp-projob .when a,.kyp-biz-card.pro a.kyp-profind{display:inline;margin:0;font:inherit;color:var(--kyp-indigo)}
+.kyp-records .kyp-projobs .kyp-recorder-details{margin:4px 0 6px}
+.kyp-records .kyp-projobs .kyp-recorder-details summary{padding:8px 2px}
 @media(max-width:520px){.kyp-biz-card.pro{grid-template-columns:minmax(0,1fr)}.kyp-biz-card.pro .kyp-biz-distance{white-space:normal}}
 
 @media(min-width:721px){

@@ -16,6 +16,7 @@ import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicen
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
 import type { ProfessionalRecord } from "@shared/professionalRecord";
+import { rollUp } from "@shared/professionalRollUp";
 import { OwnershipTitleSection, deriveSaleHistory } from "@/components/report/OwnershipTitleSection";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { debtTimelineAttemptKey, titleDocumentsPending } from "@/lib/debtTimelineState";
@@ -3606,29 +3607,39 @@ export default function RunDetail() {
       olderPermits: permitsData.olderPermits,
       apiError: (permitsData as any).apiError,
       parseError: (permitsData as any).parseError,
+      missedAddresses: (permitsData as any).missedAddresses,
       olderPermitsSummary: permitsData.olderPermitsSummary,
     } : null,
     zoningHistoryData: zoningHistoryData ? {
       items: zoningHistoryData.items?.map((i: any) => ({
         type: i.type, date: i.date, ordinanceId: i.ordinanceId, attachmentUrl: i.attachmentUrl,
-        architect: i.architect, zoningAttorney: i.zoningAttorney, decision: i.decision, matchedAddress: i.matchedAddress,
+        title: i.title, description: i.description, status: i.status, fromZone: i.fromZone, toZone: i.toZone, recordUrl: i.recordUrl,
+        architect: i.architect, zoningAttorney: i.zoningAttorney, decision: i.decision,
       })), coverage: zoningHistoryData.coverage,
     } : null,
     // pinResolver already filters raw 7pny-nedm rows to the subject PIN.
     // Property-tax bill data and the citywide attorney roll-up are not this source.
     taxAppealData: pinLookupData?.appealHistory ?? null,
+    assessorAppeals: pinLookupData?.assessorAppeals ?? null,
     lienData: lienData ? {
       pin: lienData.pin, searchFailed: lienData.searchFailed, scrapedAt: lienData.scrapedAt,
-      documents: (lienData.documents ?? lienData.mortgages ?? []).filter((d: any) => d.category === "mortgage").map((d: any) => ({
+      documents: (lienData.documents ?? lienData.mortgages ?? []).filter((d: any) => /^(mortgage|mechanic|lien|other_lien)$/.test(d.category)).map((d: any) => ({
         category: d.category, documentNumber: d.documentNumber, recordedDate: d.recordedDate,
         grantee: d.grantee, amount: d.amount, isReleased: d.isReleased,
       })),
     } : null,
-  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, lienData]);
-  const professionalSourcesLoading = isLoadingFacts || isLoadingPermitsViolations || isLoadingZoningHistory || isLoadingPinLookup || isLoadingLiens;
-  const { data: professionalRecord, isLoading: isProfessionalRecordLoading, isError: professionalsError } = useQuery<ProfessionalRecord>({
+    // Names appear as each source answers. A slow one is listed as still being checked, never as empty.
+    pending: [
+      ...(isLoadingFacts || isLoadingPermitsViolations ? ["permits"] : []), ...(isLoadingFacts || isLoadingZoningHistory ? ["zoning"] : []),
+      ...(isLoadingPinLookup ? ["taxAppeals"] : []), ...(isLoadingPinLookup || isLoadingLiens ? ["recorder"] : []),
+    ],
+  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, pinLookupData?.assessorAppeals, lienData,
+    isLoadingFacts, isLoadingPermitsViolations, isLoadingZoningHistory, isLoadingPinLookup, isLoadingLiens]);
+  const professionalSourcesLoading = professionalSources.pending.length > 0;
+  const { data: finishedProfessionals, isLoading: isProfessionalRecordLoading, isError: professionalsError } = useQuery<ProfessionalRecord>({
     queryKey: ["professional-record", run?.id, isStandaloneReport, professionalSources, debtSnapRec?.snapHash],
     enabled: !!run?.id && !isRunLoading && !professionalSourcesLoading,
+    placeholderData: (shown, from) => from?.queryKey[1] === run?.id ? shown : undefined,
     queryFn: async ({ signal }) => {
       const token = localStorage.getItem("kyp_auth_token");
       const response = await fetch(`${isStandaloneReport ? "/api/public/run" : "/api/runs"}/${shareKey ?? run!.id}/professional-record`, {
@@ -3642,8 +3653,12 @@ export default function RunDetail() {
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
+  // Until the finished record is back, the page builds the list itself. Loans wait for it, since it checks their status.
+  const professionalRecord = useMemo(() => finishedProfessionals ?? (professionalSources.pending.length >= 4 ? undefined
+    : rollUp(professionalsError ? professionalSources : { ...professionalSources, lienData: null, pending: [...professionalSources.pending, "recorder"] })),
+    [finishedProfessionals, professionalSources, professionalsError]);
   const professionalsLoading = professionalSourcesLoading || isProfessionalRecordLoading;
-  const knownProfessionalCount = professionalRecord && (
+  const knownProfessionalCount = professionalRecord && !professionalsLoading && (
     professionalRecord.totalNames > 0 ||
     Object.values(professionalRecord.sourceCoverage).every(source => source.status === "available")
   ) ? professionalRecord.totalNames : undefined;
@@ -3844,7 +3859,7 @@ export default function RunDetail() {
     professionGroups: professionalRecord?.groupCount,
   });
   const ACC_CUSTOM_META: Record<string, { title: string; summary: string; info: string[] }> = {
-    professionals: { title: "Professional Record", summary: "Everyone on the public record who has worked on this address, by profession.", info: ["Permit contacts — contractors, architects, expediters", "Zoning attorneys and Board representatives", "Tax appeal attorneys", "Recorded lenders"] },
+    professionals: { title: "Professional Record", summary: "Everyone the public record names for this property: who did the work, who filed the zoning, who appealed the taxes.", info: ["Every trade on the building permits", "Architects, engineers and expediters", "Zoning attorneys", "Tax appeal attorneys and their results here", "Recorded lenders"] },
     listing: { title: "Active Listing", summary: "Live listing status for this address — price, status and terms.", info: ["AI listing lookup", "Price, status & broker", "Rent roll / unit mix when published"] },
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records", "Operator, term and license class", "Active, expired and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
@@ -9273,6 +9288,7 @@ export default function RunDetail() {
                         <div className="pmeta">
                           <div><div className="pml">Permit no.</div><div className="pmv">{permit.permitNumber || '—'}{permit.issueDate ? ` · ${fmtDate(permit.issueDate)}` : ''}</div></div>
                           {permit.filedAt && <div><div className="pml">Filed at</div><div className="pmv">{permit.filedAt}</div></div>}
+                          {permit.otherParcel && <div><div className="pml">Parcel on the permit</div><div className="pmv">{permit.otherParcel.pin}, {sentenceCase(permit.otherParcel.address).replace(/\b[a-z]/g, c => c.toUpperCase())}</div></div>}
                           <div><div className="pml">Owner of record</div><div className="pmv">{permit.ownerName || '—'}</div></div>
                           <div><div className="pml">Architect</div>{permit.architectName && permit.architectName.toUpperCase().trim() !== (permit.ownerName || '').toUpperCase().trim() ? <div className="pmv">{permit.architectName}</div> : <div className="pmv dim">None listed</div>}</div>
                           <div><div className="pml">{gcLabel}</div><div className="pmv">{gc?.name || '—'}</div></div>

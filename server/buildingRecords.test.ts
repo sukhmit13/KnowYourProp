@@ -47,10 +47,23 @@ test("county permits fill gaps without repeating the City's", async () => {
   globalThis.fetch = (async (url: any) => {
     const u = decodeURIComponent(String(url).replace(/\+/g, " "));
     const rows = u.includes("6yjf-dfxs") ? ["875213", "100947227", "101029607"].map(local_permit_number => ({ local_permit_number, date_issued: "2022-01-01", amount: "9000", work_description: "ROOF" }))
-      : !u.includes("ydr8-5enu") ? [] : u.includes("permit_ IN") ? [city("w", "W100947227")] : u.includes("pin_list") ? [] : [city("a", "100875213")];
+      : !u.includes("ydr8-5enu") ? [] : u.includes("permit_ IN") ? [city("w", "W100947227")] : u.includes("pin_list like") ? [] : [city("a", "100875213")];
     return new Response(JSON.stringify(rows));
   }) as any;
   const { permits } = await fetchBuildingRecords("20 N Countytest St, Chicago", ["17071170990000"]);
   const all = [...permits.permits, ...permits.olderPermits!];
   assert.deepEqual(all.map(p => [p.permitNumber, !!p.fromCounty, p.status]).sort(), [["100875213", false, "ACTIVE"], ["101029607", true, ""], ["W100947227", false, "ACTIVE"]]);
+});
+test("the parcel number is the control: a neighbor's permit is left out, a disagreement at this address is said, a typo changes nothing", async () => {
+  const row = (id: string, street_number: string, pin_list?: string) => ({ id, permit_: id, street_number, street_direction: "N", street_name: "CONTROL ST", issue_date: "2020-01-01", pin_list });
+  globalThis.fetch = (async (url: any) => {
+    const u = decodeURIComponent(String(url).replace(/\+/g, " "));
+    const rows = u.includes("3723-97qp") ? [{ pin10: "2010306012", prop_address_full: "34 N CONTROL ST" }] : !u.includes("ydr8-5enu") || u.includes("pin_list like") ? []
+      : u.includes("'30'") ? [row("neighbor", "30", "2010306012"), row("mine", "30", "2010306012 | 2010306060"), row("blank", "30")]
+      : [row("disagrees", "10", "2010306012"), row("typo", "10", "2502038000"), row("zeros", "10", "0000000000")];
+    return new Response(JSON.stringify(rows));
+  }) as any;
+  const { permits } = await fetchBuildingRecords("10 N Control St, Chicago", ["20103060600000"], Promise.resolve(["30 N Control St"]));
+  const all = [...permits.permits, ...permits.olderPermits!];
+  assert.deepEqual(all.map(p => [p.id, p.otherParcel?.pin]).sort(), [["blank", undefined], ["disagrees", "20-10-306-012"], ["mine", undefined], ["typo", undefined], ["zeros", undefined]]);
 });

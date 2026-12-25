@@ -276,7 +276,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
 
   if (ctx.professionalCount != null) {
     dyn.professionals = {
-      takeaway: <><em>{ctx.professionalCount} name{ctx.professionalCount === 1 ? "" : "s"}</em> on the public record that {ctx.professionalCount === 1 ? "has" : "have"} worked on this address.</>,
+      takeaway: <><em>{ctx.professionalCount} name{ctx.professionalCount === 1 ? "" : "s"}</em> on the public record for this property.</>,
       verdict: ctx.professionGroups != null
         ? { tone: "context", label: `${ctx.professionGroups} profession${ctx.professionGroups === 1 ? "" : "s"}` }
         : undefined,

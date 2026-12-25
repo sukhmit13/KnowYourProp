@@ -4,7 +4,7 @@ import { marketStatus } from "../shared/marketStatus";
 import { localApi } from "./reportInputs";
 import { getZoningHistory } from "./zoningHistory";
 import { getRentcastMarket, getRentcastRadius } from "./rentcast";
-import { rollUp } from "./professionalRecord";
+import { rollUp } from "../shared/professionalRollUp";
 import { getCachedDebtSnapshot } from "./debtSnapshot";
 import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
 import { askingPriceComparison, condoPurchasePolicy, questionnaireEvidence, taxExemptionEvidence } from "./insightReportPolicy";
@@ -98,9 +98,9 @@ export async function insightReportSources(input: {
   const debt = debtResult.status === "fulfilled" ? debtResult.value : null;
   // Building permit/entitlement professionals may have worked elsewhere in the
   // building. Tax-appeal and mortgage records below are scoped to the subject PIN.
-  const buildingPros = rollUp({ address: building, permitData: permits, zoningHistoryData: zoning });
+  const buildingPros = rollUp({ permitData: permits, zoningHistoryData: zoning });
   const unitPros = rollUp({
-    taxAppealData: parcel?.appealHistory ?? null, lienData: lien,
+    taxAppealData: parcel?.appealHistory ?? null, assessorAppeals: parcel?.assessorAppeals ?? null, lienData: lien,
     debtSnapshot: debt?.snap ?? null,
   });
   const professionals = [

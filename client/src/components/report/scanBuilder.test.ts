@@ -96,7 +96,7 @@ test("Professional Record scan kicker is dynamic and uses neutral context langua
   const sections = buildScanSections({ professionalCount: 1, professionGroups: 1 });
   const section = sections.find(({ id }) => id === "professionals");
   const text = renderToStaticMarkup(React.createElement(React.Fragment, null, section?.takeaway));
-  assert.match(text, /<em>1 name<\/em> on the public record that has worked on this address/);
+  assert.match(text, /<em>1 name<\/em> on the public record for this property/);
   assert.deepEqual(section?.hero, { value: "1", label: "name" });
   assert.deepEqual(section?.verdict, { tone: "context", label: "1 profession" });
   assert.equal(buildScanSections({ professionalCount: 4, professionGroups: 3 }).find(({ id }) => id === "professionals")?.verdict?.tone, "context");

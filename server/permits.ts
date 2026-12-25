@@ -2,11 +2,14 @@ import { DEFAULT_DAYS, recent, remember } from './sharedCache';
 import fs from 'fs';
 import path from 'path';
 import { stripCensusUnitArtifact } from './utils/addressNormalize';
+import { normalizeProName } from '../shared/normalizeProName';
 import { STOPPED_PERMIT } from '../shared/buildingRecords';
+import { ONLY_APPLICANT, PERMIT_CONTACTS, permitRole } from '../shared/permitContacts';
 
 interface ContractorInfo {
   type: string;
   name: string;
+  city?: string;
 }
 
 interface BuildingPermit {
@@ -21,6 +24,10 @@ interface BuildingPermit {
   milestone?: string;
   /** Only on the Cook County Assessor's list, not in the City's file. */
   fromCounty?: boolean;
+  /** The ten-digit parcel numbers the City put on the permit, if any. */
+  parcels?: string[];
+  /** The City put another property's parcel number on a permit filed at this address. */
+  otherParcel?: { pin: string; address: string };
   sourceAddress?: string;
   filedAt?: string;
   streetNumber: string;
@@ -31,7 +38,7 @@ interface BuildingPermit {
   architectType: string | null;
   expediterName: string | null;
   contractors: ContractorInfo[];
-  /** All four contact slots, including engineers and other design contacts. */
+  /** Everyone the permit names who did the work, drew it or filed it. Owners and applicants are left out. */
   contacts?: ContractorInfo[];
 }
 
@@ -247,10 +254,10 @@ const permitStreet = (at: CityAddress) =>
   `${numberAndSide(at)} AND street_name IN ${inList(at.type ? at.names.flatMap(name => [`${name} ${at.type}`, name]) : at.names)}`;
 
 const PAGE = 5000;
-const COUNTY_PERMITS = '6yjf-dfxs';
+const COUNTY_PERMITS = '6yjf-dfxs', COUNTY_ADDRESSES = '3723-97qp';
 async function cityRows(dataset: string, params: Record<string, string>): Promise<any[]> {
   const query = new URLSearchParams({ $limit: String(PAGE), ...params });
-  const response = await fetch(`https://${dataset === COUNTY_PERMITS ? 'datacatalog.cookcountyil.gov' : 'data.cityofchicago.org'}/resource/${dataset}.json?${query}`, {
+  const response = await fetch(`https://${dataset === COUNTY_PERMITS || dataset === COUNTY_ADDRESSES ? 'datacatalog.cookcountyil.gov' : 'data.cityofchicago.org'}/resource/${dataset}.json?${query}`, {
     headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`Dataset ${dataset} answered ${response.status}`);
@@ -261,59 +268,30 @@ async function cityRows(dataset: string, params: Record<string, string>): Promis
 const recentCityRows = (dataset: string, params: Record<string, string>): Promise<any[]> =>
   recent([dataset, params], () => cityRows(dataset, params));
 
-const PERMIT_COLUMNS = ['id', 'permit_', 'permit_type', 'work_description', 'issue_date', 'reported_cost', 'permit_status', 'permit_milestone',
-  'street_number', 'street_direction', 'street_name', ...[1, 2, 3, 4].flatMap(n => [`contact_${n}_type`, `contact_${n}_name`])].join(',');
+const PERMIT_COLUMNS = ['id', 'permit_', 'pin_list', 'permit_type', 'work_description', 'issue_date', 'reported_cost', 'permit_status', 'permit_milestone',
+  'street_number', 'street_direction', 'street_name', ...Array.from({ length: PERMIT_CONTACTS }, (_, i) => i + 1).flatMap(n => ['type', 'name', 'city', 'state'].map(field => `contact_${n}_${field}`))].join(',');
 
 function readPermit(p: any): BuildingPermit {
-  let ownerName: string | null = null;
-  let architectName: string | null = null;
-  let architectType: string | null = null;
-  let expediterName: string | null = null;
-  const contractors: ContractorInfo[] = [];
-  
-  for (let i = 1; i <= 4; i++) {
-    const contactType = (p[`contact_${i}_type`] || '').toUpperCase();
-    const contactName = p[`contact_${i}_name`] || null;
-    
-    if (contactType === 'OWNER' && !ownerName) {
-      ownerName = contactName;
-    }
-    if (contactType.includes('ARCHITECT') && !architectName) {
-      architectName = contactName;
-      if (contactType.includes('SELF')) {
-        architectType = 'Self-Certified';
-      } else {
-        architectType = 'Architect';
-      }
-    }
-    // Capture all contractor types
-    if (contactType.includes('CONTRACTOR') && contactName) {
-      let typeLabel: string;
-      const isGeneralContractor = contactType === 'CONTRACTOR-GENERAL CONTRACTOR' || contactType === 'GENERAL CONTRACTOR';
-      
-      if (isGeneralContractor) {
-        // Check if owner is also the general contractor
-        if (ownerName && contactName.toUpperCase().trim() === ownerName.toUpperCase().trim()) {
-          typeLabel = 'Owner as General Contractor';
-        } else {
-          typeLabel = 'General Contractor';
-        }
-      } else {
-        // Format: "CONTRACTOR-ELECTRICAL CONTRACTOR" -> "Electrical Contractor"
-        let cleaned = contactType.replace('CONTRACTOR-', '').replace(' CONTRACTOR', '');
-        cleaned = cleaned.charAt(0) + cleaned.slice(1).toLowerCase();
-        typeLabel = cleaned + ' Contractor';
-      }
-      // Avoid duplicates
-      if (!contractors.some(c => c.name === contactName && c.type === typeLabel)) {
-        contractors.push({ type: typeLabel, name: contactName });
-      }
-    }
-    if ((contactType === 'EXPEDITER' || contactType === 'EXPEDITOR') && !expediterName) {
-      expediterName = contactName;
-    }
+  const listed = Array.from({ length: PERMIT_CONTACTS }, (_, i) => i + 1).map(n => ({
+    type: String(p[`contact_${n}_type`] || ''), name: String(p[`contact_${n}_name`] || ''),
+    city: [p[`contact_${n}_city`], p[`contact_${n}_state`]].filter(Boolean).join(', ') || undefined,
+  })).filter(contact => contact.name);
+  const ownerName = listed.find(contact => /^(BUILDING OWNER|OWNER|OWNER OCCUPIED)$/i.test(contact.type))?.name ?? null;
+  let contacts = listed.filter(contact => permitRole(contact.type));
+  if (!contacts.length) {
+    const owners = new Set(listed.filter(contact => /OWN/i.test(contact.type)).map(contact => normalizeProName(contact.name)));
+    contacts = listed.filter(contact => /APPLICANT$/i.test(contact.type) && !owners.has(normalizeProName(contact.name))).map(contact => ({ ...contact, type: ONLY_APPLICANT }));
   }
-  
+  const architect = contacts.find(contact => permitRole(contact.type)!.role.endsWith('Architect'));
+  const contractors: ContractorInfo[] = [];
+  for (const { name, type } of contacts) {
+    const { kind, role } = permitRole(type)!;
+    if (kind !== 'contractors' || type === ONLY_APPLICANT) continue;
+    // An owner listed as their own general contractor is not a hired one.
+    const label = role === 'General Contractor' && ownerName && name.toUpperCase().trim() === ownerName.toUpperCase().trim() ? 'Owner as General Contractor' : role;
+    if (!contractors.some(c => c.name === name && c.type === label)) contractors.push({ type: label, name });
+  }
+
   return {
     id: p.id || p.permit_ || '',
     permitNumber: p.permit_ || '',
@@ -326,15 +304,13 @@ function readPermit(p: any): BuildingPermit {
     streetNumber: p.street_number || '',
     streetDirection: p.street_direction || '',
     streetName: p.street_name || '',
+    parcels: (String(p.pin_list ?? '').match(/\d{10}/g) ?? []).filter(pin => !/^0+$/.test(pin)),
     ownerName,
-    architectName,
-    architectType,
-    expediterName,
+    architectName: architect?.name ?? null,
+    architectType: architect ? (/SELF/i.test(architect.type) ? 'Self-Certified' : 'Architect') : null,
+    expediterName: contacts.find(contact => permitRole(contact.type)!.kind === 'expediters')?.name ?? null,
     contractors,
-    contacts: Array.from({ length: 4 }, (_, n) => ({
-      type: p[`contact_${n + 1}_type`] || "",
-      name: p[`contact_${n + 1}_name`] || "",
-    })).filter(c => c.name)
+    contacts,
   };
 }
 
@@ -440,7 +416,7 @@ const isPermitNumber = (digits: string) => /^\d{9}$/.test(digits);
 async function countyPermits(parcels: string[]): Promise<{ county: any[]; city: BuildingPermit[] }> {
   if (!parcels.length) return { county: [], city: [] };
   const rows = await recentCityRows(COUNTY_PERMITS, {
-    $select: 'local_permit_number,date_issued,amount,work_description,property_address',
+    $select: 'local_permit_number,date_issued,amount,work_description,property_address,applicant_name',
     $where: `municipality='CITY OF CHICAGO' AND local_permit_number IS NOT NULL AND (${parcels.map(pin => `pin like ${quote(`${pin}%`)}`).join(' OR ')})`,
   });
   const county = Array.from(new Map(rows.filter(row => isPermitNumber(permitDigits(row.local_permit_number))).map(row => [permitDigits(row.local_permit_number), row])).values());
@@ -462,7 +438,8 @@ function combinePermits(city: BuildingPermit[], county: any[]): BuildingPermit[]
   const inCity = new Set(city.map(p => permitDigits(p.permitNumber)));
   return [...Array.from(byId.values()), ...county.filter(row => !inCity.has(permitDigits(row.local_permit_number))).map(row => ({
     ...readPermit({ id: `county-${permitDigits(row.local_permit_number)}`, permit_: permitDigits(row.local_permit_number), issue_date: row.date_issued,
-      work_description: row.work_description, reported_cost: Number(row.amount) > 1 ? row.amount : null }),
+      work_description: row.work_description, reported_cost: Number(row.amount) > 1 ? row.amount : null,
+      contact_1_type: 'APPLICANT', contact_1_name: row.applicant_name }),
     fromCounty: true, sourceAddress: row.property_address || undefined,
   }))];
 }
@@ -540,6 +517,25 @@ async function checkScofflaws(addresses: string[]): Promise<ScofflawCheck> {
     lists: Array.from(new Set(mine.map(row => String(row.building_list_date).slice(0, 10)))), caseNumber: mine[0]?.circuit_court_case_number ?? null };
 }
 
+/**
+ * The parcel number is the control. A permit carrying only another property's number, which the county confirms has its
+ * own address, is left out when it was filed at one of the lot's other addresses. Filed at the report's own address it
+ * stays and says so, because the City's two fields disagree. A number the county does not know is a typing error.
+ */
+async function checkParcels(permits: BuildingPermit[], parcels: string[], county: any[]): Promise<BuildingPermit[]> {
+  const ours = new Set(parcels), countyHas = new Set(county.map(row => permitDigits(row.local_permit_number)));
+  const elsewhere = (p: BuildingPermit) => ours.size > 0 && !!p.parcels?.length && !p.parcels.some(pin => ours.has(pin)) && !countyHas.has(permitDigits(p.permitNumber));
+  const others = Array.from(new Set(permits.filter(elsewhere).flatMap(p => p.parcels!))).sort();
+  if (!others.length) return permits;
+  const rows = await recentCityRows(COUNTY_ADDRESSES, { $select: 'pin10,prop_address_full,max(year) as latest', $group: 'pin10,prop_address_full', $where: `pin10 IN ${inList(others)} AND prop_address_full IS NOT NULL`, $order: 'latest' })
+    .catch(error => { console.error('[permit parcels]', error.message); return []; });
+  const addressOf = new Map(rows.map(row => [String(row.pin10), String(row.prop_address_full)]));
+  return permits.flatMap(p => {
+    const pin = elsewhere(p) ? p.parcels!.find(other => addressOf.has(other)) : undefined;
+    return !pin ? [p] : p.filedAt ? [] : [{ ...p, otherParcel: { pin: pin.replace(/^(..)(..)(...)(...)$/, '$1-$2-$3-$4'), address: addressOf.get(pin)! } }];
+  });
+}
+
 /** Permits, violations, hearings and the scofflaw list for every address of the property. Everything is asked for at once. */
 export async function fetchBuildingRecords(primaryAddress: string, pins: string[] = [], otherAddresses: Promise<string[]> = Promise.resolve([])) {
   const primary = cityAddress(primaryAddress);
@@ -549,13 +545,15 @@ export async function fetchBuildingRecords(primaryAddress: string, pins: string[
   const parcelSearches = Promise.all([orNull('permits by PIN', permitsByPin(parcels)), orNull('county permits', countyPermits(parcels))]);
   if (primary) for (const load of [loadPermits, loadViolations, loadHearings]) load(primary).catch(() => {});
   const addresses = Array.from(new Set([primaryAddress, ...await otherAddresses]));
-  const [permits, violations, hearings, scofflaw, [byPin, county]] = await Promise.all([
-    gather(addresses, loadPermits), gather(addresses, loadViolations), gather(addresses, loadHearings), orNull('scofflaw', checkScofflaws(addresses)), parcelSearches,
+  const [{ permits, byPin, county, allPermits }, violations, hearings, scofflaw] = await Promise.all([
+    Promise.all([gather(addresses, loadPermits), parcelSearches]).then(async ([permits, [byPin, county]]) => {
+      // Compared with the county only when the City's own lists loaded, so a City outage never makes a permit look county-only.
+      const cityComplete = !!byPin && !!county && !permits.missed.length;
+      const found = combinePermits([...permits.rows, ...(byPin ?? []), ...(county?.city ?? [])], cityComplete ? county.county : []);
+      return { permits, byPin, county, allPermits: await checkParcels(found.map(p => ({ ...p, ...filedElsewhere(p, primary) })), parcels, county?.county ?? []) };
+    }),
+    gather(addresses, loadViolations), gather(addresses, loadHearings), orNull('scofflaw', checkScofflaws(addresses)),
   ]);
-  // Compared with the county only when the City's own lists loaded, so a City outage never makes a permit look county-only.
-  const cityComplete = !!byPin && !!county && !permits.missed.length;
-  const allPermits = combinePermits([...permits.rows, ...(byPin ?? []), ...(county?.city ?? [])], cityComplete ? county.county : [])
-    .map(p => ({ ...p, ...filedElsewhere(p, primary) }));
   const missedPermits = [...permits.missed, ...(byPin ? [] : ['this parcel number']), ...(county ? [] : ['the county permit list'])];
   return {
     addresses,

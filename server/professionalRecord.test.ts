@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rollUp } from "./professionalRecord";
+import { rollUp } from "../shared/professionalRollUp";
 import { normalizeProName } from "../shared/normalizeProName";
 import { fetchPermitHistory } from "./permits";
 test("successful empty histories are available, not partial", () => {
@@ -10,8 +10,7 @@ test("successful empty histories are available, not partial", () => {
       cityCouncil: { complete: true },
       zba: { complete: false, checked: true, earliestIndexedDate: "1993-06-01" },
     } },
-    zbaData: { cases: [] },
-    taxAppealData: [],
+    taxAppealData: [], assessorAppeals: [],
     lienData: { documents: [], searchFailed: false },
   });
   assert.deepEqual(record.groups, []);
@@ -36,10 +35,10 @@ test("real retrieval failures and omitted permit details retain their qualificat
   assert.equal(incomplete.sourceCoverage.zoning.status, "partial");
 });
 test("suffix variants dedupe with latest display spelling and one count per permit", () => {
-  const rec = rollUp({ permits: [
+  const rec = rollUp({ permitData: { permits: [
     { id: "old", issueDate: "2020-01-01", contractors: [{ name: "NORCON INC", type: "General Contractor" }] },
     { id: "new", issueDate: "2026-01-01", contractors: [{ name: "NORCON, INC.", type: "General Contractor" }, { name: "NORCON", type: "General Contractor" }] },
-  ] });
+  ] } });
   assert.equal(rec.totalNames, 1);
   assert.equal(rec.groups[0].entries[0].name, "NORCON, INC.");
   assert.equal(rec.groups[0].entries[0].recordCount, 2);
@@ -49,58 +48,6 @@ test("shared normalization does not remove Roman numerals inside people's names"
   assert.equal(normalizeProName("Rivera, Esq."), "RIVERA");
   assert.equal(normalizeProName("Williams III"), "WILLIAMS");
   assert.equal(normalizeProName("Norcon, LLC"), "NORCON");
-});
-test("a fourth raw permit contact and an owner acting as GC are retained", () => {
-  const rec = rollUp({ permits: [{
-    issue_date: "2026-01-01", contact_1_type: "OWNER", contact_1_name: "A",
-    contact_2_type: "CONTRACTOR-GENERAL CONTRACTOR", contact_2_name: "A",
-    contact_3_type: "ARCHITECT", contact_3_name: "C",
-    contact_4_type: "EXPEDITER", contact_4_name: "D",
-  }] });
-  assert.equal(rec.groups.find(g => g.key === "contractors")?.entries[0].role, "Owner as General Contractor");
-  assert.equal(rec.groups.find(g => g.key === "expediters")?.entries[0].name, "D");
-});
-test("the real permit adapter retains slot four and passes engineers to the roll-up", async t => {
-  t.mock.method(globalThis, "fetch", async () => Response.json([{
-    permit_: "slot-four", issue_date: "2026-01-01", street_number: "1", street_direction: "N", street_name: "TEST",
-    contact_1_type: "OWNER", contact_1_name: "Owner",
-    contact_2_type: "ENGINEER", contact_2_name: "Engineer",
-    contact_3_type: "ARCHITECT", contact_3_name: "Architect",
-    contact_4_type: "EXPEDITER", contact_4_name: "Expediter",
-  }]));
-  const permits = await fetchPermitHistory("1 N TEST ST");
-  assert.equal(permits.permits[0].expediterName, "Expediter");
-  assert.equal(permits.permits[0].contacts?.length, 4);
-  const rec = rollUp({ permitData: permits });
-  assert.equal(rec.groups.find(g => g.key === "design")?.entries.length, 2);
-  assert.equal(rec.groups.find(g => g.key === "expediters")?.entries[0].name, "Expediter");
-});
-test("primary-address filtering excludes co-parcel permits and nearby zoning cases", () => {
-  const rec = rollUp({ address: "1 N TEST ST", permits: [
-    { id: "one", address: "1 N TEST ST", contractors: [{ name: "Subject GC", type: "General Contractor" }] },
-    { id: "two", address: "3 N TEST ST", contractors: [{ name: "Neighbor GC", type: "General Contractor" }] },
-  ], zbaData: { cases: [
-    { propertyAddress: "3 N TEST ST", representativeRaw: "Neighbor Rep", outcome: "DENIED" },
-    { propertyAddress: "1 N TEST ST", representativeRaw: "Subject Rep", outcome: "APPROVED", rawCaseText: "The application is hereby GRANTED.", decisionDate: "2026-05-01" },
-  ] } });
-  assert.equal(rec.totalNames, 2);
-  assert.equal(rec.groups[1].entries[0].outcome, "GRANTED");
-  assert.equal(rec.groups[1].entries[0].tag, undefined);
-});
-test("a self-represented applicant is not labeled an attorney or a literal SELF", () => {
-  const rec = rollUp({ zbaData: { cases: [{ representativeRaw: "SELF", applicantName: "Actual Applicant", outcome: "DENIED", decisionDate: "2025-01-01" }] } });
-  const e = rec.groups[0].entries[0];
-  assert.equal(e.name, "Actual Applicant"); assert.equal(e.role, "Self-represented applicant"); assert.equal(e.tag, undefined);
-});
-test("tax outcomes come from subject-PIN raw rows, year precision, no amounts or success rates", () => {
-  const taxAppealData = ["Decrease", "No Change", "Decrease"].map((result, i) => ({
-    attorney_firstname: "Tax", attorney_lastname: "Representative", attorney_firmname: "Tax Firm",
-    tax_year: String(2020 + i), result, assessor_totalvalue: 700000, bor_totalvalue: 600000,
-  }));
-  const rec = rollUp({ taxAppealData });
-  const e = rec.groups[0].entries[0];
-  assert.equal(e.outcome, "2 OF 3 DECREASED"); assert.equal(e.lastSeen, "2022"); assert.equal(e.lastSeenPrecision, "year");
-  assert.equal(e.recordCount, 3); assert.doesNotMatch(JSON.stringify(e), /700000|600000|%|success|winRate/);
 });
 test("duplicate PIN-year matters do not inflate tax totals; unknown outcomes do not assert zero decreases", () => {
   const a = { attorneyLastName: "Tax Name", taxYear: "2024", result: "Decrease" };
@@ -123,18 +70,8 @@ test("released mortgages remain visible and Current requires a resolved title sn
   assert.match(resolved.groups[0].entries[0].facts[0], /maximum indebtedness/);
   assert.equal(rollUp({ lienData: { documents }, debtSnapshot: { schema_version: 3, active: [{ doc_number: "two" }] } }).groups[0].entries[0].position, undefined);
 });
-test("fixed group order, cross-group unique names, newest first, and no more than two facts", () => {
-  const rec = rollUp({ permits: [
-    { id: "1", issueDate: "2020-01-01", expediterName: "Shared Name", architectName: "Old Architect" },
-    { id: "2", issueDate: "2026-01-01", architectName: "Shared Name" },
-  ] });
-  assert.deepEqual(rec.groups.map(g => g.key), ["design", "expediters"]);
-  assert.equal(rec.totalNames, 2); assert.equal(rec.groupCount, 2);
-  assert.equal(rec.groups[0].entries[0].name, "Shared Name");
-  assert.ok(rec.groups.flatMap(g => g.entries).every(e => e.facts.length <= 2));
-});
 test("Discovery links require an unambiguous eligible index match and correct trade", () => {
-  const source = { permits: [{ contractors: [{ name: "Firm, Inc.", type: "General Contractor" }, { name: "Electric, LLC", type: "Electrical Contractor" }] }] };
+  const source = { permitData: { permits: [{ contractors: [{ name: "Firm, Inc.", type: "General Contractor" }, { name: "Electric, LLC", type: "Electrical Contractor" }] }] } };
   assert.ok(rollUp(source).groups[0].entries.every(e => !e.discoveryUrl));
   const linked = rollUp({ ...source, directory: { contractors: ["Firm", "Electric"] } });
   assert.match(linked.groups[0].entries.find(e => e.key === "FIRM")!.discoveryUrl!, /view=gc-rankings&search=Firm/);
@@ -142,16 +79,12 @@ test("Discovery links require an unambiguous eligible index match and correct tr
   assert.equal(rollUp({ ...source, directory: { contractors: ["Firm", "Firm Inc"] } }).groups[0].entries.find(e => e.key === "FIRM")!.discoveryUrl, undefined);
 });
 test("missing dates and missing sources remain unknown, not invented current records", () => {
-  const rec = rollUp({ permits: [{ contractors: [{ name: "Undated GC", type: "General Contractor" }] }] });
+  const rec = rollUp({ permitData: { permits: [{ contractors: [{ name: "Undated GC", type: "General Contractor" }] }] } });
   assert.equal(rec.firstYear, null); assert.equal(rec.groups[0].entries[0].lastSeen, "");
   assert.equal(rollUp({}).sourceCoverage.recorder.status, "unavailable");
   assert.deepEqual(rollUp({}).groups, []);
 });
 
-test("prior words in a case do not reverse its recorded denial", () => {
-  const rec = rollUp({ zbaData: { cases: [{ representativeRaw: "Rep", outcome: "DENIED", rawCaseText: "An earlier request was GRANTED." }] } });
-  assert.equal(rec.groups[0].entries[0].outcome, "DENIED");
-});
 test("a lender's released filing does not hide another active or unresolved mortgage", () => {
   const documents = [
     { category: "mortgage", grantee: "Same Bank", documentNumber: "older", recordedDate: "2020-01-01" },
@@ -170,4 +103,87 @@ test("lender amounts can use the resolved document's original principal, never e
   });
   assert.match(rec.groups[0].entries[0].facts[0], /100,000 original recorded principal/);
   assert.doesNotMatch(JSON.stringify(rec), /90,000|90000|6\.5|effective_amount|interest_rate/);
+});
+const permit = (id: string, date: string, contacts: Array<[string, string, string?]>, extra = {}) =>
+  ({ permitNumber: id, issueDate: date, workDescription: "REPLACE ROOF. NEW GUTTERS", contacts: contacts.map(([type, name, city]) => ({ type, name, city })), ...extra });
+const group = (rec: ReturnType<typeof rollUp>, key: string) => rec.groups.find(g => g.key === key)?.entries ?? [];
+
+test("the City's fifth to fifteenth names are read, and so are masons", async t => {
+  const names = [["OWNER", "Owner Person"], ["ARCHITECT", "Arch"], ["CONTRACTOR-ELECTRICAL", "Spark"], ["EXPEDITOR", "Exp"], ["CONTRACTOR-PLUMBER/PLUMBING", "Pipe"],
+    ["MASON - BRICK AND CONCRETE", "Brick"], ["CONTRACTOR-GENERAL CONTRACTOR", "OWNER PERSON"], ["STRUCTURAL ENGINEER", "Eng"]];
+  t.mock.method(globalThis, "fetch", async () => Response.json([Object.assign({ permit_: "100000001", issue_date: "2026-01-01", street_number: "1", street_direction: "N", street_name: "FIFTEEN" },
+    ...names.map(([type, name], i) => ({ [`contact_${i + 1}_type`]: type, [`contact_${i + 1}_name`]: name, [`contact_${i + 1}_city`]: "CHICAGO", [`contact_${i + 1}_state`]: "IL" })),
+    { contact_15_type: "SIGN CONTRACTOR", contact_15_name: "Last" })]));
+  const permitData = await fetchPermitHistory("1 N FIFTEEN ST");
+  assert.equal(permitData.permits[0].ownerName, "Owner Person");
+  const rec = rollUp({ permitData });
+  assert.deepEqual(group(rec, "contractors").map(e => `${e.name}: ${e.role}`), ["Brick: Masonry Contractor", "Last: Sign Contractor", "Pipe: Plumbing Contractor", "Spark: Electrical Contractor", "OWNER PERSON: Owner as General Contractor"]);
+  assert.deepEqual(group(rec, "design").map(e => e.role), ["Architect", "Structural Engineer"]);
+  assert.equal(group(rec, "expediters")[0].name, "Exp");
+  assert.equal(group(rec, "contractors")[0].city, "Chicago, IL");
+});
+test("a trade label nobody planned for is kept in the City's words, and people who only own, rent or pay are not listed", () => {
+  const rec = rollUp({ permitData: { permits: [permit("1", "2024-01-01", [["SOLAR INSTALLER", "Sun Co"], ["TENANT", "Renter"], ["OWNER OCCUPIED", "Owner"], ["CN_PAYER", "Payer"], ["OWNER PERFORMING PLUMBING WORK", "Handy Owner"]])] } });
+  assert.deepEqual(group(rec, "contractors").map(e => `${e.name}: ${e.role}`), ["Sun Co: Solar Installer", "Handy Owner: Owner Doing Plumbing Work"]);
+});
+test("an applicant is listed only when a permit names nobody else, and never when they own the building", () => {
+  const only = (name: string) => permit("9", "2023-01-01", [["ONLY APPLICANT", name]]);
+  assert.equal(group(rollUp({ permitData: { permits: [only("Fence Co")] } }), "contractors")[0].role, "Permit Applicant, trade not recorded");
+  assert.deepEqual(rollUp({ permitData: { permits: [only("Jane Doe"), permit("8", "2020-01-01", [], { ownerName: "JANE DOE" })] } }).groups, []);
+  // Another permit gives the trade.
+  assert.equal(group(rollUp({ permitData: { permits: [only("Fence Co"), permit("8", "2020-01-01", [["GENERAL CONTRACTOR", "FENCE CO"]])] } }), "contractors")[0].role, "General Contractor");
+});
+test("each person keeps every record, newest first, with the work, number and any stopped permit", () => {
+  const rec = rollUp({ permitData: { permits: [
+    permit("100", "2015-05-01", [["GENERAL CONTRACTOR", "Acme Inc"]], { status: "EXPIRED" }),
+    permit("200", "2021-05-01", [["MASONRY CONTRACTOR", "ACME"]], { status: "COMPLETE", filedAt: "3 N OTHER ST" }),
+  ] } });
+  const [acme] = group(rec, "contractors");
+  assert.equal(acme.role, "Masonry Contractor · General Contractor");
+  assert.deepEqual(acme.jobs.map(j => [j.date, j.what, j.ref, j.result]), [
+    ["2021-05-01", "Replace roof. New gutters", "Permit 200 · filed at 3 N Other St", undefined], ["2015-05-01", "Replace roof. New gutters", "Permit 100", "Permit expired"]]);
+});
+test("the latest contractor in each trade comes before older names in the same trade", () => {
+  const rec = rollUp({ permitData: { permits: [
+    permit("3", "2023-01-01", [["CONTRACTOR-ELECTRICAL", "New Spark"]]), permit("2", "2022-01-01", [["ELECTRICAL CONTRACTOR", "Old Spark"]]), permit("1", "2010-01-01", [["CONTRACTOR-VENTILATION", "Air"]]),
+  ] } });
+  assert.deepEqual(group(rec, "contractors").map(e => e.name), ["New Spark", "Air", "Old Spark"]);
+});
+test("zoning filings found by map or other lot address count, with the deciding body's result, and one case heard twice counts once", () => {
+  const items = [
+    { type: "legistar", date: "2021-04-01", ordinanceId: "SO2021-1", fromZone: "RS-3", toZone: "RT-4", status: "Passed", recordUrl: "https://example.test/r", matchedAddress: "99 N ELSEWHERE", zoningAttorney: { name: "Pat Law", firm: "Law LLC" } },
+    { type: "zba", date: "2020-01-01", ordinanceId: "1-20-Z", decision: "Continued", description: "Variation", zoningAttorney: { name: "PAT LAW" } },
+    { type: "zba", date: "2020-02-01", ordinanceId: "1-20-Z", decision: "Approved", description: "Variation", zoningAttorney: { name: "PAT LAW" } },
+  ];
+  const [pat] = group(rollUp({ zoningHistoryData: { items }, verifiedAttorneys: ["PAT LAW"] }), "zoningAttorneys");
+  assert.equal(pat.recordCount, 2); assert.equal(pat.firm, "Law LLC"); assert.equal(pat.tag, "ARDC verified");
+  assert.deepEqual(pat.jobs.map(j => [j.what, j.result]), [["Rezoning from RS-3 to RT-4", "Passed by City Council"], ["Variation", "Approved by the Zoning Board"]]);
+});
+const assessorCase = (taxYear: number, decision: string, certifiedTotal: number, extra = {}) => ({ taxYear, caseNumber: `C${taxYear}`, appealType: "residential", caseStatus: "closed", decision,
+  mailedLand: 0, mailedBuilding: 0, mailedTotal: 100, certifiedLand: 0, certifiedBuilding: 0, certifiedTotal, reasons: [], filedBy: "TIM TAX", ...extra });
+test("a tax attorney's Board and Assessor appeals join under one name, counted apart, with no amounts or rates", () => {
+  const rec = rollUp({
+    taxAppealData: ["Decrease", "No Change", "Decrease"].map((result, i) => ({ attorneyFirstName: "TIM", attorneyLastName: "TAX", attorneyFirmName: "Tax Firm", taxYear: String(2020 + i), result, assessorTotalValue: 700000 })),
+    assessorAppeals: [assessorCase(2023, "change", 80), assessorCase(2022, "no change", 100)],
+  });
+  const [tim, ...others] = group(rec, "taxAttorneys");
+  assert.equal(others.length, 0);
+  assert.equal(tim.outcome, "Board of Review: 2 of 3 decreased · Assessor: 1 of 2 reduced");
+  assert.equal(tim.role, "Tax appeal attorney"); assert.equal(tim.firm, "Tax Firm"); assert.equal(tim.lastSeen, "2023"); assert.equal(tim.jobs.length, 5);
+  assert.doesNotMatch(JSON.stringify(tim), /700000|\$|%|success|win/i);
+});
+test("an open Assessor appeal is never counted as a loss", () => {
+  const [tim] = group(rollUp({ assessorAppeals: [assessorCase(2023, "change", 80), assessorCase(2026, "", 0, { caseStatus: "open" })] }), "taxAttorneys");
+  assert.equal(tim.outcome, undefined); assert.equal(tim.jobs[0].result, "Open");
+});
+test("a contractor's lien names the claimant read from the document, only when it is on this parcel", () => {
+  const lien = (doc_number: string) => ({ doc_type: "mechanics_lien", doc_number, recording_date: "2019-01-01", filing_details: { creditor: "Unpaid Roofing", basis: "labor and materials" } });
+  const rec = rollUp({ lienData: { documents: [{ category: "lien", documentNumber: "1" }] }, debtSnapshot: { schema_version: 4, liens: [lien("1"), lien("2")] } });
+  const [claimant] = group(rec, "contractors");
+  assert.equal(claimant.role, "Contractor's Lien Claimant"); assert.equal(claimant.recordCount, 1);
+});
+test("a source still loading is pending, never empty or failed", () => {
+  const rec = rollUp({ permitData: { permits: [] }, pending: ["zoning", "taxAppeals", "recorder"] });
+  assert.deepEqual(Object.fromEntries(Object.entries(rec.sourceCoverage).map(([k, v]) => [k, v.status])),
+    { permits: "available", zoning: "pending", zba: "pending", taxAppeals: "pending", assessorAppeals: "pending", recorder: "pending" });
 });

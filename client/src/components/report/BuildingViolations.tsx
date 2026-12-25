@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
+import { Long } from "@/components/report/Long";
 import { countReadings, type ReadViolation } from "@shared/buildingRecords";
 
-const FIRST = 5;
 const day = (iso?: string | null) => {
   const d = new Date(`${(iso ?? "").slice(0, 10)}T12:00:00`);
   return isNaN(d.getTime()) ? "date not given" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -23,16 +23,6 @@ export const NotChecked = ({ children }: { children: ReactNode }) => (
 export const MissedAddresses = ({ data, what }: { data: any; what: string }) =>
   data?.missedAddresses?.length && !data.apiError && !data.parseError
     ? <NotChecked>{what} could not be checked for {data.missedAddresses.join("; ")}. More may exist.</NotChecked> : null;
-
-function Long<T>({ items, noun, children }: { items: T[]; noun: string; children: (item: T, i: number) => ReactNode }) {
-  const [all, setAll] = useState(false);
-  return <>
-    {items.slice(0, all ? undefined : FIRST).map(children)}
-    {!all && items.length > FIRST && <div className="hidden print:block">{items.slice(FIRST).map((item, i) => children(item, i + FIRST))}</div>}
-    {items.length > FIRST && <button type="button" className="kyp-morelink no-print" aria-expanded={all} onClick={() => setAll(!all)}>
-      {all ? `Show first ${FIRST} ↑` : `Show all ${items.length} ${noun} →`}</button>}
-  </>;
-}
 
 const CHIP = { open: ["open", "Open"], no_entry: ["stale", "No entry"], likely_resolved: ["stale", "Likely resolved"], complied: ["complied", "Complied"] } as const;
 

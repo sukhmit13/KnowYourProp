@@ -100,6 +100,23 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - Connect: reassessment timing, exemptions that may end with a sale, appeal
   history, and the asking price against assessed value.
 
+### 8. Professionals who worked on the property
+- **User:** This is key to the report and to how it is exported and printed. An
+  inspector, an attorney or a broker rarely, if ever, hands over a list of who worked
+  on a property.
+- **User:** It is built from permits, zoning history and tax appeal history. Every
+  trade with a public record of work on the property belongs in the list.
+- **User:** At the least, the reader knows which contractor to call. A tax attorney
+  who has been successful here is the one to call about the taxes.
+- **User:** A warranty on work already done, such as a roof, might transfer to the
+  buyer. **To verify** case by case: no public record shows a warranty, so write it
+  as a question to ask the seller and the contractor, never as a fact.
+- **User:** The Insight Report can prioritize which of these professionals it shows.
+  The section keeps the full list.
+- Connect: the latest work on each trade + the date and permit number + the planned
+  project; appeal results on this property + the next reassessment.
+- A permit that expired or was revoked does not show that the work was done.
+
 ## Open questions for the user
 
 - Names: Property Report, Insight Report and Property Memo are proposed, not

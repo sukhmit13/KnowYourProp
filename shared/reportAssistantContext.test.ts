@@ -40,8 +40,11 @@ test("questionnaire includes every answer with current run values taking precede
 test("every property-page data hook is represented in the assistant section registry", () => {
   const source = fs.readFileSync("client/src/pages/RunDetail.tsx", "utf8");
   const registry = source.slice(source.indexOf("const getReportSections ="), source.indexOf("// Legacy prose"));
+  // The finished list reaches the assistant as professionalRecord, which also covers the list while it is being built.
+  assert.match(source, /const professionalRecord = useMemo\(\(\) => finishedProfessionals \?\?/);
+  assert.match(registry, /\bprofessionalRecord\b/);
   const dataHooks = Array.from(source.matchAll(/const\s*\{\s*data:\s*(\w+)/g), match => match[1]);
-  for (const name of dataHooks.filter(name => !["regularRun", "publicRun"].includes(name))) {
+  for (const name of dataHooks.filter(name => !["regularRun", "publicRun", "finishedProfessionals"].includes(name))) {
     assert.match(registry, new RegExp(`\\b${name}\\b`), `${name} must not silently disappear from chat context`);
   }
   assert.match(registry, /valuationSnapshotRef.current/);
