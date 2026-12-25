@@ -123,3 +123,17 @@ export function salvageInsightDraft(raw: string, policy: Parameters<typeof valid
     return null;
   }
 }
+
+/** The editorial checks, stated up front so the first draft can satisfy them. */
+export function insightRequirements(policy: Parameters<typeof validateInsightEditorialPolicy>[1]): string {
+  const names = policy.taxAttorneyNames?.length ? policy.taxAttorneyNames : policy.professionalNames;
+  const rules = [
+    'Never say title is clean or closing is straightforward.',
+    'Unless metadata.title_status.flagged is true, no finding title may mention title, foreclosure or liens.',
+    !policy.rentalBenchmarkComparisonAvailable && 'Do not mention ZIP-code rents.',
+    policy.excludeDevelopmentAnalysis && 'This is a condo unit purchase: no zoning, FAR, expansion or buildable-area content.',
+    !!names?.length && `One finding must name a recorded property professional exactly as written here, with their historical role: ${names.join("; ")}.`,
+    policy.homeGrownMatched && 'One finding must cover HomeGrown purchase assistance and use the word HomeGrown.',
+  ].filter(Boolean);
+  return `\n\nREQUIRED CHECKS (a draft that breaks one is rejected):\n- ${rules.join("\n- ")}`;
+}

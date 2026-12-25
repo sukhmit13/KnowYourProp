@@ -57,7 +57,7 @@ import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatSta
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
 import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
-import { condoPurchasePolicy, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
+import { condoPurchasePolicy, insightRequirements, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
 import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPrompt } from "./insightReportRepair";
 import { cachedInsightParcel, insightListing, insightReportSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
@@ -624,6 +624,10 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const geo = await storage.getGeocodeAnyAge(run.address.trim().toLowerCase())
     ?? await storage.getGeocodeAnyAge(withoutAddressUnit(run.address).trim().toLowerCase());
 
+  // Often the slowest lookup, and it needs only coordinates: start it now.
+  const nmtcEarly = geo?.lat != null && geo?.lon != null ? checkNmtcEligibility(Number(geo.lat), Number(geo.lon)) : null;
+  nmtcEarly?.catch(() => {}); // reported where it is awaited
+
   // Verify the unit identity using the website's current parcel resolver.
   let parcel: any = await resolvePinFromAddress(run.address).catch((e) => {
     console.error('[EVIDENCE] Verified parcel lookup failed:', e);
@@ -809,7 +813,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // NMTC eligibility (census tract distress)
   if (hasCoords) {
     try {
-      const nmtc = await checkNmtcEligibility(glat, glon);
+      const nmtc = await (nmtcEarly ?? checkNmtcEligibility(glat, glon));
       extraLines.push('\nNMTC ELIGIBILITY (New Markets Tax Credit):');
       extraLines.push(`  Status: ${nmtc.statusLabel}`);
       extraLines.push(`  Tract Distress: ${nmtc.distressLabel}`);
@@ -1240,14 +1244,10 @@ async function generateInsightReportContent(
   // The model's leading "thinking" block counts against max_tokens and can be
   // large on complex evidence; 32000 keeps generous headroom over the
   // ~2-3K-token JSON so we never truncate (see claude-sonnet-5 quirks).
-  // Cap the model's silent "thinking" phase — with full-HTML generation it
-  // was spending ~12K tokens (2+ min) reasoning before writing. Adaptive
-  // thinking at low effort read about the same as medium in a side-by-side and
-  // took roughly half as long, cutting most
-  // of that dead time. These two fields are claude-sonnet-5-specific and not
-  // yet in the SDK types (thinking.type "enabled" is rejected by this model),
-  // so only this small extras object is untyped — the rest stays checked.
-  const modelExtras = { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } } as Record<string, unknown>;
+  // No silent "thinking" phase: in a side-by-side on the same evidence, drafts
+  // took about 20s instead of 47s and read comparably. Speed matters here; the
+  // validators below still check every draft.
+  const modelExtras = { thinking: { type: 'disabled' }, output_config: { effort: 'low' } } as Record<string, unknown>;
 
   const parseJson = (raw: string) => JSON.parse(raw.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim());
   const ask = async (label: string, messages: any[], onText?: (t: string) => void) => {
@@ -1265,7 +1265,8 @@ async function generateInsightReportContent(
   // — count them as they stream (never a timer).
   let streamed = '';
   opts?.onFinding?.(0);
-  let raw = await ask('draft', [{ role: 'user', content: assembledPrompt }], opts?.onFinding && ((t: string) => {
+  const draftPrompt = assembledPrompt + insightRequirements(editorialPolicy);
+  let raw = await ask('draft', [{ role: 'user', content: draftPrompt }], opts?.onFinding && ((t: string) => {
     streamed += t;
     opts.onFinding!(Math.min((streamed.match(/"status"\s*:\s*"(red|yellow|green)"/g) || []).length, 8));
   }));
@@ -1277,6 +1278,8 @@ async function generateInsightReportContent(
   // must not use up the chance to fix a wording rule afterwards.
   let shortens = 0;
   let corrections = 0;
+  // The target is a finished report within 90 seconds; a correction takes ~15.
+  const outOfTime = () => Date.now() - startedAt > 65_000;
   for (;;) {
     try {
       let parsed: any;
@@ -1286,26 +1289,27 @@ async function generateInsightReportContent(
         throw new Error(`Insight report content was not valid JSON (${e?.message}) — not saving`);
       }
       const long = overLengthFields(parsed);
-      if (long.length && shortens < 4) {
+      if (long.length && shortens < (outOfTime() ? 2 : 4)) {
         shortens++;
         const reply = await ask(`shorten ${long.length} field(s)`, [{ role: 'user', content: shortenPrompt(long) }]);
         raw = JSON.stringify(applyShortened(parsed, long, parseJson(reply)));
         continue;
       }
       const content = validateInsightReportContent(dropUnflaggedTitleFindings(parsed));
-      validateInsightEditorialPolicy(content, editorialPolicy, { requiredOnly: corrections >= 2 });
+      // Preferences get one correction, and none once time is short.
+      validateInsightEditorialPolicy(content, editorialPolicy, { requiredOnly: corrections >= 1 || outOfTime() });
       return { html: renderInsightReport(run.address, generationDate, content) };
     } catch (err: any) {
       console.error(`[insight-report] run ${runId} draft rejected: ${err?.message}`);
       // Out of corrections: leave out the card that breaks a rule rather than
       // lose the whole report, if at least four sound cards remain.
-      if (corrections >= 2) {
+      if (corrections >= 2 || outOfTime()) {
         const salvaged = salvageInsightDraft(raw, editorialPolicy);
         if (salvaged) return { html: renderInsightReport(run.address, generationDate, salvaged) };
       }
       if (++corrections > 2) throw err;
       raw = await ask('correction', [
-        { role: 'user', content: assembledPrompt },
+        { role: 'user', content: draftPrompt },
         { role: 'assistant', content: raw },
         { role: 'user', content: `Your JSON was rejected: "${String(err?.message || err)}". Return the complete JSON again, fixing that and keeping the rest the same. Stay well under every length limit.` },
       ]);
