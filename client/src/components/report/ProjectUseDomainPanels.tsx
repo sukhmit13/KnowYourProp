@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  LicensedBusinessList,
   ProjectUseBusinessList,
   ProjectUseCountBlocks,
   type ProjectUseBusinessListRow,
@@ -138,7 +139,7 @@ export function GroceryLicenseList({
             { value: coordinatesAvailable ? stores.filter(store => Number.isFinite(store.distance) && store.distance >= 0 && store.distance <= 2).length : null, label: "Returned rows within 2 miles" },
             { value: coordinatesAvailable ? stores.filter(store => Number.isFinite(store.distance) && store.distance >= 0 && store.distance <= 3).length : null, label: "Returned rows within 3 miles" },
           ]} />
-          <ProjectUseBusinessList listKey={`food-licenses-${scope}-${areaLabel}`} rows={rows} />
+          <LicensedBusinessList listKey={`food-licenses-${scope}-${areaLabel}`} rows={rows} />
         </>
           : <div className="kyp-status-empty" role="status">No licensed grocery-store rows were returned for this area.</div>}
     <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}; the listing is area-bounded, not a complete radius inventory. Source: {data?.sources?.dataSource ?? "source detail unavailable"}{data?.sources?.dataYear ? ` (${data.sources.dataYear})` : ""}. Radius blocks count valid distances among returned rows only. The aggregate store count is kept separately from this detail list, so their totals can differ. The snapshot does not confirm a current license or an open business. Names link to Google Maps search results.</div>
@@ -348,8 +349,8 @@ export function LicensedBusinessPanel({
   }));
   return <>
     {error ? <ErrorStatus message={`${category} records could not be loaded.`} onRetry={onRetry} /> : data ? <>
-      <ProjectUseCountBlocks counts={[{ value: count, label: `Within ${radius} mile${radius > 1 ? "s" : ""}` }]} />
-      {rows.length ? <ProjectUseBusinessList listKey={listKey} rows={rows} /> : <div className="kyp-status-empty" role="status">No {category.toLowerCase()} license rows were returned within {radius} mile{radius > 1 ? "s" : ""}.</div>}
+      <ProjectUseCountBlocks counts={[{ value: count, label: `City licenses within ${radius} mile${radius > 1 ? "s" : ""}` }]} />
+      {rows.length ? <LicensedBusinessList listKey={listKey} rows={rows} /> : <div className="kyp-status-empty" role="status">No {category.toLowerCase()} license rows were returned within {radius} mile{radius > 1 ? "s" : ""}.</div>}
     </> : <div className="kyp-status-empty" role="status">{category} license data is not available.</div>}
     <div className="kyp-src">Scope: {category.toLowerCase()} license matches within {radius} mile{radius > 1 ? "s" : ""}; source radius totals are retained when available, while the returned detail list may be capped. Unknown distances may be listed but are excluded from returned-row radius counts. Source: {source}. License records do not confirm current operation. Names link to Google Maps search results.</div>
   </>;

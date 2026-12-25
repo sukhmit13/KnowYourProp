@@ -5,7 +5,7 @@ import { validateSiteDetails } from "./siteDetailsValidation";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import {
   ProjectUseAreaControl,
-  ProjectUseBusinessList,
+  LicensedBusinessList,
   ProjectUseCountBlocks,
   ProjectUseGoogleMaps,
   type ProjectUseGoogleMapsData,
@@ -510,7 +510,7 @@ export function DaycareAnalysis({
                   { value: nearbyData.within2Miles ?? null, label: "Within 2 miles" },
                   { value: nearbyData.within3Miles ?? nearbyData.totalFound ?? null, label: "Within 3 miles" },
                 ]} />
-                {licensedRows.length ? <ProjectUseBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
+                {licensedRows.length ? <LicensedBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
                   : <div className="kyp-status-empty" role="status">No matching day-care business-license records were returned.</div>}
                 <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date and does not tell you how many children a site is licensed for.
                   {" "}Source: City of Chicago Business Licenses r5kz-chrr, saved snapshot checked monthly, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>

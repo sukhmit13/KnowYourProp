@@ -1,4 +1,6 @@
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { OpenStatus } from "@shared/openStatus";
 import CompetitorLicenseHistory from "@/components/report/CompetitorLicenseHistory";
 
 const NEARBY_ACRONYMS = new Set("USA US UK LLC LLP LP INC LTD CO CORP BP EV DC AC HVAC BBQ".split(" "));
@@ -138,6 +140,67 @@ export function ProjectUseBusinessList({
   );
 }
 
+const OPEN_LABEL: Record<Exclude<OpenStatus, "closed" | "unknown">, string> = {
+  open: "Open on Google Maps",
+  temporarily_closed: "Temporarily closed on Google Maps",
+  not_found: "Not found on Google Maps",
+};
+const OPEN_CHECK_LIMIT = 10;
+
+/** Where to check nearby licenses. Null until the report's own Google search has finished, so its results are reused. */
+export const OpenStatusContext = createContext<{ lat: number; lon: number; searchTerm: string | null } | null>(null);
+
+/** A list of licensed businesses, with the nearest ones checked against Google Maps because licenses outlive closed stores. */
+export function LicensedBusinessList(props: ProjectUseBusinessListProps) {
+  const place = useContext(OpenStatusContext);
+  return place && props.rows.length ? <CheckedBusinessList {...props} place={place} /> : <ProjectUseBusinessList {...props} />;
+}
+
+function CheckedBusinessList({ place, ...props }: ProjectUseBusinessListProps & { place: { lat: number; lon: number; searchTerm: string | null } }) {
+  const businesses = props.rows.slice(0, OPEN_CHECK_LIMIT).map(({ name, address }) => ({ name, address }));
+  const { data, isLoading } = useQuery<{ statuses: OpenStatus[] }>({
+    queryKey: ["/api/open-status", place, businesses],
+    staleTime: 24 * 60 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const res = await fetch("/api/open-status", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ ...place, businesses }),
+      });
+      if (!res.ok) throw new Error("Open status could not be checked");
+      return res.json();
+    },
+  });
+  return <OpenStatusRows {...props} statuses={data?.statuses ?? null} checking={isLoading} />;
+}
+
+export function OpenStatusRows({ rows, statuses, checking = false, ...props }: ProjectUseBusinessListProps & { statuses: OpenStatus[] | null; checking?: boolean }) {
+  const closed = rows.filter((_, i) => statuses?.[i] === "closed");
+  const checked = statuses?.filter((s) => s !== "unknown").length ?? 0;
+  const kept = rows.flatMap((row, i) => {
+    const status = statuses?.[i];
+    if (status === "closed") return [];
+    return [status && status !== "unknown" ? { ...row, meta: [OPEN_LABEL[status], ...(row.meta ?? [])] } : row];
+  });
+  return (
+    <>
+      <ProjectUseBusinessList {...props} rows={kept} initialLimit={Math.max(1, (props.initialLimit ?? OPEN_CHECK_LIMIT) - closed.length)} />
+      {closed.length > 0 && (
+        <details className="kyp-src" data-testid="closed-licenses">
+          <summary>{closed.length} licensed {closed.length === 1 ? "business is" : "businesses are"} permanently closed on Google Maps</summary>
+          {closed.map((row, i) => <div key={i}>{titleCaseNearbyText(row.name)}, {titleCaseNearbyText(row.address, true)}</div>)}
+        </details>
+      )}
+      <div className="kyp-src" role="status">
+        {checking ? "Checking Google Maps for closed businesses." : checked
+          ? `Checked against Google Maps: ${checked} of the nearest ${Math.min(rows.length, OPEN_CHECK_LIMIT)}. A license can stay active after a store closes, and license totals above still include closed stores.`
+          : "Google Maps could not be checked, so some of these businesses may have closed."}
+      </div>
+    </>
+  );
+}
+
 export interface ProjectUseCountBlock {
   value: number | string | null;
   label: string;
@@ -222,6 +285,7 @@ export interface ProjectUseGoogleMapsData {
   places?: ProjectUseGooglePlace[];
   count?: number;
   totalFound?: number;
+  capped?: boolean;
   avgRating?: number | null;
   averageRating?: number | null;
   searchTerm?: string;
@@ -256,6 +320,7 @@ function placeDistance(place: ProjectUseGooglePlace): number | null {
 function placeMeta(place: ProjectUseGooglePlace): ReactNode[] {
   const meta: ReactNode[] = [];
   const rating = finiteNumber(place.rating);
+  if (place.businessStatus === "CLOSED_TEMPORARILY") meta.push(OPEN_LABEL.temporarily_closed);
   const reviews = finiteNumber(place.reviewsCount ?? place.user_ratings_total);
   if (rating != null && rating > 0 && rating <= 5) meta.push(`★ ${rating.toFixed(1)}`);
   if (reviews != null && reviews >= 0) meta.push(`${Math.trunc(reviews).toLocaleString()} reviews`);
@@ -269,7 +334,7 @@ function GoogleMapsSource({ footer, adjustedRating, unknownCount }: {
 }) {
   return (
     <div className="kyp-src">
-      {footer ?? <>Describes Google Maps search results, not this address. Source: Google Maps Places. Ratings are Google user ratings, not a quality or licensing measure.</>}
+      {footer ?? <>Describes Google Maps search results, not this address. Source: Google Maps Places. Places Google marks permanently closed are left out. Google returns up to 20 places per search, so a + means there may be more. Ratings are Google user ratings, not a quality or licensing measure.</>}
       {" "}Business names use a supplied Google Maps place URL when available; otherwise they link to a Google Maps search for the name and address.
       {" "}Places with no distance on record are listed as unknown rather than dropped and are not included in the within-1-mile count.
       {unknownCount > 0 && <> {unknownCount.toLocaleString()} returned {unknownCount === 1 ? "place has" : "places have"} an unknown distance.</>}
@@ -339,7 +404,7 @@ export function ProjectUseGoogleMaps({
       {ready ? (
         <>
           <ProjectUseCountBlocks counts={[
-            { value: knownWithinOneMile.length, label: "Within 1 mile" },
+            { value: data?.capped ? `${knownWithinOneMile.length}+` : knownWithinOneMile.length, label: "Within 1 mile" },
             {
               value: averageRating == null || !Number.isFinite(averageRating) || averageRating <= 0 || averageRating > 5 ? null : `★ ${averageRating.toFixed(1)}`,
               label: "Average rating",

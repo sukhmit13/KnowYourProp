@@ -29,10 +29,16 @@ export interface GooglePlace {
   distanceMiles: number | null;
   url: string | null;
   phone: string | null;
+  /** Google's own flag: OPERATIONAL, CLOSED_TEMPORARILY or CLOSED_PERMANENTLY. */
+  businessStatus: string | null;
 }
 
 export interface GooglePlacesResult {
   places: GooglePlace[];
+  /** Listings Google marks permanently closed. Never counted as competitors. */
+  closed: GooglePlace[];
+  /** Google returned a full page, so there are probably more places than listed. */
+  capped: boolean;
   count: number;
   searchTerm: string;
   avgRating: number | null;
@@ -42,7 +48,8 @@ export interface GooglePlacesResult {
 
 function cacheKey(lat: number, lon: number, searchTerm: string): string {
   const slug = searchTerm.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 50);
-  return `${lat.toFixed(3)}_${lon.toFixed(3)}_${slug}`;
+  // v2: entries saved before open/closed status was kept are not reused.
+  return `v2_${lat.toFixed(3)}_${lon.toFixed(3)}_${slug}`;
 }
 
 function loadCache(): Record<string, any> {
@@ -74,14 +81,17 @@ function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number):
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function buildResult(
+/** Google sends at most this many places per search. */
+const PAGE_SIZE = 20;
+
+export function buildResult(
   items: any[],
   lat: number,
   lon: number,
   searchTerm: string,
 ): GooglePlacesResult {
   const seen = new Set<string>();
-  const places: GooglePlace[] = items
+  const all: GooglePlace[] = items
     .filter(item => !!item.name)
     .map(item => {
       const placeLat = item.geometry?.location?.lat ?? null;
@@ -99,6 +109,7 @@ function buildResult(
         distanceMiles: dist,
         url: placeId ? `https://www.google.com/maps/place/?q=place_id:${placeId}` : null,
         phone: null,
+        businessStatus: item.business_status ?? null,
       };
     })
     .filter(p => p.distanceMiles === null || p.distanceMiles <= MAX_RADIUS_MILES)
@@ -110,6 +121,9 @@ function buildResult(
       return true;
     });
 
+  const isClosed = (p: GooglePlace) => p.businessStatus === 'CLOSED_PERMANENTLY';
+  const places = all.filter(p => !isClosed(p));
+
   const ratings = places.map(p => p.rating).filter((r): r is number => r !== null);
   const avgRating =
     ratings.length > 0
@@ -118,6 +132,8 @@ function buildResult(
 
   return {
     places,
+    closed: all.filter(isClosed),
+    capped: items.length >= PAGE_SIZE,
     count: places.length,
     searchTerm,
     avgRating,
@@ -133,7 +149,7 @@ export async function fetchGooglePlacesData(
 ): Promise<GooglePlacesResult> {
   const fetchedAt = new Date().toISOString();
   const empty = (): GooglePlacesResult => ({
-    places: [], count: 0, searchTerm, avgRating: null, fetchedAt, status: 'complete',
+    places: [], closed: [], capped: false, count: 0, searchTerm, avgRating: null, fetchedAt, status: 'complete',
   });
 
   if (!searchTerm.trim()) return empty();

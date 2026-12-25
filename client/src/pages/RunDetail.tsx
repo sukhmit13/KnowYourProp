@@ -73,7 +73,7 @@ import { CountyLookupStatus } from "@/components/report/CountyLookupStatus";
 import { useReportCountyRecords } from "@/hooks/use-runs";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
-import { ProjectUseAreaControl, ProjectUseBusinessList, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
+import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
 import { trackEvent } from "@/lib/analytics";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
@@ -2393,6 +2393,7 @@ export default function RunDetail() {
     ["daycareEstimator", isDaycareOrSchool && !isDaycare && !!(childcareData || communityChildcareData)],
     ["siteDetails", isDaycareOrSchool && !isDaycare],
     ["ccap", hasSchoolCcap],
+    ["google", !isDaycare && !!selectedProjectType],
     ["grocery", isGrocery],
     ["groceryLicenses", isGrocery],
     ["vehicle", hasAutoOwnershipPanel],
@@ -2405,7 +2406,6 @@ export default function RunDetail() {
     ["coffee", isCoffeeShop],
     ["bars", isBar],
     ["cannabis", isCannabis],
-    ["google", !isDaycare && !!selectedProjectType],
   ]);
 
   const { data: evStationsData, isLoading: isLoadingEvStations, isError: isEvStationsError, refetch: refetchEvStations } = useEvStations(facts?.lat, facts?.lon, isGasStation);
@@ -3063,6 +3063,13 @@ export default function RunDetail() {
     daycareSearchTerm,
     isDaycare && !!geocode.data?.lat && placesConfirmed,
   );
+
+  // Licenses are checked for closed stores only after the Google search settles, so its results are reused.
+  const openStatusTerm = isDaycare ? (placesConfirmed ? daycareSearchTerm : null) : googlePlacesSearchTerm;
+  const openStatusReady = !!openStatusTerm && !(isDaycare ? isLoadingGooglePlacesDaycare : isLoadingGooglePlaces);
+  const openStatusPlace = useMemo(() => openStatusReady && geocode.data?.lat != null && geocode.data?.lon != null
+    ? { lat: geocode.data.lat, lon: geocode.data.lon, searchTerm: openStatusTerm } : null,
+  [geocode.data?.lat, geocode.data?.lon, openStatusTerm, openStatusReady]);
 
   // Fair Market Rent hook
   const { data: fmrData, isLoading: isLoadingFmr } = useFairMarketRent(facts?.zipCode);
@@ -4476,7 +4483,7 @@ export default function RunDetail() {
     analysis: {
       loading: isDaycare ? isLoadingGooglePlacesDaycare : isLoadingGooglePlaces,
       hasData: !selectedProjectType || headerAnalysisReady,
-      label: !selectedProjectType ? "Select a use" : headerAnalysisReady ? `${headerAnalysisData.places.length} nearby competitors` : undefined,
+      label: !selectedProjectType ? "Select a use" : headerAnalysisReady ? `${headerAnalysisData.places.length}${headerAnalysisData.capped ? '+' : ''} nearby competitors` : undefined,
       checked: !selectedProjectType || placesConfirmed, emptyLabel: "Analysis unavailable",
       applicable: !selectedProjectType || projectAnalysisApplicable,
     },
@@ -6367,6 +6374,7 @@ export default function RunDetail() {
             animate={{ opacity: 1 }}
             transition={{ delay: 0.15 }}
           >
+            <OpenStatusContext.Provider value={openStatusPlace}>
             {isDaycare ? (
               <DaycareAnalysis
                 scope={areaViewMode}
@@ -6871,6 +6879,24 @@ export default function RunDetail() {
           </div>
           )}
 
+          {/* Google Maps leads for every non-daycare use: it drops closed stores sooner than city licenses do. */}
+          {!isDaycare && selectedProjectType && (
+            <div id="section-google-places-inline">
+              <KypSubhead subsection={projectUseSubsections.google}>
+                <span className="lbl">Nearby {selectedProjectType} · Google Maps</span>
+              </KypSubhead>
+              <ProjectUseGoogleMaps
+                data={googlePlacesData}
+                isLoading={isLoadingGooglePlaces}
+                isError={isGooglePlacesError}
+                confirmed={!!googlePlacesSearchTerm}
+                searchTerm={googlePlacesSearchTerm || undefined}
+                projectUse={selectedProjectType || run?.lastProjectType || undefined}
+                onRetry={() => refetchGooglePlaces()}
+              />
+            </div>
+          )}
+
           {/* Grocery Access Section - Only shown when Grocery is selected */}
           {isGrocery && (
             <div id="print-section-grocery">
@@ -6939,7 +6965,7 @@ export default function RunDetail() {
                         { value: gasStationsData.within2Miles ?? gasStationsData.stations.filter(s => s.distanceMiles != null && s.distanceMiles <= 2).length, label: "Within 2 miles" },
                         { value: gasStationsData.within3Miles ?? gasStationsData.totalFound, label: "Within 3 miles" },
                       ]} />
-                      <ProjectUseBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`gas-${facts?.lat}-${facts?.lon}`} rows={gasStationsData.stations.filter(station => station.distanceMiles == null || station.distanceMiles <= 3).map(station => ({
+                      <LicensedBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`gas-${facts?.lat}-${facts?.lon}`} rows={gasStationsData.stations.filter(station => station.distanceMiles == null || station.distanceMiles <= 3).map(station => ({
                         name: station.name, address: `${station.address}${station.neighborhood ? `, ${station.neighborhood}` : ""}`,
                         distance: station.distanceMiles ?? null,
                       }))} />
@@ -6991,7 +7017,7 @@ export default function RunDetail() {
                         ]} />
                       </div>
 
-                      {hotelsData.locations.length > 0 && <ProjectUseBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`hotels-${facts?.lat}-${facts?.lon}`} rows={hotelsData.locations.filter(l => l.distanceMiles == null || l.distanceMiles <= 3).map(loc => ({
+                      {hotelsData.locations.length > 0 && <LicensedBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`hotels-${facts?.lat}-${facts?.lon}`} rows={hotelsData.locations.filter(l => l.distanceMiles == null || l.distanceMiles <= 3).map(loc => ({
                         name: loc.name, address: `${loc.address}${loc.neighborhood ? `, ${loc.neighborhood}` : ""}`, distance: loc.distanceMiles ?? null,
                       }))} />}
                       {!hotelsData.locations.length && <div className="kyp-status-empty" role="status">No hotel license rows were returned.</div>}
@@ -7046,7 +7072,7 @@ export default function RunDetail() {
                         { value: barsData.locations.filter(l => l.distanceMiles != null && l.distanceMiles <= 2).length, label: "Within 2 miles" },
                         { value: barsData.locations.filter(l => l.distanceMiles != null && l.distanceMiles <= 3).length, label: "Within 3 miles" },
                       ]} />
-                      <ProjectUseBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`bars-${facts?.lat}-${facts?.lon}`} rows={barsData.locations.filter(l => l.distanceMiles == null || l.distanceMiles <= 3).map(loc => ({
+                      <LicensedBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`bars-${facts?.lat}-${facts?.lon}`} rows={barsData.locations.filter(l => l.distanceMiles == null || l.distanceMiles <= 3).map(loc => ({
                         name: loc.name, address: `${loc.address}${loc.neighborhood ? `, ${loc.neighborhood}` : ""}`,
                         distance: loc.distanceMiles ?? null,
                       }))} />
@@ -7074,7 +7100,7 @@ export default function RunDetail() {
                   ) : cannabisData && cannabisData.locations.length > 0 ? (
                     <div className="space-y-4">
                       <ProjectUseCountBlocks counts={[{ value: cannabisData.locations.length, label: `In ZIP ${facts?.zipCode ?? "—"}` }]} />
-                      <ProjectUseBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`cannabis-${facts?.zipCode ?? ""}`} rows={cannabisData.locations.map(loc => ({
+                      <LicensedBusinessList projectUse={selectedProjectType || run?.lastProjectType || undefined} listKey={`cannabis-${facts?.zipCode ?? ""}`} rows={cannabisData.locations.map(loc => ({
                         name: loc.name, address: loc.address, distance: null,
                       }))} />
                     </div>
@@ -7088,26 +7114,10 @@ export default function RunDetail() {
             </div>
           )}
 
-          {/* Google Maps is the final, source-explicit subsection for every non-daycare use. */}
-          {!isDaycare && selectedProjectType && (
-            <div id="section-google-places-inline">
-              <KypSubhead subsection={projectUseSubsections.google}>
-                <span className="lbl">Nearby {selectedProjectType} · Google Maps</span>
-              </KypSubhead>
-              <ProjectUseGoogleMaps
-                data={googlePlacesData}
-                isLoading={isLoadingGooglePlaces}
-                isError={isGooglePlacesError}
-                confirmed={!!googlePlacesSearchTerm}
-                searchTerm={googlePlacesSearchTerm || undefined}
-                projectUse={selectedProjectType || run?.lastProjectType || undefined}
-                onRetry={() => refetchGooglePlaces()}
-              />
-            </div>
-          )}
 
             </React.Fragment>
             )}
+            </OpenStatusContext.Provider>
           </motion.div>
           ) : (
             <p className="text-sm text-muted-foreground">

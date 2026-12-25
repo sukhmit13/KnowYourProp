@@ -48,6 +48,7 @@ import { getSBALoans, getCookCountyCommercialLenders } from "./sbaLoans";
 import { readCachedCrexi } from "./crexi";
 import { readCachedPeerspace } from "./peerspace";
 import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
+import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
 import { getHmdaRankings } from "./hmdaRankings";
@@ -980,11 +981,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         if (merged.length === 0) {
           extraLines.push('  No matching businesses found within 1 mile.');
         } else {
-          extraLines.push(`  ${merged.length} matching business(es) found; closest ${Math.min(merged.length, 6)} shown:`);
+          extraLines.push(`  ${merged.length}${settled.some((s) => s.status === 'fulfilled' && s.value.capped) ? ' or more' : ''} matching business(es) found, not counting permanently closed ones; closest ${Math.min(merged.length, 6)} shown:`);
           for (const p of merged.slice(0, 6)) {
             const dist = p.distanceMiles != null ? `${p.distanceMiles} mi` : 'distance unknown';
             const rating = p.rating != null ? `rating ${p.rating}${p.reviewsCount != null ? ` (${p.reviewsCount} reviews)` : ''}` : 'no rating';
-            extraLines.push(`    - ${p.name} — ${dist} — ${rating}`);
+            extraLines.push(`    - ${p.name} — ${dist} — ${rating}${p.businessStatus === 'CLOSED_TEMPORARILY' ? ' — temporarily closed' : ''}`);
           }
         }
       } else {
@@ -9496,6 +9497,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         : null;
       res.json({
         places: merged,
+        closed: results.flatMap((r) => r.closed),
+        capped: results.some((r) => r.capped),
         count: merged.length,
         searchTerm: terms.join(', '),
         avgRating,
@@ -9505,6 +9508,24 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('[GPLACES] Route error:', err);
       res.status(500).json({ error: 'Error fetching Google Places data' });
+    }
+  });
+
+  // Checks the nearest licensed businesses against Google Maps, because city licenses outlive closed stores.
+  const openStatusBody = z.object({
+    lat: z.number().min(41.6).max(42.1), lon: z.number().min(-88).max(-87.4), searchTerm: z.string().max(200).nullish(),
+    businesses: z.array(z.object({ name: z.string().min(1).max(120), address: z.string().min(1).max(160) })).min(1).max(MAX_BUSINESSES),
+  });
+  app.post('/api/open-status', async (req, res) => {
+    const body = openStatusBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ message: 'Invalid request' });
+    const { lat, lon, searchTerm, businesses } = body.data;
+    try {
+      const known = searchTerm ? await knownListings(lat, lon, searchTerm) : [];
+      res.json({ statuses: await lookupOpenStatuses(businesses, lat, lon, known), checkedAt: new Date().toISOString() });
+    } catch (err) {
+      console.error('[openStatus] Route error:', err);
+      res.status(500).json({ message: 'Open status could not be checked' });
     }
   });
 
