@@ -126,3 +126,11 @@ Each entry is marked **User** (their view or instruction) or **To verify**
   built from those. Return to it only when the user does.
 - An estimated value range drawn from refinances: show it or not?
 - Printed version: consultant-style memo. See `print-layout-direction.md`.
+
+## 9. Building violation filings and the violations themselves
+- **User:** a building violation lien in Ownership & Title should link to the matching violation, by date and type, in Permits & Violations.
+- `shared/cityRecordMatch.ts` joins them. A recorded City order carries the hearing docket number (for example 19BT08245A), which the City's hearings file also carries. A hearing row and a violation are the same when the code digits and the date agree: "063014" in one file is "CN063014" in the other. In samples from three periods, 103 of 180 hearing cases led to at least one exact violation; most others have no such violation in the City's file.
+- A Circuit Court lis pendens usually names no violation, and no public City file lists court cases by violation. The report then shows the City's last citation before the filing was recorded and says the filing does not name it. The Scofflaw List is the one City file with the court case number.
+- For the Insight Report this gives a chain: citation, hearing, fine, recorded lien, later sale or loan.
+- To verify on the live site: real recorded City orders. The Recorder could not be read from the test machine, so the docket number was tested with made-up filings against real City records.
+

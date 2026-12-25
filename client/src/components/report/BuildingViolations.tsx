@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
+import { claimTarget, hearingTarget, revealRecord, violationTarget } from "@/lib/revealRecord";
 import { countReadings, type ReadViolation } from "@shared/buildingRecords";
 
 const day = (iso?: string | null) => {
@@ -30,7 +31,7 @@ function ViolationRow({ row }: { row: ReadViolation }) {
   const [tone, label] = CHIP[row.reading];
   const comments = readable(row.comments);
   return (
-    <div className="kyp-viol" data-testid={`violation-${row.reading}`}>
+    <div className="kyp-viol" id={row.id ? violationTarget(row.id) : undefined} data-testid={`violation-${row.reading}`}>
       <span className={`vchip ${tone}`}>{label}</span>
       <div className="vbody">
         <div className="vsc">{readable(row.violationDescription) || "Description not given"}</div>
@@ -95,7 +96,11 @@ export function BuildingViolations({ data, rows, isLoading, checkingMore, subsec
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-export function CityHearings({ hearings, scofflaw, isLoading, subsection }: { hearings: any[] | null | undefined; scofflaw: any; isLoading: boolean; subsection?: number }) {
+export function CityHearings({ hearings, scofflaw, isLoading, subsection, recordedAs }: {
+  hearings: any[] | null | undefined; scofflaw: any; isLoading: boolean; subsection?: number;
+  /** County document numbers of the filings that carry each case's number. */
+  recordedAs?: Map<string, string[]>;
+}) {
   const onLatest = !!scofflaw?.lists?.includes(scofflaw.latestList);
   return (
     <div id="dob-hearings">
@@ -108,17 +113,18 @@ export function CityHearings({ hearings, scofflaw, isLoading, subsection }: { he
         {!hearings ? <NotChecked>City building hearings could not be checked.</NotChecked>
           : hearings.length === 0 ? <p className="text-sm text-muted-foreground">No building cases found at the City's hearings department.</p>
           : <Long items={hearings} noun="cases">{(c: any) => (
-            <div className="kyp-viol" key={c.id} data-testid="hearing-case">
+            <div className="kyp-viol" id={hearingTarget(c.id)} key={c.id} data-testid="hearing-case">
               <span className="vchip stale">{c.disposition ?? "No decision"}</span>
               <div className="vbody">
                 <div className="vsc">{plural(c.violations.length, "violation")}{c.fine ? ` · ${c.fine.low === c.fine.high ? `${money(c.fine.high)} fine` : `fines of ${money(c.fine.low)} to ${money(c.fine.high)}`} listed` : ""}</div>
                 <div className="vnote">{c.violations.slice(0, 2).map(readable).join(" · ")}{c.violations.length > 2 ? ` · ${c.violations.length - 2} more` : ""}</div>
                 <div className="vmeta">Case {c.id}{c.violationDate ? ` · cited ${day(c.violationDate)}` : ""}{c.hearingDate ? ` · ${c.hearingDate > new Date().toISOString().slice(0, 10) ? "next" : "last"} hearing ${day(c.hearingDate)}` : ""}</div>
+                {recordedAs?.get(c.id)?.map(doc => <div className="vmeta" key={doc}>Recorded with the county as document #{doc} · <button type="button" className="kyp-reclink no-print" onClick={() => revealRecord(claimTarget(doc))}>See the filing</button></div>)}
               </div>
             </div>
           )}</Long>}
         {!scofflaw ? <NotChecked>The City's Building Code Scofflaw List could not be checked.</NotChecked>
-          : <p className="kyp-caveat" data-testid="scofflaw">
+          : <p className="kyp-caveat" id="dob-scofflaw" data-testid="scofflaw">
             <b>Building Code Scofflaw List:</b>{" "}
             {onLatest ? `on the latest list (${day(scofflaw.latestList)})` : scofflaw.lists.length ? `not on the latest list (${day(scofflaw.latestList)}). Last listed ${day(scofflaw.lists[0])}` : `not listed (checked through ${day(scofflaw.latestList)})`}
             {scofflaw.caseNumber ? `. Circuit Court case ${scofflaw.caseNumber}` : ""}.

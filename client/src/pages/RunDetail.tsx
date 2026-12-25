@@ -35,6 +35,7 @@ import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
+import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
@@ -1278,7 +1279,8 @@ export default function RunDetail() {
   // Rows default closed, so any jump/deep-link to an anchor inside a row must
   // open (and un-hide) that row before scrolling. Generic: finds the enclosing
   // .kyp-accrow in the DOM (children stay mounted while closed).
-  const revealAnchor = useCallback((id: string, block: ScrollLogicalPosition = 'start') => {
+  const revealAnchor = useCallback((ids: string | string[], block: ScrollLogicalPosition = 'start') => {
+    const [id, records] = Array.isArray(ids) ? [ids[0], ids] : [ids, []];
     // Retry: the anchor may not be mounted yet (nested collapsible opened in the
     // same click), and its row must be open (display:none blocks scrollIntoView).
     const attempt = (tries: number) => {
@@ -1289,9 +1291,16 @@ export default function RunDetail() {
         setAccOpen((m) => (m[rid] === true ? m : { ...m, [rid]: true }));
         setAccHidden((m) => (m[rid] ? { ...m, [rid]: false } : m));
       }
+      // The record may sit inside a closed list.
+      for (let up = el?.parentElement; up; up = up.parentElement) if (up instanceof HTMLDetailsElement) up.open = true;
       const visible = el && (el as HTMLElement).offsetParent !== null;
       if (visible) {
-        el!.scrollIntoView({ behavior: 'smooth', block });
+        el!.scrollIntoView({ behavior: 'smooth', block: records.length ? 'center' : block });
+        for (const record of records) {
+          const target = document.getElementById(record);
+          target?.classList.add('kyp-target-found');
+          window.setTimeout(() => target?.classList.remove('kyp-target-found'), 4000);
+        }
       } else if (tries > 0) {
         setTimeout(() => attempt(tries - 1), 150);
       }
@@ -1300,7 +1309,7 @@ export default function RunDetail() {
   }, []);
   // Module-scope handlers (defined outside the component) reveal via this event.
   useEffect(() => {
-    const h = (e: Event) => revealAnchor((e as CustomEvent<string>).detail);
+    const h = (e: Event) => revealAnchor((e as CustomEvent<string | string[]>).detail);
     window.addEventListener('kyp-reveal-anchor', h);
     return () => window.removeEventListener('kyp-reveal-anchor', h);
   }, [revealAnchor]);
@@ -2218,9 +2227,10 @@ export default function RunDetail() {
     const sales = pinLookupData?.saleHistory ?? [];
     // The same list, read the same way, as the Ownership & Title section.
     const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null;
-    const { foreclosures, lawsuits, liens, verify } = summarizeClaims(mergePropertyClaims(lienData, snap, sales,
-      { isCondo: (pinLookupData?.characteristicsData as any)?.isCondo === true }));
+    const claims = mergePropertyClaims(lienData, snap, sales, { isCondo: (pinLookupData?.characteristicsData as any)?.isCondo === true });
+    const { foreclosures, lawsuits, liens, verify } = summarizeClaims(claims);
     return {
+      claims,
       lis: { activeCount: lawsuits.length },
       liens: { activeCount: liens.length, verifyCount: verify.length },
       hasForeclosureActive: foreclosures.length > 0,
@@ -2335,6 +2345,18 @@ export default function RunDetail() {
   }), [violationsData, pinLookupData?.saleHistory, pinLookupData?.characteristicsData, lienData, debtSnapRec]);
   const violationsKnown = !!violationsData && !violationsData.apiError && !violationsData.parseError;
   const openViolationCount = countReadings(violationRows).open;
+  // A filing with the county and a City case are joined by their case number, in both directions.
+  const cityRecords = useMemo<CityRecords | undefined>(() => isLoadingPermitsViolations ? undefined : {
+    violations: violationsKnown ? violationRows : null,
+    hearings: combinedPermitViolations?.hearings ?? null, scofflaw: combinedPermitViolations?.scofflaw ?? null,
+  }, [isLoadingPermitsViolations, violationsKnown, violationRows, combinedPermitViolations]);
+  const hearingsRecordedAs = useMemo(() => {
+    const documents = new Map<string, string[]>();
+    for (const claim of cityRecords ? lienDistress.claims : []) for (const hearing of cityRecordFor(claim, cityRecords!)?.hearings ?? []) {
+      if (claim.documentNumber) documents.set(hearing.id, [...(documents.get(hearing.id) ?? []), claim.documentNumber]);
+    }
+    return documents;
+  }, [cityRecords, lienDistress.claims]);
 
   // One count of homes for incentives, projections and the listing check.
   const unitInputs = {
@@ -9437,7 +9459,7 @@ export default function RunDetail() {
 
               {/* ---- C. Building Violations and hearings ---- */}
               <BuildingViolations data={violationsData} rows={violationRows} isLoading={isLoadingViolations} checkingMore={checkingMoreAddresses} subsection={permitSubsections.violations} />
-              <CityHearings hearings={combinedPermitViolations?.hearings} scofflaw={combinedPermitViolations?.scofflaw} isLoading={isLoadingViolations} subsection={permitSubsections.hearings} />
+              <CityHearings hearings={combinedPermitViolations?.hearings} scofflaw={combinedPermitViolations?.scofflaw} isLoading={isLoadingViolations} subsection={permitSubsections.hearings} recordedAs={hearingsRecordedAs} />
 
               {/* ---- D. Sidewalk Cafe Permits (kept as-is) ---- */}
               {isLoadingSidewalkCafe ? (
@@ -9490,7 +9512,7 @@ export default function RunDetail() {
           {/* 04 · Ownership & Title — one evidence-first surface for transfers, debt and claims. */}
           <AccordionSection {...accProps("ownership")}>
             <motion.div id="print-section-ownership" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }}>
-              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} isBuildingDebtSnapshot={buildDebtSnap.isPending || !!lienData?.detailsPending} debtSnapshotError={buildDebtSnap.error?.message || debtSnapReadError?.message || null} onRetryDebtSnapshot={lienData?.documents?.length && !lienData?.detailsPending ? retryDebtTimeline : undefined} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} isTitleStatusPending={isTitleStatusPending} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} />
+              <OwnershipTitleSection pin={submittedPin || pinLookupData?.pin || null} city={facts?.city} pinLookupData={pinLookupData} lienData={lienData} debtSnapRec={debtSnapRec} isDebtSnapshotFetched={debtSnapFetched} isBuildingDebtSnapshot={buildDebtSnap.isPending || !!lienData?.detailsPending} debtSnapshotError={buildDebtSnap.error?.message || debtSnapReadError?.message || null} onRetryDebtSnapshot={lienData?.documents?.length && !lienData?.detailsPending ? retryDebtTimeline : undefined} lienDistress={lienDistress} isLoadingLiens={isCheckingTitle} isTitleStatusPending={isTitleStatusPending} relatedParcels={relatedParcels} address={run?.address} saleDerivation={saleDerivation} cityRecords={cityRecords} />
             </motion.div>
           </AccordionSection>
 

@@ -467,6 +467,8 @@ export interface HearingCase {
   fine: { low: number; high: number } | null;
   violationDate: string | null;
   violations: string[];
+  /** Each violation's code and date, which the violations file also carries. */
+  cited: { code: string; date: string }[];
   sourceAddress?: string;
 }
 
@@ -484,13 +486,14 @@ export function readHearingCases(rows: any[]): HearingCase[] {
     const day = (name: string) => newest(each.map(row => String(row[name] ?? '').slice(0, 10)).filter(d => /^(19|20)\d\d-/.test(d)), d => d)[0] ?? null;
     return { id, hearingDate: day('hearing_date'), disposition: dispositions.join(' and ') || null,
       fine: fines.length ? { low: Math.min(...fines), high: Math.max(...fines) } : null, violationDate: day('violation_date'),
-      violations: Array.from(new Set(each.map(row => row.violation_description).filter(Boolean))) as string[], sourceAddress: each[0].sourceAddress };
+      violations: Array.from(new Set(each.map(row => row.violation_description).filter(Boolean))) as string[],
+      cited: each.filter(row => row.violation_code && row.violation_date).map(row => ({ code: String(row.violation_code), date: String(row.violation_date).slice(0, 10) })), sourceAddress: each[0].sourceAddress };
   }), c => c.hearingDate ?? c.violationDate ?? '');
 }
 
 const loadHearings = (at: CityAddress) =>
   recentCityRows('awqx-tuwv', {
-    $select: 'id,docket_number,nov_number,hearing_date,case_disposition,imposed_fine,violation_date,violation_description', $where: typedStreet(at),
+    $select: 'id,docket_number,nov_number,hearing_date,case_disposition,imposed_fine,violation_date,violation_code,violation_description', $where: typedStreet(at),
   });
 
 export interface ScofflawCheck { latestList: string; lists: string[]; caseNumber: string | null }

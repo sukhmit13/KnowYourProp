@@ -8,6 +8,7 @@
 // Stage 2 (reconciliation / lien-stack) will consume the array returned by
 // ingestParcel(); for now it is logged.
 
+import { docketNumbers } from "@shared/cityRecordMatch";
 import { db } from "./db";
 import { recorderDocCache, type LienDocument } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -46,6 +47,8 @@ export interface ExtractedRecorderDoc {
   /** Absent on legacy extractions; null fields mean read but not stated. */
   judgment_details?: JudgmentDetails | null;
   filing_details?: RecorderFilingDetails | null;
+  /** City hearing docket numbers printed in the document. Absent on older saves. */
+  city_dockets?: string[];
   is_partial: boolean;
   is_blanket: boolean;
   /** Revolving/open-end instrument (HELOC, business LOC). Optional — older
@@ -245,6 +248,7 @@ async function extractDoc(args: { docNumber: string; indexTypeHint?: string; ind
     ? groundedJudgmentDetails(obj.judgment_details, args.text) : null;
   obj.filing_details = isClaimRecord(obj) || isClaimRecord({ documentType: args.indexTypeHint })
     ? groundedFilingDetails(obj.filing_details, args.text) : null;
+  if (obj.filing_details) obj.city_dockets = docketNumbers(args.text);
   return obj;
 }
 

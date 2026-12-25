@@ -21,7 +21,8 @@ test("scofflaw ranges cover their own side of the street only", () => {
   assert.ok(!scofflawCovers("7000-7010 S SANGAMON ST", at("7004 N Sangamon St")));
 });
 test("a hearing case repeats its fine on every row, so it is never added up", () => {
-  const [c] = readHearingCases([1, 2, 3].map(id => ({ id, docket_number: "25A", imposed_fine: "10500", case_disposition: "Liable", hearing_date: "2025-07-01T00:00", violation_date: "6111-12-01T09:00", violation_description: `V${id}` })));
+  const [c] = readHearingCases([1, 2, 3].map(id => ({ id, docket_number: "25A", imposed_fine: "10500", case_disposition: "Liable", hearing_date: "2025-07-01T00:00", violation_date: "6111-12-01T09:00", violation_code: `06301${id}`, violation_description: `V${id}` })));
+  assert.deepEqual(c.cited[0], { code: "063011", date: "6111-12-01" });
   assert.deepEqual([c.fine, c.disposition, c.violations.length, c.violationDate], [{ low: 10500, high: 10500 }, "Liable", 3, null]);
 });
 test("a failed lookup is an error, never an empty record", async () => {

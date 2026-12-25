@@ -5,6 +5,8 @@ import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
 import { courtCaseSearch } from "@shared/courtCase";
+import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
+import { claimTarget, hearingTarget, revealRecord, targetToken, violationTarget } from "@/lib/revealRecord";
 import { buildLoanSpans, buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
 import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
@@ -19,7 +21,40 @@ export function filingKinds(filings: any[]): string {
   return Array.from(kinds, ([name, n]) => `${n} ${n === 1 || name === "lis pendens" ? name : name === "notice of default" ? "notices of default" : `${name}s`}`).join(", ");
 }
 
-function FilingFacts({ filing }: { filing: any }) {
+const citedOn = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const Jump = ({ to, children }: { to: string[]; children: React.ReactNode }) =>
+  <button type="button" className="kyp-reclink no-print" onClick={() => revealRecord(...to)}>{children}</button>;
+
+/** The City's own record behind a building violation filing, with a link to its line in this report. */
+export function CityRecordRow({ filing, cityRecords }: { filing: any; cityRecords?: CityRecords }) {
+  const match = cityRecordFor(filing, cityRecords ?? { violations: null, hearings: null, scofflaw: null });
+  if (!match) return null;
+  const rows = match.violations;
+  const kinds = Array.from(new Set(rows.map(row => String(row.violationDescription || "").trim().toLowerCase()).filter(Boolean)));
+  const count = `${rows.length} violation${rows.length === 1 ? "" : "s"}`;
+  const which = `${kinds.slice(0, 3).join("; ")}${kinds.length > 3 ? `; ${kinds.length - 3} more` : ""}`;
+  const dates = Array.from(new Set(rows.map(row => citedOn(row.violationDate))));
+  return (
+    <div className="xf wide" data-testid={`city-record-${match.basis}`}>
+      <span className="k">{match.basis === "case" ? "Matching City case" : "City violation record"}</span>
+      <span className="v">
+        {match.basis === "case" ? <>
+          Case {match.hearings.map(hearing => hearing.id).join(", ")}, the same case number as this filing.{" "}
+          {rows.length > 0 && <>{count} cited {dates.join(" and ")}: {which}. <Jump to={rows.map(row => violationTarget(row.id))}>See the violation{rows.length === 1 ? "" : "s"}</Jump> · </>}
+          <Jump to={match.hearings.map(hearing => hearingTarget(hearing.id))}>See the hearing</Jump>
+        </> : !cityRecords ? "Checking the City’s violation records."
+          : !cityRecords.violations ? "The City’s violation records could not be checked."
+          : rows.length > 0 ? <>
+            The available record does not say which violations. The City’s last citation before it was recorded was {dates[0]}, {count}: {which}.{" "}
+            <Jump to={rows.map(row => violationTarget(row.id))}>See {rows.length === 1 ? "that violation" : "those violations"}</Jump>
+          </> : <>No City violation on file before this was recorded. <Jump to={["dob-violations"]}>See all violations</Jump></>}
+        {match.onScofflawList && <> The City’s Building Code Scofflaw List carries the same court case. <Jump to={["dob-scofflaw"]}>See the list entry</Jump></>}
+      </span>
+    </div>
+  );
+}
+
+function FilingFacts({ filing, cityRecords }: { filing: any; cityRecords?: CityRecords }) {
   const facts = filingPresentation(filing, filing.extracted);
   const judgment = /judgment/i.test(facts.title);
   const known = (value: string) => !/^Not (identified|specified)/.test(value);
@@ -41,6 +76,7 @@ function FilingFacts({ filing }: { filing: any }) {
             {label === "Court / case" && caseSearch && <> · <a href={caseSearch} target="_blank" rel="noopener noreferrer" title={`Opens the court clerk’s case search. Enter case number ${facts.caseNumber}`}>Look up this case ↗</a></>}
           </span></div>
         ))}
+        <CityRecordRow filing={filing} cityRecords={cityRecords} />
       </div>
       {missing.length > 0 && <div className="kyp-method">Not stated in the available record: {missing.join(", ")}.</div>}
     </div>
@@ -420,8 +456,6 @@ const mortgageDate = (mortgage: any): string | null =>
   mortgage?.recording_date ?? mortgage?.recordingDate ?? mortgage?.recordedDate ?? null;
 const mortgageLink = (mortgage: any): string | null =>
   mortgage?.viewLink ?? mortgage?.docUrl ?? null;
-const targetToken = (value: unknown): string =>
-  String(value || "record").replace(/[^A-Za-z0-9_-]/g, "-");
 const formatPin = (pin: string): string => {
   const digits = pin.replace(/\D/g, "");
   if (digits.length !== 14) return pin;
@@ -481,7 +515,7 @@ const maturityRunway = (mortgage: any, isCleared: boolean): { progress: number; 
   };
 };
 
-export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, isTitleStatusPending = false, relatedParcels = [], address, saleDerivation, pin, city }: {
+export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, isTitleStatusPending = false, relatedParcels = [], address, saleDerivation, pin, city, cityRecords }: {
   pinLookupData?: any;
   lienData?: any;
   debtSnapRec?: any;
@@ -498,6 +532,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   saleDerivation?: SaleHistoryDerivation;
   pin?: string | null;
   city?: string | null;
+  /** Violations, hearings and the scofflaw list, to match against filings. Undefined while loading. */
+  cityRecords?: CityRecords;
 }) {
   // Proven sale derivation (recorder+CCAO dedupe, truncated-price correction, timezone-safe
   // date parsing, approx flags, provenance, shared-deed, non-arm's-length flags, sorted journey).
@@ -871,13 +907,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             {lien.scope === "building" && liens[index - 1]?.scope !== "building" && (
               <div className="kyp-method" data-testid="ownership-building-filings">Filed against the condo building, not this unit:</div>
             )}
-            <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim">
+            <div id={claimTarget(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)} className="kyp-xact claim">
               <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
               <CondoScopeTag scope={lien.scope} />
               <div className="xgrid">
                 <div className="xf"><span className="k">Status</span><span className="v">{lien.resolutionNote || "No release or dismissal matched — current enforceability not confirmed"}</span></div>
               </div>
-              <FilingFacts filing={lien} />
+              <FilingFacts filing={lien} cityRecords={cityRecords} />
               <DocRef
                 documentNumber={normalizedDocNumber(lien) || null}
                 viewLink={lien.viewLink}
@@ -904,7 +940,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                 const documentNumber = normalizedDocNumber(lien);
                 const release = releaseFor(documentNumber);
                 return (
-                  <div id={`ownership-claim-${targetToken(documentNumber || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim cleared" key={`historical-${documentNumber || index}`}>
+                  <div id={claimTarget(documentNumber || lien.recordingDate || lien.recordedDate)} className="kyp-xact claim cleared" key={`historical-${documentNumber || index}`}>
                     <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
                     <div className="xtags">
                       <span className="kyp-mt cleared">{({ released: "Released", ended: "Ended by court sale", likely_cleared: "Likely cleared" } as Record<string, string>)[lien.status] ?? "To verify"}</span>
@@ -924,7 +960,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                         </span>
                       </div>
                     </div>
-                    <FilingFacts filing={lien} />
+                    <FilingFacts filing={lien} cityRecords={cityRecords} />
                     <DocRef
                       documentNumber={documentNumber || null}
                       viewLink={lien.viewLink}
