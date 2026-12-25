@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OwnershipTitleSection } from "./OwnershipTitleSection";
+import { DEBT_RECONCILIATION_VERSION } from "../../../../shared/debtSnapshotVersion";
 
 (globalThis as any).React = React;
 const loan = { doc_number: "11111111", lender: "Example Bank", effective_amount: 400000,
   original_interest_rate: 3.25, original_maturity_date: "2025-05-01",
   effective_interest_rate: 4.75, effective_maturity_date: "2027-05-01", maturity_source: "recorded",
   extraction_confidence: "high", is_credit_line: false, recording_date: "2017-04-17" };
-const snap = { schema_version: 4, reconciliation_version: 3, active: [loan], satisfied: [],
+const snap = { schema_version: 4, reconciliation_version: DEBT_RECONCILIATION_VERSION, active: [loan], satisfied: [],
   cleared_by_sale: [], combined_recorded_debt: 400000 };
 const render = (props: any = {}) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}>
@@ -22,7 +23,6 @@ const render = (props: any = {}) => renderToStaticMarkup(
 test("a running analysis is not called unavailable or clear title", () => {
   const html = render({ isBuildingDebtSnapshot: true });
   assert.match(html, /Preparing the debt timeline/);
-  assert.match(html, /Debt review pending/);
   assert.doesNotMatch(html, /snapshot is unavailable|Clear title|Retry debt analysis/);
 });
 test("failed analysis offers explicit retry without falling back to raw debt", () => {
@@ -36,7 +36,7 @@ test("completed reconciliation displays the supported rate and recorded maturity
   assert.match(html, /4\.75%/);
   assert.match(html, /2027/);
   assert.match(html, /400,000/);
-  assert.match(html, /Recorded mortgages/);
+  assert.match(html, /Debt on title/);
   assert.doesNotMatch(html, /Clear title|Preparing the debt timeline|Retry debt analysis/);
 });
 test("low-confidence rates remain suppressed and revolving lines are not balloon loans", () => {
@@ -62,7 +62,6 @@ test("a failed update keeps saved terms visible but identifies them as older ana
   assert.match(html, /previously saved analysis/);
   assert.match(html, /Retry debt analysis/);
   assert.match(html, /4\.75%/);
-  assert.match(html, /Debt review pending/);
 });
 
 const judgment = {
@@ -94,8 +93,8 @@ test("unknown judgments say the cause is unspecified instead of guessing from th
   const html = render({ debtSnapRec: { snap },
     lienData: { searchVerified: true, documents: [judgmentIndex], liens: [judgmentIndex] } });
   assert.match(html, /Judgment lien/);
-  assert.match(html, /Underlying claim not specified in the available record/);
-  assert.match(html, /Judgment creditor<\/span><span class="v">Not identified/);
+  assert.match(html, /Not stated in the available record:[^<]*what this filing concerns/);
+  assert.match(html, /Not stated in the available record:[^<]*judgment creditor/);
   assert.doesNotMatch(html, /breach of contract/);
 });
 test("historical judgments retain details and release evidence", () => {

@@ -1883,6 +1883,11 @@ interface PinLookupResult {
     deedType: string;
     docNo: string;
     year: string;
+    dateIsExact?: boolean;
+    parcelsInSale?: number;
+    multiParcelSale?: boolean;
+    nonMarketDeed?: boolean;
+    repeatOfSale?: boolean;
   }[];
   assessedValues?: {
     year: string;

@@ -465,6 +465,8 @@ export interface LienDocument {
   isReleased?: boolean;
   // Heuristic: lien/mortgage is over 2 years old with no release on record — statistically unlikely to be enforced
   isProbablyCleared?: boolean;
+  /** Why an unreleased filing looks cleared. Never a recorded release. */
+  resolutionNote?: string;
   // True when the grantor is a water department (City utility)
   isWaterDept?: boolean;
   // Maturity date scraped from mortgage document text
@@ -575,6 +577,11 @@ export interface PinLookupResult {
     deedType: string;
     docNo: string;
     year: string;
+    dateIsExact?: boolean;
+    parcelsInSale?: number;
+    multiParcelSale?: boolean;
+    nonMarketDeed?: boolean;
+    repeatOfSale?: boolean;
   }[];
   appealHistory?: {
     taxYear: string;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOwnershipFinancialTimeline, mortgageParcelScope } from "./ownershipFinancialTimeline";
+import { buildLoanSpans, buildOwnershipFinancialTimeline, mortgageParcelScope } from "./ownershipFinancialTimeline";
 
 const loan = {
   doc_number: "11111111", recording_date: "2017-04-17", lender: "Example Bank",
@@ -37,8 +37,11 @@ test("portfolio modifications and releases qualify scope without asserting new c
     satisfied_by: "RELEASE", satisfy_match: "doc-ref" };
   const events = build({ mortgages: [portfolio], released: [portfolio],
     releaseDocuments: [{ documentNumber: "RELEASE", recordedDate: "2024-01-01" }] });
-  assert.match(events[1].scopeWarning!, /collateral changes.*not established/);
-  assert.match(events[0].scopeWarning!, /does not establish a property-specific payoff/);
+  const modification = events.find(event => event.label === "Loan modified")!;
+  assert.match(modification.scopeWarning!, /collateral changes.*not established/);
+  const loanRow = events.find(event => event.key.startsWith("loan-"))!;
+  assert.match(loanRow.scopeWarning!, /share.*not stated/);
+  assert.match(loanRow.status, /Released Jan 1, 2024 by #RELEASE/);
 });
 test("multi-parcel sale warnings apply only to that transaction, never neighboring dates", () => {
   const sale = { ms: Date.parse("2010-01-01"), date: "2010", price: 500000, description: "",
@@ -93,19 +96,18 @@ test("a supported mortgage release has a real date but never a zero balance or p
   const released = { ...loan, modifications: [], satisfied_by: "55555555", satisfy_match: "doc-ref" };
   const events = build({ mortgages: [released], released: [released],
     releaseDocuments: [{ documentNumber: "55555555", recordedDate: "2023-06-01" }] });
-  assert.equal(events.length, 2);
-  assert.equal(events[0].label, "Mortgage released");
-  assert.equal(events[0].amount, null);
-  assert.match(events[0].status, /payoff amount not published/);
+  assert.equal(events.length, 1, "one row per loan");
+  assert.match(events[0].status, /^Released Jun 1, 2023 by #55555555$/);
+  assert.doesNotMatch(events[0].status, /paid|balance/i);
 });
-test("only explicit foreclosure context accompanies financial history, not generic liens or litigation", () => {
+test("every lien, judgment and lawsuit is listed, and only a foreclosure filing is called one", () => {
   const events = build({ mortgages: [{ ...loan, modifications: [] }], claims: [
     { documentNumber: "66666666", documentType: "MECHANICS LIEN", recordedDate: "2018-01-01" },
     { documentNumber: "77777777", documentType: "JUDGMENT", recordedDate: "2019-01-01" },
     { documentNumber: "88888888", documentType: "LIS PENDENS", recordedDate: "2020-01-01" },
     { documentNumber: "99999999", documentType: "FORECLOSURE", recordedDate: "2021-01-01", isProbablyCleared: true },
   ] });
-  assert.equal(events.length, 2);
+  assert.deepEqual(events.filter(event => event.kind !== "financing").map(event => event.kind), ["foreclosure", "claim", "claim", "claim"]);
   assert.equal(events[0].kind, "foreclosure");
   assert.equal(events[0].amount, null);
   assert.match(events[0].status, /Historical.*verification/);
@@ -115,8 +117,8 @@ test("foreclosure-linked lis pendens requires supported document text, not an as
   const claim = { documentNumber: "99999999", documentType: "LIS PENDENS", extracted: {
     extraction_confidence: "high", filing_details: { basis: "complaint to foreclose the mortgage" },
   } };
-  assert.equal(build({ claims: [claim] }).length, 1);
-  assert.equal(build({ claims: [{ ...claim, extracted: { ...claim.extracted, extraction_confidence: "low" } }] }).length, 0);
+  assert.equal(build({ claims: [claim] })[0].kind, "foreclosure");
+  assert.equal(build({ claims: [{ ...claim, extracted: { ...claim.extracted, extraction_confidence: "low" } }] })[0].kind, "claim");
 });
 test("all financial history remains visible instead of being displaced by claims or truncated at twelve", () => {
   const events = build({ mortgages: Array.from({ length: 15 }, (_, index) => ({
@@ -145,7 +147,24 @@ test("combined history is newest first with undated records last", () => {
     releaseDocuments: [{ documentNumber: "RELEASE", recordedDate: "2014-03-11" }],
   });
   assert.deepEqual(events.map(event => event.label),
-    ["Sale recorded", "Mortgage released", "Mortgage recorded", "Mortgage recorded"]);
+    ["Sale recorded", "Mortgage recorded", "Mortgage recorded"]);
   assert.equal(events.at(-1)?.ms, null);
   assert.equal(events.filter(event => event.kind === "sale").length, 1);
+});
+
+test("a loan bar ends only at a dated release or a later sale", () => {
+  const base = { ...loan, modifications: [], recording_date: "2010-01-01" };
+  const sale = { key: "s", ms: Date.parse("2015-05-01"), date: "May 1, 2015", price: 300000, description: "", targetId: "s", fullRecord: "" };
+  const purchase = { ...sale, key: "p", ms: Date.parse("2009-12-20") };
+  const span = (over: any, releaseDocuments: any[] = []) => {
+    const row = { ...base, ...over };
+    return buildLoanSpans({ sales: [purchase, sale], mortgages: [row], released: over.closed ? [row] : [], releaseDocuments })[0];
+  };
+  assert.equal(span({}).state, "open");
+  assert.equal(span({}).end, null);
+  const released = span({ closed: true, satisfied_by: "R", satisfy_match: "doc-ref" }, [{ documentNumber: "R", recordedDate: "2013-06-01" }]);
+  assert.equal(released.state, "released");
+  assert.equal(released.end, Date.parse("2013-06-01"));
+  assert.equal(span({ closed: true, resolved_by_sale: true }).end, sale.ms);
+  assert.equal(span({ closed: true, satisfied_by: "R", satisfy_match: "inferred — verify" }, [{ documentNumber: "R", recordedDate: "2013-06-01" }]).state, "unknown");
 });

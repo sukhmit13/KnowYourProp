@@ -28,6 +28,7 @@ import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { resolveDistress } from "@shared/lienDistress";
+import { countOpenPropertyLiens, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
 import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -2484,6 +2485,11 @@ export default function RunDetail() {
   // Distress resolution — a GENUINE sale (Sales section, quit-claims excluded)
   // recorded after a lis pendens/foreclosure clears it from title. ONE resolved
   // state feeds the headline, the section chip, and the KPI so they can't disagree.
+  // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
+  // Auto-build once when the recorder index is in and no resolved snapshot exists yet.
+  const buildDebtSnap = useBuildDebtSnapshot(submittedPin);
+  const { data: debtSnapRec, isFetched: debtSnapFetched, isError: debtSnapReadFailed,
+    error: debtSnapReadError, refetch: refetchDebtSnap } = useDebtSnapshot(submittedPin, buildDebtSnap.submittedAt);
   const lienDistress = useMemo(() => {
     const sales = pinLookupData?.saleHistory ?? [];
     const opts = { mortgages: lienData?.mortgages ?? [], currentOwner: derivedOwnerName };
@@ -2492,14 +2498,13 @@ export default function RunDetail() {
     // (assessor sale history can miss judicial transfers, so a hard "no sale →
     // active forever" rule would false-alarm on decades-old filings)
     const fc = resolveDistress(lienData?.foreclosures ?? [], sales, { ...opts, staleYears: 2 });
-    const liens = resolveDistress(lienData?.liens ?? [], sales, opts);
+    // Same list and same count as the Ownership & Title section.
+    const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null;
+    const claims = mergePropertyClaims(lienData, snap, sales);
+    const liens = { activeCount: countOpenPropertyLiens(lienData, snap, sales),
+      verifyCount: claims.filter(claim => !claim.isReleased && !isOpenClaim(claim)).length + fc.staleCount };
     return { lis, fc, liens, hasForeclosureActive: fc.activeCount > 0 };
-  }, [lienData, pinLookupData?.saleHistory, derivedOwnerName]);
-  // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
-  // Auto-build once when the recorder index is in and no resolved snapshot exists yet.
-  const buildDebtSnap = useBuildDebtSnapshot(submittedPin);
-  const { data: debtSnapRec, isFetched: debtSnapFetched, isError: debtSnapReadFailed,
-    error: debtSnapReadError, refetch: refetchDebtSnap } = useDebtSnapshot(submittedPin, buildDebtSnap.submittedAt);
+  }, [lienData, pinLookupData?.saleHistory, derivedOwnerName, debtSnapRec]);
   const debtSnapAttemptedRef = useRef<string | null>(null);
   const primaryDocNos = (pinLookupData?.saleHistory ?? []).map(s => s.docNo).filter(Boolean);
   const legalDescriptionPins = lienData?.legalDescriptionPins ?? [];
@@ -3378,7 +3383,7 @@ export default function RunDetail() {
         lines.push(`  - ${parts.join(', ')}`);
       }
     }
-    if (lienData?.hasForeclosure) lines.push(`FORECLOSURE: Active filing on record`);
+    if (lienDistress.hasForeclosureActive) lines.push(`FORECLOSURE: Active filing on record`);
 
     // Demographics (ZIP-level ACS)
     if (censusACSData?.zip?.metrics?.length) {
@@ -3601,6 +3606,9 @@ export default function RunDetail() {
 
     // Expand every collapsible section so nothing is hidden when printed
     expandAllSections();
+    // Past loans and older filings are collapsed on screen but belong in the printout.
+    const printOpened = Array.from(document.querySelectorAll<HTMLDetailsElement>('details[data-print-open]:not([open])'));
+    printOpened.forEach(el => { el.open = true; });
 
     // Wait for React to flush the state update and for Recharts ResizeObservers
     // to fire and re-render all charts with proper dimensions. Animations are
@@ -3647,6 +3655,7 @@ export default function RunDetail() {
       const cleanup = () => {
         if (cleaned) return;
         cleaned = true;
+        printOpened.forEach(el => { el.open = false; });
         allSectionIds.forEach(sectionId => {
           const el = getPrintTarget(sectionId);
           if (el) el.classList.remove('print-exclude');
@@ -8058,16 +8067,18 @@ export default function RunDetail() {
                       // Liens / title
                       let lienBullet = null;
                       if (lienData) {
-                        if (lienData.overallStatus === 'has_foreclosure') {
+                        if (lienDistress.hasForeclosureActive) {
                           lienBullet = `🚨 Foreclosure action on record`;
-                          if (lienData.activeLienCount > 0) lienBullet += ` · ${lienData.activeLienCount} active lien${lienData.activeLienCount !== 1 ? 's' : ''}`;
-                        } else if (lienData.overallStatus === 'has_liens') {
+                          if (lienDistress.liens.activeCount > 0) lienBullet += ` · ${lienDistress.liens.activeCount} open lien${lienDistress.liens.activeCount !== 1 ? 's' : ''}`;
+                        } else if (lienDistress.lis.activeCount > 0 || lienDistress.liens.activeCount > 0) {
                           const lienParts: string[] = [];
-                          if (lienData.activeLienCount > 0) lienParts.push(`${lienData.activeLienCount} active lien${lienData.activeLienCount !== 1 ? 's' : ''}`);
+                          if (lienDistress.lis.activeCount > 0) lienParts.push('open lawsuit notice');
+                          if (lienDistress.liens.activeCount > 0) lienParts.push(`${lienDistress.liens.activeCount} open lien${lienDistress.liens.activeCount !== 1 ? 's' : ''}`);
                           if (lienData.mortgages?.length > 0) lienParts.push(`${lienData.mortgages.length} mortgage${lienData.mortgages.length !== 1 ? 's' : ''}`);
                           lienBullet = `⚠ Title: ${lienParts.join(' · ')}`;
                         } else if (lienData.overallStatus === 'clear') {
-                          lienBullet = `Title: Clear — no open liens`;
+                          lienBullet = lienDistress.liens.verifyCount > 0
+                            ? `Title: ${lienDistress.liens.verifyCount} older filing${lienDistress.liens.verifyCount !== 1 ? 's' : ''} to verify` : `Title: no open liens found`;
                         }
                       }
 

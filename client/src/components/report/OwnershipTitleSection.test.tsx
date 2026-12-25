@@ -61,7 +61,7 @@ assert.match(html, /ownership-loan-scope-SOLO[^]*?17-07-117-024[^]*?only this PI
 assert.match(html, /ownership-loan-scope-BOTH[^]*?17-07-117-024 · 17-07-117-025[^]*?multiple parcels/);
 assert.ok(!html.includes("kyp-coverage-rows"), "mortgage PIN wall is removed from ownership details");
 assert.match(html, /Portfolio \/ multi-parcel mortgage/);
-assert.match(html, /<details class="kyp-recorder-details"><summary>View 2 recorded PINs for this mortgage/);
+assert.match(html, /<details class="kyp-recorder-details"><summary>Portfolio \/ multi-parcel mortgage/);
 const derived = deriveSaleHistory({
   pinLookupData: { saleHistory: [
     { docNo: "LATER", saleDate: "2020-02-02", salePrice: 700000 },
@@ -90,14 +90,14 @@ for (const markup of [html, render(4, { historical: true }), render(4, { noTimel
   assert.deepEqual(actual, actual.map((_, index) => index + 1), "visible ownership subsection numbers are consecutive and unique");
 }
 assert.match(render(4, { historical: true }), /<span class="n">07\.5<\/span><span class="lbl">Historical filings<\/span>/);
-assert.match(render(4, { noTimeline: true }), /<span class="n">07\.5<\/span><span class="lbl">Other Recorder instruments<\/span>/);
+assert.match(render(4, { noTimeline: true }), /<span class="n">07\.5<\/span><span class="lbl">All recorded documents<\/span>/);
 const merged = render(4, { withSale: true });
 assert.match(merged, /Ownership &amp; financing history/);
 assert.doesNotMatch(merged, /Chain of title|Sale recorded/);
 assert.equal((merged.match(/data-testid="sale-recent"/g) || []).length, 1);
-assert.match(merged, /Transferred to New Owner/);
+assert.match(merged, /Sale to New Owner/);
 assert.match(merged, /Prior Owner/);
 assert.match(merged, /TRANSFER-2026/);
-assert.ok(merged.indexOf("Transferred to New Owner") < merged.indexOf("Mortgage recorded"));
-assert.ok(merged.indexOf("ownership-deed-history") < merged.indexOf('class="lbl">Debt on title'));
+assert.ok(merged.indexOf("Sale to New Owner") < merged.indexOf("Mortgage recorded"));
+assert.ok(merged.indexOf("ownership-deed-history") > merged.indexOf('class="lbl">All recorded documents'), "every deed stays available at the end");
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");

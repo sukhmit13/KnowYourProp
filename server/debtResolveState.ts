@@ -15,11 +15,12 @@
 //    resolved, never a fake "satisfied".
 
 import type { ExtractedRecorderDoc } from "./recorderDocIngest";
+import { lienPastTimeLimit } from "@shared/lienAge";
 import type { LienStack, ReconciledMortgage } from "./debtReconcile";
 
 const NOMINAL_CONSIDERATION = 1000;  // <= this => not arms-length (gift / quitclaim)
-const MECHANICS_ENFORCE_YEARS = 2;   // IL mechanics-lien window (verify)
-const JUDGMENT_LIEN_YEARS = 7;       // IL judgment-lien life, revivable (verify)
+const MECHANICS_ENFORCE_YEARS = 2;   // suit deadline, 770 ILCS 60/9
+const JUDGMENT_LIEN_YEARS = 7;       // 735 ILCS 5/12-101, revivable
 
 const daysBetween = (a: string, b: string): number =>
   Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
@@ -258,6 +259,7 @@ export function resolveState(
     const newer = active[j];
     if (!newer.effective_amount) continue;
     let refiOfSomething = false;
+    let replacedAmount = 0;
     for (let i = 0; i < j; i++) {
       const older = active[i];
       if (!older.effective_amount) continue;
@@ -266,12 +268,15 @@ export function resolveState(
         older.refi_suspect = true;
         older.note = "a later loan of similar-or-greater size is recorded with no release — may be a refinance; confirm payoff";
         refiOfSomething = true;
-        // 2C: cash-out classification — annotate the NEWER loan
-        if (newer.effective_amount > older.effective_amount * 1.05) {
-          newer.cashOutSuspect = true;
-          newer.recordedDelta = newer.effective_amount - older.effective_amount;
-        }
+        // A replacement is compared with the largest loan it could have paid off,
+        // never with a small second loan or credit line.
+        if (older.is_credit_line !== true && older.lien_kind !== "junior")
+          replacedAmount = Math.max(replacedAmount, older.effective_amount);
       }
+    }
+    if (replacedAmount > 0 && newer.effective_amount > replacedAmount * 1.05) {
+      newer.cashOutSuspect = true;
+      newer.recordedDelta = newer.effective_amount - replacedAmount;
     }
     if (!refiOfSomething) {
       // materially smaller than every earlier loan => a JUNIOR / second lien (home-equity, HELOC, piggyback). Both live; it ADDS.
@@ -310,6 +315,8 @@ export function resolveState(
     if (L.doc_type !== "tax_lien" && anchor.date && L.recording_date
       && L.recording_date < anchor.date)
       L.enforceability = "resolved by sale — verify";                  // tax liens run WITH the land — never here
+    if (L.doc_type === "tax_lien" && lienPastTimeLimit(L.filing_details?.document_title, L.recording_date, Date.parse(today)))
+      L.enforceability = "may be expired — verify refiling";
     if (L.doc_type === "mechanics_lien" && L.recording_date && ageYears(L.recording_date, today) > MECHANICS_ENFORCE_YEARS)
       L.enforceability = "likely expired — verify";
     if (L.doc_type === "judgment_lien" && L.recording_date && ageYears(L.recording_date, today) > JUDGMENT_LIEN_YEARS)
@@ -429,7 +436,8 @@ export function resolveState(
 
       // Cash-out signal belongs to the newer replacement loan. It describes
       // only the delta between recorded original principals, never proceeds.
-      if (amountSuggestsReplacement
+      if (amountSuggestsReplacement && older.is_credit_line !== true && older.lien_kind !== "junior"
+        && newer.cashOutSuspect !== true
         && newer.effective_amount! > older.effective_amount! * 1.05) {
         newer.cashOutSuspect = true;
         newer.recordedDelta = newer.effective_amount! - older.effective_amount!;

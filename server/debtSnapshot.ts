@@ -159,7 +159,7 @@ async function loadSalesSection(pin: string): Promise<SalesSectionRef | null> {
       price: s.salePrice || null,
       doc_number: s.docNo || null,
       // genuine sale = real consideration, not a quit-claim/gift transfer
-      is_arms_length: (s.salePrice ?? 0) > 1000 && !/quit\s*-?\s*claim|gift/i.test(s.deedType || ""),
+      is_arms_length: (s.salePrice ?? 0) > 1000 && !s.nonMarketDeed && !/quit\s*-?\s*claim|gift/i.test(s.deedType || ""),
     }));
     const genuine = rows.filter(r => r.is_arms_length && r.date)
       .sort((a, b) => a.date!.localeCompare(b.date!));

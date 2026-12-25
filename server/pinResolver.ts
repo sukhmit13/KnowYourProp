@@ -784,6 +784,37 @@ export interface SaleRecord {
   deedType: string;
   docNo: string;
   year: string;
+  /** False when the county only knows the month (its older dates are cut to the 1st). */
+  dateIsExact?: boolean;
+  /** County count of parcels sold together under this one price. */
+  parcelsInSale?: number;
+  /** County flag: sold together with other parcels, even when it gives no count. */
+  multiParcelSale?: boolean;
+  /** County flag: quit claim, executor, beneficiary or missing deed type. */
+  nonMarketDeed?: boolean;
+  /** County flag: same price recorded again within a year. */
+  repeatOfSale?: boolean;
+}
+
+/** The county's sale date is used exactly as published. Document numbers do not
+ * carry a usable year: a December closing is recorded in January, and 2002
+ * documents are numbered 20xxxxxx. */
+export function saleRecordFromCounty(record: any): SaleRecord {
+  const parcels = parseInt(record.num_parcels_sale, 10);
+  return {
+    saleDate: record.sale_date || '',
+    salePrice: record.sale_price ? parseFloat(record.sale_price) : 0,
+    sellerName: record.seller_name || '',
+    buyerName: record.buyer_name || '',
+    deedType: record.mydec_deed_type || record.deed_type || '',
+    docNo: record.doc_no || '',
+    year: record.year || '',
+    ...(typeof record.is_mydec_date === 'boolean' ? { dateIsExact: record.is_mydec_date } : {}),
+    ...(parcels > 0 ? { parcelsInSale: parcels } : {}),
+    ...(record.is_multisale === true || parcels > 1 ? { multiParcelSale: true } : {}),
+    ...(record.sale_filter_deed_type === true ? { nonMarketDeed: true } : {}),
+    ...(record.sale_filter_same_sale_within_365 === true ? { repeatOfSale: true } : {}),
+  };
 }
 
 export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null> {
@@ -821,15 +852,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
           if (Array.isArray(archivedData) && archivedData.length > 0) {
             console.log(`[SALE HISTORY API] Found ${archivedData.length} records in archived dataset`);
             // Process archived data with same field mapping
-            const archivedSales: SaleRecord[] = archivedData.map((record: any) => ({
-              saleDate: record.sale_date || '',
-              salePrice: record.sale_price ? parseFloat(record.sale_price) : 0,
-              sellerName: record.seller_name || '',
-              buyerName: record.buyer_name || '',
-              deedType: record.mydec_deed_type || record.deed_type || '',
-              docNo: record.doc_no || '',
-              year: record.year || '',
-            })).filter((sale: SaleRecord) => sale.salePrice > 0);
+            const archivedSales: SaleRecord[] = archivedData.map(saleRecordFromCounty).filter((sale: SaleRecord) => sale.salePrice > 0);
             
             if (archivedSales.length > 0) {
               return archivedSales;
@@ -846,42 +869,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
     console.log(`[SALE HISTORY API] Found ${data.length} sale records`);
     
     const currentYear = new Date().getFullYear();
-    const sales: SaleRecord[] = data.map((record: any) => {
-      // The doc_no often encodes the recording year in its first 2 digits (e.g., "2525310001" = 2025)
-      // This is more reliable than sale_date which can be incorrect in the API
-      let correctedSaleDate = record.sale_date || '';
-      const docNo = record.doc_no || '';
-      
-      if (docNo && docNo.length >= 2) {
-        const docYearPrefix = docNo.substring(0, 2);
-        const docYear = parseInt(docYearPrefix);
-        // Valid year prefixes: 19-30 (1919-2030)
-        if (docYear >= 19 && docYear <= 30) {
-          const fullYear = docYear < 50 ? 2000 + docYear : 1900 + docYear;
-          // Only correct if the resulting year is not in the future
-          if (fullYear <= currentYear && correctedSaleDate) {
-            const originalDate = new Date(correctedSaleDate);
-            const originalYear = originalDate.getFullYear();
-            // If the doc_no year is different and more recent, use it
-            if (fullYear !== originalYear && fullYear > originalYear) {
-              console.log(`[SALE HISTORY] Correcting year from ${originalYear} to ${fullYear} based on doc_no: ${docNo}`);
-              originalDate.setFullYear(fullYear);
-              correctedSaleDate = originalDate.toISOString();
-            }
-          }
-        }
-      }
-      
-      return {
-        saleDate: correctedSaleDate,
-        salePrice: record.sale_price ? parseFloat(record.sale_price) : 0,
-        sellerName: record.seller_name || '',
-        buyerName: record.buyer_name || '',
-        deedType: record.mydec_deed_type || record.deed_type || '',
-        docNo: docNo,
-        year: record.year || '',
-      };
-    }).filter((sale: SaleRecord) => {
+    const sales: SaleRecord[] = data.map(saleRecordFromCounty).filter((sale: SaleRecord) => {
       if (!sale.salePrice) return false;
       // Exclude sales with future dates — these are data errors in the source API
       if (sale.saleDate) {

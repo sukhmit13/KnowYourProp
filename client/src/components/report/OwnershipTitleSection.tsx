@@ -3,21 +3,31 @@ import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
-import { filingPresentation, mergePropertyClaims } from "@shared/recorderFilingDetails";
-import { buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
+import { filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { buildLoanSpans, buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
 import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
 function FilingFacts({ filing }: { filing: any }) {
   const facts = filingPresentation(filing, filing.extracted);
   const judgment = /judgment/i.test(facts.title);
+  const known = (value: string) => !/^Not (identified|specified)/.test(value);
+  const rows: Array<[string, string, boolean]> = [
+    ["What this filing concerns", facts.basis, !/^Underlying claim not specified/.test(facts.basis)],
+    [judgment ? "Judgment creditor" : "Claimant / plaintiff", facts.claimant, known(facts.claimant)],
+    [judgment ? "Judgment debtor" : "Named debtor / defendant", facts.debtor, known(facts.debtor)],
+    ["Court / case", [facts.court, facts.caseNumber].filter(known).join(" · "), known(facts.court) || known(facts.caseNumber)],
+    [judgment ? "Recorded judgment amount" : "Stated claim amount", facts.amount == null ? "" : `${formatMoney(facts.amount)} — not a confirmed unpaid balance`, facts.amount != null],
+    ["Document title", [facts.rawTitle, facts.documentTitle !== facts.rawTitle ? facts.documentTitle : null].filter(Boolean).join(" · "), known(facts.rawTitle)],
+  ];
+  const missing = rows.filter(([, , found]) => !found).map(([label]) => label.toLowerCase());
   return (
-    <div className="xgrid" data-testid="filing-details">
-      <div className="xf"><span className="k">What this filing concerns</span><span className="v">{facts.basis}</span></div>
-      <div className="xf"><span className="k">{judgment ? "Judgment creditor" : "Claimant / plaintiff"}</span><span className="v">{facts.claimant}</span></div>
-      <div className="xf"><span className="k">{judgment ? "Judgment debtor" : "Named debtor / defendant"}</span><span className="v">{facts.debtor}</span></div>
-      <div className="xf"><span className="k">Court / case</span><span className="v">{facts.court} · {facts.caseNumber}</span></div>
-      <div className="xf"><span className="k">{judgment ? "Recorded judgment amount" : "Stated claim amount"}</span><span className="v">{facts.amount == null ? "Not extracted" : formatMoney(facts.amount)} — not a confirmed unpaid balance</span></div>
-      <div className="xf"><span className="k">Recorder label / document title</span><span className="v">{facts.rawTitle}{facts.documentTitle && facts.documentTitle !== facts.rawTitle ? ` · ${facts.documentTitle}` : ""}</span></div>
+    <div data-testid="filing-details">
+      <div className="xgrid">
+        {rows.filter(([, , found]) => found).map(([label, value]) => (
+          <div className="xf" key={label}><span className="k">{label}</span><span className="v">{value}</span></div>
+        ))}
+      </div>
+      {missing.length > 0 && <div className="kyp-method">Not stated in the available record: {missing.join(", ")}.</div>}
     </div>
   );
 }
@@ -39,6 +49,11 @@ export type SaleHistoryDerivationInputs = {
       buyerName?: string | null;
       deedType?: string | null;
       docNo?: string | null;
+      dateIsExact?: boolean;
+      parcelsInSale?: number;
+      multiParcelSale?: boolean;
+      nonMarketDeed?: boolean;
+      repeatOfSale?: boolean;
     }> | null;
   } | null;
   lienData?: {
@@ -77,6 +92,9 @@ export type DerivedSale = {
   priceNote: string | null;
   trust: boolean;
   naflag: string | null;
+  parcels?: number | null;
+  nonMarketDeed?: boolean;
+  repeatOfSale?: boolean;
 };
 
 export type SaleHistoryDerivation = {
@@ -165,12 +183,12 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
       const dt = m ? new Date(parseInt(m[1], 10), m[2] ? parseInt(m[2], 10) - 1 : 0, m[3] ? parseInt(m[3], 10) : 1, 12) : null;
       const validDt = dt && !isNaN(dt.getTime()) ? dt : null;
       // Approx = day missing entirely, or defaulted to the 1st (month/year precision only)
-      const approx = !!validDt && (!m![3] || m![3] === '01');
+      const approx = !!validDt && (!m![3] || (typeof s.dateIsExact === 'boolean' ? !s.dateIsExact : m![3] === '01'));
       return {
         price: s.salePrice,
         ms: validDt ? validDt.getTime() : 0,
         year: validDt ? validDt.getFullYear() : (parseInt(s.year, 10) || 0),
-        dateLabel: validDt ? (approx ? `${validDt.getFullYear()} · month approx.` : validDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'Date unknown',
+        dateLabel: validDt ? (approx ? validDt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : validDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'Date unknown',
         monthYear: validDt ? validDt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : String(s.year || ''),
         approx,
         grantor: s.sellerName || null,
@@ -179,7 +197,10 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
         docNo: s.docNo || null,
         docUrl: pinSearchUrl,
         isRecorder: false,
-        sharedDeed: !!(s.docNo && coParcelDocNos.has(docKey(s.docNo))),
+        sharedDeed: !!s.multiParcelSale || !!(s.docNo && coParcelDocNos.has(docKey(s.docNo))),
+        parcels: s.parcelsInSale ?? null,
+        nonMarketDeed: !!s.nonMarketDeed,
+        repeatOfSale: !!s.repeatOfSale,
         priceNote: null as string | null,
         trust: false,
         naflag: null as string | null,
@@ -214,13 +235,16 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
     });
   }
   // Non-arm's-length flags, first matching reason only (LOGIC 4). Amber, never red.
-  const decoratedVM: DerivedSale[] = saleVM.map((s: DerivedSale, i: number) => {
+  const decoratedVM: DerivedSale[] = saleVM.map((s: DerivedSale) => {
     const trust = /TRUSTEE/i.test(s.deedType);
     let naflag: string | null = null;
-    if (trust) naflag = "Trust conveyance — may not be an open-market sale";
-    else if (isTrustName(s.grantee) || isTrustName(s.grantor)) naflag = 'Into a land trust — likely a title transfer, not a sale';
-    else if (i > 0 && saleVM[i - 1].price > 0 && s.price > saleVM[i - 1].price) naflag = `Higher than the ${saleVM[i - 1].year} price — possible non-market transfer`;
-    else if (relatedEntities(s.grantor, s.grantee)) naflag = 'Transfer between related entities';
+    if (s.nonMarketDeed) naflag = "Quit claim, executor or similar deed — may not be a market sale";
+    else if (/judicial|sheriff|selling officer|court officer|commissioner|judge'?s deed|tax deed|in lieu/i.test(s.deedType)) naflag = "Court-ordered or distressed transfer — may not reflect market value";
+    else if (s.price < 10_000) naflag = "Token price — not a market sale";
+    else if (s.repeatOfSale) naflag = "Same price recorded within a year — may be the same sale";
+    else if (trust) naflag = "Sold by a trustee — confirm it was an open-market sale";
+    else if (isTrustName(s.grantee) || isTrustName(s.grantor)) naflag = "A trust is on the deed — confirm it was an open-market sale";
+    else if (relatedEntities(s.grantor, s.grantee)) naflag = "Transfer between related entities";
     return { ...s, trust, naflag };
   });
   const recentSale = decoratedVM[0] || null;
@@ -461,7 +485,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     [saleDerivation, pinLookupData, lienData, relatedParcels],
   );
   const sales = derived.decoratedVM;
-  const latest = derived.recentSale || undefined;
+  // The headline price skips deeds the county itself says are not sales.
+  const latest = sales.find(sale => !sale.nonMarketDeed && sale.price >= 10_000) || undefined;
   const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec.snap : null;
   const debtSnapshotReady = !!snap;
   const debtSnapshotOutdated = !!(snap && lienData?.scrapedAt && debtSnapRec?.updatedAt
@@ -473,9 +498,10 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     const doc = normalizedDocNumber(mortgage);
     return list.findIndex((candidate) => normalizedDocNumber(candidate) === doc) === index;
   }) : [];
-  const allPropertyLiens = mergePropertyClaims(lienData, debtSnapshotReady ? snap : null);
-  const liens = allPropertyLiens.filter((l: any) => !l.isReleased && !l.isProbablyCleared);
-  const historicalLiens = allPropertyLiens.filter((l: any) => l.isReleased || l.isProbablyCleared);
+  const allPropertyLiens = mergePropertyClaims(lienData, debtSnapshotReady ? snap : null, pinLookupData?.saleHistory);
+  const liens = allPropertyLiens.filter(isOpenClaim);
+  const historicalLiens = allPropertyLiens.filter((l: any) => !isOpenClaim(l));
+  const unconfirmed = historicalLiens.filter((l: any) => !l.isReleased);
   const releaseDocuments = (lienData?.documents || []).filter((doc: any) =>
     doc.category === "release" || /release|satisfaction/i.test(doc.documentType || "")
   );
@@ -486,28 +512,28 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       )
     ) || null;
   const owner = lienData?.ownerName || latest?.grantee || "Owner not resolved";
-  const entity = /LLC|L\.L\.C|TRUST|INC|LP\b/i.test(owner);
+  const entity = /\bLLC\b|L\.L\.C|\bTRUST\b|\bINC\b|\bCORP\b|\bLP\b/i.test(owner);
   const titleKnown = hasVerifiedRecorderSearch(lienData);
-  const resolvedActiveLiens = lienDistress?.liens?.activeCount;
+  // The number is counted from the list shown below, so the two always agree.
   const activeLienCount = titleKnown
-    ? (typeof resolvedActiveLiens === "number"
-        ? resolvedActiveLiens
-        : Math.max(Number(lienData?.activeLienCount ?? 0), liens.filter(lien => !filingPresentation(lien, lien.extracted).isProceeding).length))
-    : null;
+    ? liens.filter((lien: any) => !filingPresentation(lien, lien.extracted).isProceeding).length : null;
   const hasForeclosure = !!lienDistress?.hasForeclosureActive || !!snap?.foreclosure_active;
   const activeLisPendensCount = Number(lienDistress?.lis?.activeCount ?? 0);
   const hasPotentialLiens = hasForeclosure || activeLisPendensCount > 0 || (activeLienCount ?? 0) > 0;
   const titleBadge: [string, string] | null = hasPotentialLiens
     ? ["att", "Potential liens"]
     : titleKnown
-      ? ["good", "Title clear"]
+      ? unconfirmed.length > 0 || liens.length > 0 ? ["ctx", "Older filings to verify"] : ["good", "No open liens found"]
       : isLoadingLiens
         ? ["ctx", "Checking"]
         : null;
 
-  const since = latest?.monthYear || "unknown";
-  const recordedPrincipal = debtSnapshotReady && typeof snap?.combined_recorded_debt === "number"
-    ? snap.combined_recorded_debt
+  // An unreleased loan that a later, similar loan appears to have replaced is not
+  // added to it: that would count the same borrowing twice.
+  const likelyReplaced = active.filter((mortgage: any) => mortgage.refi_suspect);
+  const currentLoans = active.filter((mortgage: any) => !mortgage.refi_suspect);
+  const recordedPrincipal = currentLoans.length && currentLoans.every((mortgage: any) => mortgageAmount(mortgage) != null)
+    ? currentLoans.reduce((sum: number, mortgage: any) => sum + mortgageAmount(mortgage)!, 0)
     : null;
   const beforeCloseLoans = active.filter((mortgage: any) =>
     mortgage?.lien_kind === "junior" ||
@@ -515,9 +541,6 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     mortgage?.is_credit_line === true
   );
   const scopeChanges = snap?.scopeChanges ?? [];
-  const cashOutAnnotations = [...active, ...released].filter((mortgage: any) =>
-    mortgage?.cashOutSuspect && typeof mortgage?.recordedDelta === "number"
-  );
   const subjectPin = String(pinLookupData?.pin || lienData?.pin || "").replace(/\D/g, "");
   const recorderSearchUrl = lienData?.recorderUrl
     || (subjectPin ? `https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=${subjectPin}` : null);
@@ -531,15 +554,17 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       && !/deed\s+of\s+trust|trust\s+deed|mortgage|release|satisfact/i.test(doc.documentType || "")
       && /\bdeed\b|conveyance/i.test(doc.documentType || ""));
   const deedInstruments = recorderInstruments.filter(isDeedInstrument);
+  const newestDeedDate = deedInstruments[0]?.recordedDate || deedInstruments[0]?.recordingDate || null;
   const otherInstruments = recorderInstruments.filter((doc: any) => !isDeedInstrument(doc));
 
-  const timelineEvents = buildOwnershipFinancialTimeline({
+  const timelineInput = {
     sales: sales.map((sale: DerivedSale) => ({
       key: `sale-${sale.docNo || sale.ms}`,
       ms: sale.ms,
       date: sale.dateLabel,
       price: sale.price,
       sharedDeed: sale.sharedDeed,
+      naflag: sale.naflag,
       isTransfer: sale.trust || sale.price <= 1000,
       status: [sale.naflag, sale.priceNote].filter(Boolean).join(" · "),
       description: `${sale.grantor || "Grantor not recorded"} to ${sale.grantee || "grantee not recorded"}`,
@@ -548,10 +573,11 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     })),
     mortgages: [...active, ...released],
     released, claims: allPropertyLiens, releaseDocuments,
-  });
-  const financialEventsCount = timelineEvents.filter(event => event.kind !== "foreclosure").length;
-  const foreclosureEventsCount = timelineEvents.length - financialEventsCount;
-  const hasPortfolioDebt = active.some((mortgage: any) => mortgageParcelScope(mortgage).portfolio);
+  };
+  const timelineEvents = buildOwnershipFinancialTimeline(timelineInput);
+  const financialEventsCount = timelineEvents.filter(event => event.kind === "sale" || event.kind === "financing").length;
+  const filingEventsCount = timelineEvents.length - financialEventsCount;
+  const hasPortfolioDebt = currentLoans.some((mortgage: any) => mortgageParcelScope(mortgage).portfolio);
   const showHistoricalFilings = titleKnown && historicalLiens.length > 0;
   const subsections = buildSubsectionNumbers([
     ["details", true],
@@ -576,21 +602,22 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         <div className="kyp-block debt">
           <span className="kyp-mt borrowed">Borrowed</span>
           <span className="bv">{recordedPrincipal != null ? `${formatMoney(recordedPrincipal)}${hasPortfolioDebt ? "*" : ""}` : "—"}</span>
-          <span className="bl">Original recorded principal</span>
+          <span className="bl">Open loans, original amount</span>
           {hasPortfolioDebt && <span className="bd">* Includes multi-parcel financing; not debt allocated to this address.</span>}
           <span className="bd">
             {!debtSnapshotReady
               ? (isBuildingDebtSnapshot || !isDebtSnapshotFetched ? "Reconciling recorder debt" : "Debt analysis not completed")
               : active.length
-                ? `${active.length} unreleased instrument${active.length === 1 ? "" : "s"} · not a balance`
-                : "No unreleased mortgage in resolved snapshot"}
+                ? `${currentLoans.length} loan${currentLoans.length === 1 ? "" : "s"} with no release · not today’s balance`
+                : "No open mortgage found"}
           </span>
+          {likelyReplaced.length > 0 && <span className="bd">Leaves out {likelyReplaced.length} older loan{likelyReplaced.length === 1 ? "" : "s"} that look{likelyReplaced.length === 1 ? "s" : ""} refinanced but {likelyReplaced.length === 1 ? "has" : "have"} no release. Confirm payoff.</span>}
         </div>
-        <div className={`kyp-block ${(activeLienCount ?? 0) > 0 ? "bad" : titleKnown ? "grn" : "slate"}`}>
+        <div className={`kyp-block ${(activeLienCount ?? 0) > 0 ? "bad" : titleKnown && !liens.length && !unconfirmed.length ? "grn" : "slate"}`}>
           <span className="kyp-mt claimed">Claimed</span>
           <span className="bv">{activeLienCount ?? "—"}</span>
           <span className="bl">Active property liens</span>
-          <span className="bd">{!titleKnown ? isLoadingLiens ? "Checking Recorder records" : "Recorder status unavailable" : activeLienCount ? "Review payoff or release" : "No active property lien found"}</span>
+          <span className="bd">{!titleKnown ? isLoadingLiens ? "Checking Recorder records" : "Recorder status unavailable" : activeLienCount ? "Review payoff or release" : unconfirmed.length ? `${unconfirmed.length} older filing${unconfirmed.length === 1 ? "" : "s"} with no release to verify` : "None found in the property’s records"}</span>
         </div>
       </div>
 
@@ -610,7 +637,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         <span className="olab">Owner</span>
         <span className="onm">{owner}</span>
         {entity && <span className="oent">Entity</span>}
-        <span className="osince">Held since <b>{since}</b></span>
+        <span className="osince">{newestDeedDate ? <>Latest deed recorded <b>{formatRecordedDate(newestDeedDate)}</b></> : latest ? <>Last recorded sale <b>{latest.monthYear}</b></> : "Acquisition date not found"}</span>
       </div>
       {!titleKnown && (
         <div className="kyp-status-empty unknown" role="status">
@@ -635,33 +662,21 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       </div>
 
         <div className="kyp-otl" data-testid="ownership-timeline">
-          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; financing history</span><span className="ct">{financialEventsCount} sale &amp; financing event{financialEventsCount === 1 ? "" : "s"} · newest first{foreclosureEventsCount > 0 ? ` · ${foreclosureEventsCount} foreclosure context event${foreclosureEventsCount === 1 ? "" : "s"}` : ""}</span><span className="rule" /></KypSubhead>
+          <KypSubhead subsection={subsections.timeline}><span className="lbl">Ownership &amp; financing history</span><span className="ct">{financialEventsCount} sale &amp; financing event{financialEventsCount === 1 ? "" : "s"} · newest first{filingEventsCount > 0 ? ` · ${filingEventsCount} lien or lawsuit filing${filingEventsCount === 1 ? "" : "s"}` : ""}</span><span className="rule" /></KypSubhead>
           <div>
-          <FinancialHistoryTimeline events={timelineEvents} renderSale={(event) => {
+          <FinancialHistoryTimeline events={timelineEvents} loans={buildLoanSpans(timelineInput)} sales={timelineInput.sales} renderSale={(event) => {
             const index = sales.findIndex((sale: DerivedSale) =>
               event.targetId === `ownership-sale-${targetToken(sale.docNo || sale.ms)}`);
             const sale = sales[index];
             if (!sale) return null;
             return (
-              <div id={event.targetId} className="kyp-xact" data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
-                <div className="xtop">
-                  <span className="xttl">{sale.grantee ? `Transferred to ${sale.grantee}` : "Recorded transfer"}</span>
-                  <span className="xamt">{formatMoney(sale.price)}{sale.sharedDeed ? "*" : ""}</span>
-                </div>
-                <div className="xtags">
-                  <span className="xtag">{sale.deedType || "Deed"}</span>
-                  <span className="xtag">{sale.isRecorder ? "Recorder" : "Assessor"}</span>
-                  {index === 0 && <span className="xtag ok">Most recent transfer</span>}
-                  {sale.sharedDeed && <span className="xtag att">Multi-parcel transfer*</span>}
-                  {sale.naflag && <span className="xtag att">{sale.naflag}</span>}
-                </div>
-                <div className="xgrid">
-                  <div className="xf"><span className="k">From</span><span className="v">{sale.grantor || "Not recorded"}</span></div>
-                  <div className="xf"><span className="k">To</span><span className="v">{sale.grantee || "Not recorded"}</span></div>
-                </div>
-                {sale.priceNote && <div className="kyp-otlnote">{sale.priceNote}</div>}
-                {sale.sharedDeed && <div className="kyp-otlnote">* Combined transaction consideration. This address’s price allocation is not stated; prices for different parcel groups are not directly comparable.</div>}
-                <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} recordedDate={sale.dateLabel} dateIsApprox={sale.approx} />
+              <div id={event.targetId} className="kyp-fht__copy" data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
+                <strong className="kyp-fht__label">{event.label === "Transfer recorded" ? "Transfer" : "Sale"} to {sale.grantee || "a buyer not recorded"}</strong>
+                <span className="kyp-fht__description">From {sale.grantor || "a seller not recorded"} · {sale.deedType || "Deed"} · {sale.isRecorder ? "Recorder" : "Assessor"}</span>
+                {sale.sharedDeed && <span className="kyp-fht__flag">* One price for {sale.parcels && sale.parcels > 1 ? `${sale.parcels} parcels` : "several parcels"} — this address’s share is not stated</span>}
+                {sale.naflag && <span className="kyp-fht__flag">{sale.naflag}</span>}
+                {sale.priceNote && <span className="kyp-fht__flag">{sale.priceNote}</span>}
+                <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} dateIsApprox={sale.approx} />
               </div>
             );
           }} />
@@ -672,28 +687,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               {change.droppedPins?.length ? `Dropped ${change.droppedPins.map(formatPin).join(", ")}.` : ""}
             </div>
           ))}
-      <details className="kyp-recorder-details" data-testid="ownership-deed-history">
-        <summary><span className="kyp-recorder-label">Deed history</span><span className="kyp-recorder-count">{!titleKnown ? "Search incomplete" : `${deedInstruments.length} recorded instrument${deedInstruments.length === 1 ? "" : "s"}`}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
-        <div className="kyp-recorder-content">
-          <div className="kyp-method">Every deed returned for this PIN, including transfers that are not qualifying sales. Document links open Recorder results; locate the listed number there because direct document links expire.</div>
-          {!titleKnown && <div className="kyp-status-empty unknown">The Recorder search could not be verified; this history may be incomplete.</div>}
-          {deedInstruments.length > 0
-            ? <RecorderInstrumentList documents={deedInstruments} recorderSearchUrl={recorderSearchUrl} testId="ownership-deed-documents" deeds />
-            : <div className="kyp-status-empty unknown">{isLoadingLiens ? "Deed records are loading." : "No deed instruments were returned for this PIN."}</div>}
-        </div>
-      </details>
           </div>
       </div>
-
-      {cashOutAnnotations.map((mortgage: any) => (
-        <div className="kyp-loc kyp-cashout" key={`cash-${normalizedDocNumber(mortgage)}`} data-testid="ownership-recorded-delta">
-          <span className="ic">Recorded gap</span>
-          <span className="tx">
-            <b>The newer recorded principal is {formatMoney(mortgage.recordedDelta)} higher than the loan it appears to replace.</b>{" "}
-            This is the change between original recorded loan amounts, not cash taken out. Public records do not publish payoff balances or proceeds.
-          </span>
-        </div>
-      ))}
 
       <KypSubhead subsection={subsections.debt}>
         <span className="lbl">Debt on title</span>
@@ -726,7 +721,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
       ) : active.length === 0 && released.length === 0 && (
         <div className="kyp-status-empty">No mortgage instrument was available in the recorder result.</div>
       )}
-      {[...active, ...released].map((mortgage: any, index: number) => {
+      {(() => { const loanCard = (mortgage: any, index: number) => {
         const isCleared = released.includes(mortgage);
         const amount = mortgageAmount(mortgage);
         const maturity = mortgageMaturity(mortgage);
@@ -758,14 +753,14 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
               <div><span className="tk">Position</span><span className="tv sm">{mortgage.position ? `${mortgage.position}` : isCleared ? "Historical" : "Not resolved"}</span></div>
             </div>
             <div className="kyp-loan-scope" data-testid={`ownership-loan-scope-${normalizedDocNumber(mortgage)}`}>
-              <span>{mortgageParcelScope(mortgage).scopeLabel}</span>
-              {mortgageParcelScope(mortgage).scopeWarning && <p>{mortgageParcelScope(mortgage).scopeWarning}</p>}
               {mortgage.documented_pins?.length > 0
                 ? <details className="kyp-recorder-details">
-                    <summary>View {mortgage.documented_pins.length} recorded PIN{mortgage.documented_pins.length === 1 ? "" : "s"} for this mortgage</summary>
-                    <div className="kyp-recorder-content"><b>{mortgage.documented_pins.map(formatPin).join(" · ")}{mortgage.documented_pins.length === 1 ? " · only this PIN identified for this loan" : " · multiple parcels"}</b></div>
+                    <summary>{mortgageParcelScope(mortgage).scopeLabel}</summary>
+                    <div className="kyp-recorder-content"><b>{mortgage.documented_pins.map(formatPin).join(" · ")}{mortgage.documented_pins.length === 1 ? " · only this PIN identified for this loan" : " · multiple parcels"}</b>
+                      {!mortgageParcelScope(mortgage).portfolio && mortgageParcelScope(mortgage).scopeWarning && <p>{mortgageParcelScope(mortgage).scopeWarning}</p>}</div>
                   </details>
-                : <b>Not confirmed in the available document or index</b>}
+                : <><span>{mortgageParcelScope(mortgage).scopeLabel}</span> <b>Not confirmed in the available document or index</b></>}
+              {mortgageParcelScope(mortgage).portfolio && <p>{mortgageParcelScope(mortgage).scopeWarning}</p>}
             </div>
             {runway && (
               <div className="kyp-runway" data-testid="ownership-maturity-runway">
@@ -786,7 +781,16 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             />
           </div>
         );
-      })}
+      };
+      return <>
+        {active.map(loanCard)}
+        {released.length > 0 && (
+          <details className="kyp-recorder-details" data-print-open data-testid="ownership-past-loans">
+            <summary><span className="kyp-recorder-label">Past loans</span><span className="kyp-recorder-count">{released.length} released or cleared by a sale</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+            <div className="kyp-recorder-content">{released.map(loanCard)}</div>
+          </details>
+        )}
+      </>; })()}
       {active.length > 0 && !active.some((mortgage: any) => maturityRunway(mortgage, false)) && (
         <div className="kyp-method">A maturity runway needs a reliably extracted, recorded maturity date. Estimated dates, credit lines, and uncertain extractions do not produce a runway; check the instrument and any modifications for the actual terms.</div>
       )}
@@ -807,6 +811,13 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         <>
           {hasForeclosure && <div className="kyp-title-alert bad"><b>Active foreclosure filing.</b> Confirm the case status and disposition before relying on title.</div>}
           {activeLisPendensCount > 0 && <div className="kyp-title-alert bad"><b>{activeLisPendensCount} active lis pendens filing{activeLisPendensCount === 1 ? "" : "s"}.</b> Litigation may cloud title until dismissed or released.</div>}
+          {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && liens.length === 0 && (
+            <div className={`kyp-status-empty ${unconfirmed.length ? "unknown" : "clear"}`}>
+              <b>No open foreclosure, lawsuit notice or property lien was found{unconfirmed.length ? `, but ${unconfirmed.length} older filing${unconfirmed.length === 1 ? " has" : "s have"} no matching release` : ""}.</b>{" "}
+              {!debtSnapshotReady && "Mortgage reconciliation is still required. "}
+              A title company must still run the closing-date search and confirm releases.
+            </div>
+          )}
           {liens.map((lien: any, index: number) => (
             <div id={`ownership-claim-${targetToken(normalizedDocNumber(lien) || lien.recordingDate || lien.recordedDate)}`} className="kyp-xact claim" key={normalizedDocNumber(lien) || index}>
               <div className="xtop"><span className="xttl">{filingPresentation(lien, lien.extracted).title}</span></div>
@@ -826,9 +837,12 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             <>
               <KypSubhead className="kyp-subhead-minor" subsection={subsections.historical}>
                 <span className="lbl">Historical filings</span>
-                <span className="ct">{historicalLiens.length} released or probably cleared</span>
+                
                 <span className="rule" />
               </KypSubhead>
+              <details className="kyp-recorder-details" data-print-open data-testid="ownership-historical-filings">
+              <summary><span className="kyp-recorder-label">Older filings</span><span className="kyp-recorder-count">{unconfirmed.length ? `${unconfirmed.length} with no release — verify` : "All released"}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+              <div className="kyp-recorder-content">
               {historicalLiens.map((lien: any, index: number) => {
                 const documentNumber = normalizedDocNumber(lien);
                 const release = releaseFor(documentNumber);
@@ -862,27 +876,32 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                   </div>
                 );
               })}
+              </div>
+              </details>
             </>
-          )}
-          {!hasForeclosure && activeLisPendensCount === 0 && activeLienCount === 0 && liens.length === 0 && (
-            <div className="kyp-status-empty clear">
-              <b>No active foreclosure, lis pendens, or property lien was found in the indexed records.</b>{" "}
-              {!debtSnapshotReady && "Mortgage reconciliation is still required. "}
-              A title company must still run the closing-date search and confirm releases.
-            </div>
           )}
         </>
       )}
       </div>
 
       <KypSubhead subsection={subsections.other}>
-        <span className="lbl">Other Recorder instruments</span>
-        <span className="ct">{lienData?.searchFailed ? "Search incomplete" : `${otherInstruments.length} indexed instrument${otherInstruments.length === 1 ? "" : "s"}`}</span>
+        <span className="lbl">All recorded documents</span>
+        <span className="ct">{lienData?.searchFailed ? "Search incomplete" : `${recorderInstruments.length} on record`}</span>
         <span className="rule" />
       </KypSubhead>
       <div>
+      <details className="kyp-recorder-details" data-testid="ownership-deed-history">
+        <summary><span className="kyp-recorder-label">Deed history</span><span className="kyp-recorder-count">{!titleKnown ? "Search incomplete" : `${deedInstruments.length} recorded instrument${deedInstruments.length === 1 ? "" : "s"}`}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+        <div className="kyp-recorder-content">
+          <div className="kyp-method">Every deed returned for this PIN, including transfers that are not qualifying sales. Document links open Recorder results; locate the listed number there because direct document links expire.</div>
+          {!titleKnown && <div className="kyp-status-empty unknown">The Recorder search could not be verified; this history may be incomplete.</div>}
+          {deedInstruments.length > 0
+            ? <RecorderInstrumentList documents={deedInstruments} recorderSearchUrl={recorderSearchUrl} testId="ownership-deed-documents" deeds />
+            : <div className="kyp-status-empty unknown">{isLoadingLiens ? "Deed records are loading." : "No deed instruments were returned for this PIN."}</div>}
+        </div>
+      </details>
       <details className="kyp-recorder-details" data-testid="ownership-other-instruments">
-        <summary><span className="kyp-recorder-label">View complete non-deed index</span><span className="kyp-recorder-count">{otherInstruments.length} record{otherInstruments.length === 1 ? "" : "s"}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
+        <summary><span className="kyp-recorder-label">Mortgages, releases and other filings</span><span className="kyp-recorder-count">{otherInstruments.length} record{otherInstruments.length === 1 ? "" : "s"}</span><span className="kyp-recorder-chevron" aria-hidden="true">⌄</span></summary>
         <div className="kyp-recorder-content">
           <div className="kyp-method">Mortgages, releases, modifications, and other filings returned for this PIN. An index entry alone does not establish current debt or title status. Document links open Recorder results by PIN.</div>
           {lienData?.searchFailed && <div className="kyp-status-empty unknown">The Recorder search failed; this index may be incomplete.</div>}

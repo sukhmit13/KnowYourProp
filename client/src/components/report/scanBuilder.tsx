@@ -60,7 +60,7 @@ export interface ScanCtx {
   lienDistress?: {
     hasForeclosureActive?: boolean;
     lis?: { activeCount?: number };
-    liens?: { activeCount?: number };
+    liens?: { activeCount?: number; verifyCount?: number };
   } | null;
   lienData?: {
     activeLienCount?: number;
@@ -95,7 +95,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   // 4 · Ownership & Title — the same priority used inside the section.
   // Foreclosure, lis pendens/litigation, or active liens (not cleared by a
   // subsequent genuine sale or release) show "Potential liens". Mortgages alone
-  // and pre-sale historical filings show "Title clear". Unverified Recorder
+  // show "No open liens found"; old filings without a release show "Older filings to verify". Unverified Recorder
   // searches show no status badge.
   const activeLisPendens = ctx.lienDistress?.lis?.activeCount ?? 0;
   const activeLiens = ctx.lienDistress?.liens?.activeCount ?? ctx.lienData?.activeLienCount ?? 0;
@@ -124,13 +124,19 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     dyn.ownership = {
       takeaway: <>Recorder records could not be retrieved for this property.</>,
     };
+  } else if ((ctx.lienDistress?.liens?.verifyCount ?? 0) > 0) {
+    const n = ctx.lienDistress!.liens!.verifyCount!;
+    dyn.ownership = {
+      takeaway: <><em>{n} older filing{n === 1 ? "" : "s"}</em> {n === 1 ? "has" : "have"} no matching release — confirm at title.</>,
+      verdict: { tone: "context", label: "Older filings to verify" },
+    };
   } else {
     const cc = ctx.assemblage?.common_control;
     dyn.ownership = {
       takeaway: cc && cc !== "exact"
         ? <>No active foreclosure, lis pendens, or lien after the latest sale; <em>confirm companion-parcel control</em>.</>
         : <>No active foreclosure, lis pendens, or property lien was found.</>,
-      verdict: { tone: "good", label: "Title clear" },
+      verdict: { tone: "good", label: "No open liens found" },
     };
   }
 

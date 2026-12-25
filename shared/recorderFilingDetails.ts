@@ -1,3 +1,4 @@
+import { genuineSaleAnchor, parseFlexDate, type SaleRowLike } from "./lienDistress";
 import { groundedJudgmentDetails, type JudgmentDetails } from "./judgmentDetails";
 
 export interface RecorderFilingDetails extends JudgmentDetails {
@@ -79,7 +80,16 @@ export function filingPresentation(index: any, doc?: any) {
 
 /** One property-scoped record per instrument, including proceedings; never
  * owner-name search hits. Explicit releases win over heuristic historical flags. */
-export function mergePropertyClaims(index: any, snap: any): any[] {
+export const isOpenClaim = (claim: any) => !claim.isReleased && !claim.isProbablyCleared;
+
+/** One count for the summary, the section header and the list below it. */
+export function countOpenPropertyLiens(index: any, snap: any, sales?: SaleRowLike[] | null): number {
+  return mergePropertyClaims(index, snap, sales)
+    .filter(claim => isOpenClaim(claim) && !filingPresentation(claim, claim.extracted).isProceeding).length;
+}
+
+export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[] | null): any[] {
+  const sale = genuineSaleAnchor(sales);
   const extracted = [...(snap?.claim_documents || []), ...(snap?.liens || []), ...(snap?.distress || [])];
   const byDoc = new Map(extracted.map((doc: any) => [docKey(doc), doc]));
   const rows = new Map<string, any>();
@@ -98,13 +108,19 @@ export function mergePropertyClaims(index: any, snap: any): any[] {
     const release = (index?.documents || []).find((candidate: any) =>
       (candidate.category === "release" || /release|satisfaction/i.test(candidate.documentType || ""))
       && (candidate.releasesDocNumbers || []).some((ref: string) => docKey({ doc_number: ref }) === docKey(row)));
+    // Closings normally settle older filings, so these are listed to verify instead of as open.
+    // Tax liens can outlive a sale and stay open.
+    const filed = parseFlexDate(row.recordedDate || row.recordingDate);
+    const beforeSale = !!sale && filed !== null && filed < sale.time
+      && !/tax/i.test(filingPresentation(row, doc).title);
     return {
       ...row, extracted: doc,
       isReleased: !!row.isReleased || !!release,
       isProbablyCleared: !!row.isProbablyCleared || doc?.state === "resolved"
-        || /resolved|expired|satisfied/i.test(doc?.enforceability || ""),
+        || /resolved|expired|satisfied/i.test(doc?.enforceability || "") || beforeSale,
       resolutionNote: doc?.state === "resolved" ? "Reconciliation marked this proceeding historical — verify court disposition"
-        : doc?.enforceability && doc.enforceability !== "live" ? doc.enforceability : null,
+        : doc?.enforceability && doc.enforceability !== "live" ? doc.enforceability : row.resolutionNote
+          || (beforeSale ? `Recorded before the ${sale!.year} sale — no release found, verify` : null),
     };
   });
 }

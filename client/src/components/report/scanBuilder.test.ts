@@ -160,7 +160,7 @@ test("Ownership & Title omits status badge when Recorder search is unresolved", 
 
 test("Ownership & Title preserves a cached result during refresh", () => {
   const section = ownership({ isLoadingLiens: true, lienData: { activeLienCount: 0, searchVerified: true } });
-  assert.equal(section?.verdict?.label, "Title clear");
+  assert.equal(section?.verdict?.label, "No open liens found");
 });
 
 test("Ownership & Title shows Checking during retry of a failed search", () => {
@@ -175,7 +175,7 @@ test("Ownership & Title shows Potential liens for foreclosure, lis pendens, or a
   assert.equal(ownership({
     lienData: { activeLienCount: 2, searchVerified: true },
     lienDistress: { hasForeclosureActive: false, lis: { activeCount: 0 }, liens: { activeCount: 0 } },
-  })?.verdict?.label, "Title clear");
+  })?.verdict?.label, "No open liens found");
 });
 
 test("report scan excludes Pre-Title Check while retaining Ownership & Title evidence", () => {

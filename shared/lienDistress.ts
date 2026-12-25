@@ -23,6 +23,8 @@ export interface SaleRowLike {
   saleDate?: string | null;
   salePrice?: number | null;
   deedType?: string | null;
+  /** county flag: quit claim, executor, beneficiary or missing deed type */
+  nonMarketDeed?: boolean;
 }
 
 export interface MortgageDocLike {
@@ -63,6 +65,7 @@ export function genuineSaleAnchor(sales: SaleRowLike[] | null | undefined): { ti
   for (const s of sales ?? []) {
     if (!((s.salePrice ?? 0) > 1000)) continue;                       // nominal → not a sale
     if (/quit\s*-?\s*claim|gift/i.test(s.deedType || "")) continue;   // taker takes subject to prior filings
+    if (s.nonMarketDeed) continue;
     const t = parseFlexDate(s.saleDate);
     if (t !== null && (best === null || t > best)) best = t;
   }
@@ -82,6 +85,8 @@ export function sameEntityLoose(a: string | null | undefined, b: string | null |
 export interface ResolvedDistress {
   activeCount: number;
   resolvedCount: number;
+  /** resolved only because of age: nothing on record closes them */
+  staleCount: number;
   /** how the resolved filings cleared — "sale" dominates messaging.
    *  "financing" is softer than a recorded dismissal: display as
    *  "resolved (financing after filing — clean title implied), verify". */
@@ -122,7 +127,7 @@ export function resolveDistress(
   const owner = opts?.currentOwner ?? null;
   const now = opts?.nowMs ?? Date.now();
 
-  let active = 0, resolved = 0;
+  let active = 0, resolved = 0, stale = 0;
   let resolvedBy: ResolvedDistress["resolvedBy"] = null;
   let resolvedSaleYear: number | null = null;
   let oldestResolvedYear: number | null = null;
@@ -144,6 +149,7 @@ export function resolveDistress(
 
     if (state === "active") { active++; continue; }
     resolved++;
+    if (state === "stale") stale++;
     // "sale" is the strongest story for messaging; keep it once seen
     if (state === "sale") { resolvedBy = "sale"; resolvedSaleYear = anchor!.year; }
     else if (resolvedBy !== "sale") resolvedBy = state;
@@ -152,5 +158,5 @@ export function resolveDistress(
       if (oldestResolvedYear === null || y < oldestResolvedYear) oldestResolvedYear = y;
     }
   }
-  return { activeCount: active, resolvedCount: resolved, resolvedBy, resolvedSaleYear, oldestResolvedYear };
+  return { activeCount: active, resolvedCount: resolved, staleCount: stale, resolvedBy, resolvedSaleYear, oldestResolvedYear };
 }

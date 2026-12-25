@@ -10,6 +10,7 @@ import { validateRecorderScrape } from './recorderSearchValidation.mjs';
 import { createRecorderJobBudget } from './recorderJobBudget';
 import { observeRetrievalEvents } from './retrievalHealth';
 import { resetFailedRecorderCaches, RECORDER_ACCESS_REPAIR_BEFORE } from './recorderCacheRepair';
+import { lienPastTimeLimit } from '@shared/lienAge';
 import { createRecorderProgressReader, settleRecorderCheckpoint } from './recorderProgress';
 
 const CACHE_DURATION_DAYS = 30;
@@ -74,7 +75,7 @@ function extractOwnerFromDocs(documents: LienDocument[]): string | null {
   return name.length > 1 ? name : null;
 }
 
-function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string | null, isStale: boolean, legalDescriptionPins: Array<{ pin: string; address: string }> = []): LienResult {
+export function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string | null, isStale: boolean, legalDescriptionPins: Array<{ pin: string; address: string }> = []): LienResult {
   const normalizedPin = normalizePin(pin);
   const recorderUrl = buildRecorderUrl(normalizedPin);
   const now = Date.now();
@@ -99,44 +100,26 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
 
   // Fuzzy lender name match — handles abbreviations like "HUNTINGTON NATL BK" vs "HUNTINGTON NATIONAL BANK"
   function lenderNamesMatch(a: string, b: string): boolean {
-    if (!a || !b) return true; // if either is missing, don't block the release
+    if (!a || !b) return false; // a missing name is not a match
     const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
     const na = norm(a), nb = norm(b);
     if (na === nb) return true;
-    if (na.includes(nb) || nb.includes(na)) return true;
-    // Check significant word overlap (words > 3 chars)
-    const wordsA = new Set(na.split(/\s+/).filter(w => w.length > 3));
-    const wordsB = new Set(nb.split(/\s+/).filter(w => w.length > 3));
+    // Words nearly every lender shares ("BANK", "NATIONAL") never make a match.
+    const GENERIC = /^(BANK|BANC|BANKING|BANKERS|NATIONAL|NATL|MORTGAGE|MORTGAGES|MTG|SAVINGS|FEDERAL|FINANCIAL|FINANCE|FUNDING|TRUST|TRUSTEE|LOAN|LOANS|LENDING|HOME|CREDIT|UNION|ASSOCIATION|ASSN|COMPANY|CORP|CORPORATION|FIRST|AMERICAN|AMERICA|CHICAGO|ILLINOIS|UNITED|STATES|CAPITAL|GROUP|SERVICES|SERVICING|ELECTRONIC|REGISTRATION|SYSTEMS|MERS|LLC|INC)$/;
+    const significant = (n: string) => new Set(n.split(/\s+/).filter(w => w.length > 3 && !GENERIC.test(w)));
+    const wordsA = significant(na);
+    const wordsB = significant(nb);
     for (const w of wordsA) if (wordsB.has(w)) return true;
     return false;
   }
 
   // Build set of released document numbers by reading each RELEASE's "Prior Documents" field.
   // This is populated by the scraper navigating to each release's detail page.
-  // Secondary check: when a release claims to release a mortgage, verify the release's grantor
-  // (the bank granting/executing the release) matches the mortgage's grantee (the lending bank).
-  // This prevents a release from Lender A from incorrectly clearing Lender B's mortgage.
-  const mortgageByDocNumber = new Map<string, LienDocument>(
-    mortgages.filter(m => m.documentNumber).map(m => [m.documentNumber, m])
-  );
+  // The Recorder's own reference decides. The releasing company's name often differs
+  // from the original lender because loans are sold and serviced by others.
   const releasedDocNumbers = new Set<string>();
   for (const release of releases) {
-    if (!release.releasesDocNumbers || release.releasesDocNumbers.length === 0) continue;
-    const releaseGrantor = release.grantor?.toUpperCase().trim() || '';
-    for (const docNum of release.releasesDocNumbers) {
-      const targetMortgage = mortgageByDocNumber.get(docNum);
-      if (targetMortgage) {
-        const mortgageGrantee = targetMortgage.grantee?.toUpperCase().trim() || '';
-        if (lenderNamesMatch(releaseGrantor, mortgageGrantee)) {
-          releasedDocNumbers.add(docNum);
-        } else {
-          console.log(`[lienSearch] Release ${release.documentNumber} skipped for mortgage ${docNum}: lender mismatch ("${releaseGrantor}" vs "${mortgageGrantee}")`);
-        }
-      } else {
-        // Not a mortgage (lien, other) — add without name check
-        releasedDocNumbers.add(docNum);
-      }
-    }
+    for (const docNum of release.releasesDocNumbers || []) releasedDocNumbers.add(docNum);
   }
 
   // Fallback: if a RELEASE has no Prior Documents scraped (page couldn't be parsed),
@@ -165,63 +148,33 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
     }
   }
 
-  // Heuristic: if a lien/judgment has NO explicit release but subsequent mortgages were
-  // recorded AFTER it AND those mortgages were later released, assume the lien was
-  // resolved — lenders do title searches and would not lend on encumbered title.
-  for (const lien of liens) {
-    if (!lien.documentNumber || releasedDocNumbers.has(lien.documentNumber)) continue;
-    const lienDate = parseRecordedDate(lien.recordedDate);
-    if (!lienDate) continue;
-    const hasSubsequentReleasedMortgage = mortgages.some(m => {
-      if (!m.documentNumber || !releasedDocNumbers.has(m.documentNumber)) return false;
-      const mortgageDate = parseRecordedDate(m.recordedDate);
-      return mortgageDate !== null && mortgageDate > lienDate;
+  // A later loan that was made and paid off suggests the title was cleaned up, and an
+  // old filing may be past its legal limit. Both are reasons to verify. Neither is a
+  // recorded release, so they never set isReleased.
+  const probablyCleared = new Map<string, string>();
+  for (const filing of [...liens, ...litigation]) {
+    if (!filing.documentNumber || releasedDocNumbers.has(filing.documentNumber)) continue;
+    const filedOn = parseRecordedDate(filing.recordedDate);
+    if (!filedOn) continue;
+    const pastLimit = filing.category === 'lien' ? lienPastTimeLimit(filing.documentType, filing.recordedDate, now) : null;
+    const laterPaidLoan = mortgages.some(m => {
+      const loanDate = m.documentNumber && releasedDocNumbers.has(m.documentNumber) ? parseRecordedDate(m.recordedDate) : null;
+      return loanDate !== null && loanDate > filedOn;
     });
-    if (hasSubsequentReleasedMortgage) {
-      releasedDocNumbers.add(lien.documentNumber);
-      console.log(`[lienSearch] Lien ${lien.documentNumber} (${lien.recordedDate}) treated as resolved — subsequent released mortgages imply title was cleared`);
-    }
+    if (pastLimit) probablyCleared.set(filing.documentNumber, pastLimit);
+    else if (laterPaidLoan) probablyCleared.set(filing.documentNumber, 'A later loan was recorded and released — no release found for this filing, verify');
   }
-
-  // Same heuristic for lis pendens (litigation category): if a mortgage was recorded AND
-  // later released AFTER the lis pendens filing, the lender cleared title → lis pendens resolved.
-  for (const lit of litigation) {
-    if (!lit.documentNumber || releasedDocNumbers.has(lit.documentNumber)) continue;
-    const litDate = parseRecordedDate(lit.recordedDate);
-    if (!litDate) continue;
-    const hasSubsequentReleasedMortgage = mortgages.some(m => {
-      if (!m.documentNumber || !releasedDocNumbers.has(m.documentNumber)) return false;
-      const mortgageDate = parseRecordedDate(m.recordedDate);
-      return mortgageDate !== null && mortgageDate > litDate;
-    });
-    if (hasSubsequentReleasedMortgage) {
-      releasedDocNumbers.add(lit.documentNumber);
-      console.log(`[lienSearch] Lis pendens ${lit.documentNumber} (${lit.recordedDate}) treated as resolved — subsequent released mortgages imply title was cleared`);
-    }
-  }
-
-  // 2-year staleness heuristic: a lien with no explicit release that is >2 years old
-  // is statistically unlikely to still be enforceable — if it were active the lienholder
-  // would have typically pursued collection. Mark it as "probably cleared" so it doesn't
-  // count as an active lien, but still surface it in the doc table with a distinct badge.
-  const twoYearsAgo = Date.now() - TWO_YEARS_MS;
-  const probablyClearedDocNumbers = new Set<string>();
-  for (const lien of liens) {
-    if (!lien.documentNumber) continue;
-    if (releasedDocNumbers.has(lien.documentNumber)) continue; // already confirmed released
-    const lienDate = parseRecordedDate(lien.recordedDate);
-    if (lienDate && lienDate.getTime() < twoYearsAgo) {
-      probablyClearedDocNumbers.add(lien.documentNumber);
-      console.log(`[lienSearch] Lien ${lien.documentNumber} (${lien.recordedDate}) marked probably cleared — over 2 years old with no release on record`);
-    }
-  }
+  const clearedFields = (doc: LienDocument) => {
+    const note = doc.documentNumber ? probablyCleared.get(doc.documentNumber) : undefined;
+    return { isProbablyCleared: !!note, ...(note ? { resolutionNote: note } : {}) };
+  };
 
   // Mark each lien/mortgage as released if a release explicitly references its document number.
   // Falls back to active (isReleased = false) when prior-doc data couldn't be scraped.
   const liensWithStatus = liens.map(l => ({
     ...l,
     isReleased: l.documentNumber ? releasedDocNumbers.has(l.documentNumber) : false,
-    isProbablyCleared: l.documentNumber ? probablyClearedDocNumbers.has(l.documentNumber) : false,
+    ...clearedFields(l),
   }));
 
   // Staleness heuristic for mortgages: mark unreleased mortgages as "probably cleared" when
@@ -319,6 +272,7 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
   const litigationWithStatus = litigation.map(l => ({
     ...l,
     isReleased: l.documentNumber ? releasedDocNumbers.has(l.documentNumber) : false,
+    ...clearedFields(l),
   }));
 
   // Foreclosure filings can be dismissed/released too — carry the release flag
@@ -340,18 +294,19 @@ function deriveResult(pin: string, documents: LienDocument[], scrapedAt: string 
   const documentsWithStatus = documents.map(d => {
     const isReleased = (d.category === 'lien' || d.category === 'mortgage' || d.category === 'litigation' || d.category === 'foreclosure')
       && !!d.documentNumber && releasedDocNumbers.has(d.documentNumber);
-    const isProbablyCleared = d.category === 'lien' && !!d.documentNumber && probablyClearedDocNumbers.has(d.documentNumber);
+    const cleared = clearedFields(d);
+    const isProbablyCleared = cleared.isProbablyCleared;
     const waterDept = d.category === 'lien' && isWaterDeptLien(d);
     if (isReleased || isProbablyCleared || waterDept) {
-      return { ...d, isReleased: isReleased || d.isReleased, isProbablyCleared, isWaterDept: waterDept };
+      return { ...d, isReleased: isReleased || d.isReleased, ...cleared, isWaterDept: waterDept };
     }
     return d;
   });
 
-  // Active lien count excludes both explicitly released AND probably-cleared (2+ yr old) liens
+  // Active lien count excludes both explicitly released AND probably-cleared liens
   const activeLienCount = liensWithStatus.filter(l => !l.isReleased && !l.isProbablyCleared).length;
   const activeMortgageCount = mortgagesWithStatus.filter(m => !m.isReleased && !m.isProbablyCleared).length;
-  const activeListPendensCount = litigationWithStatus.filter(l => !l.isReleased).length;
+  const activeListPendensCount = litigationWithStatus.filter(l => !l.isReleased && !l.isProbablyCleared).length;
   const waterDeptLienCount = liensWithStatus.filter(l => !l.isReleased && !l.isProbablyCleared && isWaterDeptLien(l)).length;
 
   // Smart foreclosure status — checks:
