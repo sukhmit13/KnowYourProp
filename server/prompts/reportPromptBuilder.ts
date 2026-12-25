@@ -82,8 +82,8 @@ Return exactly this JSON shape:
     // Use only facts present in the evidence; omit segments you cannot support. <= 140 characters.
 
   "our_take": {
-    "headline": string,   // THE TAKEAWAY synthesis headline; <= 80 characters
-    "body": string        // 2-3 sentences, plain text, <= 380 characters
+    "headline": string,   // THE TAKEAWAY synthesis headline; <= 80 characters (about 12 words)
+    "body": string        // 2-3 sentences, plain text, <= 380 characters (about 55 words)
   },
 
   "metadata": {
@@ -115,14 +115,14 @@ Return exactly this JSON shape:
     // State shared assumptions compactly, not a disclaimer in every card.
     // status uses the traffic-light classes: risk -> "red", caution -> "yellow", strength -> "green".
     // HARD LENGTH LIMITS (over-length output is REJECTED and the run fails):
-    // title <= 80 characters; body 1-3 short sentences and <= 220 characters.
+    // title <= 80 characters; body 1-3 short sentences and <= 220 characters (about 32 words).
     // Cut detail before cutting cards — a clipped page is a failed report.
     { "status": "red" | "yellow" | "green", "title": string, "body": string }
   ],
 
   "steps": [
     // Exactly 3 "before you move forward" actions.
-    // title <= 50 characters; body <= 190 characters.
+    // title <= 50 characters; body <= 190 characters (about 28 words).
     { "title": string, "body": string }
   ],
 

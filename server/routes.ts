@@ -58,6 +58,7 @@ import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
 import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
 import { condoPurchasePolicy, validateInsightEditorialPolicy } from "./insightReportPolicy";
+import { applyShortened, overLengthFields, shortenPrompt } from "./insightReportRepair";
 import { cachedInsightParcel, insightListing, insightReportSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
 import type { ListingSnapshot } from "./listingSnapshot";
@@ -1135,7 +1136,10 @@ async function generateInsightReportContent(
   const asIs = opts?.mode === 'as_is';
   // as-is: the evidence builder itself strips user deal inputs (see
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
+  const startedAt = Date.now();
+  const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
   const { run, geo, pin, fullContext, editorialPolicy } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
   const funnelLines: string[] = [];
@@ -1238,71 +1242,65 @@ async function generateInsightReportContent(
   // ~2-3K-token JSON so we never truncate (see claude-sonnet-5 quirks).
   // Cap the model's silent "thinking" phase — with full-HTML generation it
   // was spending ~12K tokens (2+ min) reasoning before writing. Adaptive
-  // thinking at medium effort keeps the analytical quality while cutting most
+  // thinking at low effort read about the same as medium in a side-by-side and
+  // took roughly half as long, cutting most
   // of that dead time. These two fields are claude-sonnet-5-specific and not
   // yet in the SDK types (thinking.type "enabled" is rejected by this model),
   // so only this small extras object is untyped — the rest stays checked.
-  const modelExtras = { thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } } as Record<string, unknown>;
+  const modelExtras = { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } } as Record<string, unknown>;
 
-  // The model occasionally overruns a per-field length cap or emits invalid
-  // JSON. Rather than failing the whole request (a user-facing 500), retry
-  // once with the exact validation error appended so the model can fix it.
-  const MAX_ATTEMPTS = 2;
-  let lastErr: any = null;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const promptForAttempt = attempt === 1
-      ? assembledPrompt
-      : `${assembledPrompt}\n\nIMPORTANT: Your previous response was rejected with this validation error:\n"${String(lastErr?.message || lastErr)}"\nRegenerate the FULL JSON, fixing that problem (shorten the offending text well under its limit) while keeping everything else equivalent.`;
-    const stream = client.messages.stream({
-      model: REPORT_MODEL,
-      max_tokens: 32000,
-      messages: [{ role: 'user', content: promptForAttempt }],
-      ...modelExtras,
-    });
-    // REAL progress: each finding carries exactly one "status":"red|yellow|green"
-    // — count them as they stream (never a timer). Each validation-retry
-    // attempt explicitly resets the count to 0 so the bar never shows a stale
-    // count from a rejected attempt.
-    if (opts?.onFinding) {
-      opts.onFinding(0);
-      let streamed = '';
-      stream.on('text', (t: string) => {
-        streamed += t;
-        const n = (streamed.match(/"status"\s*:\s*"(red|yellow|green)"/g) || []).length;
-        opts.onFinding!(Math.min(n, 8));
-      });
-    }
+  const parseJson = (raw: string) => JSON.parse(raw.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim());
+  const ask = async (label: string, messages: any[], onText?: (t: string) => void) => {
+    const stream = client.messages.stream({ model: REPORT_MODEL, max_tokens: 32000, messages, ...modelExtras });
+    if (onText) stream.on('text', onText);
     const response = await stream.finalMessage();
+    console.log(`[INSIGHT REPORT] run ${runId} ${label} finished at ${seconds(startedAt)}s: input=${response.usage?.input_tokens} output=${response.usage?.output_tokens} stop_reason=${response.stop_reason}`);
+    const raw = response.content.filter((b: any) => b.type === 'text').map((b: any) => b.text || '').join('').trim();
+    if (!raw) throw new Error(`Insight report generation returned no text (stop_reason: ${response.stop_reason})`);
+    if (response.stop_reason === 'max_tokens') throw new Error('Insight report generation hit the token limit and was truncated — not saving partial content');
+    return raw;
+  };
 
-    console.log(`[INSIGHT REPORT] run ${runId} attempt ${attempt} token usage: input=${response.usage?.input_tokens} output=${response.usage?.output_tokens} stop_reason=${response.stop_reason} prompt_chars=${promptForAttempt.length}`);
+  // REAL progress: each finding carries exactly one "status":"red|yellow|green"
+  // — count them as they stream (never a timer).
+  let streamed = '';
+  opts?.onFinding?.(0);
+  let raw = await ask('draft', [{ role: 'user', content: assembledPrompt }], opts?.onFinding && ((t: string) => {
+    streamed += t;
+    opts.onFinding!(Math.min((streamed.match(/"status"\s*:\s*"(red|yellow|green)"/g) || []).length, 8));
+  }));
 
+  // Drafts often miss a layout or wording rule. Repair the draft in place —
+  // shorten just the long text, or correct the one rejected point — instead of
+  // generating the whole report again.
+  const MAX_REPAIRS = 3;
+  for (let repair = 0; ; repair++) {
     try {
-      const raw = response.content
-        .filter((b: any) => b.type === 'text')
-        .map((b: any) => b.text || '')
-        .join('')
-        .trim();
-      if (!raw) throw new Error(`Insight report generation returned no text (stop_reason: ${response.stop_reason})`);
-      if (response.stop_reason === 'max_tokens') throw new Error('Insight report generation hit the token limit and was truncated — not saving partial content');
-
-      // Strip markdown fences if Claude wrapped the JSON anyway, then parse + validate + render.
-      const jsonText = raw.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim();
       let parsed: any;
       try {
-        parsed = JSON.parse(jsonText);
+        parsed = parseJson(raw);
       } catch (e: any) {
         throw new Error(`Insight report content was not valid JSON (${e?.message}) — not saving`);
       }
+      const long = overLengthFields(parsed);
+      if (long.length && repair < MAX_REPAIRS) {
+        const reply = await ask(`shorten ${long.length} field(s)`, [{ role: 'user', content: shortenPrompt(long) }]);
+        raw = JSON.stringify(applyShortened(parsed, long, parseJson(reply)));
+        continue;
+      }
       const content = validateInsightReportContent(parsed);
       validateInsightEditorialPolicy(content, editorialPolicy);
-      const html = renderInsightReport(run.address, generationDate, content);
-      return { html };
+      return { html: renderInsightReport(run.address, generationDate, content) };
     } catch (err: any) {
-      lastErr = err;
-      console.error(`[insight-report] run ${runId} attempt ${attempt} failed validation: ${err?.message}`);
+      console.error(`[insight-report] run ${runId} draft rejected: ${err?.message}`);
+      if (repair >= MAX_REPAIRS) throw err;
+      raw = await ask('correction', [
+        { role: 'user', content: assembledPrompt },
+        { role: 'assistant', content: raw },
+        { role: 'user', content: `Your JSON was rejected: "${String(err?.message || err)}". Return the complete JSON again, fixing that and keeping the rest the same. Stay well under every length limit.` },
+      ]);
     }
   }
-  throw lastErr;
 }
 
 export async function registerRoutes(

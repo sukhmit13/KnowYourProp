@@ -38,14 +38,14 @@ export async function cachedInsightParcel(address: string, currentError?: string
   };
 }
 
-/** Explicit report generation may refresh public listing evidence; evidence inspection never does. */
+/** A saved listing check is what the property report already shows, so generation
+ * reuses it. Only a property with no saved check is looked up. */
 export async function insightListing(run: any, refresh: boolean, save: (id: number, snapshot: any) => Promise<unknown>) {
   const saved = run.listingSnapshot;
-  const age = Date.now() - Date.parse(saved?.checkedAt ?? "");
-  if (!refresh || age >= 0 && age < 24 * 60 * 60 * 1000) return { snapshot: saved ?? null, error: null };
+  if (!refresh || saved) return { snapshot: saved ?? null, error: null };
   const key = run.address.trim().toUpperCase();
   if (Date.now() - (failedListingAttempts.get(key) ?? 0) < 10 * 60 * 1000) {
-    return { snapshot: saved ?? null, error: "Listing refresh recently failed; retained prior dated snapshot." };
+    return { snapshot: null, error: "Listing lookup recently failed." };
   }
   let request = listingRequests.get(key);
   if (!request) {
@@ -58,7 +58,7 @@ export async function insightListing(run: any, refresh: boolean, save: (id: numb
     return { snapshot, error: null };
   } catch (error) {
     failedListingAttempts.set(key, Date.now());
-    return { snapshot: saved ?? null, error: "Current listing retrieval failed; any retained snapshot is historical evidence, not a newly verified asking price." };
+    return { snapshot: null, error: "Current listing retrieval failed." };
   } finally {
     if (listingRequests.get(key) === request) listingRequests.delete(key);
   }
@@ -128,12 +128,15 @@ export async function insightReportSources(input: {
       ? "Radius is an outer limit, not proof of comparable micro-location, condition, or amenities. Do not silently widen it."
       : "Individual radius listing attributes unavailable in the current cache; bedroom aggregates do not support a subject rent or carrying-cost coverage estimate. The ZIP benchmark does not replace missing local comparables.",
   };
+  const listingAge = Date.now() - Date.parse(snapshot?.checkedAt ?? "");
+  const listingIsRecent = listingAge >= 0 && listingAge < 24 * 60 * 60 * 1000;
   const blocks = [
     "\nPROPERTY PURCHASE SCOPE:\n" + JSON.stringify(policy),
     "\nSAVED QUESTIONNAIRE AND REFERRAL REQUESTS:\n" + JSON.stringify(questionnaireEvidence(run)),
     "\nSUBJECT LISTING SNAPSHOT (listing claims, not county facts):\n" + JSON.stringify({
       snapshot: snapshot ?? null, refreshError: input.listingError ?? null,
-      currentAskingPrice: !input.listingError && ["active", "pending"].includes(snapshot?.status) ? snapshot.listPrice : null,
+      currentAskingPrice: !input.listingError && listingIsRecent && ["active", "pending"].includes(snapshot?.status) ? snapshot.listPrice : null,
+      dateRule: listingIsRecent ? null : "This listing check is over a day old. State its checkedAt date with any price or status; do not call it current.",
       askingVersusPriorSale: input.listingError ? null : askingPriceComparison(snapshot, recordedSales),
     }),
     "\nPROPERTY TAX BILL AND EXEMPTION BASIS:\n" + JSON.stringify(taxEvidence),
