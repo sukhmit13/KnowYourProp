@@ -54,7 +54,10 @@ export function createRecorderProgressReader(onResult: (result: RecorderScrape) 
   };
 }
 
+/** A detail page still pending when its lookup has ended was not read. */
+export const settleRecorderDocuments = (documents: LienDocument[]): LienDocument[] => documents.map(doc =>
+  doc.detailStatus === "pending" ? { ...doc, detailStatus: "unavailable" } : doc);
+
 export function settleRecorderCheckpoint(result: RecorderScrape): RecorderScrape {
-  return { ...result, documents: result.documents.map(doc => doc.detailStatus === "pending"
-    ? { ...doc, detailStatus: "unavailable" } : doc) };
+  return { ...result, documents: settleRecorderDocuments(result.documents) };
 }

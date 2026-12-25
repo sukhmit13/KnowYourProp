@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { eq, like, sql } from "drizzle-orm";
+import { lienCache } from "@shared/schema";
+import { LookupBusy, lookupState, startLookup } from "./countyLookups";
+
+const skip = process.env.DATABASE_URL ? false : "needs a database";
+const { db } = await import("./db");
+const { getLienData } = await import("./lienSearch");
+const pin = "99999999990001", id = `title:${pin}`, OWNER = "TEST OWNER";
+const doc = (documentNumber: string, detailStatus: string) => ({ documentNumber, documentType: "MORTGAGE", recordedDate: "1/2/2024",
+  grantor: OWNER, grantee: "BANK", amount: 1, category: "mortgage", viewLink: "x", detailStatus });
+const clean = async () => {
+  await db.execute(sql`DELETE FROM county_lookups WHERE pin LIKE ${`%${pin}%`}`).catch(() => {});
+  await db.delete(lienCache).where(like(lienCache.pin, pin));
+};
+if (!skip) after(async () => { await clean(); });
+const save = (detailStatus: string) => db.insert(lienCache).values({ pin, documentsJson: [doc("1", "complete"), doc("2", detailStatus)] as any,
+  scrapedAt: new Date(), ownerName: OWNER, ownerLiensJson: [], ownerLienScrapedAt: new Date(), legalDescriptionPinsJson: [] });
+
+test("every server sees a running title lookup and shows what it has found so far", { skip }, async () => {
+  await clean();
+  await save("pending");
+  let release!: () => void;
+  const other = await startLookup(id, () => new Promise<void>(resolve => { release = resolve; }));
+  const during = await getLienData(pin);
+  assert.equal(during.detailsPending, true);
+  assert.equal(during.documents.length, 2);
+  assert.equal(during.documents[1].detailStatus, "pending");
+  release();
+  await other.finished;
+  await db.update(lienCache).set({ documentsJson: [doc("1", "complete"), doc("2", "complete")] as any }).where(eq(lienCache.pin, pin));
+  const done = await getLienData(pin);
+  assert.equal(done.detailsPending, false, "the debt timeline may start");
+  assert.equal(done.isStale, false);
+  assert.equal(await lookupState(id), "idle", "a fresh record starts nothing");
+});
+
+test("details left pending by a failed lookup are reported as not read, not awaited forever", { skip }, async () => {
+  await clean();
+  await save("pending");
+  await (await startLookup(id, async () => { throw new Error("blocked"); })).finished;
+  const result = await getLienData(pin);
+  assert.equal(result.detailsPending, false);
+  assert.equal(result.detailsUnavailable, true);
+  assert.equal(result.documents[1].detailStatus, "unavailable");
+});
+
+test("a failing lookup gets two quick second chances, then rests; waiting for a place is not a failure", { skip }, async () => {
+  await clean();
+  const quick = { quickRetries: 2 };
+  const minuteLater = () => db.execute(sql`UPDATE county_lookups SET failed_at = failed_at - interval '61 seconds' WHERE pin = ${id}`);
+  const fail = async (error: Error) => { await (await startLookup(id, async () => { throw error; })).finished; };
+  for (let i = 0; i < 5; i++) await fail(new LookupBusy("busy"));
+  for (let i = 0; i < 2; i++) {
+    await fail(new Error("blocked"));
+    assert.equal(await lookupState(id, quick), "failed");
+    await minuteLater();
+    assert.equal(await lookupState(id, quick), "idle");
+  }
+  await fail(new Error("blocked"));
+  await minuteLater();
+  assert.equal(await lookupState(id, quick), "failed");
+});
+
+test("a shared report reads saved records without starting a lookup", { skip }, async () => {
+  await clean();
+  const result = await getLienData(pin, { cacheOnly: true });
+  assert.equal(result.detailsPending, false);
+  assert.equal(await lookupState(id), "idle");
+});

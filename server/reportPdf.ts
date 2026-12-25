@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { storage } from './storage';
 import { getPropertyTax } from './propertyTax';
 import { latestFullBillYear } from '@shared/taxSaleStatus';
+import { lastFullBill, nextChicagoReassessment, taxBillRows } from '@shared/taxBillTable';
 import { resolvePinFromAddress } from './pinResolver';
 import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
@@ -433,7 +434,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </div>
     <h3 class="sub-h">Property Taxes</h3>
     <div class="grid3">
-      ${fact('Most recent bill', fmtMoney(t?.totalAnnualTaxAmount), latestFullBillYear(t?.taxYears) ? `Tax year ${latestFullBillYear(t?.taxYears)}` : undefined)}
+      ${fact('Most recent bill', fmtMoney(t?.totalAnnualTaxAmount ?? lastFullBill(t)?.billed), latestFullBillYear(t?.taxYears) ? `Tax year ${latestFullBillYear(t?.taxYears)}` : t?.totalAnnualTaxAmount == null && lastFullBill(t) ? `Tax year ${lastFullBill(t)!.year}, Assessor's bill record` : undefined)}
       ${fact('Payment status', t?.paymentStatus === 'due' ? 'Balance due' : t?.paymentStatus ? t.paymentStatus.charAt(0).toUpperCase() + t.paymentStatus.slice(1) : '—')}
       ${fact('Assessor record', t?.assessorUrl ? 'cookcountyassessor.com' : '—')}
     </div>
@@ -444,13 +445,14 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Mailing record checked', t?.taxMailing?.checkedAt ? new Date(t.taxMailing.checkedAt).toLocaleDateString('en-US') : 'Not available')}
     </div>
     <p class="body-p">This is where the county sends the tax bill. It is not proof of legal ownership or occupancy and may differ from the property address.</p>
-    ${t?.taxYears?.length ? `
+    ${taxBillRows(t).length ? `
     <table class="dt">
       <thead><tr><th>Tax year</th><th>Billed</th><th>Amount due</th></tr></thead>
       <tbody>
-        ${t.taxYears.slice(0, 5).map((y: any) => `<tr><td>${esc(y.year)}</td><td>${fmtMoneyish(y.billed)}</td><td>${fmtMoneyish(y.amountDue)}</td></tr>`).join('')}
+        ${taxBillRows(t).map(y => `<tr><td>${esc(y.year)}</td><td>${fmtMoneyish(y.billed)}</td><td>${y.fromAssessor ? 'Not confirmed' : fmtMoneyish(y.amountDue)}</td></tr>`).join('')}
       </tbody>
-    </table>` : ''}
+    </table>
+    <p class="fn">${taxBillRows(t).some(y => y.fromAssessor) ? "Amounts marked Not confirmed are full-year totals from the Cook County Assessor's tax database; the Treasurer has not confirmed payment. " : ''}Chicago is reassessed every three years. Next reassessment: ${nextChicagoReassessment(t)}.</p>` : ''}
     ${t?.coParcelPin ? `<p class="fn">Building characteristics from sibling parcel ${esc(fmtPin(t.coParcelPin))} (multi-lot property).</p>` : ''}
     ${d.landmark ? `<h3 class="sub-h">Landmark Status</h3><p class="body-p">${
       d.landmark.isOfficialLandmark ? `Official Chicago Landmark${d.landmark.officialLandmarkName ? `: ${esc(d.landmark.officialLandmarkName)}` : ''}.`
@@ -471,8 +473,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${d.pinDetail?.appealHistory?.length ? `
     <h3 class="sub-h">Assessment Appeals</h3>
     <table class="dt">
-      <thead><tr><th>Tax year</th><th>Type</th><th>Assessor total</th><th>Board total</th><th>Result</th></tr></thead>
-      <tbody>${d.pinDetail.appealHistory.slice(0, 5).map((a: any) => `<tr><td>${esc(a.taxYear)}</td><td>${esc(a.appealType || '—')}</td><td>${fmtMoney(a.assessorTotalValue)}</td><td>${fmtMoney(a.borTotalValue)}</td><td>${esc(a.result || '—')}</td></tr>`).join('')}</tbody>
+      <thead><tr><th>Tax year</th><th>Type</th><th>Assessor total</th><th>Board total</th><th>Result</th><th>Attorney</th></tr></thead>
+      <tbody>${d.pinDetail.appealHistory.map((a: any) => `<tr><td>${esc(a.taxYear)}</td><td>${esc(a.appealType || '—')}</td><td>${fmtMoney(a.assessorTotalValue)}</td><td>${fmtMoney(a.borTotalValue)}</td><td>${esc(a.result || '—')}</td><td>${esc([[a.attorneyFirstName, a.attorneyLastName].filter(Boolean).join(' '), a.attorneyFirmName].filter(Boolean).join(', ') || '—')}</td></tr>`).join('')}</tbody>
     </table>` : ''}
     ${d.pinDetail?.exemptionHistory?.length ? `
     <h3 class="sub-h">Exemption History · Cook County Assessor</h3>
@@ -567,7 +569,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const L = d.listing;
   if (L) {
     const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
-      annualTaxes: d.tax?.totalAnnualTaxAmount ?? null,
+      annualTaxes: d.tax?.totalAnnualTaxAmount ?? lastFullBill(d.tax)?.billed ?? null,
       lotSizeSf: d.tax?.landSquareFeet ?? null,
       assessorApartments: (() => {
         const n = Number(d.tax?.apartments);

@@ -83,6 +83,7 @@ import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseL
 import { trackEvent } from "@/lib/analytics";
 import { setReportScope } from "@/lib/reportScope";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
+import { lastFullBill, nextChicagoReassessment, taxBillRows } from "@shared/taxBillTable";
 import { hasTaxBillEvidence } from "@shared/countyRecordEvidence";
 import { ZeroTaxExemptionReview } from "@/components/report/ZeroTaxExemptionReview";
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
@@ -2865,43 +2866,27 @@ export default function RunDetail() {
   }, [propertyTaxData, pinLookupData?.commercialData, coParcelLookupData?.commercialData, run?.id, run?.manualBuildingSqFt, run?.manualLandSqFt, run?.manualStories]);
 
   // Reset tax field when switching to a new report so fresh data always populates
+  const autoFilledTaxes = useRef<string | null>(null);
   useEffect(() => {
     setValuationAnnualTaxes("");
+    autoFilledTaxes.current = null;
   }, [run?.id]);
 
   // Auto-populate valuation annual taxes from most recent FULL tax year (both installments billed)
   // When co-parcel is present, combine both parcels' taxes for the most recent full year available
   useEffect(() => {
-    const primaryFullYears = (propertyTaxData?.taxYears || []).filter(ty => (ty.installment2 || 0) > 0);
-    const coFullYears = (coParcelTaxData?.taxYears || []).filter(ty => (ty.installment2 || 0) > 0);
-
-    if (primaryFullYears.length === 0 && coFullYears.length === 0) return;
-
-    // Most recent full year from each parcel
-    const primaryBest = primaryFullYears[0];
-    const coBest = coFullYears[0];
-
-    // Primary amount for most recent full year
-    const primaryAmt = primaryBest ? Math.round(primaryBest.installment1 + primaryBest.installment2) : 0;
-
-    // Co-parcel amount: find the year matching the primary's best year (or its own best)
-    let coAmt = 0;
-    if (coBest) {
-      if (primaryBest) {
-        const coMatchYear = coFullYears.find(ty => ty.year === primaryBest.year);
-        coAmt = coMatchYear
-          ? Math.round(coMatchYear.installment1 + coMatchYear.installment2)
-          : Math.round(coBest.installment1 + coBest.installment2);
-      } else {
-        coAmt = Math.round(coBest.installment1 + coBest.installment2);
-      }
-    }
-
-    const combined = primaryAmt + coAmt;
-    if (combined > 0) {
+    const primary = lastFullBill(propertyTaxData);
+    // Combine the same tax year for both parcels when it exists.
+    const co = taxBillRows(coParcelTaxData).find(year => year.complete && year.year === primary?.year) ?? lastFullBill(coParcelTaxData);
+    const combined = Math.round(primary?.billed ?? 0) + Math.round(co?.billed ?? 0);
+    // The Treasurer's answer usually repeats the amount already filled in from the
+    // Assessor. Leave the field alone then, so a figure typed meanwhile is kept.
+    const key = `${run?.id}:${combined}`;
+    if (combined > 0 && autoFilledTaxes.current !== key) {
+      autoFilledTaxes.current = key;
       setValuationAnnualTaxes(formatNumberWithCommas(String(combined)));
     }
-  }, [run?.id, propertyTaxData?.taxYears, coParcelTaxData?.taxYears]);
+  }, [run?.id, propertyTaxData, coParcelTaxData]);
 
   // Auto-estimate annual insurance from building square footage:
   // Annual Insurance premium ≈ sq ft × $200 × 0.007. Only fills when the field
@@ -3495,7 +3480,7 @@ export default function RunDetail() {
     const appealHistory = pinLookupData?.appealHistory || [];
     if (appealHistory.length > 0) {
       lines.push(`\nTAX APPEAL HISTORY:`);
-      for (const appeal of appealHistory.slice(0, 5)) {
+      for (const appeal of appealHistory) {
         const atty = [appeal.attorneyFirstName, appeal.attorneyLastName].filter(Boolean).join(' ');
         const firm = appeal.attorneyFirmName || '';
         const attyStr = atty ? ` | Attorney: ${atty}${firm ? ` (${firm})` : ''}` : '';
@@ -4139,11 +4124,8 @@ export default function RunDetail() {
     market: { title: "Mortgage & Lending Market", summary: "Who lends here, on what terms, and what has been changing hands.", info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
   };
   const propertyTaxYears = propertyTaxData?.taxYears ?? [];
-  const completeTaxYears = propertyTaxYears
-    .filter((taxYear) => taxYear.installment1 > 0 && taxYear.installment2 > 0 && taxYear.billed > 0)
-    .slice()
-    .sort((a, b) => Number(b.year) - Number(a.year));
-  const lastCompleteTaxYear = completeTaxYears[0] ?? null;
+  const taxRows = taxBillRows(propertyTaxData);
+  const lastCompleteTaxYear = lastFullBill(propertyTaxData);
   const propertyAssessments = pinLookupData?.assessedValues ?? [];
   const latestPropertyAssessment = propertyAssessments[0] ?? null;
   const finalAssessedTotal = latestPropertyAssessment
@@ -9447,7 +9429,7 @@ export default function RunDetail() {
                       <div className="bl">Last full-year bill</div>
                       <div className="bd">
                         {lastCompleteTaxYear
-                          ? `TY${lastCompleteTaxYear.year} · both installments`
+                          ? `TY${lastCompleteTaxYear.year} · ${lastCompleteTaxYear.fromAssessor ? "Assessor's bill record" : "both installments"}`
                           : "No complete two-installment year on record"}
                         {propertyTaxYears.some((year) => Number(year.year) > Number(lastCompleteTaxYear?.year ?? 0) && year.installment1 > 0 && !(year.installment2 > 0)) ? " · latest year part-billed" : ""}
                         {propertyTaxData?.paymentStatus === "current" ? " · paid/current" : ""}
@@ -9496,7 +9478,7 @@ export default function RunDetail() {
                   <KypSubhead subsection={propertyTaxSubsections.bill}>
                     <span className="lbl">The bill</span>
                     <span className="ct">
-                      Cook County Treasurer
+                      {lastCompleteTaxYear?.fromAssessor ? "Cook County Assessor bill record" : "Cook County Treasurer"}
                       {lastCompleteTaxYear ? ` · last complete year TY${lastCompleteTaxYear.year}` : ""}
                       {propertyTaxData?.paymentStatus === "current" ? " · taxes current" : ""}
                     </span>
@@ -9532,7 +9514,7 @@ export default function RunDetail() {
                           {countyRecords.pin && <button type="button" className="kyp-morelink no-print" disabled={refreshPropertyTax.isPending || propertyTaxData.isStale} onClick={() => refreshPropertyTax.mutate(countyRecords.pin!)}>Retry Treasurer lookup</button>}
                         </p>
                       )}
-                      {propertyTaxYears.length === 0 && propertyTaxData.totalAnnualTaxAmount == null && propertyTaxData.paymentStatus !== "unknown" && (
+                      {taxRows.length === 0 && propertyTaxData.totalAnnualTaxAmount == null && propertyTaxData.paymentStatus !== "unknown" && (
                         <div className="kyp-tax-state" data-testid="tax-bill-no-data">
                           {propertyTaxData.paymentStatus === null ? "Loading the Treasurer bill. Assessor records are available while the county lookup runs." : "No bill history was returned. Verify directly with the Cook County Treasurer."}
                         </div>
@@ -9543,9 +9525,7 @@ export default function RunDetail() {
                           {propertyTaxData.taxYearMostRecent ? ` · TY${propertyTaxData.taxYearMostRecent}` : ""}. Installment completeness is unavailable, so this amount is not treated as a full-year bill.
                         </div>
                       )}
-                      {propertyTaxYears.length > 0 && (() => {
-                        const orderedYears = propertyTaxYears.slice().sort((a, b) => Number(b.year) - Number(a.year)).slice(0, 20);
-                        return (
+                      {taxRows.length > 0 && (
                           <>
                             <div className="overflow-x-auto">
                               <table className="kyp-dtab kyp-tax-table" data-testid="tax-year-table">
@@ -9559,14 +9539,10 @@ export default function RunDetail() {
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {orderedYears.map((year) => {
-                                    const complete = year.installment1 > 0 && year.installment2 > 0 && year.billed > 0;
-                                    const previousFull = completeTaxYears.find((candidate) => Number(candidate.year) < Number(year.year));
-                                    const change = complete && previousFull && previousFull.billed > 0
-                                      ? (year.billed - previousFull.billed) / previousFull.billed * 100
-                                      : null;
+                                  {taxRows.map((year) => {
+                                    const { complete, change } = year;
                                     const amountShown = complete ? year.billed : year.installment1 > 0 ? year.installment1 : year.billed;
-                                    const installmentText = complete
+                                    const installmentText = year.fromAssessor ? "Full-year total" : complete
                                       ? `${year.installment1.toLocaleString("en-US", { style: "currency", currency: "USD" })} + ${year.installment2.toLocaleString("en-US", { style: "currency", currency: "USD" })}`
                                       : year.installment1 > 0 ? "First installment only" : "Installment detail unavailable";
                                     return (
@@ -9577,14 +9553,14 @@ export default function RunDetail() {
                                         </td>
                                         <td>{installmentText}</td>
                                         <td className="hero">
-                                          {amountShown > 0 ? amountShown.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}
+                                          {amountShown > 0 || year.fromAssessor ? amountShown.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}
                                         </td>
                                         <td className="base">
                                           {change === null ? "—" : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`}
                                         </td>
                                         <td>
                                           <span className={`kyp-tax-year-status ${year.status}`}>
-                                            {year.status === "paid" ? "Paid" :
+                                            {year.fromAssessor ? (propertyTaxData.treasurerLookupStatus === "pending" ? "Checking" : "Not confirmed") : year.status === "paid" ? "Paid" :
                                               year.status === "partial" ? `${year.amountDue.toLocaleString("en-US", { style: "currency", currency: "USD" })} due` :
                                                 year.status === "unpaid" ? "Unpaid" : "Unknown"}
                                           </span>
@@ -9595,9 +9571,12 @@ export default function RunDetail() {
                                 </tbody>
                               </table>
                             </div>
+                            <p className="kyp-tax-muted" data-testid="tax-bill-source">
+                              {taxRows.some(year => year.fromAssessor) && <>Full-year totals are from the <a href="https://github.com/ccao-data/ptaxsim" target="_blank" rel="noopener noreferrer">Cook County Assessor's tax database</a>, published {new Date(`${propertyTaxData.assessorBills!.published}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Payment status comes only from the Treasurer. </>}
+                              {facts?.city !== "philadelphia" && <span data-testid="next-reassessment">Chicago is reassessed every three years. Next reassessment: {nextChicagoReassessment(propertyTaxData)}.</span>}
+                            </p>
                           </>
-                        );
-                      })()}
+                      )}
                       {propertyTaxData.treasurerBillUrl && (
                         <a href={propertyTaxData.treasurerBillUrl} target="_blank" rel="noopener noreferrer" className="tax-link mt-3 hover:opacity-80 transition-opacity" data-testid="link-treasurer-site">
                           <ExternalLink className="h-3.5 w-3.5" />
@@ -9744,7 +9723,7 @@ export default function RunDetail() {
                   </KypSubhead>
                   <div>
                   {propertyAppeals.length === 0 ? (
-                    <div className="kyp-tax-state" data-testid="appeal-history-empty">No appeal history on record for this PIN.</div>
+                    <div className="kyp-tax-state" data-testid="appeal-history-empty">{pinLookupData.appealHistory ? "No Board of Review appeal on record for this PIN since 2010." : "The county's appeal records did not answer, so any appeals on this parcel are not shown. Reload to try again."}</div>
                   ) : (
                     <>
                       <div className="overflow-x-auto">
@@ -9835,14 +9814,14 @@ export default function RunDetail() {
                       {coParcelTaxData.paymentStatus === "sold" && <p className="kyp-note kyp-tax-alert">A tax sale is reported on this related parcel. Confirm redemption status with the County Clerk.</p>}
                       {coParcelTaxData.paymentStatus === "unknown" && <p className="kyp-note">The Treasurer could not verify the related parcel's current status.</p>}
                       <ZeroTaxExemptionReview review={coParcelTaxData.zeroTaxReview} />
-                      {coParcelTaxData.taxYears?.length ? (
+                      {taxBillRows(coParcelTaxData).length ? (
                         <div className="overflow-x-auto">
                           <table className="kyp-dtab kyp-tax-table" data-testid="co-parcel-tax-years">
                             <thead><tr><th>Tax year</th><th>Installments</th><th>Billed</th><th>Status</th></tr></thead>
-                            <tbody>{coParcelTaxData.taxYears.slice().sort((a, b) => Number(b.year) - Number(a.year)).slice(0, 3).map((year) => {
-                              const complete = year.installment1 > 0 && year.installment2 > 0;
+                            <tbody>{taxBillRows(coParcelTaxData).map((year) => {
+                              const complete = year.complete;
                               const billed = complete ? year.billed : year.installment1 > 0 ? year.installment1 : year.billed;
-                              return <tr key={year.year} className={!complete ? "dim" : undefined}><td>{year.year}</td><td>{complete ? `${year.installment1.toLocaleString("en-US", { style: "currency", currency: "USD" })} + ${year.installment2.toLocaleString("en-US", { style: "currency", currency: "USD" })}` : year.installment1 > 0 ? "First installment only" : "Unavailable"}</td><td className="hero">{billed > 0 ? billed.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}</td><td><span className={`kyp-tax-year-status ${year.status}`}>{year.status === "paid" ? "Paid" : year.status === "partial" ? `${year.amountDue.toLocaleString("en-US", { style: "currency", currency: "USD" })} due` : year.status === "unpaid" ? "Unpaid" : "Unknown"}</span></td></tr>;
+                              return <tr key={year.year} className={!complete ? "dim" : undefined}><td>{year.year}</td><td>{year.fromAssessor ? "Full-year total" : complete ? `${year.installment1.toLocaleString("en-US", { style: "currency", currency: "USD" })} + ${year.installment2.toLocaleString("en-US", { style: "currency", currency: "USD" })}` : year.installment1 > 0 ? "First installment only" : "Unavailable"}</td><td className="hero">{billed > 0 || year.fromAssessor ? billed.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}</td><td><span className={`kyp-tax-year-status ${year.status}`}>{year.fromAssessor ? (coParcelTaxData.treasurerLookupStatus === "pending" ? "Checking" : "Not confirmed") : year.status === "paid" ? "Paid" : year.status === "partial" ? `${year.amountDue.toLocaleString("en-US", { style: "currency", currency: "USD" })} due` : year.status === "unpaid" ? "Unpaid" : "Unknown"}</span></td></tr>;
                             })}</tbody>
                           </table>
                         </div>

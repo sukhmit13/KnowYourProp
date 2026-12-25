@@ -1621,7 +1621,7 @@ export function usePropertyTax(pin: string | null | undefined, city?: string | n
       // The bill lookup keeps running on the server when one request fails, so ask again a few times.
       if (query.state.status === 'error') return query.state.errorUpdateCount <= 5 ? 15000 : false;
       if (!data) return false;
-      if (data.treasurerLookupStatus === 'pending' || data.buildingFactsPending) return 8000;
+      if (data.treasurerLookupStatus === 'pending' || data.buildingFactsPending) return 5000;
       if (data.treasurerLookupStatus === 'failed' || data.treasurerLookupStatus === 'ready') return false;
       if (data.isStale) return 15000;
       if (data.paymentStatus === null && city !== 'philadelphia') return 8000;
@@ -1724,6 +1724,8 @@ export function useLienSearch(pin: string | null | undefined, ownerName?: string
     refetchInterval: (query) => {
       const data = query.state.data;
       if (city === 'philadelphia') return false;
+      // Each check only reads what is saved, so a running lookup's results show within seconds.
+      if (data?.detailsPending || data?.ownerLiensPending) return 5000;
       return (data?.isStale || data?.ownerLienIsStale) ? 30000 : false;
     },
     queryFn: async () => {

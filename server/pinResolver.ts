@@ -978,13 +978,12 @@ export async function fetchAppealHistory(pin: string): Promise<AppealRecord[] | 
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     
-    const url = `${APPEAL_HISTORY_API_BASE}?pin=${cleanPin}&$order=tax_year DESC&$limit=20`;
+    const url = `${APPEAL_HISTORY_API_BASE}?pin=${cleanPin}&$order=tax_year DESC&$limit=1000`; // The whole history: 2010 on.
     console.log(`[APPEAL HISTORY API] Querying: ${url}`);
     
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    });
+    const ask = () => fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
+    // The county's server drops requests now and then: ask once more before giving up.
+    const response = await ask().then(first => first.ok ? first : ask(), ask);
     
     if (!response.ok) {
       console.error(`Appeal History API error: ${response.status}`);

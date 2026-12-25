@@ -414,7 +414,16 @@ export interface TaxYearEntry {
   markedDelinquent?: boolean;
 }
 
+/** Full-year billed amounts published by the Cook County Assessor. Says nothing about payment. */
+export interface AssessorBills {
+  years: Array<{ year: number; billed: number }>;
+  source: string;
+  published: string;
+  url: string;
+}
+
 export interface PropertyTaxResult {
+  assessorBills?: AssessorBills | null;
   zeroTaxReview?: ZeroTaxReview;
   /** Bill-job state is distinct from successful delivery of Assessor fields. */
   treasurerLookupStatus?: 'pending' | 'ready' | 'failed';
@@ -489,6 +498,8 @@ export interface LienResult {
   isStale: boolean;
   detailsPending?: boolean;
   detailsUnavailable?: boolean;
+  /** The owner-name lien search is running now. */
+  ownerLiensPending?: boolean;
   scrapedAt: string | null;
   fetchedAt: string;
   recorderUrl: string;

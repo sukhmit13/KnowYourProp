@@ -2305,3 +2305,8 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 /* Market status under the report address: a state, so indigo or slate, never a verdict. */
 .kyp-market{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:13px;color:var(--kyp-ink2)}
 .kyp-market a{color:var(--kyp-indigo);font-weight:600;text-decoration:none}
+
+/* Property taxes: a long value takes its own line instead of a one-letter-wide column. */
+.kyp-tax .kyp-tax-facts>div{flex-wrap:wrap;align-content:flex-start}
+.kyp-tax .kyp-tax-muted{font-size:12px;line-height:1.55;margin-top:10px}
+@media (max-width:640px){.kyp-tax .kyp-tax-facts{grid-template-columns:1fr}}

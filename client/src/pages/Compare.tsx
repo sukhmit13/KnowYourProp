@@ -1588,7 +1588,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No appeal history</p>
+                  <p className="text-xs text-muted-foreground">{pinLookupData?.appealHistory ? "No Board of Review appeals since 2010" : "Appeal records unavailable"}</p>
                 )}
               </div>
             )}

@@ -32,6 +32,26 @@ export async function loadRecorderResults(page, { url, pin, ownerName }) {
   return ownerName ? validateRecorderNamePage(input) : validateRecorderSearchPage(input);
 }
 
+/**
+ * The "View" link in the row for one document number. The page is searched once, in the
+ * browser, for a cell holding exactly that number. Reading the rows one at a time cost a
+ * round trip per row, and a partial match could open another document.
+ */
+export async function findDocumentLink(page, documentNumber) {
+  const wanted = String(documentNumber || "").trim();
+  if (!wanted) return null;
+  const handle = await page.evaluateHandle(number => {
+    for (const row of document.querySelectorAll("table tr")) {
+      if (Array.from(row.querySelectorAll("td")).some(cell => (cell.innerText || "").trim() === number)) {
+        const link = row.querySelector("a");
+        if (link) return link;
+      }
+    }
+    return null;
+  }, wanted);
+  return handle.asElement();
+}
+
 async function connector() {
   const { ReplitConnectors } = await import("@replit/connectors-sdk");
   return new ReplitConnectors();

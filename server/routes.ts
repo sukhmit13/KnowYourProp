@@ -720,6 +720,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
           const annual = Number(taxData.totalAnnualTaxAmount);
           extraLines.push(`  Annual Tax Amount: $${annual.toLocaleString()} ($${Math.round(annual / 12).toLocaleString()}/month)`);
         }
+        if (!taxData.taxYears?.length && taxData.assessorBills?.years.length) {
+          extraLines.push(`  Full-year bills from the Cook County Assessor's tax database (payment not confirmed by the Treasurer): ${taxData.assessorBills.years.slice(0, 3).map((y: any) => `${y.year}: $${Number(y.billed).toLocaleString()}`).join(', ')}`);
+        }
         if (taxData.paymentStatus) extraLines.push(`  Payment Status: ${taxData.paymentStatus === 'due' ? 'balance due, not marked delinquent' : taxData.paymentStatus}`);
         if (taxData.taxYears?.length) {
           const recent = taxData.taxYears.slice(0, 3);

@@ -11,7 +11,8 @@ import { createRecorderJobBudget } from './recorderJobBudget';
 import { observeRetrievalEvents } from './retrievalHealth';
 import { resetFailedRecorderCaches, RECORDER_ACCESS_REPAIR_BEFORE } from './recorderCacheRepair';
 import { lienPastTimeLimit } from '@shared/lienAge';
-import { createRecorderProgressReader, settleRecorderCheckpoint } from './recorderProgress';
+import { createRecorderProgressReader, settleRecorderCheckpoint, settleRecorderDocuments } from './recorderProgress';
+import { LookupBusy, lookupState, startLookup } from './countyLookups';
 
 const CACHE_DURATION_DAYS = 30;
 const recorderJobs = createRecorderJobBudget();
@@ -635,9 +636,12 @@ export async function searchOwnerLiensOnly(pin: string, ownerName: string): Prom
   };
 }
 
-// Track in-progress background scrapes
-const backgroundScrapes = new Set<string>();
-const backgroundOwnerScrapes = new Set<string>();
+// Lookups are tracked in the database (countyLookups.ts), so every server sees the same
+// one and a lookup whose server stopped is started again instead of staying "pending".
+const titleLookup = (pin: string) => `title:${pin}`;
+const ownerLookup = (pin: string, ownerName: string) => `owner:${pin}:${ownerName.trim().toUpperCase()}`;
+/** Two quick second chances for a passing fault, then an hour's rest: each try can cost money. */
+const RECORDER_RETRIES = { quickRetries: 2 };
 
 const OWNER_CACHE_DURATION_DAYS = 30;
 
@@ -648,7 +652,7 @@ function isOwnerLienCacheStale(cachedData: any): boolean {
   return scraped < staleAfter;
 }
 
-function attachOwnerLiens(result: LienResult, cachedData: any): LienResult {
+function attachOwnerLiens(result: LienResult, cachedData: any, running: boolean, ownerRunning = false): LienResult {
   const ownerLiens = (cachedData?.ownerLiensJson as LienDocument[]) || [];
   const ownerLienScrapedAt = cachedData?.ownerLienScrapedAt
     ? new Date(cachedData.ownerLienScrapedAt).toISOString()
@@ -657,8 +661,9 @@ function attachOwnerLiens(result: LienResult, cachedData: any): LienResult {
   const legalDescriptionPins = (cachedData?.legalDescriptionPinsJson as Array<{ pin: string; address: string }>) || result.legalDescriptionPins || [];
   return {
     ...result,
-    detailsPending: result.detailsPending || backgroundScrapes.has(result.pin),
-    isStale: result.isStale || backgroundScrapes.has(result.pin),
+    detailsPending: running,
+    isStale: result.isStale || running,
+    ownerLiensPending: running || ownerRunning,
     ownerName: cachedData?.ownerName || null,
     ownerLiens,
     ownerLienScrapedAt,
@@ -669,13 +674,33 @@ function attachOwnerLiens(result: LienResult, cachedData: any): LienResult {
   };
 }
 
-const failedSearchUntil = new Map<string, number>();
-async function retryableRecorderSearch(pin: string, force = false) {
-  if (!force && (failedSearchUntil.get(pin) || 0) > Date.now()) return null;
-  const result = await runScraper(pin);
-  if (result) failedSearchUntil.delete(pin);
-  else failedSearchUntil.set(pin, Date.now() + 60000);
-  return result;
+async function recorderScrape(pin: string): Promise<RecorderScrape> {
+  if (recorderJobs.isFull(`pin:${pin}`)) throw new LookupBusy("Other Recorder lookups are running");
+  const scraped = await runScraper(pin);
+  if (!scraped) throw new Error("The Recorder did not return a verified result");
+  // An empty search is never saved, so it rests like a failure instead of repeating on every check.
+  if (!scraped.documents.length) throw new Error("The Recorder listed no documents for this parcel");
+  return scraped;
+}
+
+/**
+ * Looks up the parcel's recorded documents, then its owner's liens. The two are separate
+ * lookups so the debt timeline can start as soon as the parcel's own records are in.
+ */
+async function startTitleSearch(pin: string, cachedData: any, saleHistoryName: string | null, forceRefresh: boolean): Promise<void> {
+  const { started } = await startLookup(titleLookup(pin), async () => {
+    const scraped = await recorderScrape(pin);
+    // A usable earlier record keeps its owner's name; a new one falls back to the sale history.
+    const owner = scraped.ownerName || (hasUsableRecorderCache(cachedData) && !forceRefresh
+      ? cachedData?.ownerName || saleHistoryName
+      : extractOwnerFromDocs(scraped.documents) || saleHistoryName || cachedData?.ownerName) || null;
+    await updateLienCache(pin, scraped.documents, scraped.scrapedAt,
+      owner ? ownerSearchCacheUpdate(owner, cachedData, null) : undefined,
+      scraped.legalDescriptionPins, { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee });
+    console.log(`[lienSearch] Recorder lookup complete for ${pin}: ${scraped.documents.length} docs`);
+    if (owner) await maybeRunOwnerLienSearch(pin, owner, cachedData, forceRefresh);
+  });
+  if (started) console.log(`[lienSearch] Recorder lookup started for ${pin}`);
 }
 
 export async function getLienData(pin: string, options: { forceRefresh?: boolean; ownerName?: string | null; cacheOnly?: boolean } = {}): Promise<LienResult> {
@@ -683,203 +708,58 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
   const { forceRefresh = false, ownerName } = options;
   if (!options.cacheOnly) await resetFailedRecorderCaches();
 
-  const cached = await db.select().from(lienCache).where(eq(lienCache.pin, normalizedPin)).limit(1);
-  const cachedData = cached[0];
+  // Read the lookup's state before its saved result: one that ends in between is still
+  // seen as running and the page asks once more.
+  const state = await lookupState(titleLookup(normalizedPin), RECORDER_RETRIES);
+  let running = state === 'running';
+  const [cachedData] = await db.select().from(lienCache).where(eq(lienCache.pin, normalizedPin)).limit(1) as any[];
   const hasCache = hasUsableRecorderCache(cachedData);
-  const isStaleCache = isCacheStale(cachedData);
+  const docs = (cachedData?.documentsJson as LienDocument[]) || [];
+  const isStaleCache = !hasCache || isCacheStale(cachedData);
+
   // Public shared reports may read saved evidence, but must never start paid work.
-  if (options.cacheOnly) {
-    const docs = (cachedData?.documentsJson as LienDocument[]) || [];
-    return attachOwnerLiens(deriveResult(normalizedPin, docs,
-      hasCache ? cachedData.scrapedAt!.toISOString() : null, isStaleCache || !hasCache),
-    cachedData);
+  if (!options.cacheOnly && !running && (forceRefresh || (state !== 'failed' && (isStaleCache || needsBackfill(cachedData, docs))))) {
+    await startTitleSearch(normalizedPin, cachedData, ownerName || null, forceRefresh);
+    running = true; // Started here, or by another server a moment earlier.
   }
 
-  // -- PROPERTY DOCUMENTS SECTION --
+  // Details still marked pending after their lookup ended were never read. Say so instead of waiting for them.
+  const shown = running ? docs : settleRecorderDocuments(docs);
+  const baseResult = deriveResult(normalizedPin, shown, hasCache ? cachedData.scrapedAt.toISOString() : null, isStaleCache);
+  if (options.cacheOnly) return attachOwnerLiens(baseResult, cachedData, running);
 
-  // Background scrape: stale cache + not forceRefresh + not already in progress
-  const shouldBackground = hasCache && isStaleCache && !forceRefresh && !backgroundScrapes.has(normalizedPin);
-  if (shouldBackground) {
-    backgroundScrapes.add(normalizedPin);
-    console.log(`[lienSearch] Returning stale cache for ${normalizedPin}, background scrape starting`);
-    // Capture the sale-history name passed in so the background closure can use it
-    const saleHistoryName = ownerName || null;
-    setImmediate(async () => {
-      try {
-        const scraped = await retryableRecorderSearch(normalizedPin);
-        if (scraped) {
-          // Priority: recorder advanced search name > cached name > sale history fallback
-          const freshOwnerName = scraped.ownerName || cachedData?.ownerName || saleHistoryName || null;
-          const ownerNameChanged = freshOwnerName && freshOwnerName !== cachedData?.ownerName;
-          // Update documents; include owner name if we got a better one from the recorder
-          const deedParties1 = { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee };
-          await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt,
-            freshOwnerName ? { ownerName: freshOwnerName, ownerLiens: ownerNameChanged ? [] : (cachedData?.ownerLiensJson as LienDocument[]) || [], ownerLienScrapedAt: !ownerNameChanged && cachedData?.ownerLienScrapedAt ? cachedData.ownerLienScrapedAt.toISOString() : null } : undefined,
-            scraped.legalDescriptionPins, deedParties1
-          );
-          console.log(`[lienSearch] Background scrape complete for ${normalizedPin}: ${scraped.documents.length} docs, ownerName: ${freshOwnerName || 'none'}`);
-          // If owner name improved (recorder gave us better data), re-run owner lien search
-          if (ownerNameChanged && freshOwnerName) {
-            console.log(`[lienSearch] Owner name updated to "${freshOwnerName}", triggering fresh owner lien search`);
-            const ownerScraped = await runOwnerLienScraper(freshOwnerName);
-            if (ownerScraped) {
-              await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt, {
-                ownerName: freshOwnerName,
-                ownerLiens: ownerScraped.ownerLiens,
-                ownerLienScrapedAt: ownerScraped.scrapedAt,
-              }, scraped.legalDescriptionPins, deedParties1);
-            }
-          }
-        }
-      } catch (e) {
-        console.error(`[lienSearch] Background scrape failed for ${normalizedPin}:`, e);
-      } finally {
-        backgroundScrapes.delete(normalizedPin);
-      }
-    });
-
-    const docs = (cachedData.documentsJson as LienDocument[]) || [];
-    const baseResult = deriveResult(normalizedPin, docs, cachedData.scrapedAt ? cachedData.scrapedAt.toISOString() : null, true);
-    // Use previously-stored recorder name if available; fall back to sale history name passed in
-    const effectiveOwnerName = cachedData?.ownerName || ownerName || null;
-    maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerName, cachedData, forceRefresh);
-    return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerName });
-  }
-
-  // Fresh cache and not forcing refresh → return immediately
-  if (hasCache && !isStaleCache && !forceRefresh) {
-    const docs = (cachedData.documentsJson as LienDocument[]) || [];
-
-    // Trigger a silent background re-scrape if:
-    // 1. Cached docs are missing viewLinks (added after initial release), OR
-    // 2. Legal description PINs are missing (newly added feature) and there are deed documents, OR
-    // 3. Deed grantor/grantee are missing (added after initial release) and there are deed documents
-    const missingViewLinks = docs.length > 0 && docs.some(d => d.documentNumber && !d.viewLink);
-    const missingLegalPins = !cachedData.legalDescriptionPinsJson && docs.some(d => d.category === 'deed');
-    const missingDeedParties = !cachedData.deedGrantor && !cachedData.deedGrantee && docs.some(d => d.category === 'deed');
-    // Also re-scrape if any mortgage is missing lender name or amount (populated by detail-page navigation)
-    const missingMortgageDetail = docs.some(d => d.category === 'mortgage' && d.documentNumber && !d.grantee && !d.amount);
-    const legacyDetails = docs.some(doc => ["deed", "release", "mortgage"].includes(doc.category) && !doc.detailStatus);
-    if (legacyDetails && (missingViewLinks || missingLegalPins || missingDeedParties || missingMortgageDetail) && !backgroundScrapes.has(normalizedPin)) {
-      backgroundScrapes.add(normalizedPin);
-      const missingReason = missingViewLinks ? 'viewLinks' : missingLegalPins ? 'legalDescPins' : missingDeedParties ? 'deedParties' : 'mortgageDetail';
-      console.log(`[lienSearch] Cache missing ${missingReason} for ${normalizedPin}, background re-scrape triggered`);
-      const saleHistoryName = ownerName || null;
-      setImmediate(async () => {
-        try {
-          const scraped = await retryableRecorderSearch(normalizedPin);
-          if (scraped) {
-            const freshOwnerName = scraped.ownerName || cachedData?.ownerName || saleHistoryName || null;
-            await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt,
-              freshOwnerName ? ownerSearchCacheUpdate(freshOwnerName, cachedData, null) : undefined,
-              scraped.legalDescriptionPins, { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee }
-            );
-            console.log(`[lienSearch] viewLink backfill complete for ${normalizedPin}: ${scraped.documents.length} docs`);
-          }
-        } catch (e) {
-          console.error(`[lienSearch] viewLink backfill failed for ${normalizedPin}:`, e);
-        } finally {
-          backgroundScrapes.delete(normalizedPin);
-        }
-      });
-    }
-
-    const baseResult = deriveResult(normalizedPin, docs, cachedData.scrapedAt ? cachedData.scrapedAt.toISOString() : null, false);
-    // Use previously-stored recorder name if available; fall back to sale history name passed in
-    const effectiveOwnerName = cachedData?.ownerName || ownerName || null;
-    maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerName, cachedData, forceRefresh);
-    return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerName });
-  }
-
-  // A fresh lookup runs outside the HTTP request; polling reads saved checkpoints.
-  if (!backgroundScrapes.has(normalizedPin)) {
-    backgroundScrapes.add(normalizedPin);
-    setImmediate(async () => {
-    try {
-      // Run property scrape first to extract owner name from recorder docs
-      const scraped = await retryableRecorderSearch(normalizedPin, forceRefresh);
-
-      if (scraped && (!hasCache || scraped.documents.length > 0)) {
-        // Priority order: 1) deed detail page grantee (from recorder), 2) fallback from sale history
-        const effectiveOwnerName = scraped.ownerName || extractOwnerFromDocs(scraped.documents) || ownerName || cachedData?.ownerName || null;
-        if (effectiveOwnerName) {
-          console.log(`[lienSearch] Owner name resolved for ${normalizedPin}: "${effectiveOwnerName}" (from ${scraped.ownerName ? 'recorder advanced search' : 'sale history fallback'})`);
-        }
-
-        // Run owner lien scrape with the resolved name
-        const ownerScraped = effectiveOwnerName && !backgroundOwnerScrapes.has(normalizedPin)
-          ? await runOwnerLienScraper(effectiveOwnerName)
-          : null;
-
-        const deedPartiesFresh = { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee };
-        const ownerUpdate = effectiveOwnerName ? ownerSearchCacheUpdate(effectiveOwnerName, cachedData, ownerScraped) : undefined;
-        if (ownerScraped && effectiveOwnerName) {
-          await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt, {
-            ownerName: effectiveOwnerName,
-            ownerLiens: ownerScraped.ownerLiens,
-            ownerLienScrapedAt: ownerScraped.scrapedAt,
-          }, scraped.legalDescriptionPins, deedPartiesFresh);
-        } else {
-          await updateLienCache(normalizedPin, scraped.documents, scraped.scrapedAt,
-            ownerUpdate,
-            scraped.legalDescriptionPins, deedPartiesFresh
-          );
-        }
-
-        const baseResult = deriveResult(normalizedPin, scraped.documents, scraped.scrapedAt, false, scraped.legalDescriptionPins);
-        const freshCachedData = {
-          ownerName: effectiveOwnerName,
-          ownerLiensJson: ownerUpdate?.ownerLiens || null,
-          ownerLienScrapedAt: ownerUpdate?.ownerLienScrapedAt ? new Date(ownerUpdate.ownerLienScrapedAt) : null,
-          legalDescriptionPinsJson: scraped.legalDescriptionPins,
-          deedGrantor: scraped.deedGrantor,
-          deedGrantee: scraped.deedGrantee,
-        };
-        return attachOwnerLiens(baseResult, freshCachedData);
-      }
-    } catch (error) {
-      console.error(`[lienSearch] Background Recorder lookup failed for ${normalizedPin}:`, error);
-    } finally {
-      backgroundScrapes.delete(normalizedPin);
-    }
-    });
-  }
-
-  // Scrape failed or already in progress — return empty/stale
-  const existingDocs = (cachedData?.documentsJson as LienDocument[]) || [];
-  const effectiveOwnerNameFallback = extractOwnerFromDocs(existingDocs) || ownerName || null;
-  const baseResult = deriveResult(normalizedPin, existingDocs, hasCache ? cachedData.scrapedAt!.toISOString() : null, true);
-  maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerNameFallback, cachedData, forceRefresh);
-  return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerNameFallback ?? cachedData?.ownerName ?? null });
+  const effectiveOwnerName = cachedData?.ownerName || (hasCache ? null : extractOwnerFromDocs(docs)) || ownerName || null;
+  const ownerRunning = !running && !!effectiveOwnerName
+    && await maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerName, cachedData, false);
+  return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerName }, running, ownerRunning);
 }
 
-// Trigger owner lien search in background if stale or new owner name provided
-function maybeRunOwnerLienSearch(
-  normalizedPin: string,
-  ownerName: string | null | undefined,
-  cachedData: any,
-  forceRefresh: boolean
-): void {
-  if (!ownerName || backgroundScrapes.has(normalizedPin)) return;
-  const ownerChanged = cachedData?.ownerName !== ownerName;
-  const ownerStale = isOwnerLienCacheStale(cachedData);
-  // Also re-scrape if cached owner liens are missing viewLinks (added after initial release)
-  const cachedOwnerLiens = (cachedData?.ownerLiensJson as LienDocument[]) || [];
-  const ownerLiensMissingViewLinks = cachedOwnerLiens.length > 0 && cachedOwnerLiens.some(d => d.documentNumber && !d.viewLink);
-  if ((!ownerStale && !ownerChanged && !forceRefresh && !ownerLiensMissingViewLinks) || backgroundOwnerScrapes.has(normalizedPin)) return;
+/** Records saved before detail pages were read are looked up once more. */
+function needsBackfill(cachedData: any, docs: LienDocument[]): boolean {
+  if (!docs.some(doc => ["deed", "release", "mortgage"].includes(doc.category) && !doc.detailStatus)) return false;
+  const hasDeed = docs.some(doc => doc.category === 'deed');
+  return docs.some(doc => doc.documentNumber && !doc.viewLink)
+    || (hasDeed && !cachedData.legalDescriptionPinsJson)
+    || (hasDeed && !cachedData.deedGrantor && !cachedData.deedGrantee)
+    || docs.some(doc => doc.category === 'mortgage' && doc.documentNumber && !doc.grantee && !doc.amount);
+}
 
-  backgroundOwnerScrapes.add(normalizedPin);
-  setImmediate(async () => {
-    try {
-      const ownerScraped = await runOwnerLienScraper(ownerName);
-      if (ownerScraped) {
-        await updateOwnerLienCache(normalizedPin, ownerName, ownerScraped.ownerLiens, ownerScraped.scrapedAt);
-        console.log(`[lienSearch] Owner lien search complete for ${ownerName}: ${ownerScraped.ownerLiens.length} liens`);
-      }
-    } catch (e) {
-      console.error(`[lienSearch] Owner lien search failed for ${ownerName}:`, e);
-    } finally {
-      backgroundOwnerScrapes.delete(normalizedPin);
-    }
+/** Starts the owner-name lien search when it is due. Says whether one is running. */
+async function maybeRunOwnerLienSearch(pin: string, ownerName: string, cachedData: any, forceRefresh: boolean): Promise<boolean> {
+  const id = ownerLookup(pin, ownerName);
+  const state = await lookupState(id, RECORDER_RETRIES);
+  if (state === 'running') return true;
+  const ownerLiens = (cachedData?.ownerLiensJson as LienDocument[]) || [];
+  // Liens saved before direct links were collected are looked up once more.
+  const due = isOwnerLienCacheStale(cachedData) || cachedData?.ownerName !== ownerName
+    || ownerLiens.some(doc => doc.documentNumber && !doc.viewLink);
+  if (!forceRefresh && (!due || state === 'failed')) return false;
+  await startLookup(id, async () => {
+    if (recorderJobs.isFull(`name:${ownerName.trim().toUpperCase()}`)) throw new LookupBusy("Other Recorder lookups are running");
+    const found = await runOwnerLienScraper(ownerName);
+    if (!found) throw new Error("The Recorder name search did not return a verified result");
+    await updateOwnerLienCache(pin, ownerName, found.ownerLiens, found.scrapedAt);
+    console.log(`[lienSearch] Owner lien search complete for ${pin}: ${found.ownerLiens.length} liens`);
   });
+  return true;
 }

@@ -3,14 +3,14 @@ import test, { after } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import { db, pool } from "./db";
 import { propertyTaxCache } from "@shared/schema";
-import { lookupState, startLookup } from "./treasurerJobs";
+import { lookupState, startLookup } from "./countyLookups";
 import { getPropertyTax, saveTreasurerBill } from "./propertyTax";
 
 // Needs a real database, because the database is what several servers share.
 const skip = !process.env.DATABASE_URL?.includes("127.0.0.1");
 const pins = ["99000000000001", "99000000000002", "99000000000003", "99000000000004"];
 const clean = async () => { for (const pin of pins) {
-  await db.execute(sql`DELETE FROM treasurer_lookups WHERE pin = ${pin}`).catch(() => {});
+  await db.execute(sql`DELETE FROM county_lookups WHERE pin = ${pin}`).catch(() => {});
   await db.delete(propertyTaxCache).where(eq(propertyTaxCache.pin, pin));
 } };
 after(async () => { if (!skip) await clean(); await pool.end(); });
@@ -36,7 +36,7 @@ test("a failure is shared, and a retry can start", { skip }, async () => {
 });
 
 test("a lookup whose server stopped is picked up again, but not forever", { skip }, async () => {
-  const abandon = () => db.execute(sql`UPDATE treasurer_lookups SET heartbeat_at = now() - interval '2 minutes' WHERE pin = ${pins[2]}`);
+  const abandon = () => db.execute(sql`UPDATE county_lookups SET heartbeat_at = now() - interval '2 minutes' WHERE pin = ${pins[2]}`);
   const never = () => new Promise<void>(() => {});
   assert.equal((await startLookup(pins[2], never)).started, true);
   await abandon();
@@ -77,7 +77,7 @@ test("a page keeps checking while another server retrieves the bill, then shows 
   assert.equal((await getPropertyTax(pin, { forceRefresh: true })).treasurerLookupStatus, "pending");
   assert.equal(refreshed.treasurerLookupStatus, "pending");
   assert.ok(Date.now() - pressed < 20_000, "refresh answers inside the page's 25-second limit instead of waiting for the bill");
-  const owners: any = await db.execute(sql`SELECT lost FROM treasurer_lookups WHERE pin = ${pin}`);
+  const owners: any = await db.execute(sql`SELECT lost FROM county_lookups WHERE pin = ${pin}`);
   assert.equal(owners.rows[0].lost, 0, "refresh joined the running lookup instead of starting another");
   release();
   await other.finished;

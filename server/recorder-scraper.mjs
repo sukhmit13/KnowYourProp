@@ -5,7 +5,7 @@
 // Uses ResultByPin directly; blocked or redirected pages are search failures.
 // Table columns: [0: empty, 1: "View" link, 2: Doc Number, 3: Doc Recorded, 4: Doc Executed, 5: Doc Type]
 
-import { openRecorderBrowser, loadRecorderResults } from './recorderBrowser.mjs';
+import { openRecorderBrowser, loadRecorderResults, findDocumentLink } from './recorderBrowser.mjs';
 import { runRecorderDetailQueue } from './recorderDetailQueue.mjs';
 import { emitRetrievalAttempt } from './retrievalAttempt.mjs';
 
@@ -485,28 +485,19 @@ try {
   // from the CCRD search results page — direct tab navigation always fails with 404.
   async function navigateToDoc(doc, page) {
     try {
-      // Find the row containing this document number and click its first link (View)
-      const rows = page.locator('table tr');
-      const rowCount = await rows.count();
-      for (let r = 1; r < rowCount; r++) {
-        const row = rows.nth(r);
-        const rowText = await row.innerText().catch(() => '');
-        if (rowText.includes(doc.documentNumber)) {
-          const link = row.locator('a').first();
-          if (await link.count() > 0) {
-            await Promise.all([
-              page.waitForURL(url => /\/Document\/Detail/i.test(url.pathname), { waitUntil: 'domcontentloaded', timeout: 20000 }),
-              link.click({ timeout: 20000, noWaitAfter: true }),
-            ]);
-            const heading = await page.locator('h1, h2').first().innerText().catch(() => '');
-            if (/error|not found|resource cannot/i.test(heading)) {
-              process.stderr.write(`[recorder] Detail page error for ${doc.documentNumber}: ${heading}\n`);
-              return false;
-            }
-            return true;
-          }
-          break;
+      const link = await findDocumentLink(page, doc.documentNumber);
+      if (link) {
+        await Promise.all([
+          page.waitForURL(url => /\/Document\/Detail/i.test(url.pathname), { waitUntil: 'domcontentloaded', timeout: 20000 }),
+          link.click({ timeout: 20000, noWaitAfter: true }),
+        ]);
+        // Read once: waiting for a heading that is not there would cost 30 seconds.
+        const heading = await page.evaluate(() => document.querySelector('h1, h2')?.innerText || '').catch(() => '');
+        if (/error|not found|resource cannot/i.test(heading)) {
+          process.stderr.write(`[recorder] Detail page error for ${doc.documentNumber}: ${heading}\n`);
+          return false;
         }
+        return true;
       }
       process.stderr.write(`[recorder] Could not find row for doc ${doc.documentNumber}\n`);
       return false;

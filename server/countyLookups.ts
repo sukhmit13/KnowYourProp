@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { db } from "./db";
 
 /**
- * One Treasurer lookup per property, tracked in the database.
+ * One lookup per county office and property, tracked in the database. Tax bills use the
+ * bare PIN as the id; the Recorder uses "title:PIN" and "owner:PIN".
  *
  * The site can run as several servers, and any of them can be shut down while a
  * lookup is running. Kept in one server's memory, a lookup was invisible to the
@@ -21,22 +22,27 @@ export type LookupState = "running" | "failed" | "idle";
 
 let tableReady: Promise<unknown> | null = null;
 function ensureTable() {
-  tableReady ??= db.execute(sql`CREATE TABLE IF NOT EXISTS treasurer_lookups (
+  tableReady ??= db.execute(sql`CREATE TABLE IF NOT EXISTS county_lookups (
     pin text PRIMARY KEY, owner text, started_at timestamptz NOT NULL DEFAULT now(),
-    heartbeat_at timestamptz NOT NULL DEFAULT now(), failed_at timestamptz, lost int NOT NULL DEFAULT 0)`)
+    heartbeat_at timestamptz NOT NULL DEFAULT now(), failed_at timestamptz, lost int NOT NULL DEFAULT 0,
+    failures int NOT NULL DEFAULT 0)`)
     // Two servers creating the table at once: the loser finds it on its next try.
-    .catch(() => db.execute(sql`SELECT 1 FROM treasurer_lookups LIMIT 1`))
+    .catch(() => db.execute(sql`SELECT 1 FROM county_lookups LIMIT 1`))
     .catch(error => { tableReady = null; throw error; });
   return tableReady;
 }
 
-export async function lookupState(pin: string): Promise<LookupState> {
+/** Thrown by a lookup that could not begin because others hold every place. It is not counted as a failure. */
+export class LookupBusy extends Error {}
+
+/** A failed lookup rests an hour. `quickRetries` allows that many second chances a minute later first. */
+export async function lookupState(pin: string, { quickRetries = 0 } = {}): Promise<LookupState> {
   await ensureTable();
   const result: any = await db.execute(sql`SELECT
     owner IS NOT NULL AND heartbeat_at > now() - make_interval(secs => ${LOST_SECONDS}) AS running,
-    (failed_at IS NOT NULL AND failed_at > now() - make_interval(mins => ${RETRY_AFTER_MINUTES}))
+    (failed_at IS NOT NULL AND failed_at > now() - make_interval(mins => CASE WHEN failures <= ${quickRetries} THEN 1 ELSE ${RETRY_AFTER_MINUTES} END))
       OR (owner IS NOT NULL AND lost >= ${MAX_LOST} AND heartbeat_at > now() - make_interval(mins => ${RETRY_AFTER_MINUTES})) AS failed
-    FROM treasurer_lookups WHERE pin = ${pin}`);
+    FROM county_lookups WHERE pin = ${pin}`);
   const row = result.rows?.[0];
   return row?.running ? "running" : row?.failed ? "failed" : "idle";
 }
@@ -49,29 +55,32 @@ export async function lookupState(pin: string): Promise<LookupState> {
 export async function startLookup(pin: string, work: () => Promise<void>): Promise<{ started: boolean; finished: Promise<void> }> {
   await ensureTable();
   const owner = randomUUID();
-  const claimed: any = await db.execute(sql`INSERT INTO treasurer_lookups (pin, owner) VALUES (${pin}, ${owner})
+  const claimed: any = await db.execute(sql`INSERT INTO county_lookups (pin, owner) VALUES (${pin}, ${owner})
     ON CONFLICT (pin) DO UPDATE SET owner = EXCLUDED.owner, started_at = now(), heartbeat_at = now(), failed_at = NULL,
-      lost = CASE WHEN treasurer_lookups.owner IS NOT NULL
-        AND treasurer_lookups.heartbeat_at > now() - make_interval(mins => ${RETRY_AFTER_MINUTES}) THEN treasurer_lookups.lost + 1 ELSE 0 END
-    WHERE treasurer_lookups.owner IS NULL
-      OR treasurer_lookups.heartbeat_at <= now() - make_interval(secs => ${LOST_SECONDS})
+      lost = CASE WHEN county_lookups.owner IS NOT NULL
+        AND county_lookups.heartbeat_at > now() - make_interval(mins => ${RETRY_AFTER_MINUTES}) THEN county_lookups.lost + 1 ELSE 0 END
+    WHERE county_lookups.owner IS NULL
+      OR county_lookups.heartbeat_at <= now() - make_interval(secs => ${LOST_SECONDS})
     RETURNING pin`);
   if (!claimed.rows?.length) return { started: false, finished: Promise.resolve() };
 
   const heartbeat = setInterval(() => {
-    db.execute(sql`UPDATE treasurer_lookups SET heartbeat_at = now() WHERE pin = ${pin} AND owner = ${owner}`).catch(() => {});
+    db.execute(sql`UPDATE county_lookups SET heartbeat_at = now() WHERE pin = ${pin} AND owner = ${owner}`).catch(() => {});
   }, HEARTBEAT_MS);
   heartbeat.unref();
   const finished = (async () => {
     let failed = false;
+    let busy = false;
     try { await work(); }
     catch (error) {
       failed = true;
-      console.error(`[TREASURER] Lookup failed for ${pin}:`, (error as Error).message);
+      busy = error instanceof LookupBusy;
+      console.error(`[COUNTY LOOKUP] Failed for ${pin}:`, (error as Error).message);
     } finally { clearInterval(heartbeat); }
-    await db.execute(sql`UPDATE treasurer_lookups SET owner = NULL, lost = 0, failed_at = ${failed ? sql`now()` : sql`NULL`}
+    await db.execute(sql`UPDATE county_lookups SET owner = NULL, lost = 0, failed_at = ${failed ? sql`now()` : sql`NULL`},
+        failures = ${!failed ? sql`0` : busy ? sql`failures` : sql`failures + 1`}
       WHERE pin = ${pin} AND owner = ${owner}`)
-      .catch(error => console.error(`[TREASURER] Could not record the result for ${pin}:`, error.message));
+      .catch(error => console.error(`[COUNTY LOOKUP] Could not record the result for ${pin}:`, error.message));
   })();
   return { started: true, finished };
 }

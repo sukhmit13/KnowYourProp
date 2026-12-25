@@ -298,7 +298,7 @@ function displayPdfMatchesDoc(pdfUrl: string, docNumber: string): boolean {
 
 const DOWNLOAD_CONCURRENCY = 4; // parallel recorder pages (mirrors the scraper's small tab cap)
 
-export async function downloadParcelDocs(pin: string, docNumbers: Set<string>): Promise<Map<string, Buffer>> {
+export async function downloadParcelDocs(pin: string, docNumbers: Set<string>, onDocument?: (docNumber: string, bytes: Buffer) => void): Promise<Map<string, Buffer>> {
   if (!docNumbers.size) return new Map();
   const { chromium } = await import("playwright");
   const out = new Map<string, Buffer>();
@@ -350,7 +350,7 @@ export async function downloadParcelDocs(pin: string, docNumbers: Set<string>): 
             }
             else {
               const bytes = await fetchRecorderPdf(page, pdfUrl);
-              if (bytes.length > 500) out.set(docNumber, bytes);
+              if (bytes.length > 500) { out.set(docNumber, bytes); onDocument?.(docNumber, bytes); }
               else console.warn(`[docIngest] ${docNumber}: DisplayPdf returned ${bytes.length} bytes — skipped`);
             }
             // Return to the results list for the next click-through
@@ -377,6 +377,18 @@ export async function downloadParcelDocs(pin: string, docNumbers: Set<string>): 
     await session.close();
   }
   return out;
+}
+
+/** Runs at most `limit` jobs at a time, in the order they were added. */
+export function createLimiter(limit: number) {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (running >= limit) await new Promise<void>(resolve => waiting.push(resolve));
+    else running++;
+    // A finished job hands its place straight to the next one in line.
+    try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else running--; }
+  };
 }
 
 export interface IngestParcelOpts {
@@ -420,8 +432,9 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   // The user needs historical claim identities as well as current debt.
   // This demand-driven exception reads claim instruments, not old mortgages/deeds.
   const alwaysRead = new Set([...(opts?.alwaysRead || []), ...rows.filter(isClaimRecord).map(row => row.documentNumber)]);
-  for (const row of rows) {
-    const cached = await cacheGet(row.documentNumber);
+  const savedDocs = await Promise.all(rows.map(row => cacheGet(row.documentNumber)));
+  for (const [i, row] of Array.from(rows.entries())) {
+    const cached = savedDocs[i];
     // Keep useful historical extractions outside the read window. Within the
     // window, upgrade legacy judgments once to obtain their document details.
     const outsideWindow = cached && classifyIngest([row], opts?.windowStart ?? null, alwaysRead).read.length === 0;
@@ -435,24 +448,28 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   console.log(`[docIngest] ${normalizedPin}: ${results.length - indexOnly.length} cached, ${toFetch.length} to ingest, ${indexOnly.length} pre-window index-only (windowStart=${opts?.windowStart ?? "none"})`);
 
   if (toFetch.length > 0) {
-    const bytesByDoc = await downloadParcelDocs(normalizedPin, new Set(toFetch.map(r => r.documentNumber)));
-    // Limited-concurrency OCR + extraction over the downloaded bytes
-    const queue = toFetch.filter(r => bytesByDoc.has(r.documentNumber));
-    const missing = toFetch.filter(r => !bytesByDoc.has(r.documentNumber));
-    if (missing.length) console.warn(`[docIngest] ${normalizedPin}: ${missing.length} docs had no downloadable file: ${missing.map(m => m.documentNumber).join(", ")}`);
-    let idx = 0;
-    const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
-      while (idx < queue.length) {
-        const row = queue[idx++];
+    // Read each document as soon as it arrives instead of after the last download.
+    const rowByNumber = new Map(toFetch.map(row => [row.documentNumber, row]));
+    const read = createLimiter(CONCURRENCY);
+    const reading: Promise<void>[] = [];
+    const readDocument = (docNumber: string, bytes: Buffer) => {
+      reading.push(read(async () => {
         try {
-          const doc = await ingestDoc(row, async () => bytesByDoc.get(row.documentNumber)!);
-          results.push(doc);
+          results.push(await ingestDoc(rowByNumber.get(docNumber)!, async () => bytes));
         } catch (e) {
-          console.error(`[docIngest] ${row.documentNumber}: extraction failed — ${(e as Error).message}`);
+          console.error(`[docIngest] ${docNumber}: extraction failed — ${(e as Error).message}`);
         }
-      }
-    });
-    await Promise.all(workers);
+      }));
+    };
+    let downloaded: Map<string, Buffer>;
+    try {
+      downloaded = await downloadParcelDocs(normalizedPin, new Set(rowByNumber.keys()), readDocument);
+    } finally {
+      // Even when the download fails, finish and save what arrived, so a retry reuses it.
+      await Promise.all(reading);
+    }
+    const missing = toFetch.filter(r => !downloaded.has(r.documentNumber));
+    if (missing.length) console.warn(`[docIngest] ${normalizedPin}: ${missing.length} docs had no downloadable file: ${missing.map(m => m.documentNumber).join(", ")}`);
   }
 
   const ingestedIds = new Set(results.map(doc => doc.doc_number));
@@ -460,6 +477,12 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   if (missing.length) {
     throw new Error(`Debt analysis incomplete: ${missing.length} required instrument(s) could not be read. Successfully extracted instruments are saved for retry.`);
   }
+  // Documents finish in any order. Return them in the Recorder's order, unread older ones
+  // last, so the same record always gives the same result and its summary is not written twice.
+  const position = new Map(rows.map((row, i) => [row.documentNumber, i]));
+  const unread = new Set(indexOnly.map(row => row.documentNumber));
+  results.sort((a, b) => Number(unread.has(a.doc_number)) - Number(unread.has(b.doc_number))
+    || (position.get(a.doc_number) ?? 0) - (position.get(b.doc_number) ?? 0));
   console.log(`[docIngest] ${normalizedPin}: ${results.length} structured docs`, JSON.stringify(results, null, 2));
   return results;
 }

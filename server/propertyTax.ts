@@ -3,7 +3,8 @@ import { propertyTaxCache } from '@shared/schema';
 import { derivePaymentStatus, extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
 import { getShared, putShared, watched } from './sharedCache';
-import { lookupState, startLookup } from './treasurerJobs';
+import { assessorBills } from './taxBillHistory';
+import { lookupState, startLookup } from './countyLookups';
 import type { PropertyTaxResult, TaxYearEntry } from '@shared/schema';
 import { retrieveTreasurerBill, runTreasurerProcess } from './treasurerProcess';
 import { existsSync } from 'fs';
@@ -661,6 +662,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     totalAnnualTaxAmount: finalTreasurer?.totalAnnualTaxAmount ?? null,
     paymentStatus: finalTreasurer?.paymentStatus ?? (pending ? null : 'unknown'),
     taxYears: finalTreasurer?.taxYears ?? [],
+    assessorBills: await assessorBills(normalizedPin),
     soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
     treasurerScrapedAt: cachedData?.treasurerScrapedAt?.toISOString() ?? null,
     // Assessor data
