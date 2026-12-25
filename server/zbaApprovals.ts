@@ -1,3 +1,4 @@
+import { sameHouse } from "./cityAddress";
 import { db } from "./db";
 import { zbaMonthlyCache } from "../shared/schema";
 import { desc, eq } from "drizzle-orm";
@@ -266,7 +267,7 @@ async function geocodeAddress(address: string, deadline: number): Promise<{ lat:
     const resp = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!resp.ok) return null;
     const data = await resp.json() as any;
-    const match = data.result?.addressMatches?.[0];
+    const match = data.result?.addressMatches?.find((m: any) => sameHouse(address, m.matchedAddress ?? ""));
     if (!match?.coordinates) return null;
     const lat = parseFloat(match.coordinates.y);
     const lon = parseFloat(match.coordinates.x);

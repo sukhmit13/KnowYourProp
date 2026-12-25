@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "wouter";
 import { listingSnapshotAuthHeaders, useGeocodeLookup, useCreateRun, RunCreateError, OutsideChicagoError } from "@/hooks/use-runs";
+import { CHOOSE_ADDRESS, completeTypedAddress } from "@/lib/addressChoice";
 import { ConfirmAddressError, resolveListing } from "@/lib/listingLink";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -377,6 +378,7 @@ export default function Home() {
       ? suggestion.address
       : preserveAddressUnit(suggestion.address, address);
     setAddress(selectedAddress);
+    setExtractError(null);
     handleSearch(selectedAddress);
   };
   const areaSuggestionsRef = useRef<HTMLDivElement>(null);
@@ -615,6 +617,13 @@ export default function Home() {
     let searchInput = (typeof e === 'string' ? e : address).trim();
     if (!searchInput) return;
     if (!isUrl(searchInput)) {
+      const complete = await completeTypedAddress(searchInput);
+      if (!complete) {
+        setExtractError(CHOOSE_ADDRESS);
+        setShowSuggestions(true);
+        return;
+      }
+      searchInput = complete;
       const verifiedAddress = await condoUnits.verifyAddress(searchInput);
       if (!verifiedAddress) return;
       searchInput = verifiedAddress;

@@ -3380,6 +3380,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json(suggestions);
       }
 
+      // The city's own address finder first. Census is the backup when it is down.
+      const city = await import('./cityAddress');
+      // exact=1: only addresses that fully match what was typed, for a search sent without using the dropdown.
+      const exact = req.query.exact === "1";
+      const cityMatches = await (exact ? city.exactCityAddresses(q) : city.suggestCityAddresses(q)).catch(error => {
+        console.warn("City address finder unavailable:", error instanceof Error ? error.message : error);
+        return null;
+      });
+      if (cityMatches) {
+        return res.json(cityMatches.slice(0, 15).map(match => ({ address: preserveAddressUnit(match, q) })));
+      }
+
       const queryForGeocoder = withoutAddressUnit(q);
 
       const encodedQ = encodeURIComponent(`${queryForGeocoder}, Chicago, IL`);
@@ -3392,7 +3404,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const data = await response.json() as any;
-      const matches = data.result?.addressMatches || [];
+      const matches = (data.result?.addressMatches || []).filter((m: any) => city.sameHouse(q, m.matchedAddress));
       
       if (matches.length === 0) {
         return res.json([]);

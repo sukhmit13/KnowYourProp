@@ -5,6 +5,7 @@ import { getOfficialAreas } from './officialAreas';
 import { inOpportunityZone, tifLabel, type OfficialAreas } from '../shared/officialAreas';
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
 import { firstGeocodeMatch } from './utils/geocodeFallback';
+import { AmbiguousAddressError, findCityAddress, formatCityAddress, sameHouse } from './cityAddress';
 import * as turf from '@turf/turf';
 import axios from 'axios';
 import proj4 from 'proj4';
@@ -387,7 +388,7 @@ interface CensusResponse {
     addressMatches: Array<{
       coordinates: { x: number; y: number };
       addressComponents: {
-        zip?: string;
+        city?: string; state?: string; zip?: string;
       };
       geographies: {
         "Census Tracts": Array<{ GEOID: string }>;
@@ -491,7 +492,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     const locResp = await fetch(locUrl, { signal: AbortSignal.timeout(12000) });
     if (!locResp.ok) return null;
     const locData = await locResp.json() as any;
-    const locMatches = locData?.result?.addressMatches;
+    const locMatches = locData?.result?.addressMatches?.filter((m: any) => sameHouse(addr, m.matchedAddress));
     if (!locMatches || locMatches.length === 0) return null;
     const locMatch = locMatches[0];
     const { x: locLon, y: locLat } = locMatch.coordinates;
@@ -512,10 +513,19 @@ export async function lookupLocation(address: string): Promise<GISResult> {
   // thrown Census error skipped every remaining provider.
   const abbreviated = abbreviateStreet(normalizedAddress);
   const addressForms = [...new Set([normalizedAddress, abbreviated])];
+  // The city's own finder runs alongside Census and settles which side of town is meant.
+  const cityAnswerPromise = isLikelyPhilly ? null : findCityAddress(normalizedAddress).catch(error => {
+    onGeocodeFailure('City address finder', error);
+    return null;
+  });
   const data: CensusResponse = await firstGeocodeMatch(
     addressForms.map(addr => ({
       name: 'Census geographies',
-      lookup: () => callGeographies(addr),
+      lookup: async () => {
+        const reply = await callGeographies(addr);
+        const matches = reply.result?.addressMatches?.filter(m => sameHouse(addr, m.matchedAddress)) ?? [];
+        return { ...reply, result: { ...reply.result, addressMatches: matches } };
+      },
     })),
     result => !!result.result?.addressMatches?.length,
     onGeocodeFailure,
@@ -557,6 +567,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
       const displayName: string = [houseNum, road].filter(Boolean).join(' ').trim()
         ? `${[houseNum, road].filter(Boolean).join(' ')}, ${city}, ${stateAbbr}${zip ? ' ' + zip : ''}`
         : r.display_name || addr;
+      if (houseNum && !sameHouse(addr, displayName)) return null;
       const tractGeoid = await reverseGeocodeTract(nomLon, nomLat);
       return { matchedAddress: displayName, lon: nomLon, lat: nomLat, tractGeoid, zip };
     } catch (error) {
@@ -565,9 +576,28 @@ export async function lookupLocation(address: string): Promise<GISResult> {
     }
   };
 
-  // 3. If still not found, fall back to Census locations endpoint + reverse tract lookup
   let fallbackResult: { matchedAddress: string; lon: number; lat: number; tractGeoid: string | null; zip: string | null } | null = null;
-  if (!data.result.addressMatches || data.result.addressMatches.length === 0) {
+  const cityAnswer = await cityAnswerPromise;
+  const censusCity = data.result.addressMatches[0]?.addressComponents?.city;
+  const namesAnotherCity = !!censusCity && !/^chicago$/i.test(censusCity) && normalizedAddress.toUpperCase().includes(censusCity.toUpperCase());
+  if (cityAnswer?.kind === 'choose' && !namesAnotherCity) {
+    throw new AmbiguousAddressError(cityAnswer.options.map(option => option.street));
+  }
+  if (cityAnswer?.kind === 'one' && !namesAnotherCity) {
+    const { match: city } = cityAnswer;
+    const agreeing = data.result.addressMatches.filter(m =>
+      turf.distance([m.coordinates.x, m.coordinates.y], [city.lon, city.lat], { units: 'meters' }) <= 400);
+    data.result.addressMatches = agreeing;
+    if (!agreeing.length) {
+      fallbackResult = {
+        matchedAddress: formatCityAddress(city), lon: city.lon, lat: city.lat,
+        tractGeoid: await reverseGeocodeTract(city.lon, city.lat), zip: city.zip,
+      };
+    }
+  }
+
+  // 3. If still not found, fall back to Census locations endpoint + reverse tract lookup
+  if (!fallbackResult && (!data.result.addressMatches || data.result.addressMatches.length === 0)) {
     console.log(`[Geocode fallback] Trying Census locations endpoint for: ${normalizedAddress}`);
     fallbackResult = await firstGeocodeMatch(
       addressForms.map(addr => ({

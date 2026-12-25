@@ -4,6 +4,7 @@ import { useCondoUnitSearch } from "@/hooks/useCondoUnitSearch";
 import { CondoUnitPicker } from "@/components/CondoUnitPicker";
 import { useLocation } from "wouter";
 import { useGeocodeLookup, OutsideChicagoError } from "@/hooks/use-runs";
+import { CHOOSE_ADDRESS, completeTypedAddress } from "@/lib/addressChoice";
 import { ConfirmAddressError, resolveListing } from "@/lib/listingLink";
 import { usePropertyAutocomplete, type PropertySuggestion } from "@/hooks/usePropertyAutocomplete";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,13 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
         setReadingLink(false);
       }
     } else {
+      const complete = await completeTypedAddress(searchInput);
+      if (!complete) {
+        setLinkError(CHOOSE_ADDRESS);
+        setShowSuggestions(true);
+        return;
+      }
+      searchInput = complete;
       const selectedAddress = await condoUnits.verifyAddress(searchInput);
       if (!selectedAddress) return;
       searchInput = selectedAddress;

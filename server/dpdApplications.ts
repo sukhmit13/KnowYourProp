@@ -1,3 +1,4 @@
+import { sameHouse } from "./cityAddress";
 import { load } from "cheerio";
 
 const CITY_BASE = "https://www.chicago.gov";
@@ -99,7 +100,7 @@ async function geocode(address: string): Promise<{ latitude: number; longitude: 
     });
     if (!response.ok) throw new Error(`Census geocoder ${response.status}`);
     const body = await response.json() as any;
-    const coordinates = body?.result?.addressMatches?.[0]?.coordinates;
+    const coordinates = body?.result?.addressMatches?.find((m: any) => sameHouse(address, m.matchedAddress ?? ""))?.coordinates;
     const result = Number.isFinite(coordinates?.y) && Number.isFinite(coordinates?.x)
       ? { latitude: coordinates.y, longitude: coordinates.x }
       : null;
