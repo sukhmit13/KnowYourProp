@@ -55,7 +55,7 @@ function buildListingDataFromFacts(facts: Array<{ label: string; value: string }
 
   if (rentFacts.length > 0) {
     result.unitTypes = rentFacts.map((rf, i) => ({
-      floorNumber: floorFacts[i] ? parseInt(floorFacts[i].value) || null : i + 1,
+      floorNumber: floorFacts[i] ? parseInt(floorFacts[i].value) || null : null,
       bedrooms: bedroomFacts[i] ? parseInt(bedroomFacts[i].value) || null : null,
       bathrooms: bathroomFacts[i] ? parseInt(bathroomFacts[i].value) || null : null,
       monthlyRent: parseDollarAmount(rf.value),
@@ -117,55 +117,6 @@ async function tryRedfinStingray(url: string): Promise<Partial<ListingData> | nu
   return null;
 }
 
-async function tryScrapingBee(url: string): Promise<Partial<ListingData> | null> {
-  const apiKey = process.env.SCRAPINGBEE_API_KEY;
-  if (!apiKey) { console.log('[LISTING SCRAPER] No SCRAPINGBEE_API_KEY set'); return null; }
-
-  try {
-    const sbUrl = new URL('https://app.scrapingbee.com/api/v1/');
-    sbUrl.searchParams.set('api_key', apiKey);
-    sbUrl.searchParams.set('url', url);
-    sbUrl.searchParams.set('render_js', 'false');
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
-    const response = await fetch(sbUrl.toString(), { signal: controller.signal });
-    clearTimeout(timeout);
-    if (!response.ok) return null;
-
-    const html = await response.text();
-    return parseRedfinHtml(html);
-  } catch (err: any) {
-    console.error('[LISTING SCRAPER] ScrapingBee failed:', err.message);
-    return null;
-  }
-}
-
-function parseRedfinHtml(html: string): Partial<ListingData> | null {
-  const result: Partial<ListingData> = { unitTypes: [] };
-
-  const unitCountMatch = html.match(/(?:# Of Units in Building|Number of Units)[^:]*:\s*(\d+)/i);
-  if (unitCountMatch) result.unitCount = parseInt(unitCountMatch[1]);
-
-  const propTypeMatch = html.match(/Property Type[^:]*:\s*([A-Za-z\s]+?)(?:<|\n|&)/i);
-  if (propTypeMatch) result.propertyType = propTypeMatch[1].trim();
-
-  const rentMatches = [...html.matchAll(/\bRent[^:]*:\s*\$([0-9,]+)/gi)];
-  if (rentMatches.length > 0) {
-    result.unitTypes = rentMatches.map((m, i) => ({
-      floorNumber: i + 1,
-      bedrooms: null,
-      bathrooms: null,
-      monthlyRent: parseDollarAmount(m[1]),
-    }));
-    const total = result.unitTypes.reduce((sum, u) => sum + (u.monthlyRent || 0), 0);
-    result.totalMonthlyRent = total > 0 ? total : null;
-    result.totalAnnualRent = result.totalMonthlyRent ? result.totalMonthlyRent * 12 : null;
-  }
-
-  return (result.unitCount || result.totalMonthlyRent) ? result : null;
-}
-
 export async function scrapeListingUrl(url: string): Promise<ListingData | null> {
   try {
     const hostname = new URL(url).hostname;
@@ -174,7 +125,6 @@ export async function scrapeListingUrl(url: string): Promise<ListingData | null>
     if (hostname.includes('redfin.com')) {
       console.log('[LISTING SCRAPER] Starting Redfin scrape for:', url);
       data = await tryRedfinStingray(url);
-      if (!data) data = await tryScrapingBee(url);
     }
 
     if (!data) {
