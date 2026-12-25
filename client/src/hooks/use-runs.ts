@@ -3212,25 +3212,6 @@ export function useNearbyArtGalleries(lat: number | undefined, lon: number | und
   });
 }
 
-export function usePlacesOfWorship(lat: number | undefined, lon: number | undefined) {
-  return useQuery<any>({
-    queryKey: ['/api/places-of-worship', lat, lon],
-    enabled: !!lat && !!lon,
-    queryFn: async () => {
-      const res = await fetch('/api/places-of-worship', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ lat, lng: lon }),
-      });
-      if (!res.ok) throw new Error('Failed to fetch places of worship');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
-}
-
 export function useAddressNews(address: string | undefined) {
   return useQuery<{ address: string; article_count: number; articles: Array<{ title: string; url: string; summary: string; published: string; source: string }> } | null>({
     queryKey: ['/api/address-news', address],
@@ -3817,37 +3798,6 @@ export function useGooglePlaces(
     staleTime: 0,
     refetchInterval: (query: any) =>
       query.state.status !== 'error' && (!query.state.data || query.state.data.status === 'pending') ? 20000 : false,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function usePeerspace(
-  lat: number | undefined,
-  lon: number | undefined,
-  zipCode: string | undefined,
-  enabled: boolean = true,
-) {
-  return useQuery<any>({
-    queryKey: ['/api/peerspace', lat?.toFixed(4), lon?.toFixed(4), zipCode],
-    enabled:
-      enabled &&
-      typeof lat === 'number' &&
-      typeof lon === 'number' &&
-      !isNaN(lat) &&
-      !isNaN(lon) &&
-      !!zipCode,
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set('lat', String(lat));
-      params.set('lon', String(lon));
-      if (zipCode) params.set('zipCode', zipCode);
-      const res = await fetch(`/api/peerspace?${params.toString()}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch Peerspace data');
-      return await res.json();
-    },
-    staleTime: 0,
-    refetchInterval: (query: any) =>
-      (!query.state.data || query.state.data.status === 'pending') ? 30000 : false,
     refetchOnWindowFocus: false,
   });
 }

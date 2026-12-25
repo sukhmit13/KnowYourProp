@@ -12,7 +12,7 @@
  *   - Same-corridor (street name match) listings ranked first
  *   - Expanding radius: start 0.5 mi, +0.25 mi until ≥5 listings or 0.75 mi limit
  *   - Cap: 10 listings returned
- *   - Cache: 14-day TTL; derive property-specific distance/corridor results on each read
+ *   - Cache: 30-day TTL; derive property-specific distance/corridor results on each read
  */
 
 import axios from 'axios';

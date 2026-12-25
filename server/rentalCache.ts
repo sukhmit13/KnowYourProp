@@ -2,6 +2,8 @@ import { pool } from "./db";
 import type { PoolClient } from "pg";
 
 export const RENTAL_LISTINGS_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+/** Commercial space turns over slowly, and the report prints the date it was checked. */
+export const COMMERCIAL_LISTINGS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const RENTAL_MARKET_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 let tableReady: Promise<void> | undefined;
@@ -27,7 +29,7 @@ export function ensureRentalCacheTable(): Promise<void> {
 }
 
 export function rentalCacheIsFresh(type: string, fetchedAt: number, now = Date.now()) {
-  const ttl = type === "market" ? RENTAL_MARKET_TTL_MS : RENTAL_LISTINGS_TTL_MS;
+  const ttl = type === "market" ? RENTAL_MARKET_TTL_MS : type === "commercial" ? COMMERCIAL_LISTINGS_TTL_MS : RENTAL_LISTINGS_TTL_MS;
   return Number.isFinite(fetchedAt) && fetchedAt > 0 && fetchedAt <= now && now - fetchedAt < ttl;
 }
 

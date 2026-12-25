@@ -19,7 +19,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, usePlacesOfWorship, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, usePeerspace, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaOpportunityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useZbaWardSummary, useZbaCitySummary, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -667,7 +667,6 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'new-construction', label: 'New Construction', defaultChecked: true, group: 'Proximity & Neighborhood' },
   { id: 'proximity-details', label: 'Proximity & Neighborhood Intelligence', defaultChecked: true, group: 'Proximity & Neighborhood' },
   { id: 'schools', label: 'Nearby CPS Schools', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
-  { id: 'worship', label: 'Places of Worship', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
   { id: 'upcoming-developments', label: 'Upcoming Real Estate Developments', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
 
   // Transit & Transportation
@@ -731,7 +730,6 @@ interface SectionStates {
   airbnb: boolean;
   rentcast: boolean;
   loopnetSection: boolean;
-  peerspaceSection: boolean;
   googlePlacesSection: boolean;
   googlePlacesDaycareSection: boolean;
   businessLicenseHistory: boolean;
@@ -884,7 +882,6 @@ const DEFAULT_SECTION_STATES: SectionStates = {
   hmdaStats: false, transactionTrends: false, hmdaBuyer: false, sbaLoans: false, zoningHistory: false,
   recentlySoldComps: false, schools: false, airbnb: false, rentcast: true,
   loopnetSection: false,
-  peerspaceSection: false,
   googlePlacesSection: false,
   googlePlacesDaycareSection: false,
   businessLicenseHistory: false,
@@ -1561,8 +1558,6 @@ export default function RunDetail() {
   const setIsAirbnbOpen = useCallback((v: boolean) => setSectionOpen('airbnb', v), [setSectionOpen]);
   const isLoopnetSectionOpen = sectionStates.loopnetSection;
   const setIsLoopnetSectionOpen = useCallback((v: boolean) => setSectionOpen('loopnetSection', v), [setSectionOpen]);
-  const isPeerspaceOpen = sectionStates.peerspaceSection;
-  const setIsPeerspaceOpen = useCallback((v: boolean) => setSectionOpen('peerspaceSection', v), [setSectionOpen]);
   const isGooglePlacesOpen = sectionStates.googlePlacesSection;
   const setIsGooglePlacesOpen = useCallback((v: boolean) => setSectionOpen('googlePlacesSection', v), [setSectionOpen]);
   const isGooglePlacesDaycareOpen = sectionStates.googlePlacesDaycareSection;
@@ -3013,7 +3008,6 @@ export default function RunDetail() {
   // Language data hooks - fetch for all properties
   const { data: languageData, isLoading: isLoadingLanguage } = useLanguageData(facts?.communityArea);
   const { data: languageZipData, isLoading: isLoadingLanguageZip } = useLanguageZipData(facts?.zipCode);
-  const { data: placesOfWorshipData, isLoading: isLoadingPlacesOfWorship } = usePlacesOfWorship(facts?.lat, facts?.lon);
 
   // Airbnb stats hook
   const { data: airbnbData, isLoading: isLoadingAirbnb } = useAirbnbStats(facts?.communityArea);
@@ -3043,12 +3037,6 @@ export default function RunDetail() {
     run?.address,
     shouldFetchCrexi,
   );
-
-  // Peerspace was removed from Development Potential in the Step 19 redesign.
-  // Keep inert values only for the unreachable legacy JSX until that old block
-  // is removed separately; importantly, no Peerspace request is made.
-  const peerspaceData = null;
-  const isLoadingPeerspace = false;
 
   // Google Places only fires once a project use is explicitly set (non-daycare projects).
   // Term derivation lives in @shared/placesSearch so the insight-report evidence
@@ -3281,7 +3269,7 @@ export default function RunDetail() {
     "Schools and attendance evidence": { schoolsData, takeaway: (run as any)?.schoolsTakeaway },
     "Childcare access, demand and capacity": { childcareData, communityChildcareData, childcareEnhancedData, childcareEnhancedZipData, childcareCapacityData, childcareCapacityZipData, nearbyDayCaresData },
     "Grocery access": { groceryData, communityGroceryData },
-    "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData, placesOfWorshipData },
+    "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData },
     "EV charging, registrations and filling stations": { evStationsData, evRegistrationsData, gasStationsData },
     "Culture, entertainment, murals and architecture": { proximityResponse, michelinData, jbaData, muralsData, artGalleriesData },
     "Rental market and short-term rentals": { rentcastData, rentcastRadiusData, fmrData, airbnbData, loopnetData },
@@ -4623,7 +4611,6 @@ export default function RunDetail() {
     ["demographics", true],
     ["daytimeEconomy", true],
     ["voting", true],
-    ["worship", true],
   ]);
 
   return (
@@ -10690,7 +10677,7 @@ export default function RunDetail() {
                 {hasCommercial && <section data-testid="development-commercial-market">
                   <KypSubhead subsection={subsection.commercial}><span className="lbl">Commercial lease market</span><span className="ct">LoopNet · {loopnetData?.count ?? '—'} for-lease listings · within {loopnetData?.radiusMilesUsed ?? '—'} mi</span><span className="rule" /></KypSubhead>
                   <div className="kyp-method">
-                    {loopnetData?.fetchedAt && <>Listings checked {new Date(loopnetData.fetchedAt).toLocaleDateString()} · reused for up to 14 days. </>}
+                    {loopnetData?.fetchedAt && <>Listings checked {new Date(loopnetData.fetchedAt).toLocaleDateString()} · reused for up to 30 days, so some may have leased since. </>}
                     {loopnetData?.refreshPending && <>A refresh is in progress; showing the previous snapshot. </>}
                     {loopnetData?.error && <>{loopnetData.error} </>}
                     Availability and asking rents may have changed.
@@ -12078,122 +12065,6 @@ export default function RunDetail() {
                           </Collapsible>
                         )}
 
-                        {/* Peerspace Hourly Space Market Subsection */}
-                        {shouldFetchCrexi && (peerspaceData || isLoadingPeerspace) && (
-                          <Collapsible open={isPeerspaceOpen} onOpenChange={setIsPeerspaceOpen}>
-                            <CollapsibleTrigger asChild>
-                              <div className="flex items-center justify-between cursor-pointer py-2 px-3 rounded-lg hover-elevate" data-testid="trigger-peerspace-subsection">
-                                <div className="flex items-center gap-2">
-                                  <Building className="w-4 h-4 text-[#2b3a9e]" />
-                                  <h4 className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Hourly Space Market</h4>
-                                  <span className="text-xs text-muted-foreground">(Peerspace)</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {!isPeerspaceOpen && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {isLoadingPeerspace || (peerspaceData && peerspaceData.status === 'pending') ? (
-                                        <Badge variant="secondary" className="text-xs animate-pulse">Fetching…</Badge>
-                                      ) : peerspaceData && peerspaceData.count > 0 ? (
-                                        <>
-                                          <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                            {peerspaceData.count} venue{peerspaceData.count !== 1 ? 's' : ''}
-                                          </Badge>
-                                          {peerspaceData.avgPricePerHour && (
-                                            <Badge className="text-xs" style={{background:"#ecedf9",color:"#2b3a9e",border:"none",fontWeight:600}}>
-                                              Avg ${peerspaceData.avgPricePerHour}/hr
-                                            </Badge>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <span className="text-xs text-muted-foreground">No venues found</span>
-                                      )}
-                                    </div>
-                                  )}
-                                  <span className="text-muted-foreground text-sm">{isPeerspaceOpen ? '▼' : '▶'}</span>
-                                </div>
-                              </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="px-4 mt-2 pb-3">
-                                {(isLoadingPeerspace || (peerspaceData && peerspaceData.status === 'pending')) && (
-                                  <p className="text-sm text-muted-foreground animate-pulse">Fetching Peerspace listings — this takes ~2 minutes the first time…</p>
-                                )}
-                                {peerspaceData && !isLoadingPeerspace && peerspaceData.status !== 'pending' && (() => {
-                                  if (!peerspaceData.count || peerspaceData.count === 0) {
-                                    return (
-                                      <div className="space-y-2">
-                                        <p className="text-sm text-muted-foreground">No hourly space listings found in this area.</p>
-                                        <a href={peerspaceData.searchUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">
-                                          Search Peerspace Chicago →
-                                        </a>
-                                      </div>
-                                    );
-                                  }
-                                  return (
-                                    <div className="space-y-2">
-                                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                        <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="peerspace-count">
-                                          <div className="text-muted-foreground">Venues</div>
-                                          <div className="font-semibold text-sm">{peerspaceData.count}</div>
-                                        </div>
-                                        {peerspaceData.avgPricePerHour && (
-                                          <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="peerspace-avg-price">
-                                            <div className="text-muted-foreground">Avg Rate</div>
-                                            <div className="font-semibold text-sm">${peerspaceData.avgPricePerHour}<span className="font-normal text-muted-foreground">/hr</span></div>
-                                          </div>
-                                        )}
-                                        {peerspaceData.minPricePerHour && peerspaceData.maxPricePerHour && (
-                                          <div className="bg-muted rounded-lg border border-border p-2 text-xs" data-testid="peerspace-range">
-                                            <div className="text-muted-foreground">Price Range</div>
-                                            <div className="font-semibold text-sm">${peerspaceData.minPricePerHour}–${peerspaceData.maxPricePerHour}<span className="font-normal text-muted-foreground">/hr</span></div>
-                                          </div>
-                                        )}
-                                      </div>
-                                      {peerspaceData.listings && peerspaceData.listings.length > 0 && (
-                                        <div className="space-y-1 mt-1">
-                                          {peerspaceData.listings.map((l: any, i: number) => (
-                                            <div
-                                              key={i}
-                                              className="flex items-start justify-between gap-2 rounded-lg border border-border px-2 py-1.5 text-xs bg-muted"
-                                              data-testid={`peerspace-listing-${i}`}
-                                            >
-                                              <div className="min-w-0">
-                                                {l.url ? (
-                                                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="truncate font-medium hover:underline block">
-                                                    {l.title || 'Peerspace Venue'}
-                                                  </a>
-                                                ) : (
-                                                  <div className="truncate font-medium">{l.title || 'Peerspace Venue'}</div>
-                                                )}
-                                                <div className="text-muted-foreground flex gap-2 flex-wrap mt-0.5">
-                                                  {l.neighborhood && <span>{l.neighborhood}</span>}
-                                                  {l.capacity && <span>Up to {l.capacity} guests</span>}
-                                                  {l.activityTypes && l.activityTypes.length > 0 && (
-                                                    <span>{l.activityTypes.slice(0, 2).join(', ')}</span>
-                                                  )}
-                                                  {l.rating && <span>★ {l.rating}</span>}
-                                                </div>
-                                              </div>
-                                              <div className="shrink-0 text-right">
-                                                <div className="font-semibold">${l.pricePerHour}<span className="text-muted-foreground font-normal">/hr</span></div>
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-                                      <div className="flex items-start gap-1.5 text-xs text-muted-foreground mt-2">
-                                        <Info className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                                        <span>
-                                          Source: <a href={peerspaceData.searchUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">Peerspace.com</a> · Hourly rates for event/meeting spaces in Chicago · Prices may exclude cleaning fees
-                                        </span>
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
-                        )}
                       </CardContent>
                     </CollapsibleContent>
                   </Card>
@@ -15037,72 +14908,6 @@ export default function RunDetail() {
                 </div>
             </div>
 
-          {/* Places of Worship Section */}
-          <div id="print-section-worship">
-            <KypSubhead subsection={peopleSubsections.worship} data-testid="trigger-places-of-worship">
-              <span className="lbl">Places of Worship</span>
-              <span className="ct">{placesOfWorshipData?.totalCount ?? "—"} within 1 mile</span>
-            </KypSubhead>
-            <div className="pb-2">
-                  {isLoadingPlacesOfWorship ? (
-                    <div className="space-y-2">
-                      <Skeleton className="h-4 w-1/3" />
-                      <Skeleton className="h-4 w-full" />
-                      <Skeleton className="h-4 w-full" />
-                      <Skeleton className="h-4 w-3/4" />
-                    </div>
-                  ) : !placesOfWorshipData ? (
-                    <p className="text-sm text-muted-foreground">Places of worship data unavailable.</p>
-                  ) : placesOfWorshipData.totalCount === 0 ? (
-                    <p className="text-sm text-muted-foreground">No places of worship found within 1 mile.</p>
-                  ) : (() => {
-                    const SPIRITUAL_BUCKET = 'Spiritualist / Meditation';
-                    const spiritualReligions = new Set(['none', 'spiritualist', 'other', 'animist', 'pagan', 'unitarian_universalist', 'unitarian', 'new_age', 'multifaith', 'ecumenical']);
-                    const byReligion: Record<string, any[]> = {};
-                    for (const place of placesOfWorshipData.places) {
-                      const raw = (place.religion || '').toLowerCase();
-                      const key = (!place.religion || spiritualReligions.has(raw))
-                        ? SPIRITUAL_BUCKET
-                        : place.religion.charAt(0).toUpperCase() + place.religion.slice(1);
-                      if (!byReligion[key]) byReligion[key] = [];
-                      byReligion[key].push(place);
-                    }
-                    const sorted = Object.entries(byReligion).sort(([a], [b]) => {
-                      if (a === SPIRITUAL_BUCKET) return 1;
-                      if (b === SPIRITUAL_BUCKET) return -1;
-                      return b[1].length - a[1].length;
-                    });
-                    return (
-                      <div className="space-y-4">
-                        {sorted.map(([religion, places], i) => (
-                          <div className="subwrap" key={religion}>
-                            <KypSubhead className={i === 0 ? "first" : undefined}>
-                              <span className="lbl">{religion}</span>
-                              <span className="ct">{places.length}</span>
-                            </KypSubhead>
-                            <div>
-                              {places.map((place: any) => (
-                                <div key={place.id} className="srow step23-list-row" data-testid={`row-worship-${place.id}`}>
-                                  <a
-                                    className="step23-name"
-                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name || 'Unnamed'} Chicago IL`)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    {place.name || 'Unnamed'}
-                                  </a>
-                                  <span className="step23-meta">{place.address}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                        <div className="kyp-src">Describes places within 1 mile of this address. Source: {placesOfWorshipData.source || 'Google Places'}.</div>
-                      </div>
-                    );
-                  })()}
-                </div>
-            </div>
           </div>
 
             </motion.div>

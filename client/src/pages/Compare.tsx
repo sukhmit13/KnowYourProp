@@ -7,7 +7,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { PrintHeader } from "@/components/PrintHeader";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { useCompare } from "@/contexts/CompareContext";
-import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useZbaWardSummary, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, usePlacesOfWorship, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
+import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useZbaWardSummary, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,6 @@ type SectionId =
   | 'nearbyBusinessLicenses'
   | 'murals'
   | 'designatedLandmarks'
-  | 'worship'
   | 'nearbySchools'
   | 'mortgageMarket'
   | 'sbaLoans'
@@ -137,7 +136,6 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'murals', label: 'Murals', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
   { id: 'designatedLandmarks', label: 'Designated Landmarks', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
   { id: 'vacantBuildings', label: 'Vacant & Abandoned Buildings', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'worship', label: 'Places of Worship', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
   { id: 'nearbySchools', label: 'Nearby CPS Schools', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
   { id: 'transit', label: 'Transit Access', isDefault: true, alwaysAvailable: true, group: 'Transit & Location' },
   { id: 'ctaRidership', label: 'CTA L Ridership', isDefault: false, alwaysAvailable: true, group: 'Transit & Location' },
@@ -371,11 +369,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: designatedLandmarksData, isLoading: isLoadingDesignatedLandmarks } = useDesignatedLandmarksNearby(
     visibleSections.has('designatedLandmarks') ? facts?.lat : undefined,
     visibleSections.has('designatedLandmarks') ? facts?.lon : undefined
-  );
-
-  const { data: worshipData, isLoading: isLoadingWorship } = usePlacesOfWorship(
-    visibleSections.has('worship') ? facts?.lat : undefined,
-    visibleSections.has('worship') ? facts?.lon : undefined
   );
 
   const { data: nearbySchoolsData, isLoading: isLoadingNearbySchools } = useSchoolsNearby(
@@ -2173,31 +2166,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No recent business licenses nearby</p>
-                )}
-              </div>
-            )}
-
-            {visibleSections.has('worship') && (
-              <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
-                <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
-                  <Landmark className="w-3 h-3" />
-                  Places of Worship
-                </h4>
-                {isLoadingWorship ? <Skeleton className="h-10 w-full" /> : worshipData && (worshipData as any).totalCount > 0 ? (
-                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Within 1 mile:</span>
-                      <span className="font-medium">{(worshipData as any).totalCount}</span>
-                    </div>
-                    {(worshipData as any).byType?.slice(0, 3).map((t: any, i: number) => (
-                      <div key={i} className="flex justify-between gap-1 text-muted-foreground">
-                        <span className="truncate">{t.type || 'Religious org.'}</span>
-                        <span className="shrink-0">{t.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">No places of worship nearby</p>
                 )}
               </div>
             )}

@@ -47,7 +47,6 @@ import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
 import { getSBALoans, getCookCountyCommercialLenders } from "./sbaLoans";
 import { readCachedCrexi } from "./crexi";
-import { readCachedPeerspace } from "./peerspace";
 import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
 import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
 import { captureReportData, loadReportRecord } from "./reportRecord";
@@ -1057,33 +1056,6 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     }
   } else {
     extraLines.push('\nCOMMERCIAL LEASE MARKET (LoopNet): [EXTRACTION FAILED — no ZIP resolved for this address. Do not state or imply anything about commercial lease rates or availability.]');
-  }
-
-  // Hourly space market (Peerspace via Apify) — cache-read ONLY (same reason).
-  if (geo?.zipCode) {
-    const peer = readCachedPeerspace(geo.zipCode);
-    if (peer) {
-      extraLines.push(`\nHOURLY SPACE MARKET (Peerspace, ZIP ${geo.zipCode}, data fetched ${String(peer.fetchedAt).slice(0, 10)}):`);
-      if (peer.count === 0) {
-        extraLines.push('  No hourly rental venues found near this ZIP.');
-      } else {
-        extraLines.push(`  Venues Found: ${peer.count}`);
-        if (peer.avgPricePerHour != null) extraLines.push(`  Average Rate: $${peer.avgPricePerHour}/hour${peer.minPricePerHour != null && peer.maxPricePerHour != null ? ` (range $${peer.minPricePerHour}–$${peer.maxPricePerHour}/hour)` : ''}`);
-        const topVenues = peer.listings.slice(0, 3);
-        if (topVenues.length) {
-          extraLines.push('  Sample Venues:');
-          for (const v of topVenues) {
-            const price = v.pricePerHour != null ? `$${v.pricePerHour}/hr` : 'rate unknown';
-            const cap = v.capacity != null ? ` — capacity ${v.capacity}` : '';
-            extraLines.push(`    - ${v.title || 'untitled venue'} — ${price}${cap}`);
-          }
-        }
-      }
-    } else {
-      extraLines.push(`\nHOURLY SPACE MARKET (Peerspace, ZIP ${geo.zipCode}): [EXTRACTION FAILED — no hourly space data cached for this ZIP (it is fetched on demand when the property page is viewed). Do not state or imply anything about hourly space rates.]`);
-    }
-  } else {
-    extraLines.push('\nHOURLY SPACE MARKET (Peerspace): [EXTRACTION FAILED — no ZIP resolved for this address. Do not state or imply anything about hourly space rates.]');
   }
 
   // Vehicle ownership (community-area level, local ACS-derived dataset)
@@ -9233,95 +9205,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  app.post('/api/places-of-worship', async (req, res) => {
-    try {
-      const { lat, lng } = req.body;
-      if (!lat || !lng) return res.status(400).json({ message: 'lat and lng required' });
-      const pLat = parseFloat(lat);
-      const pLng = parseFloat(lng);
-      const apiKey = process.env.GOOGLE_PLACES_API_KEY;
-      if (!apiKey) throw new Error('GOOGLE_PLACES_API_KEY not configured');
-      // Google Places API (New) searchNearby — one query per worship type (max 20 each),
-      // run in parallel so churches don't crowd out mosques/synagogues/temples.
-      const typeReligionMap: Record<string, string> = {
-        church: 'christian', mosque: 'muslim', synagogue: 'jewish', hindu_temple: 'hindu',
-      };
-      const worshipTypes = Object.keys(typeReligionMap);
-      const searchOne = async (includedType: string) => {
-        const r = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': apiKey,
-            'X-Goog-FieldMask': 'places.id,places.displayName,places.shortFormattedAddress,places.location,places.types,places.businessStatus',
-          },
-          body: JSON.stringify({
-            includedTypes: [includedType],
-            maxResultCount: 20,
-            locationRestriction: { circle: { center: { latitude: pLat, longitude: pLng }, radius: 1609 } },
-          }),
-        });
-        const j = await r.json() as { places?: any[]; error?: { message?: string; status?: string } };
-        if (!r.ok || j.error) throw new Error(`Google Places (${includedType}): ${j.error?.status || r.status} ${j.error?.message || ''}`);
-        return (j.places || []).map((p: any) => ({ ...p, _requestedType: includedType }));
-      };
-      const allResults = (await Promise.all(worshipTypes.map(searchOne))).flat();
-      // Words that indicate a non-religious business even if a religious word appears in the name
-      const foodBevEntertainmentBlocklist = /\b(beer|brew|brewing|brewery|bar |bars|pub |pubs|tavern|winery|wine |spirits|liquor|cocktail|restaurant|cafe|coffee|diner|grill|kitchen|bistro|eatery|food|bbq|pizza|burger|sushi|ramen|taco|bakery|nightclub|club |clubs|lounge|theater|theatre|cinema|arcade|bowling|gym|fitness|spa |salon|tattoo|vape|smoke|chicken|wings|ribs|steak|seafood|sandwich|hot dog|donut|doughnut|bagel|waffle|pancake|burrito|noodle|juice bar|smoothie|ice cream|steakhouse|chophouse|buffet|catering|takeout|drive.thru)\b/i;
-      const educationBlocklist = /\b(school|college|university|academy|preparatory|montessori|preschool|kindergarten|day care|daycare|nursery school|high school|middle school|elementary|k-12|law school|language school)\b/i;
-      const seen = new Set<string>();
-      const places = allResults.reduce((acc: any[], el: any) => {
-        const name = el.displayName?.text || null;
-        if (!name) return acc;
-        if (el.businessStatus === 'CLOSED_PERMANENTLY') return acc;
-        const nameLower = name.toLowerCase();
-        // Exclude non-religious businesses and schools that slip in
-        if (foodBevEntertainmentBlocklist.test(nameLower)) return acc;
-        if (educationBlocklist.test(nameLower)) return acc;
-        // Exclude yoga unless it also mentions meditation or is a specifically spiritual yoga tradition
-        if (/yoga/.test(nameLower) && !/meditation|kriya|kundalini|vedanta|ashram|tantra/.test(nameLower)) return acc;
-        const address = (el.shortFormattedAddress || '').replace(/, Chicago$/i, '') || null;
-        const dedupeKey = `${name}|${address}`;
-        if (seen.has(dedupeKey)) return acc;
-        seen.add(dedupeKey);
-        const inferFromName = () => {
-          if (/gurdwara|gurudwara|sikh/.test(nameLower)) return 'sikh';
-          if (/masjid|mosque|islamic center|islamic centre|muslim|sufi|sufism/.test(nameLower)) return 'muslim';
-          if (/mandir|hindu|vedic/.test(nameLower)) return 'hindu';
-          if (/synagogue|jewish|beth |b'nai|temple israel/.test(nameLower)) return 'jewish';
-          if (/buddhist|pagoda|zen |buddha|dhamma|dharma/.test(nameLower)) return 'buddhist';
-          if (/bahai|baha'i/.test(nameLower)) return 'bahai';
-          if (/jain|jainism/.test(nameLower)) return 'jain';
-          if (/meditation/.test(nameLower)) return 'buddhist';
-          if (/church|cathedral|chapel|christian|st\.|saint |holy |sacred/.test(nameLower)) return 'christian';
-          return null;
-        };
-        const typeReligion = (el.types || []).map((t: string) => typeReligionMap[t]).find(Boolean) || null;
-        const religion = typeReligion || inferFromName() || typeReligionMap[el._requestedType] || null;
-        acc.push({
-          id: el.id || `${name}-${address}`,
-          name,
-          religion,
-          denomination: null,
-          address,
-          lat: el.location?.latitude ?? null,
-          lng: el.location?.longitude ?? null,
-        });
-        return acc;
-      }, []);
-      places.sort((a: any, b: any) => {
-        const ra = a.religion || 'zzz';
-        const rb = b.religion || 'zzz';
-        if (ra !== rb) return ra.localeCompare(rb);
-        return (a.name || 'Unnamed').localeCompare(b.name || 'Unnamed');
-      });
-      res.json({ places, totalCount: places.length, radiusMiles: 1 });
-    } catch (err) {
-      console.error('Places of worship error:', err);
-      res.status(500).json({ message: 'Error fetching places of worship' });
-    }
-  });
-
   // Address-specific article search — finds news articles that explicitly mention this property address
   app.get('/api/address-news', async (req, res) => {
     try {
@@ -9582,26 +9465,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('[openStatus] Route error:', err);
       res.status(500).json({ message: 'Open status could not be checked' });
-    }
-  });
-
-  app.get('/api/peerspace', async (req, res) => {
-    try {
-      const lat = parseFloat(req.query.lat as string);
-      const lon = parseFloat(req.query.lon as string);
-      const zipCode = (req.query.zipCode as string || '').trim();
-      if (isNaN(lat) || isNaN(lon)) {
-        return res.status(400).json({ error: 'Valid lat and lon required' });
-      }
-      if (!zipCode) {
-        return res.status(400).json({ error: 'zipCode is required' });
-      }
-      const { fetchPeerspaceData } = await import('./peerspace');
-      const result = await fetchPeerspaceData(lat, lon, zipCode);
-      res.json(result);
-    } catch (err) {
-      console.error('[PEERSPACE] Route error:', err);
-      res.status(500).json({ error: 'Error fetching Peerspace data' });
     }
   });
 

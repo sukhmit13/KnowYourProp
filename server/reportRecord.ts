@@ -59,7 +59,6 @@ const SECTIONS: Record<string, string> = {
   "/api/gas-stations/nearby": "Filling stations nearby",
   "/api/ev-stations/nearby": "EV charging nearby",
   "/api/cannabis-dispensaries/by-zip": "Cannabis dispensaries",
-  "/api/places-of-worship": "Places of worship nearby",
   "/api/nearby-business-licenses": "New business licenses nearby",
   "/api/business-license-history": "Business license history at the address",
   "/api/rentcast": "Rental market: ZIP, radius and property history",

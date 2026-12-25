@@ -8,13 +8,11 @@ import { buildResult, fetchCrexiData, readCachedCrexi } from "./crexi";
 const day = 86_400_000;
 const now = 1_800_000_000_000;
 
-test("residential and commercial listings expire at 14 days; ZIP averages at 30 days", () => {
-  for (const type of ["radius", "commercial"]) {
-    assert.equal(rentalCacheIsFresh(type, now - 14 * day + 1, now), true);
-    assert.equal(rentalCacheIsFresh(type, now - 14 * day, now), false);
+test("residential listings expire at 14 days; commercial listings and ZIP averages at 30 days", () => {
+  for (const [type, days] of [["radius", 14], ["commercial", 30], ["market", 30]] as const) {
+    assert.equal(rentalCacheIsFresh(type, now - days * day + 1, now), true);
+    assert.equal(rentalCacheIsFresh(type, now - days * day, now), false);
   }
-  assert.equal(rentalCacheIsFresh("market", now - 29 * day, now), true);
-  assert.equal(rentalCacheIsFresh("market", now - 30 * day, now), false);
   assert.equal(rentalCacheIsFresh("market", now + 1, now), false);
   assert.equal(rentalCacheIsFresh("market", NaN, now), false);
 });

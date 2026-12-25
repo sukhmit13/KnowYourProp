@@ -9,7 +9,7 @@
  * - property_tax_cache and lien_cache are read DIRECTLY (any age) — never
  *   call getPropertyTax()/getLienData(), which spawn Playwright on miss.
  * - Geocode uses getGeocodeAnyAge (no re-fetch path).
- * - LoopNet/Peerspace use the readCached* helpers (file caches, no actor runs).
+ * - LoopNet uses its readCached* helper (saved results only, no actor runs).
  * - Landmark + zoning reference checks are local datasets.
  *
  * Extraction is idempotent per run: each pass wipes previously-extracted
@@ -30,7 +30,6 @@ import { propertyTaxCache, lienCache } from "@shared/schema";
 import { storage } from "./storage";
 import { loadReportRecord } from "./reportRecord";
 import { readCachedCrexi } from "./crexi";
-import { readCachedPeerspace } from "./peerspace";
 import { checkLandmarkStatus } from "./gis";
 import { getZoningInfo } from "@shared/zoningData";
 import { applyContextBatch, type ContextBatchOps } from "./propertyContext";
@@ -138,19 +137,12 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
   }
 
   let crexi: any = null;
-  let peerspace: any = null;
   if (geo?.zipCode) {
     try {
       const c = await readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon));
       if (c && c.status === "complete") crexi = c;
     } catch (e: any) {
       failures.push(`loopnet_cache: ${e?.message || e}`);
-    }
-    try {
-      const p = readCachedPeerspace(geo.zipCode);
-      if (p && p.status === "complete") peerspace = p;
-    } catch (e: any) {
-      failures.push(`peerspace_cache: ${e?.message || e}`);
     }
   }
 
@@ -233,14 +225,6 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
       ? ops.addSourceReference({
           source_document: "loopnet_cache",
           source_section: `LoopNet commercial for-lease listings, ZIP ${geo?.zipCode} (cached scrape)`,
-          source_type: "cached_scrape",
-        })
-      : null;
-
-    const srcPeerspace = peerspace
-      ? ops.addSourceReference({
-          source_document: "peerspace_cache",
-          source_section: `Peerspace hourly space listings, ZIP ${geo?.zipCode} (cached scrape)`,
           source_type: "cached_scrape",
         })
       : null;
@@ -641,21 +625,6 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         source_ref_ids: [srcLoopnet],
       });
     }
-    if (srcPeerspace && peerspace) {
-      ops.addSectionFact("market_demand", {
-        field: "hourly_space_market",
-        value: {
-          venueCount: peerspace.count,
-          avgPricePerHour: peerspace.avgPricePerHour,
-        },
-        display_value: `${peerspace.count} hourly venue(s) on Peerspace in ZIP ${geo?.zipCode}${
-          peerspace.avgPricePerHour ? `, avg $${peerspace.avgPricePerHour}/hr` : ""
-        }`,
-        fact_type: "confirmed_fact",
-        verified: true,
-        source_ref_ids: [srcPeerspace],
-      });
-    }
     if (srcRun && (run as any).askingPrice) {
       ops.addSectionFact("market_demand", {
         field: "asking_price",
@@ -699,7 +668,7 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
     const sectionForFailure = (label: string): string => {
       if (label.startsWith("property_tax")) return "taxes_assessment";
       if (label.startsWith("lien")) return "title_distress";
-      if (label.startsWith("rentcast") || label.startsWith("loopnet") || label.startsWith("peerspace")) return "market_demand";
+      if (label.startsWith("rentcast") || label.startsWith("loopnet")) return "market_demand";
       if (label.startsWith("landmark")) return "physical_constraints";
       return "zoning_use";
     };
