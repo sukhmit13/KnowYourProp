@@ -1846,6 +1846,7 @@ interface PinLookupResult {
   units?: CountyUnits;
   commercialData?: CommercialData;
   characteristicsData?: {
+    isCondo?: boolean;
     yearBuilt?: number;
     buildingSf?: number;
     landSf?: number;
