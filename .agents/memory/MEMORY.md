@@ -15,6 +15,7 @@
 - [Design pass backlog](design-pass-backlog.md) — inconsistencies and open choices (collapsible subsections) for the full UI/UX pass after the section reviews.
 - [Subsection display rule](subsection-display-rule.md) — approved: one layout, open/closed and empty-state rule for every subsection.
 - [Valuation review findings](valuation-review-findings.md) — ON HOLD: confirmed problems and open questions in Valuation & Cash Flow; not built.
+- [Permits and violations review](permits-violations-review.md) — confirmed status and matching errors, plus unused City sources; fixes await go-ahead.
 - [Report section hierarchy](report-section-hierarchy.md) — each accordion row gets one header; subsection labels use full-width standard rules without a second icon/short line or extra outer frame.
 - [Removed report subsections](removed-report-subsections.md) — City-Owned Lots is permanently out of scope, including UI, exports, references, and data requests.
 - [Metra station name matching](metra-station-matching.md) — GTFS vs RTAMS survey names differ; alias table + hint-only fuzzy match, ambiguous → 404, never guess.
