@@ -30,7 +30,8 @@ The order is: rulebook first (`shared/incentiveRules.ts`: buyer or tenant, use, 
 - **Class S:** HUD's assisted building list, matched by street address only, never by a nearby building.
 - **Tenants:** programs only an owner can apply for say so. A renting daycare can still get a lead line replaced if the owner agrees.
 - **Class 8, HUBZone, Class C, ARO:** ruled out or held at "confirm" unless the use, county class or project points to them.
-- **BNAH:** no source we use shows which homes were built on City land, so it is never shown as a fit. Do not add a City-owned land lookup; see [Removed report subsections](removed-report-subsections.md).
+- **City lots (ChiBlockBuilder) and BNAH:** the City's land inventory (`aksk-kvfp`, updated daily), matched by street address only. ChiBlockBuilder needs "Owned by City". BNAH needs a City sale since 2018, then a question about the land sale agreement.
+- **Workforce Solutions:** for a business that will operate here, owner or tenant. Its next round date has an `until` day.
 - **Left out on purpose:** CIC Opportunity Investment Fund (newest source is 2023, and its areas are not published as a map), Good Neighbor Next Door (HUD's public home list is stale), StormStore, Jackson Park Housing Pilot (not open), Landmarks Illinois small grants (who can apply is not stated).
 - **Could not be read directly:** cicchicago.com and illinoisshines.com refuse automated visits. Recheck CIC's North Lawndale and Woodlawn terms by hand.
 - **Yearly dates to refresh:** CHA voucher savings, property tax debt pilot, shared sidewalk (all have an `until` day).

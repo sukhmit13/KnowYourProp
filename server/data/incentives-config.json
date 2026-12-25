@@ -995,6 +995,35 @@
           "href": "https://www.irs.gov/pub/irs-pdf/p6045.pdf"
         }
       ]
+    },
+    {
+      "key": "city_lot",
+      "name": "City-Owned Lots (ChiBlockBuilder)",
+      "category": "Zoning",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/city/en/sites/block-builder/home.html"
+    },
+    {
+      "key": "workforce_solutions",
+      "name": "Workforce Solutions Training Grant",
+      "category": "Grant",
+      "method": "fit",
+      "implement": "now",
+      "automatic": false,
+      "priority": "MED",
+      "resultPhrasing": {},
+      "learnMoreUrl": "https://www.chicago.gov/WorkforceSolutions",
+      "grantType": "grant",
+      "dates": [
+        {
+          "until": "2027-03-02",
+          "text": "Outside eligible TIF districts, the next round is February 1 to March 2, 2027"
+        }
+      ]
     }
   ]
 }

@@ -15,10 +15,13 @@ export interface FitInput extends IncentiveContext, HistoricRecord {
   lat: number; lon: number; address?: string | null; tractGeoid?: string | null;
 }
 type YesNo = "yes" | "no" | "unknown";
+export interface CityLot { pin: string; address: string; status: string; sold?: string; use?: string; opens?: string; deadline?: string; url?: string }
 export interface FitFacts {
   foodDesert(): Promise<YesNo>;
   /** Percent of residents below the poverty line in the tract, or null when it could not be read. */
   poverty(): Promise<number | null>;
+  /** The City's record of owning or selling this lot; null when there is none, undefined when unchecked. */
+  cityLot(): Promise<CityLot | null | undefined>;
   /** The assisted building HUD lists at this address; null when none, undefined when unchecked. */
   section8(): Promise<{ name: string; units: number } | null | undefined>;
   communityArea(): Promise<{ number: number; name: string } | null>;
@@ -31,6 +34,7 @@ export interface FitAnswer {
 
 const FOOD = "https://services2.arcgis.com/QUAsjBqieHEMNnZW/arcgis/rest/services/IL_CensusTracts_FoodAccess_0826/FeatureServer/0";
 const HUD_ASSISTED = "https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/MULTIFAMILY_PROPERTIES_ASSISTED/FeatureServer/0";
+const CITY_LAND = "https://data.cityofchicago.org/resource/aksk-kvfp.json";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** House number, direction and street name, which both records and typed addresses share. */
@@ -45,6 +49,25 @@ export async function findFoodTract(lat: number, lon: number, get: Fetcher): Pro
   const tract = features(await get(pointQuery(FOOD, lat, lon, "IS_LILA,Poverty_Rate")))[0]?.attributes;
   if (!tract || tract.IS_LILA == null) throw new Error("No mapped tract here");
   return { desert: Number(tract.IS_LILA) === 1 ? "yes" : "no", poverty: tract.Poverty_Rate == null ? null : Number(tract.Poverty_Rate) };
+}
+
+export async function findCityLot(lat: number, lon: number, address: string | null | undefined, get: Fetcher): Promise<CityLot | null> {
+  const d = 0.0008;
+  const rows = await get(`${CITY_LAND}?${new URLSearchParams({
+    $select: "pin,address,property_status,date_of_disposition,application_use,application_opens,application_deadline,application_url,latitude,longitude",
+    $where: `latitude between ${lat - d} and ${lat + d} and longitude between ${lon - d} and ${lon + d}`, $limit: "200",
+  })}`);
+  if (!Array.isArray(rows)) throw new Error("Unexpected reply");
+  const wanted = streetKey(address);
+  // The same address, or with no address to compare, a lot center within about 25 feet.
+  const hit = rows.find((r) => wanted ? streetKey(r.address) === wanted
+    : turf.distance([lon, lat], [Number(r.longitude), Number(r.latitude)], { units: "meters" }) < 8);
+  if (!hit) return null;
+  const day = (v: unknown) => (v ? String(v).slice(0, 10) : undefined);
+  return {
+    pin: hit.pin, address: hit.address, status: hit.property_status, sold: day(hit.date_of_disposition), use: hit.application_use,
+    opens: day(hit.application_opens), deadline: day(hit.application_deadline), url: hit.application_url?.url ?? hit.application_url,
+  };
 }
 
 export async function findSection8(lat: number, lon: number, address: string | null | undefined, get: Fetcher): Promise<{ name: string; units: number } | null> {
@@ -83,6 +106,7 @@ export function liveFacts(input: FitInput, get: Fetcher = fetchJson): FitFacts {
   const foodTract = once(() => saved("food-tract", spot, 30, () => findFoodTract(input.lat, input.lon, get), null));
   return {
     foodDesert: async () => (await foodTract())?.desert ?? "unknown",
+    cityLot: once(() => saved<CityLot | null | undefined>("city-lot", [...spot, street], 1, () => findCityLot(input.lat, input.lon, input.address, get), undefined)),
     section8: once(() => saved<{ name: string; units: number } | null | undefined>("section8", [...spot, street], 14, () => findSection8(input.lat, input.lon, input.address, get), undefined)),
     communityArea: once(async () => communityAreaAt(input.lat, input.lon)),
     poverty: once(async () => {
@@ -102,10 +126,11 @@ const yes = (statement: string): FitAnswer => ({ status: "potentially_eligible",
 const ask = (statement: string): FitAnswer => ({ status: "manual_check", statement: `The one thing to confirm: ${statement}` });
 const no = (statement: string): FitAnswer => ({ status: "not_applicable", statement: `Not applicable. ${statement}` });
 const unchecked = (what: string): FitAnswer => ({ status: "data_pending", statement: `${what} did not respond, so this could not be checked.` });
+const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 const IHDA = "household income, which must be under IHDA's limit for Cook County, and a credit score of 640 or more. Buyers put in $1,000 or 1% of the price, whichever is more. The home's price must also be under IHDA's limit. Buyers generally cannot have owned a home in the last three years, except qualified veterans and in IHDA's targeted areas.";
 
-type Check = (input: FitInput, facts: FitFacts) => FitAnswer | Promise<FitAnswer>;
+type Check = (input: FitInput, facts: FitFacts, today: string) => FitAnswer | Promise<FitAnswer>;
 export const FIT_CHECKS: Record<string, Check> = {
   historic_freeze: (i) => {
     const work = "The work must cost at least 25% of the Assessor's market value within 24 months, and the State must approve it. The assessed value is then frozen for eight years and steps back up over four.";
@@ -123,6 +148,14 @@ export const FIT_CHECKS: Record<string, Check> = {
   },
   home_improvement: () => ask("whether you plan work that adds value, such as an addition or a finished attic. If so, up to $75,000 of the added value is left off your assessment for up to four years."),
   ihdaccess: () => ask(IHDA),
+  bnah: async (_, f) => {
+    const lot = await f.cityLot();
+    if (lot === undefined) return unchecked("The City's land records");
+    // The program began in 2018. A sale with no date counts only if the lot was in a recent sale round.
+    const recent = lot && (lot.status === "Owned by City" || (lot.status === "Sold" && (lot.sold ?? lot.deadline ?? "") >= "2018"));
+    if (!recent) return no("This grant is only for new homes built under a City land sale agreement. The City's land records do not show a recent City sale of this lot.");
+    return ask("whether a new home here was built under a City land sale agreement, because the City's land records list this lot. If so, buyers earning up to 140% of the area median can get up to $100,000 and must live there for 10 years. The City's page does not say if funds are available now.");
+  },
   tax_debt_relief: async (_, f) => {
     const area = await f.communityArea();
     if (!area || ![31, 43, 68].includes(area.number)) return no("This pilot covers only parts of the Lower West Side, Englewood and South Shore.");
@@ -176,19 +209,28 @@ export const FIT_CHECKS: Record<string, Check> = {
       : `household income. Owners who live in the building and earn 80% of the area median or less can get a lead water service line replaced for free, and there can be a waiting list. ${waiver}`);
   },
   shared_sidewalk: () => yes("Any property owner in the city can ask. The City replaces worn public sidewalk and the owner pays part of the cost, for less than a private contractor charges. Sidewalks over a vault do not qualify, and corner lots pay for both sides."),
+  city_lot: async (_, f, today) => {
+    const lot = await f.cityLot();
+    if (lot === undefined) return unchecked("The City's land records");
+    if (!lot || lot.status !== "Owned by City") return no("The City's land records do not list this as a City-owned lot.");
+    const round = lot.deadline && lot.deadline >= today
+      ? lot.opens && lot.opens > today ? ` The City takes applications for it from ${longDate(lot.opens)} to ${longDate(lot.deadline)}.` : ` The City is taking applications for it until ${longDate(lot.deadline)}.`
+      : lot.deadline ? ` It was last offered in a round that closed ${longDate(lot.deadline)}.` : " The City's records show no sale round for it.";
+    return ask(`whether the City will sell it to you. The City's land records list this lot, PIN ${lot.pin}, as City-owned.${round} City lots are sold through ChiBlockBuilder, in rounds that open April 1 and October 1.`);
+  },
 };
 
 /** Runs after the rulebook. Programs with no place check fall back to the rulebook's open question. */
-export async function checkFit(key: string, input: FitInput, facts: FitFacts): Promise<FitAnswer & { awaitingProjectType?: boolean }> {
+export async function checkFit(key: string, input: FitInput, facts: FitFacts, today: string): Promise<FitAnswer & { awaitingProjectType?: boolean }> {
   const rule = INCENTIVE_RULES[key];
   // Without a use or a county class there is nothing to judge fit by, except for someone buying a home to live in.
   if (!propertyKind(input) && input.role !== "owner_primary") return { status: "data_pending", statement: "Choose a planned use to check this program.", awaitingProjectType: true };
   const check = FIT_CHECKS[key];
   const units = input.unitCount;
   if (rule?.minUnits && !(units && units > 0) && input.projectType !== "Two-Flat") {
-    const place = check ? await check(input, facts) : null;
+    const place = check ? await check(input, facts, today) : null;
     if (place?.status === "not_applicable") return place;
     return { status: "manual_check", statement: `The one thing to confirm: the number of homes. This needs ${rule.minUnits} or more, and no count was found for this property.` };
   }
-  return check ? check(input, facts) : { status: "manual_check", statement: rule?.confirm ?? "Confirm this with the program." };
+  return check ? check(input, facts, today) : { status: "manual_check", statement: rule?.confirm ?? "Confirm this with the program." };
 }

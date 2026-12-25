@@ -206,8 +206,9 @@ export async function checkIncentives(input: IncentivesCheckInput, facts: FitFac
   const hasZoning = zoningUpper.length > 0;
 
   // Place checks start together, so the slowest one sets the wait instead of the sum of them all.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
   const fits = new Map(cfg.programs.filter(p => p.method === 'fit' && isVisibleIncentive(p) && !incentivePurposeAdjustment(p.key, input))
-    .map(p => [p.key, checkFit(p.key, input, facts)] as const));
+    .map(p => [p.key, checkFit(p.key, input, facts, today)] as const));
   const addressPrograms = checkAddressIncentives(input, () =>
     fetchAndCacheGeoJSON("ssa", cfg.programs.find(p => p.key === "ssa")!.geojsonEndpoint!));
 

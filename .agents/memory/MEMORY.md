@@ -17,7 +17,7 @@
 - [Valuation review findings](valuation-review-findings.md) — ON HOLD: confirmed problems and open questions in Valuation & Cash Flow; not built.
 - [Permits and violations review](permits-violations-review.md) — confirmed status and matching errors, plus unused City sources; fixes await go-ahead.
 - [Report section hierarchy](report-section-hierarchy.md) — each accordion row gets one header; subsection labels use full-width standard rules without a second icon/short line or extra outer frame.
-- [Removed report subsections](removed-report-subsections.md) — City-Owned Lots is permanently out of scope, including UI, exports, references, and data requests.
+- [Removed report subsections](removed-report-subsections.md) — City-Owned Lots was removed from Proximity only; ChiBlockBuilder stays as an incentive.
 - [Metra station name matching](metra-station-matching.md) — GTFS vs RTAMS survey names differ; alias table + hint-only fuzzy match, ambiguous → 404, never guess.
 - [Contractor rankings pipeline](contractor-rankings-pipeline.md) — permits-only data; rank by trade-specific counts, compute activity live, rebuilds fail hard + atomic.
 - [Auth & run ownership](auth-run-ownership.md) — new run endpoints need cookie+bearer auth, case-insensitive email ownership, 404 for non-owned; paid calls need lock+cooldown.

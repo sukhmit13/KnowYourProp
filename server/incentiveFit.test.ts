@@ -1,29 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkFit, communityAreaAt, findFoodTract, findSection8, FIT_CHECKS, streetKey, type FitFacts, type FitInput } from "./incentiveFit";
+import { checkFit, communityAreaAt, findCityLot, findFoodTract, findSection8, FIT_CHECKS, streetKey, type FitFacts, type FitInput } from "./incentiveFit";
 import { INCENTIVE_RULES, ruleOut } from "../shared/incentiveRules";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
 import { BUSINESS_USES } from "../shared/businessUses";
 import config from "./data/incentives-config.json";
 
+const TODAY = "2026-12-25";
 const input = (projectType: string, extra: Partial<FitInput> = {}): FitInput => ({
   lat: 41.88, lon: -87.63, role: "investor", transactionType: "purchasing", projectType,
   projectCategory: BUSINESS_USES.find((u) => u.name === projectType)!.category,
   isOfficialLandmark: false, isLandmarkDistrict: false, register: { status: "no" }, ...extra,
 });
 const facts = (over: Partial<{ [K in keyof FitFacts]: any }> = {}): FitFacts => {
-  const base: any = { foodDesert: "no", poverty: 25, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, ...over };
+  const base: any = { foodDesert: "no", poverty: 25, cityLot: null, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, ...over };
   return Object.fromEntries(Object.keys(base).map((k) => [k, async () => base[k]])) as any;
 };
 const answer = async (key: string, i: FitInput, f = facts()) =>
-  incentivePurposeAdjustment(key, i)?.state === 3 ? "ruled_out" : (await checkFit(key, i, f)).status;
+  incentivePurposeAdjustment(key, i)?.state === 3 ? "ruled_out" : (await checkFit(key, i, f, TODAY)).status;
 
 test("every fit program has a rule, an official page and a config entry", () => {
   const keys = (config as any).programs.filter((p: any) => p.method === "fit").map((p: any) => p.key);
   assert.ok(keys.length >= 19);
   for (const k of keys) {
     assert.ok(INCENTIVE_RULES[k], k);
-    assert.ok(FIT_CHECKS[k] || INCENTIVE_RULES[k].confirm || k === "bnah", `${k} would show with nothing to say`);
+    assert.ok(FIT_CHECKS[k] || INCENTIVE_RULES[k].confirm, `${k} would show with nothing to say`);
   }
   for (const k of Object.keys(FIT_CHECKS)) assert.ok(keys.includes(k), k);
 });
@@ -50,7 +51,7 @@ test("a home buyer who has not picked a use still gets answers", async () => {
   const buyer: any = { ...input("Two-Flat", { role: "owner_primary" }), projectType: null, projectCategory: null };
   assert.equal(await answer("ihdaccess", buyer), "manual_check");
   assert.equal(await answer("home_improvement", { ...buyer, role: "investor" }), "ruled_out");
-  assert.equal((await checkFit("illinois_shines", { ...buyer, role: "investor" }, facts())).awaitingProjectType, true);
+  assert.equal((await checkFit("illinois_shines", { ...buyer, role: "investor" }, facts(), TODAY)).awaitingProjectType, true);
 });
 
 test("SomerCor's grant is for a business buying its own commercial building", async () => {
@@ -64,7 +65,7 @@ test("SomerCor's grant is for a business buying its own commercial building", as
 test("voucher tax savings follow the poverty rate and say when it is too close to call", async () => {
   const flat = input("Two-Flat", { unitCount: 2 });
   assert.equal(await answer("voucher_tax_savings", flat, facts({ poverty: 6 })), "manual_check");
-  assert.match((await checkFit("voucher_tax_savings", flat, facts({ poverty: 12.4 }))).statement, /CHA's own map/);
+  assert.match((await checkFit("voucher_tax_savings", flat, facts({ poverty: 12.4 }), TODAY)).statement, /CHA's own map/);
   assert.equal(await answer("voucher_tax_savings", flat, facts({ poverty: 25 })), "not_applicable");
   assert.equal(await answer("voucher_tax_savings", flat, facts({ poverty: null })), "data_pending");
   assert.equal(await answer("voucher_tax_savings", input("Detached House", { role: "owner_primary", unitCount: 1 }), facts({ poverty: 6 })), "ruled_out");
@@ -79,9 +80,31 @@ test("neighborhood loans stay in their neighborhoods", async () => {
   assert.equal(communityAreaAt(41.7793, -87.6053)?.number, 42);
 });
 
+test("City-land programs need the City's own record of the lot", async () => {
+  const lot = { pin: "1", address: "735 W 49TH PL", status: "Owned by City", opens: "2026-10-01", deadline: "2026-11-16" };
+  const build = input("Detached House");
+  assert.equal(await answer("city_lot", build), "not_applicable");
+  assert.equal(await answer("city_lot", build, facts({ cityLot: lot })), "manual_check");
+  assert.match((await checkFit("city_lot", build, facts({ cityLot: lot }), TODAY)).statement, /closed November 16, 2026/);
+  assert.equal(await answer("city_lot", build, facts({ cityLot: undefined })), "data_pending");
+  const buyer = { ...build, role: "owner_primary" };
+  assert.equal(await answer("bnah", buyer, facts({ cityLot: { ...lot, status: "Sold", sold: "1999-05-01" } })), "not_applicable");
+  assert.equal(await answer("bnah", buyer, facts({ cityLot: { ...lot, status: "Sold", sold: "2025-05-01" } })), "manual_check");
+  const rows = [{ pin: "2", address: "737 W 49TH PL", property_status: "Owned by City", latitude: "41.88", longitude: "-87.63" }];
+  assert.equal(await findCityLot(41.88, -87.63, "735 W 49th Pl", async () => rows), null);
+  assert.equal((await findCityLot(41.88, -87.63, "737 W 49th Pl", async () => rows))?.pin, "2");
+  await assert.rejects(findCityLot(41.88, -87.63, "x", async () => ({ error: true })));
+});
+
+test("the training grant is for a business that will operate here", async () => {
+  assert.equal(await answer("workforce_solutions", input("Coffee Shop / Cafe", { role: "owner_operator", transactionType: "leasing_commercial" })), "manual_check");
+  assert.equal(await answer("workforce_solutions", input("Coffee Shop / Cafe")), "ruled_out");
+  assert.equal(await answer("workforce_solutions", input("Two-Flat", { role: "owner_operator" })), "ruled_out");
+});
+
 test("rare programs are ruled out until something points to them", () => {
   const shop = input("Coffee Shop / Cafe");
-  for (const k of ["cook_class_8", "cook_class_c", "dceo_baps", "hubzone", "dceo_micro", "bnah"]) assert.equal(ruleOut(k, shop)?.state, 3, k);
+  for (const k of ["cook_class_8", "cook_class_c", "dceo_baps", "hubzone", "dceo_micro"]) assert.equal(ruleOut(k, shop)?.state, 3, k);
   assert.equal(ruleOut("cook_class_c", { ...shop, propertyClass: "5-23" }), undefined);
   assert.equal(ruleOut("hubzone", input("Office (Professional / Business)")), undefined);
   assert.equal(ruleOut("ifa_irb", input("Self-Storage Facility"))?.state, 3);

@@ -167,7 +167,7 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     bar: onlyUse(["Manufacturing (Light)", "Manufacturing (Heavy)", "Brewery / Distillery / Winery (Production)", "Food Production / Commercial Kitchen"], "These bonds are for manufacturers."), source: { label: "Illinois Finance Authority", url: "https://www.il-fa.com/" } },
   dceo_micro: { fits: ["industrial"], why: "This credit is for semiconductor and chip manufacturers.",
     bar: onlyUse(["Manufacturing (Light)", "Manufacturing (Heavy)"], "This credit is for semiconductor and chip manufacturers."),
-    confirm: "The one thing to confirm: this only fits a company making semiconductors, microchips or their parts.", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/" } },
+    confirm: "The one thing to confirm: this only fits a company making semiconductors, microchips or their parts. In a certified area, Cook County can also cut such a plant's assessment to 10% for 30 years (Class 8 MICRO).", source: { label: "Illinois DCEO", url: "https://dceo.illinois.gov/" } },
   ifa_cpace: { ownerApplies: true, confirm: "The one thing to confirm: whether you plan energy, renewable or water improvements. C-PACE is long-term financing for that work, repaid through the property tax bill. It is a loan, not a grant.", fits: ["apartments", ...BUSINESS], minUnits: 5, why: "State law limits C-PACE to commercial, industrial and nonprofit property and apartment buildings of 5 or more units.", source: { label: "50 ILCS 50/5", url: "https://ilga.gov/legislation/ilcs/documents/005000500K5.htm" } },
   dceo_baps: {
     fits: ["commercial", "industrial"], why: "Prime Sites grants are for companies relocating to or expanding in Illinois.",
@@ -193,9 +193,15 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
   },
   bnah: {
     ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 4, why: "This grant is for people buying a newly built home to live in.",
-    // No record we use shows which homes these are, so it is never shown as a fit.
-    bar: () => ({ badge: "Only Certain New Homes", why: "This grant is only for a newly built home sold under a City land sale agreement, and nothing we check shows that here. If the seller says this is one, buyers earning up to 140% of the area median can get up to $100,000 and must live there for 10 years." }),
+    bar: (ctx) => isBuyer(ctx) ? undefined : { badge: "Buyers Only", why: "This grant is for people buying a newly built home." },
     source: { label: "City of Chicago Department of Housing", url: "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/building-neighborhoods-and-affordable-homes-program.html" },
+  },
+  city_lot: { ownerApplies: true, notCondo: true, fits: ALL, why: "", source: { label: "City of Chicago ChiBlockBuilder", url: "https://www.chicago.gov/city/en/sites/block-builder/home.html" } },
+  workforce_solutions: {
+    fits: BUSINESS, why: "This grant helps businesses train their workers.",
+    bar: (ctx) => ctx.role && ["investor", "owner_primary"].includes(ctx.role) ? { badge: "Employers Only", why: "This grant goes to a business training its own workers." } : undefined,
+    confirm: "The one thing to confirm: whether you will train workers here. The City pays back up to $250,000 of training costs, and you must be approved before training starts. Businesses in eligible TIF districts can apply all year.",
+    source: { label: "City of Chicago Workforce Solutions", url: "https://www.chicago.gov/WorkforceSolutions" },
   },
   tax_debt_relief: {
     ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 6, why: "This pilot helps people who already own and live in a home with overdue property taxes.",
