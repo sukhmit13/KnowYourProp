@@ -62,7 +62,7 @@ function ProgramCard({ result, order, id, className, variant = "current" }: { re
     ...(result.detailColumns || []),
     ...(result.lenders?.length ? [{ head: "Participating lenders", items: result.lenders.map(l => `${l.name} · ${l.contact} · ${l.phone}`) }] : []),
   ];
-  const datesText = (result.status === 'potentially_eligible' || result.status === 'in_area')
+  const datesText = ['potentially_eligible', 'in_area', 'manual_check'].includes(result.status)
     ? [result.applicationDates, result.nextRoundNote].filter(Boolean).join(" — ")
     : "";
   const noteText = [datesText || null, result.actionRequired ? "Requires application / approval — not automatic." : null].filter(Boolean).join(" · ");

@@ -53,8 +53,8 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.match(html, /What happens to my down payment assistance/);
     assert.match(html, /cannot exceed 25% of the purchase price/);
     assert.match(html, /first-come, first-served/);
-    assert.match(html, /Only a complete application/);
-    assert.match(html, /may be waitlisted if funds run out/);
+    assert.match(html, /only a complete application/);
+    assert.match(html, /not taking applications or adding names to a waitlist/);
     assert.match(html, /90 days from approval/);
     assert.match(html, /One 30-day extension may be granted, but is not guaranteed/);
     assert.match(html, /City Zone Lookup/);
@@ -82,7 +82,7 @@ test("official address zones, household income caps, repayment and buyer-purpose
       assert.match(row.statement, /primary-residence purchase/);
     }
     assert.equal(personal.find(row => row.key === "homegrown")!.status, "in_area");
-    assert.equal(personal.find(row => row.key === "homegrown")!.actionRequired, true);
+    assert.equal(personal.find(row => row.key === "homegrown")!.applicationAvailability!.state, "closed");
     assert.equal(incentivePurposeAdjustment("cha-opportunity", purpose), undefined, "future voucher rental remains relevant");
     assert.equal(incentivePurposeAdjustment("dda", { role: "investor", isCondo: true })?.state, 3, "DDA does not apply to a condo unit");
     assert.equal(incentivePurposeAdjustment("tod", { role: "investor", isCondo: true })?.state, 3, "TOD does not apply to a condo unit");

@@ -33,7 +33,7 @@ import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
 import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { cdgFit } from "@shared/cdg";
-import { currentNote, NOF_DATES, CDG_DATES } from "@shared/incentiveDates";
+import { currentNote, NOF_DATES, CDG_DATES, NMTC_DATES } from "@shared/incentiveDates";
 import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
@@ -6629,7 +6629,7 @@ export default function RunDetail() {
                           {facts.officialAreas?.oz1.status === 'yes' && <>First-round zone. {facts.officialAreas.oz1.detail} </>}
                           {facts.officialAreas?.oz2.status === 'yes' && <>Second-round zone. {facts.officialAreas.oz2.detail} </>}
                           The tax benefit goes to investors who invest through a Qualified Opportunity Fund.
-                        </> : undefined}
+                        </> : facts?.officialAreas?.oz1.detail}
                         note={{ icon: 'clock', text: 'Benefits accrue to investors via Qualified Opportunity Funds — consult a tax advisor for structuring.' }}
                         links={[{ label: 'Opportunity Zones (IRS)', href: 'https://www.irs.gov/credits-deductions/businesses/opportunity-zones' }]}
                         source={officialSource(facts?.officialAreas?.oz1)} />
@@ -6782,7 +6782,7 @@ export default function RunDetail() {
                             'Must work with certified CDE to access credits',
                           ] },
                         ]}
-                        note={{ icon: 'clock', text: 'NMTC provides 39% tax credit over 7 years on qualified equity investments.' }}
+                        note={{ icon: 'clock', text: `${currentNote(NMTC_DATES)} The credit is worth 39% of the investment, over 7 years.` }}
                         links={[
                           { label: 'NMTC Program Details', href: 'https://www.cdfifund.gov/programs-training/programs/new-markets-tax-credit' },
                           ...(nmtcData.verificationUrl ? [{ label: 'Verify on CIMS Map', href: nmtcData.verificationUrl }] : []),
@@ -7033,7 +7033,7 @@ export default function RunDetail() {
                           { head: 'Eligibility', items: [
                             'Property must be used for industrial purposes',
                             'Project involves new construction, substantial rehab, or rescue of an abandoned building',
-                            'Application must be filed before or within the defined window after construction',
+                            'Application must be filed before construction or reoccupation begins, and no more than one year before',
                             'Property must retain industrial use for the full 12-year incentive term',
                             'Can be renewed',
                           ] },

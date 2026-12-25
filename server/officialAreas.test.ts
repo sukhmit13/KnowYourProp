@@ -33,8 +33,8 @@ test("expired and repealed TIF districts do not count", async () => {
 test("both rounds of Opportunity Zones count, with their dates", async () => {
   const second = await lookupOfficialAreas(41.9, -87.7, source({ OpportunityZones2: hit }), day);
   assert.equal(inOpportunityZone(second), true); assert.match(second.oz2.detail!, /January 1, 2027/);
-  const old = await lookupOfficialAreas(41.9, -87.7, source({ "Opportunity_Zones/": hit }), new Date("2029-01-02"));
-  assert.equal(inOpportunityZone(old), false);
+  const old = await lookupOfficialAreas(41.9, -87.7, source({ "Opportunity_Zones/": hit }), new Date("2027-01-02"));
+  assert.equal(inOpportunityZone(old), false); assert.match(old.oz1.detail!, /stopped taking new investments/);
 });
 test("parking relief depends on CTA or bus service and on downtown", async () => {
   const at = async (...ids: number[]) => parkingRelief((await lookupOfficialAreas(41.9, -87.7,

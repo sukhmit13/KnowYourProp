@@ -1,3 +1,4 @@
+import { CCSA_DATES, currentNote } from "../shared/incentiveDates";
 import * as turf from "@turf/turf";
 import type { FeatureCollection, Polygon, MultiPolygon } from "geojson";
 import type { CheckResult, IncentivesCheckInput } from "./incentivesChecker";
@@ -152,7 +153,7 @@ export function screenAddressIncentives(input: IncentivesCheckInput, layers: Add
       status, statement: explanation + program.benefit + " Current funding and approval must be confirmed.",
       automatic: false, actionRequired: status !== "not_applicable",
       applicationDates: program.scope === "ccsa"
-        ? "Rolling submissions; published quarterly evaluation cutoff: November 20, 2026, 5 p.m. Chicago time. Verify the current schedule."
+        ? currentNote(CCSA_DATES)
         : undefined,
       learnMoreUrl: program.learnMoreUrl, additionalLinks: program.additionalLinks,
       detailColumns: [

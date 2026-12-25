@@ -128,6 +128,8 @@ PURCHASE INCENTIVES AND RECORDED PROFESSIONALS:
 - A source-supported HomeGrown geographic match or other relevant purchase
   incentive deserves its OWN finding, not merely a footnote or a next-step task.
   Explain the supported benefit and the consequential borrower/property condition.
+  A program marked not accepting applications gets no finding of its own and no
+  place in the purchase budget; if mentioned at all, say that it is closed.
   A district match is not approval; unresolved condo eligibility stays unconfirmed.
   When the supplied program screening explicitly accepts condo purchases, screen
   the purchased condo as one unit. Do not reinterpret an association's three-unit

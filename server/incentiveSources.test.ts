@@ -92,3 +92,14 @@ test("CHA's map marks every community area, so the mark decides and not being on
   const run = async (mark: unknown) => (await lookupChaMobilityArea(41.88, -87.69, async () => ({ features: [{ attributes: { community: "X", Mobility_Area_CURRENT___ORIGINA: mark, Mobility_Area_2025_PROJECTED: "Yes" } }] }))).status;
   assert.deepEqual([await run("Yes"), await run("No"), await run(undefined)], ["yes", "no", "unknown"]);
 });
+
+test("HomeGrown is shown as closed, and storefront grant deadlines roll forward", async () => {
+  const { currentNote: note, CCSA_DATES } = await import("../shared/incentiveDates");
+  const config = JSON.parse((await import("node:fs")).readFileSync("server/data/incentives-config.json", "utf8"));
+  const home = config.programs.find((p: any) => p.key === "homegrown");
+  assert.equal(home.applicationAvailability.state, "closed");
+  assert.ok(!/Apply through/.test(home.resultPhrasing.inArea + home.resultPhrasing.inAreaHighNeed));
+  assert.match(note(CCSA_DATES, new Date("2026-12-25T18:00:00Z"))!, /February 19, 2027/);
+  assert.match(note(CCSA_DATES, new Date("2027-02-20T18:00:00Z"))!, /May 21, 2027/);
+  assert.match(note(CCSA_DATES, new Date("2027-12-01T18:00:00Z"))!, /Check the City/);
+});

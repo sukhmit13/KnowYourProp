@@ -14,3 +14,11 @@ Checked December 25, 2026. Every lookup answers yes, no or unknown. Unknown is n
 - **Class 7a/7b:** a TIF, Empowerment Zone or Enterprise Community points to the area rule being met. Other designations exist, so none found is something to confirm, not a no.
 - **Dates:** put them in `shared/incentiveDates.ts` or a `dates` list in `incentives-config.json` with a last day. They stop showing by themselves.
 - **CDG:** one rule in `shared/cdg.ts` feeds the badge, card and printing.
+
+## Application cycles (checked December 25, 2026)
+Dates live in `shared/incentiveDates.ts` (hand-built cards) and in `dates` / `applicationAvailability` in `server/data/incentives-config.json`. Each has an `until` day, so it stops showing by itself.
+- **HomeGrown:** closed, at capacity, no waitlist (City, NHS Chicago, The Resurrection Project). While closed, the Insight Report must not count it in the purchase budget. Remove `applicationAvailability` when it reopens.
+- **Opportunity Zones:** Illinois DCEO's FAQ says new first-round investment stops December 31, 2026. An earlier version of the site wrongly said 2028, which is when the zones themselves end. Both rounds are read live from HUD's maps.
+- **CCSA:** quarterly, 2027 deadlines Feb 19, May 21, Aug 20, Nov 19. **Adopt-A-Landmark:** City says spring 2027. **R3:** last round closed March 6, 2026.
+- **NMTC:** the project does not apply; CDEs do. **Solar for All:** an Approved Vendor applies.
+- **To confirm:** whether the County Board ended Class 7a on June 1, 2026 (Legistar file 24-3623). One news report says a committee approved it. The Assessor still had a 7a application dated January 2026.

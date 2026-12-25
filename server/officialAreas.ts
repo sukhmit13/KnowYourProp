@@ -45,8 +45,11 @@ export async function check(source: string, sourceUrl: string, run: () => Promis
 }
 
 const OZ_PAGE = "https://dceo.illinois.gov/oppzn.html";
-/** The first round of zones takes new investment through 2028; the second starts January 1, 2027. */
-const OZ1_ENDS = "2028-12-31";
+/**
+ * Illinois DCEO's Opportunity Zone FAQ: first-round zones stay in place through 2028, but new investments under
+ * those rules stop at the end of 2026. The second round starts January 1, 2027.
+ */
+const OZ1_ENDS = "2026-12-31";
 const OZ2_STARTS = "2027-01-01";
 
 export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher = fetchJson, today = new Date()): Promise<OfficialAreas> {
@@ -54,7 +57,9 @@ export async function lookupOfficialAreas(lat: number, lon: number, get: Fetcher
   const [oz1, oz2, qct, dda, tif, { transit, lot }] = await Promise.all([
     check("HUD map of designated Opportunity Zones", OZ_PAGE, async () => {
       const inside = features(await get(pointQuery(`${HUD}/Opportunity_Zones/FeatureServer/13`, lat, lon))).length > 0;
-      return { status: inside && day <= OZ1_ENDS ? "yes" : "no", detail: inside ? "New investments qualify through December 31, 2028." : undefined };
+      return { status: inside && day <= OZ1_ENDS ? "yes" : "no", detail: !inside ? undefined : day <= OZ1_ENDS
+        ? "New investments under the first-round rules stop December 31, 2026. The zone itself stays in place through 2028."
+        : "This was a first-round zone, which stopped taking new investments on December 31, 2026." };
     }),
     check("HUD map of Opportunity Zones 2.0", OZ_PAGE, async () => {
       const inside = features(await get(pointQuery(`${HUD}/OpportunityZones2/FeatureServer/0`, lat, lon))).length > 0;

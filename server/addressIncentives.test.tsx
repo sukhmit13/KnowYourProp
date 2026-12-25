@@ -62,7 +62,7 @@ test("CCSA requires a corridor match and qualifying project use, not commercial 
   const result = screen(inCorridor).find(r => r.key === "ccsa_storefront")!;
   assert.equal(result.status, "potentially_eligible");
   assert.match(result.statement, /Verified test corridor/);
-  assert.match(result.applicationDates!, /Rolling submissions/);
+  assert.match(result.applicationDates!, /taken all year/);
   assert.equal(checkerAvail(result), 0);
   for (const projectType of ["Hotel", "Gas Station", "Place of Worship", "Pawn Shop", "K-12 School"]) {
     assert.equal(screen({ ...inCorridor, projectType }).find(r => r.key === "ccsa_storefront")!.status, "not_applicable");

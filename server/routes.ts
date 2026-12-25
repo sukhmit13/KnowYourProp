@@ -923,7 +923,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         for (const r of positive) {
           extraLines.push(`  [${r.status === 'in_area' ? 'IN AREA' : 'POTENTIALLY ELIGIBLE'}] ${r.name}: ${r.statement}${r.source ? ` (Source: ${r.source.label}, ${r.source.url})` : ''}`);
           if (r.detailColumns) extraLines.push(`  Program conditions and household income limits: ${JSON.stringify(r.detailColumns)}`);
-          if (r.key === "homegrown" && r.status === "in_area") {
+          if (r.key === "homegrown" && r.status === "in_area" && !r.applicationAvailability) {
             const zone = r.statement.match(/\bZone ([AB])\b/)?.[1];
             if (zone === "A" || zone === "B") matchedHomegrownZone = zone;
           }
@@ -1068,7 +1068,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   });
   const editorialPolicy = {
     ...supplement.policy,
-    homeGrownMatched: /\[IN AREA\]\s*HomeGrown/i.test(extraLines.join("\n")),
+    homeGrownMatched: matchedHomegrownZone !== null,
   };
   extraLines.push(...supplement.blocks);
   const assistanceListing = run.listingSnapshot as ListingSnapshot | null;
