@@ -4060,6 +4060,7 @@ export interface ListingSnapshotData {
   sde?: number | null;
   ebitda?: number | null;
   checkedAt: string;
+  detailsCheckedAt?: string;
 }
 
 export function useListingSnapshot(runId: number | null | undefined, enabled = true) {

@@ -5963,7 +5963,7 @@ export default function RunDetail() {
                           <div className="kyp-lstat" data-testid="text-listing-currency">
                             <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market?.label}</span>
                             {market?.detail && <span>{market.detail}</span>}
-                            <span><b>Seller-side listing claims</b>{listingSnapshot.listedDate ? ` · listed ${listingSnapshot.listedDate}` : ''} · checked {checkedDate}</span>
+                            <span><b>Seller-side listing claims</b>{listingSnapshot.listedDate ? ` · listed ${listingSnapshot.listedDate}` : ''} · status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
                             <button type="button" className="rc no-print" disabled={listingChecking} onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">{listingChecking ? "Checking…" : "Re-check now"}</button>
                           </div>

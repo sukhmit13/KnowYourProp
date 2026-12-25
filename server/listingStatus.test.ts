@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyStatusCheck, buildListingStatusPrompt, checkListingStatus, readStatusCheck } from "./listingStatus";
+
+const URL_A = "https://www.redfin.com/IL/Chicago/123-N-Main-St-60647/home/1";
+const reply = (answer: object, urls = [URL_A], stop_reason = "end_turn") => ({
+  stop_reason,
+  content: [
+    { type: "thinking", thinking: "" },
+    { type: "web_search_tool_result", content: urls.map((url) => ({ type: "web_search_result", url })) },
+    { type: "text", text: `Here it is: ${JSON.stringify(answer)}` },
+  ],
+});
+const now = "2026-12-25T12:00:00.000Z";
+const saved: any = {
+  status: "active", statusLabel: "Active", listPrice: 650000, sourceName: "Zillow", sourceUrl: "https://www.zillow.com/x", daysOnMarket: 12,
+  soldDate: null, soldPrice: null, remarksSummary: "Brick two-flat", unitCount: 2, keyFacts: ["New roof"], checkedAt: "2026-12-22T12:00:00.000Z",
+};
+
+test("a status and price change keeps every other detail", () => {
+  const check = readStatusCheck(reply({ status: "pending", statusLabel: "Contingent", sourceName: "Redfin", sourceUrl: URL_A, listPrice: 625000 }), now);
+  const next = applyStatusCheck({ ...saved, unconfirmedAt: "2026-12-24T00:00:00Z" }, check);
+  assert.deepEqual([next.status, next.listPrice, next.sourceName, next.checkedAt], ["pending", 625000, "Redfin", now]);
+  assert.deepEqual([next.remarksSummary, next.unitCount, next.keyFacts], ["Brick two-flat", 2, ["New roof"]]);
+  assert.equal((next as any).unconfirmedAt, undefined);
+  assert.equal(next.detailsCheckedAt, saved.checkedAt, "the details keep the date they were read");
+});
+
+test("days on market keeps counting while it is still for sale", () => {
+  const check = readStatusCheck(reply({ status: "active", statusLabel: "Active", sourceUrl: URL_A }), now);
+  const next = applyStatusCheck(saved, check);
+  assert.equal(next.daysOnMarket, 15);
+  assert.equal(next.listPrice, 650000, "a price the page did not show is not blanked");
+});
+
+test("a status without a page from the search results is not believed", () => {
+  const made = readStatusCheck(reply({ status: "off_market", statusLabel: "Sold", soldPrice: 1, sourceUrl: "https://www.redfin.com/other" }), now);
+  assert.deepEqual([made.status, made.soldPrice], ["not_found", null]);
+  assert.equal(readStatusCheck(reply({ status: "pending", sourceUrl: null }), now).status, "not_found");
+  assert.equal(readStatusCheck(reply({ status: "pending", sourceUrl: URL_A.replace("www.", "") + "/?utm=1" }), now).status, "pending");
+});
+
+test("a cut-off, refused or garbled reply is an error, not a status", () => {
+  assert.throws(() => readStatusCheck(reply({ status: "active" }, [URL_A], "max_tokens")));
+  assert.throws(() => readStatusCheck(reply({ status: "active" }, [URL_A], "refusal")));
+  assert.throws(() => readStatusCheck(reply({ status: "maybe" })));
+});
+
+test("the prompt carries the last known answer and the date", () => {
+  const prompt = buildListingStatusPrompt("123 N Main St", saved, "2026-12-25");
+  assert.match(prompt, /Today is 2026-12-25/);
+  assert.match(prompt, /Active, asking \$650000/);
+});
+
+test("a changed status is confirmed by the stronger model, an unchanged one is not paid for twice", async () => {
+  const run = async (...answers: string[]) => {
+    const models: string[] = [];
+    const check = await checkListingStatus("x", saved, async (_a, _p, model) => {
+      models.push(model);
+      return { status: answers[models.length - 1], statusLabel: "", checkedAt: now } as any;
+    });
+    return [check.status, models.length, new Set(models).size];
+  };
+  assert.deepEqual(await run("active"), ["active", 1, 1]);
+  assert.deepEqual(await run("not_found"), ["not_found", 1, 1]);
+  assert.deepEqual(await run("off_market", "off_market"), ["off_market", 2, 2]);
+  assert.deepEqual(await run("off_market", "active"), ["active", 2, 2], "the stronger model's answer stands");
+});

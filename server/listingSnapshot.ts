@@ -54,6 +54,8 @@ export interface ListingSnapshot {
   /** Annual EBITDA stated in the listing. */
   ebitda: number | null;
   checkedAt: string;
+  /** Set once a status-only check has run: when everything except status and price was read. */
+  detailsCheckedAt?: string;
 }
 
 export function buildListingSnapshotPrompt(address: string): string {
@@ -140,6 +142,23 @@ export function normalizeAnnualListingValue(value: unknown, allowNegative = fals
     : null;
 }
 
+/** The JSON object in a finished reply. Anything cut off, refused or unreadable throws. */
+export function readListingJson(response: { stop_reason?: string | null; content: any[] }): any {
+  if (response.stop_reason !== 'end_turn') throw new Error(`Listing reply did not finish (${response.stop_reason})`);
+  // Thinking and search blocks interleave with the text: join every text block.
+  const raw = response.content.filter((b) => b.type === 'text').map((b) => b.text || '').join('').trim();
+  if (!raw) throw new Error('Listing reply was empty');
+  // Prose may contain braces before the object: try each '{' until one parses whole.
+  const lastEnd = raw.lastIndexOf('}');
+  for (let start = raw.indexOf('{'); start !== -1 && start < lastEnd; start = raw.indexOf('{', start + 1)) {
+    try {
+      const parsed = JSON.parse(raw.slice(start, lastEnd + 1));
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch { /* try next */ }
+  }
+  throw new Error('Listing reply contained no parseable JSON object');
+}
+
 export async function fetchListingSnapshot(address: string): Promise<ListingSnapshot> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -153,27 +172,9 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
     ...({ thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } } as Record<string, unknown>),
   });
   const response = await stream.finalMessage();
-  console.log(`[LISTING SNAPSHOT] "${address}" tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
+  console.log(`[LISTING SNAPSHOT] "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
 
-  if (response.stop_reason === 'max_tokens') {
-    throw new Error('Listing snapshot response was truncated (max_tokens)');
-  }
-  // claude-sonnet-5: join ALL text blocks (thinking/tool blocks interleave)
-  const raw = response.content
-    .filter((b: any) => b.type === 'text')
-    .map((b: any) => b.text || '')
-    .join('')
-    .trim();
-  if (!raw) throw new Error('Listing snapshot returned empty output');
-
-  // Extract the JSON object: try each '{' start position until one parses whole.
-  // (Model prose may contain braces before the object; fail loudly if none parse.)
-  let parsed: any = null;
-  const lastEnd = raw.lastIndexOf('}');
-  for (let start = raw.indexOf('{'); start !== -1 && start < lastEnd; start = raw.indexOf('{', start + 1)) {
-    try { parsed = JSON.parse(raw.slice(start, lastEnd + 1)); break; } catch { /* try next */ }
-  }
-  if (!parsed || typeof parsed !== 'object') throw new Error('Listing snapshot output contained no parseable JSON object');
+  const parsed = readListingJson(response);
 
   const statuses = ['active', 'pending', 'off_market', 'not_found'];
   const claimFields = ['unitCount', 'yearBuilt', 'lotSizeSf', 'annualTaxes', 'renovationYear', 'grossAnnualIncome'];

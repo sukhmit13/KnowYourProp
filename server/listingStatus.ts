@@ -1,0 +1,111 @@
+// Status-only recheck of a listing that was already looked up in full. Between checks only
+// the status and price move, so this asks for nothing else and leaves the details alone.
+import { readListingJson, type ListingSnapshot } from "./listingSnapshot";
+
+const MODEL = process.env.LISTING_STATUS_MODEL || "claude-haiku-5-5";
+/** Confirms a change before it is shown. The same model as the full lookup. */
+const CONFIRM_MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
+const MAX_SEARCHES = 3;
+const DAY = 24 * 60 * 60 * 1000;
+
+export interface ListingStatusCheck {
+  status: ListingSnapshot["status"];
+  statusLabel: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  listPrice: number | null;
+  soldDate: string | null;
+  soldPrice: number | null;
+  checkedAt: string;
+}
+
+export function buildListingStatusPrompt(address: string, previous: Pick<ListingSnapshot, "statusLabel" | "listPrice" | "checkedAt" | "sourceUrl">, today = new Date().toISOString().slice(0, 10)): string {
+  return `Today is ${today}. Check whether the real-estate listing status or asking price of this exact property has changed:
+
+${address}
+
+Last known (${previous.checkedAt.slice(0, 10)}): ${previous.statusLabel}${previous.listPrice ? `, asking $${previous.listPrice}` : ""}${previous.sourceUrl ? `, ${previous.sourceUrl}` : ""}
+
+Search the web, at most ${MAX_SEARCHES} times. Start with the address plus "for sale OR pending OR under contract OR sold". Useful sites: Redfin, Zillow, Realtor.com, LoopNet, Crexi, brokerages.
+
+Rules:
+- Use only a page about this exact address and unit. Ignore neighbors, other units, and estimates of value.
+- When pages disagree, use the newest date or the highest MLS number.
+- The last known status is not evidence. If no page shows the current status, answer "not_found".
+- soldDate and soldPrice are the closed sale, never the date or price it went under contract.
+- Do not guess. Use null for anything a page does not state.
+
+Reply with ONLY this JSON:
+{"status": "active" | "pending" | "off_market" | "not_found", "statusLabel": "e.g. Active, For Lease, Contingent, Under Contract, Sold Jan 2026, Delisted", "sourceName": string | null, "sourceUrl": "the page that shows the status, copied exactly from your search results" | null, "listPrice": number | null, "soldDate": "YYYY-MM-DD or YYYY-MM" | null, "soldPrice": number | null}
+
+"active" = for sale or lease now. "pending" = under contract or contingent. "off_market" = sold or withdrawn.`;
+}
+
+const page = (url: unknown) => {
+  try { const u = new URL(String(url)); return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "")).toLowerCase(); } catch { return null; }
+};
+
+/** Reads the reply. A status with no page behind it from the actual search results counts as not found. */
+export function readStatusCheck(response: any, now = new Date().toISOString()): ListingStatusCheck {
+  const parsed = readListingJson(response);
+  if (!["active", "pending", "off_market", "not_found"].includes(parsed.status)) throw new Error(`Listing status check returned invalid status: ${parsed.status}`);
+  const found = new Set<string | null>();
+  for (const block of response.content ?? []) {
+    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) for (const result of block.content) found.add(page(result.url));
+  }
+  const cited = page(parsed.sourceUrl);
+  const backed = parsed.status !== "not_found" && cited !== null && found.has(cited);
+  if (parsed.status !== "not_found" && !backed) console.warn("[LISTING STATUS] Ignored a status with no page behind it");
+  const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  return {
+    status: backed ? parsed.status : "not_found",
+    statusLabel: backed ? String(parsed.statusLabel || parsed.status) : "No listing found",
+    sourceName: backed ? parsed.sourceName ?? null : null,
+    sourceUrl: backed ? parsed.sourceUrl : null,
+    listPrice: backed ? amount(parsed.listPrice) : null,
+    soldDate: backed && typeof parsed.soldDate === "string" ? parsed.soldDate : null,
+    soldPrice: backed ? amount(parsed.soldPrice) : null,
+    checkedAt: now,
+  };
+}
+
+/** The low-cost model answers "nothing changed"; a new status needs the stronger model to find it too. */
+export async function checkListingStatus(address: string, previous: ListingSnapshot, ask = fetchListingStatus): Promise<ListingStatusCheck> {
+  const first = await ask(address, previous, MODEL);
+  if (first.status === "not_found" || first.status === previous.status) return first;
+  return ask(address, previous, CONFIRM_MODEL);
+}
+
+export async function fetchListingStatus(address: string, previous: ListingSnapshot, model: string): Promise<ListingStatusCheck> {
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const response = await client.messages.create({
+    model,
+    max_tokens: 4000,
+    messages: [{ role: "user", content: buildListingStatusPrompt(address, previous) }],
+    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES } as any],
+    ...({ output_config: { effort: "low" } } as Record<string, unknown>),
+  }, { timeout: 60_000, maxRetries: 1 });
+  console.log(`[LISTING STATUS] ${model} "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
+  return readStatusCheck(response);
+}
+
+/** The saved details with today's status and price. */
+export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatusCheck): ListingSnapshot {
+  const days = Math.floor((Date.parse(check.checkedAt) - Date.parse(previous.checkedAt)) / DAY);
+  const { unconfirmedAt: _confirmedAgain, ...details } = previous as ListingSnapshot & { unconfirmedAt?: string };
+  return {
+    ...details,
+    status: check.status,
+    statusLabel: check.statusLabel,
+    sourceName: check.sourceName ?? previous.sourceName,
+    sourceUrl: check.sourceUrl ?? previous.sourceUrl,
+    listPrice: check.listPrice ?? previous.listPrice,
+    soldDate: check.soldDate,
+    soldPrice: check.soldPrice,
+    daysOnMarket: check.status === "active" && previous.status === "active" && previous.daysOnMarket != null && days > 0
+      ? previous.daysOnMarket + days : previous.daysOnMarket,
+    checkedAt: check.checkedAt,
+    detailsCheckedAt: previous.detailsCheckedAt ?? previous.checkedAt,
+  };
+}
