@@ -4,6 +4,7 @@ import { buildSubsectionNumbers, KypSubhead } from "@/components/report/Accordio
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { courtCaseSearch } from "@shared/courtCase";
 import { buildLoanSpans, buildOwnershipFinancialTimeline, mortgageParcelScope } from "@/lib/ownershipFinancialTimeline";
 import { FinancialHistoryTimeline } from "./FinancialHistoryTimeline";
 
@@ -19,12 +20,15 @@ function FilingFacts({ filing }: { filing: any }) {
     [judgment ? "Recorded judgment amount" : "Stated claim amount", facts.amount == null ? "" : `${formatMoney(facts.amount)} — not a confirmed unpaid balance`, facts.amount != null],
     ["Document title", [facts.rawTitle, facts.documentTitle !== facts.rawTitle ? facts.documentTitle : null].filter(Boolean).join(" · "), known(facts.rawTitle)],
   ];
+  const caseSearch = courtCaseSearch(known(facts.court) ? facts.court : null, known(facts.caseNumber) ? facts.caseNumber : null);
   const missing = rows.filter(([, , found]) => !found).map(([label]) => label.toLowerCase());
   return (
     <div data-testid="filing-details">
       <div className="xgrid">
         {rows.filter(([, , found]) => found).map(([label, value]) => (
-          <div className="xf" key={label}><span className="k">{label}</span><span className="v">{value}</span></div>
+          <div className="xf" key={label}><span className="k">{label}</span><span className="v">{value}
+            {label === "Court / case" && caseSearch && <> · <a href={caseSearch} target="_blank" rel="noopener noreferrer" title={`Opens the court clerk’s case search. Enter case number ${facts.caseNumber}`}>Look up this case ↗</a></>}
+          </span></div>
         ))}
       </div>
       {missing.length > 0 && <div className="kyp-method">Not stated in the available record: {missing.join(", ")}.</div>}

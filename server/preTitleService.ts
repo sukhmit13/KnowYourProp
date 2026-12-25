@@ -2,6 +2,7 @@ import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { db } from './db';
 import { preTitleCheckCache } from '@shared/schema';
+import { COOK_COUNTY_CASE_SEARCH } from '@shared/courtCase';
 import { eq } from 'drizzle-orm';
 import { hashAddress, normalizePIN, isCacheExpired } from './utils/cache';
 import type {
@@ -25,7 +26,7 @@ const CACHE_DAYS = {
 
 const MANUAL_CHECK_URLS = {
   propertyTax: 'https://www.cookcountytreasurer.com/setsearchparameters.aspx',
-  foreclosure: 'https://www.cookcountyclerkofcourt.org/CourtCaseSearch/DocketSearch',
+  foreclosure: COOK_COUNTY_CASE_SEARCH,
   liens: 'https://ccrecorder.org/',
   waterBill: 'https://webapps1.chicago.gov/wtrblnginq/wtrBillInquiry.htm',
   ownership: 'https://ccrecorder.org/',

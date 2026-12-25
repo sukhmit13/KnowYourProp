@@ -85,6 +85,7 @@ test("ordinary judgments stay in the detailed filings with their supported facts
   assert.match(html, /Example Creditor/);
   assert.match(html, /Example Debtor/);
   assert.match(html, /Circuit Court · 2025-L-123/);
+  assert.match(html, /href="https:\/\/www\.cookcountyclerkofcourt\.org\/online-case-information"[^>]*>Look up this case/);
   assert.match(html, /25,000/);
   assert.match(html, /not a confirmed unpaid balance/);
   assert.doesNotMatch(html, /Claimant<\/span><span class="v">DO NOT ASSUME CLAIMANT/);
