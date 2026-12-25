@@ -3,6 +3,8 @@ name: Insight report editorial direction
 description: User's scope and relevance rules for the one-page report, including shared analysis and requested financing help.
 ---
 
+What to connect, and the open questions, are in [the context backlog](insight-report-context.md).
+
 The one-pager must provide insights: interpretation of the facts and data, not
 just a summary of report records. Provenance checks must not suppress supported
 analytical conclusions merely because the source does not state them verbatim.

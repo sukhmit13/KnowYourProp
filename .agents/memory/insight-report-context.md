@@ -1,0 +1,107 @@
+---
+name: Insight report context backlog
+description: Running list of the user's real-estate context and open questions, collected during the section reviews, to use when the one-page Insight Report is rebuilt.
+---
+
+Read with [editorial direction](insight-report-editorial-direction.md) (tone and
+relevance rules) and [evidence builder](insight-report-evidence.md) (code
+pitfalls). This file holds what to connect, and why it matters.
+
+**Order of work (user):** finish every report section first (clean, fast, old
+code removed), then work on the Insight Report. Do not start it early.
+
+**Keeping it current:** when the user explains what a fact *means* during a
+section review, add it here. The section itself stays data only.
+
+Each entry is marked **User** (their view or instruction) or **To verify**
+(needs an official source before it is printed).
+
+## What the Insight Report is
+
+- **User:** Sections show data. The Insight Report interprets it and connects
+  the sections to each other.
+- **User:** It is built from the report already generated for the address. It
+  does not fetch the data again. The saved report is the source of truth for
+  the Insight Report, the printed version and the chatbot. Anything from
+  outside the report is labeled as outside information.
+- **User:** The product is like a "Carfax of properties": the things a home
+  inspection does not tell you. Do not overwhelm the reader.
+
+## Connections to make
+
+### 1. Timeline: sales, loans, permits, zoning, unit count
+- **User:** Permits, zoning certificates, unit counts, rezonings and sales are
+  collected so they can be put in order and explained together.
+- Questions it can answer: what work was done under which owner, whether the
+  unit count changed and which record supports it, and whether a rezoning came
+  before a permit or a sale.
+
+### 2. Value: sale prices are not the only evidence
+- **User:** Owners may do a cash-out refinance instead of selling, so recent
+  loans also say something about value. Assessed value lags and in Chicago
+  usually does not reflect sale value.
+- A loan amount is not an appraisal. Label any value drawn from one as an
+  estimate and show the assumption.
+
+### 3. Liens, foreclosure filings and title
+- **User:** The order of events matters. A lien recorded before a financed sale
+  was cleared, or clear enough to get the mortgage. An all-cash sale does not
+  show that.
+- **User:** What triggers this reading is a transaction after the lien or lis
+  pendens, not a fixed number of years.
+- **User:** A refinance also requires clean title.
+- **User:** Keep property tax liens and tax sales, state or federal tax liens,
+  and mechanics liens apart. Some attach to the person, others to the property.
+- **User:** For a condo, a violation on the building can show on title even
+  when the unit itself is fine.
+- **User:** A resolved case can still come up with a lender at a later
+  refinance. Useful next step: have the dismissal or release ready.
+- Reuse the title status the Ownership & Title section already shows; do not
+  work it out again. Routine clean title stays unmentioned.
+
+### 4. Development potential: as-of-right is the starting point
+- **User:** Floor area, unused square footage and home count are as-of-right
+  figures. A variance or zoning change may allow more, so never present them
+  as the final limit.
+- **User:** A property's existing condition may be an inherited hardship.
+- Connect: lot conditions (undersized lot, building already over the maximum,
+  more homes on record than the lot size allows) + the user's planned project +
+  variances and rezonings approved nearby + the ward's attorneys.
+- A zoning limit that applies to the whole district is not by itself a
+  hardship. Say a condition "may support" a case; the Zoning Board decides.
+- **To verify** in Title 17, Chapter 17-13: exactly what a variance can change,
+  the hardship criteria, and when more floor area or more homes needs a zoning
+  change instead. Only search excerpts have been read so far.
+- Setbacks: the City's building outlines date from 2015, so any setback from
+  them is a rough estimate. A survey settles it.
+- For an ordinary condo purchase this topic is left out (see editorial direction).
+
+### 5. Zoning approvals: who to talk to first
+- **User:** The local alderperson's support matters for a zoning change, and
+  attorneys who already work in a ward are a sensible place to start.
+- **User:** The aim is a starting point and some data, not a ranking of who is
+  best. Use the ward tables; do not imply influence or a likely outcome.
+
+### 6. Income
+- **User:** Unit count drives the cash flow, so a wrong count makes the
+  projection wrong. Name the record the count came from.
+- **User:** Short-term rental occupancy and income should be shown, as
+  accurately as possible.
+- Label them as estimates and give the method. Never treat closed calendar
+  nights as booked nights. Show none where the City bars short-term rentals.
+
+### 7. Taxes
+- **User:** Reassessment timing matters. The next one is 2027; keep pointing to
+  it until the full tax year 2027 bill is out, then point to 2030.
+- Connect: reassessment timing, exemptions that may end with a sale, appeal
+  history, and the asking price against assessed value.
+
+## Open questions for the user
+
+- Names: Property Report, Insight Report and Property Memo are proposed, not
+  confirmed.
+- Section headline idea (parked by the user): a rules-based headline with up to
+  three points at the top of each section. The Insight Report could then be
+  built from those. Return to it only when the user does.
+- An estimated value range drawn from refinances: show it or not?
+- Printed version: consultant-style memo. See `print-layout-direction.md`.

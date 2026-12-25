@@ -6,6 +6,7 @@
 - [Incentive lifecycle evidence](incentive-lifecycle-evidence.md) — remove retired offerings; distinguish closed rounds, exhausted funds, renewals and broken source pages.
 - [Property context guardrails](property-context-guardrails.md) — extraction must stay cache-only (hidden live-fetch traps); derived metrics need verified:true; coverage field owned by saveContext; lock is in-process only.
 - [Insight report evidence](insight-report-evidence.md) — verify actual model inputs and source parity; copied report rows and nearby-bedroom aggregates are not complete property evidence.
+- [Insight report context backlog](insight-report-context.md) — what the user wants the one-pager to connect, collected during section reviews; add to it whenever they explain what a fact means.
 - [Insight report editorial direction](insight-report-editorial-direction.md) — shared residential/investment foundation; mandatory transit/rent context, ownership timelines, and funnel-driven project/lender guidance.
 - [Owner intel & IL SOS access](owner-intel-sos-access.md) — ilsos.gov 403s datacenter IPs; SOS scraping must use ScrapingBee (quota resets monthly); fail loudly to manual link.
 - [ScrapingBee availability](scrapingbee-availability.md) — HTTP 401 can mean exhausted quota, not invalid credentials; inspect a redacted provider error before asking for another key.
