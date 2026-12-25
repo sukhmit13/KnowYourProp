@@ -8,6 +8,7 @@
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
 import { countyUnits } from '@shared/propertyUnits';
+import { demolitionDelay, historicTakeaway, isHistoricStatus } from "../shared/historicStatus";
 import { ASSESSOR_APPEALS_SINCE, assessorOutcome, type AssessorAppeal } from '@shared/assessorAppeals';
 import { chromium } from 'playwright';
 import { chromiumLaunchOverrides } from './playwrightEnv';
@@ -202,7 +203,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   }
 
   // Everything below runs at the same time. Only comparable sales (property class) and
-  // incentives (property class and landmark status) wait, because they need those answers.
+  // incentives (property class) wait, because they need those answers.
   const parcelReady = (async () => {
   try {
     const pinResult = await record.use('/api/pins/resolve', { address: run.address }, () => resolvePinFromAddress(run.address, d.lat ?? undefined, d.lon ?? undefined));
@@ -302,7 +303,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     const purpose = incentiveContext(run, d);
     d.incentives = (await soft(api<{ results: CheckResult[] }>('/api/incentives', {
       ...purpose, lat: d.lat, lon: d.lon, tractGeoid: d.tractGeoid, zipCode: d.zipCode, zoningCode: d.zoning,
-      isLandmarkDistrict: (landmark as any)?.isLandmarkDistrict ?? false,
+      address: run.address,
     }, { ...at, role: purpose.role, transactionType: purpose.transactionType, projectType: purpose.projectType }), 'incentives'))?.results ?? null;
   }
   d.nmtc = nmtc; d.sbif = sbif; d.mmrp = mmrp; d.lodes = lodes; d.elections = elections; d.traffic = traffic;
@@ -455,10 +456,9 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       </tbody>
     </table>
     <p class="fn">${taxBillRows(t).some(y => y.fromAssessor) ? "Amounts marked Not confirmed are full-year totals from the Cook County Assessor's tax database; the Treasurer has not confirmed payment. " : ''}Chicago is reassessed every three years. Next reassessment: ${nextChicagoReassessment(t)}.</p>` : ''}
-    ${d.landmark ? `<h3 class="sub-h">Landmark Status</h3><p class="body-p">${
-      d.landmark.isOfficialLandmark ? `Official Chicago Landmark${d.landmark.officialLandmarkName ? `: ${esc(d.landmark.officialLandmarkName)}` : ''}.`
-      : d.landmark.isLandmarkDistrict ? `Within the ${esc(d.landmark.landmarkDistrictName ?? 'a')} landmark district.`
-      : 'No landmark designation detected for this property.'}</p>` : ''}
+    ${isHistoricStatus(d.landmark) ? `<h3 class="sub-h">Historic Status</h3><p class="body-p">${esc(historicTakeaway(d.landmark))}${
+      demolitionDelay(d.landmark) ? ' The City can hold a demolition permit for up to 90 days.' : ''}</p>
+    <p class="fn">City of Chicago landmark map, National Register list and Historic Resources Survey. A survey rating is not a landmark designation.</p>` : ''}
     ${d.pinDetail?.saleHistory?.length ? `
     <h3 class="sub-h">Sale History</h3>
     <table class="dt">

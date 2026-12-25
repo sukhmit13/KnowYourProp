@@ -12,7 +12,9 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api, errorSchemas } from "@shared/routes";
 import { z } from "zod";
-import { initGIS, lookupLocation, getAldermanForWard, getAldermanStatsForWard, checkLandmarkStatus, queryLandmarkAPI, lookupAduZoneByCoordinates, loadOfficialLandmarks, refreshChrsData, refreshLandmarkDistrictsData } from "./gis";
+import { initGIS, lookupLocation, getAldermanForWard, getAldermanStatsForWard, lookupAduZoneByCoordinates } from "./gis";
+import { getHistoricStatus, historicRecord } from "./historicStatus";
+import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type HistoricStatus } from "../shared/historicStatus";
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { zoningAnswer } from "@shared/specialDistricts";
@@ -513,28 +515,6 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
 // Override via the REPORT_MODEL env var without touching code.
 const REPORT_MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 
-// Official Chicago Landmark designation check (uct4-hrvh, 412 landmarks).
-// Point-in-polygon against building footprints, with a coordinate-proximity
-// fallback. Shared by POST /api/incentives and the insight-report evidence
-// builder so both paths use identical logic.
-async function checkOfficialLandmarkFlag(lat: number, lon: number): Promise<{ isOfficial: boolean; name: string | null }> {
-  try {
-    const officials = await loadOfficialLandmarks();
-    const qPoint = turf.point([lon, lat]);
-    const match = officials.find(o => {
-      try {
-        return turf.booleanPointInPolygon(qPoint, o.geometry);
-      } catch {
-        return Math.abs(o.lat - lat) < 0.001 && Math.abs(o.lon - lon) < 0.001;
-      }
-    });
-    return { isOfficial: !!match, name: match?.name ?? null };
-  } catch (e) {
-    console.warn('[landmark] Official landmark lookup failed:', e);
-    return { isOfficial: false, name: null };
-  }
-}
-
 // Zod validation for PATCH /api/runs/:id/report-context — mirrors
 // ReportContextData in server/storage.ts (submittedAt/locked are set server-side)
 const reportContextPatchSchema = z.object({
@@ -635,10 +615,10 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const sourcesRequest = start(startInsightSources({ run, geo, record }));
   const located = hasCoords ? {
     nmtc: start(record.use('/api/nmtc/check', at, () => checkNmtcEligibility(glat, glon))),
-    landmark: start(record.use('/api/landmark-status', at, () => checkLandmarkStatus(glat, glon, run.address))),
+    landmark: start(record.use('/api/landmark-status', at, () => getHistoricStatus(at, run.address))),
     areas: start(record.use('/api/location-incentives/check', at, () => checkLocationIncentives(glat, glon))),
     // Only needed if the report did not already screen the incentives; both are kept in memory once read.
-    official: start(Promise.all([getOfficialAreas(glat, glon), checkOfficialLandmarkFlag(glat, glon)])),
+    official: start(getOfficialAreas(glat, glon)),
     places: placesTerms.map((t) => {
       const shown = record.find<Awaited<ReturnType<typeof fetchGooglePlacesData>>>('/api/google-places', { ...at, searchTerm: placesTerm });
       return start(shown ? Promise.resolve(shown) : record.use('/api/google-places', { ...at, searchTerm: t }, () => fetchGooglePlacesData(glat, glon, t)));
@@ -807,20 +787,27 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // ZIP-wide rental averages are deliberately excluded from this report.
 
   // ── Additional evidence blocks (dataset gap fill) ─────────────────────────
-  // Landmark status (local GeoJSON + city API)
-  let landmarkResult: any = null;
+  // Landmark, district, National Register and survey status
+  let landmarkResult: HistoricStatus | null = null;
   if (hasCoords) {
     try {
-      landmarkResult = await located!.landmark;
-      extraLines.push('\nLANDMARK STATUS:');
-      if ((landmarkResult as any).foundOnCoParcel) extraLines.push(`  Found on the related parcel ${(landmarkResult as any).foundOnCoParcel}, not on the main address.`);
-      extraLines.push(`  Official Chicago Landmark: ${landmarkResult.isOfficialLandmark ? `YES${landmarkResult.officialLandmarkName ? ` — ${landmarkResult.officialLandmarkName}` : ''}` : 'No'}`);
-      extraLines.push(`  Landmark District: ${landmarkResult.isLandmarkDistrict ? `YES — ${landmarkResult.landmarkDistrictName || 'name not captured'}` : 'No'}`);
-      if (landmarkResult.isLandmark && landmarkResult.landmarkName) {
-        extraLines.push(`  Historic Resources Survey (CHRS) entry: ${landmarkResult.landmarkName}${landmarkResult.decade ? ` (built ~${landmarkResult.decade}s)` : ''}`);
-      } else if (!landmarkResult.isOfficialLandmark && !landmarkResult.isLandmarkDistrict) {
-        extraLines.push('  Historic Resources Survey (CHRS): no entry at this location');
+      const savedStatus = await located!.landmark;
+      // Reports saved in the older shape hold an answer that was often wrong, so look it up again.
+      landmarkResult = isHistoricStatus(savedStatus) ? savedStatus : await getHistoricStatus(at, run.address);
+      const historic = landmarkResult;
+      extraLines.push('\nLANDMARK STATUS (City of Chicago lists):');
+      for (const [label, list] of [
+        ['Official Chicago Landmark', historic.landmark], ['Chicago Landmark district', historic.district],
+        ['National Register of Historic Places', historic.register], ['Historic Resources Survey (a rating, not a designation)', historic.survey],
+      ] as const) {
+        const names = list.items.map((i: any) => i.name ?? i.address).filter(Boolean).slice(0, 3).join('; ');
+        extraLines.push(`  ${label}: ${list.status === 'unknown' ? 'COULD NOT BE CHECKED. Do not state or imply an answer.' : list.status === 'yes' ? `YES${names ? `: ${names}` : ''}` : 'No'}`);
       }
+      const facts = historicFacts(historic);
+      if (facts.length) extraLines.push(`  Summary: ${facts.join('; ')}`);
+      const delay = demolitionDelay(historic);
+      if (delay) extraLines.push('  Demolition permits for this building can be held for up to 90 days (City demolition delay rule).');
+      for (const other of historic.otherParcels ?? []) extraLines.push(`  Related parcel ${other.address}, not the main address: ${historicFacts(other).join('; ')}`);
     } catch (e) {
       console.error('[EVIDENCE] block failed: landmark', e);
       extraLines.push('\nLANDMARK STATUS: [EXTRACTION FAILED — landmark data could not be read from the source. Do not state or imply anything about landmark or historic status.]');
@@ -899,14 +886,12 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       context.isCondo ||= scope.condoUnitPurchase;
       const { results: screenResults } = await record.use('/api/incentives', {
         lat: glat, lon: glon, role: run.lastRole, transactionType: run.lastTransactionType, projectType: run.lastProjectType,
-      }, async () => { const [officialAreas, official] = await located!.official; return { results: await checkIncentives({
+      }, async () => { const [officialAreas, historic] = await Promise.all([located!.official, landmarkResult ?? getHistoricStatus(at, run.address)]); return { results: await checkIncentives({
         ...context,
         lat: glat,
         lon: glon,
         officialAreas,
-        isOfficialLandmark: official.isOfficial,
-        isLandmarkDistrict: landmarkResult?.isLandmarkDistrict ?? null,
-        landmarkDistrictName: landmarkResult?.landmarkDistrictName ?? null,
+        ...historicRecord(historic),
         tractGeoid: geo?.tractGeoid ?? null,
         zipCode: geo?.zipCode ?? null,
         zoningCode: geo?.zoning ?? null,
@@ -5838,59 +5823,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // === LANDMARK STATUS ===
 
   app.post('/api/landmark-status', async (req, res) => {
+    const { lat, lon, address, additionalAddresses } = req.body;
+    if (typeof lat !== 'number' || typeof lon !== 'number') {
+      return res.status(400).json({ message: "lat and lon are required as numbers" });
+    }
     try {
-      const { lat, lon, address, additionalAddresses } = req.body;
-      
-      if (typeof lat !== 'number' || typeof lon !== 'number') {
-        return res.status(400).json({ message: "lat and lon are required as numbers" });
-      }
-
-      // Check primary parcel first
-      const primaryResult = await checkLandmarkStatus(lat, lon, address);
-      if (primaryResult.isLandmark) {
-        return res.json(primaryResult);
-      }
-
-      // If primary is not a landmark, check co-parcel addresses
-      if (Array.isArray(additionalAddresses) && additionalAddresses.length > 0) {
-        for (const coAddr of additionalAddresses) {
-          if (!coAddr || typeof coAddr !== 'string') continue;
-          // 1. Try geocode cache for full local-GeoJSON check
-          const cached = await storage.getGeocode(coAddr.toLowerCase().trim());
-          if (cached) {
-            const coLat = parseFloat(cached.lat);
-            const coLon = parseFloat(cached.lon);
-            if (!isNaN(coLat) && !isNaN(coLon)) {
-              const coResult = await checkLandmarkStatus(coLat, coLon, coAddr);
-              if (coResult.isLandmark) {
-                console.log(`[LANDMARK] Co-parcel landmark found via geocode cache: ${coAddr}`);
-                return res.json({ ...coResult, foundOnCoParcel: coAddr });
-              }
-            }
-          }
-          // 2. Fallback: city address-based API (no lat/lon needed)
-          const apiResult = await queryLandmarkAPI(coAddr);
-          if (apiResult?.isLandmark) {
-            console.log(`[LANDMARK] Co-parcel landmark found via city API: ${coAddr}`);
-            return res.json({ ...apiResult, foundOnCoParcel: coAddr });
-          }
-        }
-      }
-
-      res.json(primaryResult);
+      const others = (Array.isArray(additionalAddresses) ? additionalAddresses : []).filter((a): a is string => typeof a === 'string' && !!a.trim()).slice(0, 10);
+      const [main, ...rest] = await Promise.all([address, ...others].map((a) => getHistoricStatus({ lat, lon }, a)));
+      const otherParcels = rest.map((lists, i) => ({ address: others[i].split(',')[0], ...lists })).filter(anyListed);
+      res.json({ ...main, ...(otherParcels.length && { otherParcels }) } satisfies HistoricStatus);
     } catch (err) {
-      console.error('Landmark status check error:', err);
-      res.status(500).json({ 
-        isLandmark: false,
-        landmarkName: null,
-        landmarkId: null,
-        address: null,
-        decade: null,
-        designationDate: null,
-        classId: null,
-        className: null,
-        error: 'Unable to check landmark status'
-      });
+      console.error('Historic status check error:', err);
+      res.status(500).json({ message: 'Unable to check historic status' });
     }
   });
 
@@ -10073,20 +10017,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // POST /api/incentives — config-driven eligibility checker
   app.post('/api/incentives', async (req: Request, res: Response) => {
     try {
-      const { lat, lon, projectCategory, projectType, isLandmarkDistrict, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
+      const { lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
       if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) {
         return res.status(400).json({ error: 'lat and lon are required numeric values' });
       }
 
-      // Check official Chicago Landmark designation via uct4-hrvh (412 officially designated landmarks)
-      // Shared helper — same logic used by the insight-report evidence builder
-      const [official, officialAreas] = await Promise.all([
-        checkOfficialLandmarkFlag(Number(lat), Number(lon)), getOfficialAreas(Number(lat), Number(lon)),
-      ]);
-      const isOfficialLandmark = official.isOfficial;
-      if (official.name) {
-        console.log(`[/api/incentives] Official landmark match: ${official.name}`);
-      }
+      const at = { lat: Number(lat), lon: Number(lon) };
+      const [historic, officialAreas] = await Promise.all([getHistoricStatus(at, typeof address === 'string' ? address : undefined), getOfficialAreas(at.lat, at.lon)]);
 
       const results = await checkIncentives({
         role: typeof role === "string" ? role : null,
@@ -10097,9 +10034,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         lon: Number(lon),
         projectCategory: projectCategory ?? null,
         projectType: projectType ?? null,
-        isLandmarkDistrict: isLandmarkDistrict === true,
         officialAreas,
-        isOfficialLandmark,
+        ...historicRecord(historic),
         tractGeoid: tractGeoid ?? null,
         zipCode: zipCode ?? null,
         zoningCode: zoningCode ?? null,
@@ -10109,40 +10045,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err: any) {
       console.error('[/api/incentives] error:', err);
       res.status(500).json({ error: err.message || 'Incentives check failed' });
-    }
-  });
-
-  // POST /api/admin/refresh-landmark-districts — re-download Landmark Districts KMZ and regenerate GeoJSON
-  app.post('/api/admin/refresh-landmark-districts', async (req: Request, res: Response) => {
-    if (!(await requireAdmin(req, res))) return;
-    try {
-      console.log('[/api/admin/refresh-landmark-districts] Starting refresh...');
-      const result = await refreshLandmarkDistrictsData();
-      if (result.success) {
-        res.json({ success: true, features: result.features, message: `Landmark Districts refreshed: ${result.features} districts saved` });
-      } else {
-        res.status(500).json({ success: false, error: result.error });
-      }
-    } catch (err: any) {
-      console.error('[/api/admin/refresh-landmark-districts] error:', err);
-      res.status(500).json({ error: err.message || 'Landmark Districts refresh failed' });
-    }
-  });
-
-  // POST /api/admin/refresh-chrs — re-download CHRS KMZ and regenerate chicago_chrs.geojson
-  app.post('/api/admin/refresh-chrs', async (req: Request, res: Response) => {
-    if (!(await requireAdmin(req, res))) return;
-    try {
-      console.log('[/api/admin/refresh-chrs] Starting CHRS data refresh...');
-      const result = await refreshChrsData();
-      if (result.success) {
-        res.json({ success: true, features: result.features, message: `CHRS data refreshed: ${result.features} features saved` });
-      } else {
-        res.status(500).json({ success: false, error: result.error });
-      }
-    } catch (err: any) {
-      console.error('[/api/admin/refresh-chrs] error:', err);
-      res.status(500).json({ error: err.message || 'CHRS refresh failed' });
     }
   });
 

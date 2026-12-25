@@ -1,4 +1,3 @@
-import type { RegisterCheck } from "./officialAreas";
 
 /**
  * The single rulebook for who a program is for. The report cards, the incentives
@@ -163,7 +162,7 @@ export function ruleOut(key: string, ctx: IncentiveContext): RuleOutcome | undef
 export interface HistoricRecord {
   isOfficialLandmark?: boolean | null;
   isLandmarkDistrict?: boolean | null;
-  register?: RegisterCheck | null;
+  register?: { status: "yes" | "no" | "unknown"; name?: string; place?: "building" | "district" } | null;
 }
 const NATIONAL_REGISTER = { label: "National Register of Historic Places, City of Chicago copy", url: "https://data.cityofchicago.org/d/bqx3-yhry" };
 
@@ -177,6 +176,7 @@ export function historicMatch(key: string, rec: HistoricRecord): { status: "pote
     const source = INCENTIVE_RULES.cook_class_l.source;
     if (rec.isOfficialLandmark) return { status: "potentially_eligible", source };
     if (rec.isLandmarkDistrict) return { status: "manual_check", source, note: "The one thing to confirm: whether this building is listed as a contributing building in its Chicago Landmark district. Class L needs that and a substantial rehabilitation." };
+    if (rec.isOfficialLandmark === null || rec.isLandmarkDistrict === null) return { status: "manual_check", source, note: "The City's landmark lists could not be checked for this address. Class L needs a designated landmark or a contributing building in a landmark district." };
     return { status: "not_applicable", source, note: "Not applicable. Class L needs a designated landmark or a contributing building in a landmark district. City records show neither here, and a historic survey rating is not a designation." };
   }
   const source = NATIONAL_REGISTER;
@@ -184,8 +184,8 @@ export function historicMatch(key: string, rec: HistoricRecord): { status: "pote
   if (!reg || reg.status === "unknown") return { status: "manual_check", source, note: "The National Register list could not be reached, so this was not checked. The credit needs a building that is listed or contributes to a listed district." };
   if (reg.place === "building") return { status: "potentially_eligible", source, note: `Potentially eligible. ${reg.name} is listed on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
   if (reg.place === "district") return { status: "manual_check", source, note: `The one thing to confirm: whether this building contributes to the ${reg.name}, which is on the National Register. The credit also needs a certified rehabilitation of an income-producing building.` };
-  if (reg.place === "nearby") return { status: "manual_check", source, note: `The one thing to confirm: whether this property is part of ${reg.name}, a National Register listing right next to this address.` };
   // 26 USC 47(c)(3)(B)(ii): a locally designated district counts too, but only if the Interior Department certified it.
   if (rec.isLandmarkDistrict) return { status: "manual_check", source, note: "The one thing to confirm: whether the National Park Service has certified this Chicago Landmark district. The district is not on the National Register, and only certified local districts count." };
+  if (rec.isLandmarkDistrict === null) return { status: "manual_check", source, note: "This address is not on the National Register, but the City's landmark district list could not be checked. A certified local district can also qualify." };
   return { status: "not_applicable", source, note: "Not applicable. This credit needs a building that is on the National Register of Historic Places or contributes to a listed district, and this address is in neither." };
 }

@@ -121,7 +121,7 @@ export async function putShared(kind: string, key: unknown, body: unknown): Prom
 
 const running = new Map<string, Promise<any>>();
 /** The saved answer, else one lookup that everyone asking at the same moment shares. Null is never saved. */
-export async function remember<T>(kind: string, key: unknown, days: number, live: () => Promise<T>): Promise<T> {
+export async function remember<T>(kind: string, key: unknown, days: number, live: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   const id = `${kind}:${hash(key)}`;
   const current = running.get(id);
   if (current) return current;
@@ -129,7 +129,7 @@ export async function remember<T>(kind: string, key: unknown, days: number, live
     const saved = await getShared<T>(kind, key, days);
     if (saved) return saved.body;
     const value = await live();
-    if (value != null) await putShared(kind, key, value);
+    if (value != null && keep(value)) await putShared(kind, key, value);
     return value;
   })().finally(() => running.delete(id));
   running.set(id, work);

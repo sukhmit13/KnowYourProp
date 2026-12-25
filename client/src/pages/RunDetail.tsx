@@ -10,6 +10,8 @@ import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
+import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
+import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
@@ -639,7 +641,6 @@ interface SectionStates {
   transitAccess: boolean;
   dob: boolean;
   recentLicenses: boolean;
-  landmark: boolean;
   parcel: boolean;
   crime: boolean;
   proximity: boolean;
@@ -678,144 +679,12 @@ interface SectionStates {
   zoningHistory: boolean;
 }
 
-// Official CHRS designation colors — NOT brand colors; do not change to indigo.
-function getChrsColor(colorTag: string | null | undefined): string {
-  switch (colorTag) {
-    case 'Red': return '#d13b26';    // --ref-red / --bad  "logo red"
-    case 'Orange': return '#ff6b35'; // --color-orange
-    case 'Yellow': return '#f3b31f'; // --ref-yellow / --caution  "logo gold"
-    case 'Green': return '#2fb457';  // --ref-green, raised for brightness
-    default: return '#8b8a84';
-  }
-}
-
-function HistoricStatusPanel({
-  landmarkData,
-  facts,
-  run,
-  propertyTaxData,
-  pinLookupData,
-  landmarkTaggedAddresses,
-}: {
-  landmarkData: any;
-  facts: any;
-  run: any;
-  propertyTaxData: any;
-  pinLookupData: any;
-  landmarkTaggedAddresses: string[];
-}) {
-  const colorTag = landmarkData.colorTag as string | null | undefined;
-  const tagClass = colorTag?.toLowerCase() || '';
-  const isHoldRating = colorTag === 'Red' || colorTag === 'Orange';
-  const sigDesc = colorTag === 'Red'
-    ? 'nationally significant'
-    : colorTag === 'Orange'
-    ? 'significant within the surrounding community'
-    : colorTag === 'Yellow'
-    ? 'pre-1940s, extensively altered'
-    : colorTag === 'Green'
-    ? 'pre-1940s, slightly altered'
-    : 'recorded historic resource';
-  const searchNum = (facts?.formattedAddress ?? run?.address ?? '').match(/^\d+/)?.[0];
-  const landmarkNum = landmarkData.address?.match(/^\d+/)?.[0];
-  const isNearbyMatch = !!(searchNum && landmarkNum && searchNum !== landmarkNum);
-  const isDesignated = !!landmarkData.isOfficialLandmark || !!landmarkData.isLandmarkDistrict;
-  const countyYear = propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt ?? null;
-  const taggedCount = landmarkTaggedAddresses.length || (landmarkData.address ? 1 : 0);
-  const districtLabel = landmarkData.landmarkDistrictName
-    ? `${landmarkData.landmarkDistrictName}${landmarkData.landmarkDistrictId ? ` · ID ${landmarkData.landmarkDistrictId}` : ''}`
-    : null;
-  const tiers = [
-    ['Red', 'red', 'National Register calibre'],
-    ['Orange', 'orange', 'Significant within the community'],
-    ['Yellow', 'yellow', 'Pre-1940, extensively altered'],
-    ['Green', 'green', 'Pre-1940, slightly altered'],
-  ];
-
-  return (
-    <div className="seccard space-y-3" data-testid="landmark-section-body">
-      {(landmarkData.foundOnCoParcel || isNearbyMatch) && (
-        <div className="kyp-caveat" data-testid="landmark-match-caveat">
-          <b>This record may describe another building.</b>{' '}
-          {landmarkData.foundOnCoParcel
-            ? <>The survey match was found on co-parcel <b>{landmarkData.foundOnCoParcel}</b>, not the primary address.</>
-            : <>The survey address <b>{landmarkData.address || 'listed address'}</b> is adjacent to <b>{searchNum}</b>; confirm the rating belongs to this building.</>}
-        </div>
-      )}
-
-      <div className={`kyp-blocks hero ${isHoldRating ? '' : 'two'}`} data-testid="landmark-hero-facts">
-        <div className={`kyp-block ${colorTag === 'Red' ? 'ind-deep' : 'ind'}`}>
-          <div>
-            <div className={`bv ${tagClass ? `chrs-${tagClass}` : ''}`}>{colorTag || 'Historic resource'}</div>
-            <div className="bl">Survey rating{colorTag ? ` — ${colorTag === 'Red' ? '1st' : colorTag === 'Orange' ? '2nd' : colorTag === 'Yellow' ? '3rd' : '4th'} of 4 tiers` : ''}</div>
-          </div>
-          <div className="bbreak"><div className="br"><b>Means</b><span>{sigDesc}</span></div></div>
-        </div>
-        {isHoldRating && (
-          <div className={`kyp-block ${colorTag === 'Red' ? 'ind-deep' : 'ind'}`}>
-            <div><div className="bv">90 days</div><div className="bl">Demolition permit held — automatic on this rating</div></div>
-            <div className="bbreak"><div className="br"><b>Rule</b><span>Municipal Code §14A-4-407.6</span></div></div>
-          </div>
-        )}
-        <div className={`kyp-block ${colorTag === 'Red' ? 'ind-deep' : 'ind'}`}>
-          <div>
-            <div className="bv">{landmarkData.decade ? `${landmarkData.decade}s` : countyYear || '—'}</div>
-            <div className="bl">Era recorded · {taggedCount} tagged parcel{taggedCount === 1 ? '' : 's'} on site</div>
-            {landmarkData.decade && countyYear && <div className="bd">County record: {countyYear}</div>}
-          </div>
-          <div className="bbreak"><div className="br"><b>{landmarkData.landmarkName ? 'Name' : districtLabel ? 'District' : 'Survey only'}</b><span>{landmarkData.landmarkName || districtLabel || 'not a designated landmark'}</span></div></div>
-        </div>
-      </div>
-
-      {colorTag && (
-        <div className="kyp-chrstier" data-testid="landmark-tier-legend">
-          {tiers.map(([label, cls, meaning]) => (
-            <div className={`tr ${colorTag === label ? 'on' : ''}`} key={label}>
-              <div className="th"><span className={`kyp-chrsw ${cls}`} style={{ margin: 0 }} />{label}{colorTag === label && <span className="me">· this property</span>}</div>
-              <div className="tb">{meaning}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="kyp-says lg" data-testid="landmark-consequences">
-        <div className="sc">
-          <div className="sh">What the rating triggers</div>
-          <ul>
-            {isHoldRating && <li><b>A 90-day hold on any demolition permit.</b> Automatic for {colorTag}-coded buildings under Municipal Code §14A-4-407.6; it is not discretionary and is not a fee.</li>}
-            {isDesignated ? (
-              <li><b>Review of exterior alterations.</b> Designated status can impose preservation requirements; confirm the applicable ordinance and contributing-building status.</li>
-            ) : (
-              <li><b>Nothing else is binding from the survey rating alone.</b> A CHRS catalogue entry does not itself restrict ordinary exterior alterations.</li>
-            )}
-          </ul>
-        </div>
-        <div className="sc">
-          <div className="sh">What it does not unlock</div>
-          <ul>
-            <li><b>Class L</b> — requires municipal landmark designation.<span className={`req ${isDesignated ? 'met' : ''}`}>{isDesignated ? `Municipal designation: ${landmarkData.officialLandmarkName || districtLabel || 'recorded designation'}` : 'Survey rating is a catalogue entry, not a designation'}</span></li>
-            <li><b>Federal Historic 20%</b> — requires National Register listing and an income-producing use.<span className="req">A survey or municipal record alone does not meet either requirement</span></li>
-            <li><b>Illinois Historic 25%</b> — requires National Register listing.<span className="req">See 07 · Location Incentives for this property’s verdict</span></li>
-            {landmarkData.isLandmarkDistrict && !landmarkData.isOfficialLandmark && <li><b>Contributing-building status</b> — the district does not prove this building contributes.<span className="req">Confirm the district’s contributing inventory before underwriting credits</span></li>}
-          </ul>
-        </div>
-      </div>
-
-      <div className="kyp-caveat"><b>A survey rating is not a designation.</b> The Chicago Historic Resources Survey catalogues buildings citywide. Its colour code is a significance signal; municipal landmark designation or National Register listing is a separate act.</div>
-      <div className="kyp-src">
-        Source: <a href="https://www.chicago.gov/city/en/depts/dcd/provdrs/hist.html" target="_blank" rel="noopener noreferrer">Chicago Landmarks &amp; Historic Resources Survey</a>
-        {' · '}official landmarks dataset (uct4-hrvh){landmarkData.address ? ` · matched to ${landmarkData.address}` : ''}{districtLabel ? ` · ${districtLabel}` : ' · not in a landmark district'}
-      </div>
-    </div>
-  );
-}
-
 const DEFAULT_SECTION_STATES: SectionStates = {
   addressNews: false, neighborhoodNews: false, corridorNews: false,
   locationIncentives: false, propertyDetails: false, developmentPotential: false,
   farAnalysis: true, fmrSubsection: true, vacantBuildings: false,
   proximityDetails: false, transitAccess: false,
-  dob: false, recentLicenses: false, landmark: false,
+  dob: false, recentLicenses: false,
   parcel: false, crime: false, proximity: false, entertainment: false,
   michelinSub: false, jbaSub: false, muralsSub: false, artGalleriesSub: false,
   landmarksDesignatedSub: false, tod: false, sbif: false, nmtc: false,
@@ -1518,8 +1387,6 @@ export default function RunDetail() {
   const setIsTransitAccessOpen = useCallback((v: boolean) => setSectionOpen('transitAccess', v), [setSectionOpen]);
   const isRecentLicensesSectionOpen = sectionStates.recentLicenses;
   const setIsRecentLicensesSectionOpen = useCallback((v: boolean) => setSectionOpen('recentLicenses', v), [setSectionOpen]);
-  const isLandmarkSectionOpen = sectionStates.landmark;
-  const setIsLandmarkSectionOpen = useCallback((v: boolean) => setSectionOpen('landmark', v), [setSectionOpen]);
   const isParcelSectionOpen = sectionStates.parcel;
   const setIsParcelSectionOpen = useCallback((v: boolean) => setSectionOpen('parcel', v), [setSectionOpen]);
   const [crimeRadius, setCrimeRadius] = useState<'nearby' | 'quarterMile'>('quarterMile');
@@ -2495,8 +2362,11 @@ export default function RunDetail() {
     run?.address,
     coParcelAddresses.length > 0 ? coParcelAddresses : undefined,
   );
-  const primaryLandmarkData = landmarkData?.foundOnCoParcel ? null : landmarkData;
-  const landmarkIsRelevant = !!(landmarkData?.isLandmark || landmarkData?.isLandmarkDistrict);
+
+  const historic = landmarkData ? {
+    tag: historicBadge(landmarkData), takeaway: historicTakeaway(landmarkData), delay: demolitionDelay(landmarkData) === true,
+    label: historicBadge(landmarkData) ?? (anyUnchecked(landmarkData) ? "Not fully checked" : "Not listed"),
+  } : null;
 
   const coParcel = relatedParcels[0] || null;
   const coParcelPin = coParcel?.pin || null;
@@ -2536,7 +2406,7 @@ export default function RunDetail() {
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
-    landmarkData?.isLandmarkDistrict ?? false,
+    run?.address,
     facts?.tractGeoid, facts?.zipCode,
     facts?.zoning ?? null,
     homes.count,
@@ -2660,31 +2530,6 @@ export default function RunDetail() {
       },
       typeHas: (s: IncState, t: 1 | 2 | 3 | 4 | 5) => all.some(p => p.state === s && p.type === t),
     };
-  })();
-
-  // Determine which addresses in the assembled site fall within the landmark's address range
-  const landmarkTaggedAddresses: string[] = (() => {
-    if (!landmarkData?.isLandmark || !landmarkData.address) return [];
-    const rangeMatch = landmarkData.address.match(/^(\d+)-(\d+)\s+([NSEW])\s+(.+?)(?:\s+AVE|\s+ST|\s+BLVD|\s+DR|\s+PL|\s+RD|\s+WAY|\s+CT|\s+LN)?$/i);
-    const singleMatch = !rangeMatch && landmarkData.address.match(/^(\d+)\s+([NSEW])\s+(.+?)(?:\s+AVE|\s+ST|\s+BLVD|\s+DR|\s+PL|\s+RD|\s+WAY|\s+CT|\s+LN)?$/i);
-    let low: number, high: number, dir: string, streetCore: string;
-    if (rangeMatch) {
-      low = parseInt(rangeMatch[1]); high = parseInt(rangeMatch[2]);
-      dir = rangeMatch[3].toUpperCase(); streetCore = rangeMatch[4].toUpperCase().split(' ')[0];
-    } else if (singleMatch) {
-      low = high = parseInt(singleMatch[1]);
-      dir = singleMatch[2].toUpperCase(); streetCore = singleMatch[3].toUpperCase().split(' ')[0];
-    } else return [];
-    const allSiteAddresses = [
-      run?.address?.split(',')[0] || '',
-      ...relatedParcels.map(rp => rp.formattedAddress),
-    ];
-    return allSiteAddresses.filter(addr => {
-      const m = addr.toUpperCase().replace(/[.,]/g, '').match(/^(\d+)\s+([NSEW])\s+(\S+)/);
-      if (!m) return false;
-      const num = parseInt(m[1]);
-      return num >= low && num <= high && m[2] === dir && m[3].startsWith(streetCore);
-    });
   })();
 
   // Co-parcel derived variables (support first co-parcel only for now)
@@ -4042,7 +3887,7 @@ export default function RunDetail() {
     proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
     schools: { title: "Schools & Childcare", summary: "Nearby childcare resources and CPS schools within 1.5 miles.", info: ["INCCRRA childcare supply", "Chicago Public Schools", "Attendance boundaries are not yet checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
-    historic: { title: "Historic Status", summary: "Chicago Historic Resources Survey rating and designation signals.", info: ["CHRS survey rating", "Municipal designation signals", "Demolition-hold rule", "Credit eligibility requirements"] },
+    historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
     countyRecord: { title: "Parcel & Building Details", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
     propertyTax: { title: "Property Taxes", summary: "What this parcel is billed, assessed at, exempt from and has appealed.", info: ["Cook County Treasurer billing", "Assessor values and assessment history", "Board of Review appeals and outcomes"] },
     market: { title: "Mortgage & Lending Market", summary: "Who lends here, on what terms, and what has been changing hands.", info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
@@ -4237,22 +4082,8 @@ export default function RunDetail() {
     : undefined;
   const historicStatusTakeaway = isLoadingLandmark
     ? <Skeleton className="h-4 w-72" data-testid="historic-status-takeaway-skeleton" />
-    : !landmarkData
-    ? "Unable to check landmark status."
-    : !landmarkIsRelevant
-    ? "No historic designation on record."
-    : landmarkData.colorTag
-    ? `${landmarkData.colorTag}-rated historic resource${landmarkData.decade ? ` · ${landmarkData.decade}s` : ''}.`
-    : landmarkData.landmarkDistrictName
-    ? `Within ${landmarkData.landmarkDistrictName}.`
-    : "Historic resource on record.";
-  const historicStatusBadge = !isLoadingLandmark && landmarkData && landmarkIsRelevant
-    ? landmarkData.colorTag
-      ? `${landmarkData.colorTag} TAG`
-      : landmarkData.isLandmarkDistrict
-      ? "LANDMARK DISTRICT"
-      : "DESIGNATED"
-    : undefined;
+    : historic?.takeaway ?? "Unable to check historic status.";
+  const historicStatusBadge = isLoadingLandmark ? undefined : historic?.tag;
   const zoningPermission = selectedProjectType ? effectiveCompatibility?.permission : null;
   const zoningTakeaway = isPlannedDevelopment
     ? `${facts?.zoning} — use permissions depend on the adopted Planned Development ordinance.`
@@ -4357,8 +4188,8 @@ export default function RunDetail() {
     },
     historic: {
       loading: isLoadingLandmark, checked: headerHasCoordinates, hasData: !!landmarkData,
-      label: landmarkData?.colorTag ? `${landmarkData.colorTag}-rated` : undefined,
-      emptyLabel: "No historic flags found",
+      label: historic?.label,
+      emptyLabel: "Status unverified",
     },
     zoning: { loading: isLoadingZoning, hasData: !!zoningInfo, emptyLabel: "Status not verified" },
     zoningHistory: {
@@ -7728,23 +7559,7 @@ export default function RunDetail() {
                             From Listing
                           </Badge>
                         )}
-                        {primaryLandmarkData?.isLandmark && (
-                          <Badge
-                            className={`text-xs ${
-                              primaryLandmarkData.colorTag === 'Red'
-                                ? 'bg-red-600 text-white'
-                                : primaryLandmarkData.colorTag === 'Orange'
-                                ? 'bg-orange-500 text-white hover:bg-orange-600'
-                                : primaryLandmarkData.colorTag === 'Yellow'
-                                ? 'bg-amber-500 text-white'
-                                : primaryLandmarkData.colorTag === 'Green'
-                                ? 'bg-green-600 text-white'
-                                : ''
-                            }`}
-                          >
-                            {primaryLandmarkData.colorTag ? `${primaryLandmarkData.colorTag} Tag` : 'Historic Landmark'}
-                          </Badge>
-                        )}
+                        {historic?.tag && <Badge className="text-xs">{historic!.tag}</Badge>}
                         {permitsData && (
                           <Badge className={`text-xs ${permitsData.totalPermits > 0 ? '' : ''}`}>
                             {permitsData.totalPermits} Permit{permitsData.totalPermits !== 1 ? 's' : ''}
@@ -8019,11 +7834,9 @@ export default function RunDetail() {
 
                       // Landmark
                       let landmarkBullet = null;
-                      if (landmarkData?.isLandmark) {
-                        const tag = landmarkData.colorTag;
-                        if (tag === 'Red' || tag === 'Orange') landmarkBullet = `${tag} survey rating — demolition permits are held 90 days under §14A-4-407.6`;
-                        else if (tag) landmarkBullet = `${tag} survey rating — no automatic demolition hold from this rating`;
-                        else if (landmarkData.isOfficialLandmark || landmarkData.isLandmarkDistrict) landmarkBullet = `Historic designation on record — confirm the applicable alteration review`;
+                      if (historic?.tag) {
+                        landmarkBullet = historic!.takeaway.replace(/\.$/, '');
+                        if (historic!.delay) landmarkBullet += ' · demolition permits can be held up to 90 days';
                       }
 
                       const hasBullets = profileBullet || saleBullet || taxBullet || lienBullet || permitBullet || landmarkBullet;
@@ -8238,195 +8051,6 @@ export default function RunDetail() {
                     )}
 
 
-                    {false && (
-                    <Collapsible open={isLandmarkSectionOpen} onOpenChange={setIsLandmarkSectionOpen}>
-                      <CollapsibleTrigger asChild>
-                        <div className="flex items-center justify-between cursor-pointer hover-elevate rounded-lg p-3 -mx-1">
-                          <h3 className="chead chead-icon">
-                            <Landmark className="w-4 h-4" />
-                            Historic Status
-                          </h3>
-                          <div className="flex items-center gap-2">
-                            {!isLoadingLandmark && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {landmarkData?.isLandmark ? (
-                                  <span className="records-fact" data-testid="badge-chrs-tag">
-                                    {landmarkData?.colorTag && <span className={`kyp-chrsw ${String(landmarkData?.colorTag).toLowerCase()}`} />}
-                                    {landmarkData?.colorTag ? `${landmarkData?.colorTag} tag` : 'Historic resource'}
-                                  </span>
-                                ) : null}
-                                {!isLandmarkSectionOpen && landmarkData?.isLandmarkDistrict && (
-                                  <span className="records-fact">Landmark District</span>
-                                )}
-                              </div>
-                            )}
-                            <span className="text-muted-foreground text-sm">{isLandmarkSectionOpen ? '▼' : '▶'}</span>
-                          </div>
-                        </div>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                      <div className="px-4">
-                      {isLoadingLandmark ? (
-                        <div className="space-y-2">
-                          <Skeleton className="h-4 w-3/4" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      ) : landmarkData ? (
-                        <HistoricStatusPanel
-                          landmarkData={landmarkData}
-                          facts={facts}
-                          run={run}
-                          propertyTaxData={propertyTaxData}
-                          pinLookupData={pinLookupData}
-                          landmarkTaggedAddresses={landmarkTaggedAddresses}
-                        />
-                      ) : (
-                        <div className="kyp-empty">Unable to check landmark status</div>
-                      )}
-                      {false && ((landmarkData: any) => (isLoadingLandmark ? (
-                        <div className="space-y-2">
-                          <Skeleton className="h-4 w-3/4" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      ) : landmarkData ? (() => {
-                        const chrsColor = getChrsColor(landmarkData.colorTag);
-                        const sigDesc = landmarkData.colorTag === 'Red'
-                          ? 'nationally significant'
-                          : landmarkData.colorTag === 'Orange'
-                          ? 'locally significant'
-                          : landmarkData.colorTag === 'Yellow'
-                          ? 'significant within its concentration'
-                          : landmarkData.colorTag === 'Green'
-                          ? 'pre-1940s, slightly altered'
-                          : landmarkData.colorTag
-                          ? 'pre-1940s, extensively altered'
-                          : null;
-                        const sigShort = landmarkData.colorTag === 'Red'
-                          ? '— nationally significant (highest rating)'
-                          : landmarkData.colorTag === 'Orange'
-                          ? '— community / locally significant'
-                          : landmarkData.colorTag === 'Yellow'
-                          ? '— significant within concentration'
-                          : landmarkData.colorTag === 'Green'
-                          ? '— pre-1940s, slightly altered'
-                          : '— pre-1940s, extensively altered';
-                        const isRelevant = landmarkData.isLandmark || landmarkData.isLandmarkDistrict;
-                        const headline = landmarkData.isLandmark && landmarkData.colorTag
-                          ? `A ${sigDesc}${landmarkData.decade ? ` ${landmarkData.decade}s` : ''} resource, ${landmarkData.colorTag}-rated in the city survey.`
-                          : landmarkData.isLandmark
-                          ? `A recorded historic resource in the city survey.`
-                          : landmarkData.isLandmarkDistrict
-                          ? `Within ${landmarkData.landmarkDistrictName ? `the ${landmarkData.landmarkDistrictName}` : 'a'} landmark district — exterior changes get extra review, but rehabs may qualify for historic tax credits.`
-                          : null;
-                        const searchNum = (facts?.formattedAddress ?? run?.address ?? '').match(/^\d+/)?.[0];
-                        const landmarkNum = landmarkData.address?.match(/^\d+/)?.[0];
-                        const isNearbyMatch = searchNum && landmarkNum && searchNum !== landmarkNum;
-                        return (
-                        <div className="seccard space-y-3" data-testid="landmark-section-body">
-                          {isRelevant && headline && (
-                            <div className="crm-take" data-testid="landmark-takeaway">
-                              <div className="crm-takeh">
-                                <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.5.4.8 1 .9 1.6l.1.7h6l.1-.7c.1-.6.4-1.2.9-1.6A7 7 0 0 0 12 2z"/></svg>
-                                Takeaway
-                              </div>
-                              <div className="crm-taket">{headline}</div>
-                              <div className="crm-conn">
-                                <div className="crm-cn c">
-                                  <span className="dt" />
-                                  <span><b>Changes draw extra scrutiny.</b> Exterior alterations and especially <b>demolition</b> trigger Commission on Chicago Landmarks review (a demolition-delay hold) — a real constraint on redevelopment.</span>
-                                </div>
-                                <div className="crm-cn g">
-                                  <span className="dt" />
-                                  <span><b>Credits require separate eligibility.</b> A survey rating alone does not unlock <b>Class L</b>, <b>Federal Historic (20%)</b>, or <b>Illinois Historic (25%)</b> tax incentives.</span>
-                                </div>
-                                {landmarkData.colorTag ? (
-                                  <div className="crm-cn n">
-                                    <span className="dt" />
-                                    <span><b>It's a survey "{landmarkData.colorTag}" rating</b> {sigShort.replace(/^— /, '— ')} — not necessarily a fully designated landmark. Confirm exact protections before planning work.</span>
-                                  </div>
-                                ) : landmarkData.isLandmarkDistrict && !landmarkData.isLandmark ? (
-                                  <div className="crm-cn n">
-                                    <span className="dt" />
-                                    <span><b>District status, not individual designation</b> — contributing buildings may qualify for the same preservation incentives as individually designated landmarks.</span>
-                                  </div>
-                                ) : null}
-                              </div>
-                            </div>
-                          )}
-
-                          {isRelevant ? (
-                            <div className="lmk-res" data-testid="landmark-resource-card">
-                              <div className="lmk-restop">
-                                <span className="ic" style={{ background: `${chrsColor}1c` }}>
-                                  <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: chrsColor }}><path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/></svg>
-                                </span>
-                                <div>
-                                  <div className="nm">
-                                    {landmarkData.isLandmark && landmarkData.isLandmarkDistrict
-                                      ? 'Historic Resource / Landmark District'
-                                      : landmarkData.isLandmark
-                                      ? 'Historic Resource'
-                                      : 'Within Landmark District'}
-                                  </div>
-                                  <div className="sub">Chicago Historic Resources Survey</div>
-                                </div>
-                              </div>
-                              <div className="lmk-rgrid">
-                                {landmarkData.landmarkDistrictName && (
-                                  <div className="lmk-rf"><div className="l">Landmark District</div><div className="v">{landmarkData.landmarkDistrictName}{landmarkData.landmarkDistrictId ? <small> · ID {landmarkData.landmarkDistrictId}</small> : null}</div></div>
-                                )}
-                                {landmarkData.landmarkName && (
-                                  <div className="lmk-rf"><div className="l">Name</div><div className="v">{landmarkData.landmarkName}</div></div>
-                                )}
-                                {landmarkData.address && (
-                                  <div className="lmk-rf"><div className="l">Landmark Address</div><div className="v">{landmarkData.address}{isNearbyMatch && <small> · nearest historic resource, adjacent to {searchNum}</small>}</div></div>
-                                )}
-                                {landmarkTaggedAddresses.length > 0 ? (
-                                  <div className="lmk-rf"><div className="l">Tagged Parcels on Site</div><div className="v">{landmarkTaggedAddresses.map(a => a.split(',')[0]).join(', ')} <small>· {landmarkTaggedAddresses.length} parcel{landmarkTaggedAddresses.length > 1 ? 's' : ''}</small></div></div>
-                                ) : landmarkData.foundOnCoParcel ? (
-                                  <div className="lmk-rf"><div className="l">Detected on Co-Parcel</div><div className="v">{landmarkData.foundOnCoParcel.split(',')[0]}</div></div>
-                                ) : null}
-                                {landmarkData.colorTag && (
-                                  <div className="lmk-rf"><div className="l">CHRS Rating</div><div className="v"><span className="sw" style={{ background: chrsColor }} />{landmarkData.colorTag} <small>{sigShort}</small></div></div>
-                                )}
-                                {landmarkData.decade && (
-                                  <div className="lmk-rf"><div className="l">Era</div><div className="v">{landmarkData.decade}s</div></div>
-                                )}
-                              </div>
-                            </div>
-                          ) : (
-                            <p className="text-sm text-muted-foreground">Not a designated landmark and not rated in the Chicago Historic Resources Survey.</p>
-                          )}
-
-                          {isRelevant && (
-                            <div className="lmk-wtm" data-testid="landmark-wtm">
-                              <div className="lmk-wtmh">What This Means</div>
-                              <div className="lmk-b con"><span className="dot" /><span>A survey rating alone does <b>not</b> impose general exterior-alteration restrictions.</span></div>
-                              <div className="lmk-b con"><span className="dot" /><span>Demolition permits require <b>Commission on Chicago Landmarks</b> review.</span></div>
-                              <div className="lmk-b up"><span className="dot" /><span>May qualify for <b>Class L</b>, Federal Historic <b>(20%)</b>, and Illinois Historic <b>(25%)</b> tax incentives.</span></div>
-                              <div className="lmk-b neu"><span className="dot" /><span>Applies to survey-rated resources; exact requirements depend on whether it's individually designated or in a landmark district.</span></div>
-                              {landmarkData.isLandmarkDistrict && !landmarkData.isLandmark && (
-                                <div className="lmk-b neu"><span className="dot" /><span>Contributing buildings in a landmark district may qualify for the same preservation incentives as individually designated landmarks.</span></div>
-                              )}
-                            </div>
-                          )}
-
-                          <div className="kyp-src lmk-src">
-                            <a href="https://www.chicago.gov/city/en/depts/dcd/provdrs/hist.html" target="_blank" rel="noopener noreferrer">
-                              <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
-                              Historic Preservation Division
-                            </a>
-                            <span className="sep">·</span><span>Source: Chicago Landmarks &amp; Historic Resources Survey</span>
-                          </div>
-                        </div>
-                        );
-                      })() : (
-                        <p className="text-sm text-muted-foreground">Unable to check landmark status</p>
-                      )))(landmarkData!)}
-                      </div>
-                      </CollapsibleContent>
-                    </Collapsible>
-                    )}
                   </CardContent>
                 </CollapsibleContent>
               </Card>
@@ -8913,17 +8537,8 @@ export default function RunDetail() {
                 </div>
               ) : !landmarkData ? (
                 <div className="kyp-empty" data-testid="historic-status-empty">Unable to check landmark status</div>
-              ) : !landmarkIsRelevant ? (
-                <div className="kyp-empty" data-testid="historic-status-unrated">No historic designation on record.</div>
               ) : (
-                <HistoricStatusPanel
-                  landmarkData={landmarkData}
-                  facts={facts}
-                  run={run}
-                  propertyTaxData={propertyTaxData}
-                  pinLookupData={pinLookupData}
-                  landmarkTaggedAddresses={landmarkTaggedAddresses}
-                />
+                <HistoricStatusPanel status={landmarkData} countyYear={propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt} />
               )}
             </div>
           </AccordionSection>
@@ -9560,9 +9175,9 @@ export default function RunDetail() {
                                   <span className="dt" /><span className="txt"><b>Expansion requires a variance</b> — additions are restricted while the building exceeds the FAR limit.</span>{renderJump('far-analysis')}
                                 </div>
                               )}
-                              {(landmarkData?.colorTag === 'Red' || landmarkData?.colorTag === 'Orange') && (
+                              {historic?.delay && (
                                 <div className="crm-cn c" data-testid="dev-takeaway-demolition-hold">
-                                  <span className="dt" /><span className="txt"><b>A demolition permit here is held 90 days</b> under Municipal Code §14A-4-407.6.</span>
+                                  <span className="dt" /><span className="txt"><b>A demolition permit here can be held up to 90 days</b> under Municipal Code § 14A-4-407.6.</span>
                                 </div>
                               )}
                               {unitBullet && (

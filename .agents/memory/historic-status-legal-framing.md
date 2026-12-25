@@ -1,12 +1,16 @@
 ---
-name: Historic status legal framing
-description: Evidence-safe rules for presenting Chicago Historic Resources Survey ratings, designation, permit holds, and tax-credit eligibility.
+name: Historic status sources and legal framing
+description: Where historic status comes from, how a building is matched to a property, and what each City list does and does not mean.
 ---
 
-Treat a CHRS survey colour as a catalogue rating, not as municipal landmark designation or National Register listing. Red and Orange ratings automatically trigger the 90-day demolition-permit hold under Municipal Code §14A-4-407.6; Yellow and Green do not. A survey rating alone does not impose general exterior-alteration restrictions or unlock Class L, Federal Historic 20%, or Illinois Historic 25% credits. State each separate eligibility requirement beside any incentive.
+`server/historicStatus.ts` is the only lookup. The report, Compare, print, incentives and Insight Report all use its answer. It reads four separate City lists live: Chicago Landmarks, landmark districts and the National Register (City zoning map layers 5, 6 and 8) and the Historic Resources Survey (Data Portal 2u8t-236p). A list that fails is "unknown", never "no".
 
-Historic Status is a permanent top-level report row. Unrated parcels keep the row collapsed with “No historic designation on record.” in the header, no badge, and the same message in the opened empty state; do not repeat that fact in Zoning.
+An outline counts only when it covers the property's own lot, or the City's record names the address. Nearest-building matching is wrong: neighbors' outlines are drawn up to about a third over the lot line, and an address point often sits in the street.
 
-**Why:** Conflating survey significance, binding designation, and incentive eligibility materially overstates both development constraints and available economics.
+A survey color is a rating, not a designation. COLOR_ID is Orange 1, Red 2, Yellow 3, Yellow-Green 4, Green 5, Blue 6. CLASS_ID is building, site, structure or object, not a kind of landmark. The City's file covers red and orange buildings with few exceptions.
 
-**How to apply:** Keep the row in the default accordion order for every parcel. In report summaries, development sections, and print/PDF output, label every survey colour in text, distinguish rating from designation, show the 90-day hold only for Red/Orange, and present credit requirements as unmet unless independently verified.
+The demolition delay (Municipal Code 14A-4-407.6) is up to 90 days, for red and orange buildings only. It does not apply to a Chicago Landmark or a building in a landmark district; the City reviews those permits instead.
+
+The map does not say whether a building contributes to its district. Class L and the federal and Illinois credits are decided in the incentives section, not here.
+
+**Why:** The old lookup used uploaded copies missing about a dozen districts, checked the landmark list only when the survey found nothing, and used a City web page (webapps1.chicago.gov) that refuses automated visits, which read as "not found".

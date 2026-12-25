@@ -1,4 +1,5 @@
 import type { CountyUnits } from "@shared/propertyUnits";
+import type { HistoricStatus } from "@shared/historicStatus";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { countyLookupState } from "@/lib/countyLookupState";
@@ -761,25 +762,6 @@ export function useChaOpportunityArea(tractGeoid: string | null | undefined) {
 // LANDMARK STATUS HOOKS
 // ============================================
 
-export interface LandmarkStatusResult {
-  isLandmark: boolean;
-  isOfficialLandmark?: boolean | null;
-  officialLandmarkName?: string | null;
-  isLandmarkDistrict?: boolean | null;
-  landmarkDistrictName?: string | null;
-  landmarkDistrictId?: string | null;
-  landmarkName: string | null;
-  landmarkId: number | null;
-  address: string | null;
-  decade: number | null;
-  designationDate: string | null;
-  classId: number | null;
-  className: string | null;
-  colorId?: number | null;
-  colorTag?: string | null;
-  foundOnCoParcel?: string | null;
-}
-
 export function useLandmarkStatus(
   lat: number | null | undefined,
   lon: number | null | undefined,
@@ -787,7 +769,7 @@ export function useLandmarkStatus(
   additionalAddresses?: string[],
 ) {
   const addlKey = (additionalAddresses ?? []).join(',');
-  return useQuery<LandmarkStatusResult | null>({
+  return useQuery<HistoricStatus | null>({
     queryKey: ['/api/landmark-status', lat, lon, address, addlKey],
     enabled: lat !== null && lat !== undefined && lon !== null && lon !== undefined,
     queryFn: async () => {
@@ -4434,7 +4416,7 @@ export function useIncentivesCheck(
   lon: number | null | undefined,
   projectCategory: string | null | undefined,
   projectType: string | null | undefined,
-  isLandmarkDistrict: boolean | null | undefined,
+  address: string | null | undefined,
   tractGeoid?: string | null,
   zipCode?: string | null,
   zoningCode?: string | null,
@@ -4445,7 +4427,7 @@ export function useIncentivesCheck(
   propertyClass?: string | null
 ) {
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, !!isLandmarkDistrict, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
+    queryKey: ['/api/incentives', 'rulebook-v1', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
@@ -4454,7 +4436,7 @@ export function useIncentivesCheck(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ lat, lon, projectCategory, projectType, isLandmarkDistrict: !!isLandmarkDistrict, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
+        body: JSON.stringify({ lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
       });
       if (!res.ok) throw new Error('Failed to check incentives');
       return res.json();

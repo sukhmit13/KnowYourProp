@@ -1564,33 +1564,6 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
 .abz-season b{color:var(--ink)}
 .abz-src{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 
-/* ── Historic Landmark Status (lmk-), built to spec ── */
-.lmk-tag{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;border-radius:999px;padding:4px 12px 4px 11px;color:#fff}
-.lmk-tag svg{width:12px;height:12px;stroke:#fff;fill:none}
-.lmk-res{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;background:#fff}
-.lmk-restop{display:flex;align-items:center;gap:11px;padding-bottom:13px;border-bottom:1px solid var(--line);margin-bottom:13px}
-.lmk-restop .ic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none}
-.lmk-restop .ic svg{width:18px;height:18px;fill:none}
-.lmk-restop .nm{font-size:15px;font-weight:600;color:var(--ink)}
-.lmk-restop .sub{font-size:11.5px;color:var(--na);margin-top:2px}
-.lmk-rgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px 22px}
-@media(max-width:520px){.lmk-rgrid{grid-template-columns:1fr}}
-.lmk-rf .l{font-family:var(--font-jbmono);font-size:8.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--na);margin-bottom:5px}
-.lmk-rf .v{font-size:13px;font-weight:600;color:var(--ink)}
-.lmk-rf .v .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
-.lmk-rf .v small{font-weight:400;color:var(--na)}
-.lmk-wtm{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
-.lmk-wtmh{font-family:var(--font-jbmono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:12px}
-.lmk-b{display:flex;gap:9px;margin-bottom:9px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
-.lmk-b:last-child{margin-bottom:0}
-.lmk-b .dot{width:5px;height:5px;border-radius:50%;flex:none;margin-top:6px}
-.lmk-b.con .dot{background:var(--caution)}.lmk-b.up .dot{background:var(--good)}.lmk-b.neu .dot{background:#9aa1b0}
-.lmk-b b{color:var(--ink);font-weight:600}
-.lmk-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.lmk-src a{color:var(--indigo);text-decoration:none;font-weight:500;display:inline-flex;align-items:center;gap:5px}
-.lmk-src a:hover{text-decoration:underline}
-.lmk-src a svg{width:12px;height:12px;stroke:var(--indigo);fill:none}
-.lmk-src .sep{color:var(--line)}
 
 /* ── Parcel Information · Cook County (prc-), built to spec ── */
 .crm-cn.i .dt{background:var(--indigo)}

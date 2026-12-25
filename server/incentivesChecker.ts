@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
 import type { OfficialAreas } from "../shared/officialAreas";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
-import { INCENTIVE_RULES, propertyKind, historicMatch } from "../shared/incentiveRules";
+import { INCENTIVE_RULES, propertyKind, historicMatch, type HistoricRecord } from "../shared/incentiveRules";
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
@@ -77,21 +77,18 @@ export interface CheckResult {
   lenders?: Array<{ name: string; contact: string; phone: string }>;
 }
 
-export interface IncentivesCheckInput {
+export interface IncentivesCheckInput extends HistoricRecord {
   role?: string | null;
   transactionType?: string | null;
   isCondo?: boolean;
   /** Cook County assessor class; stands in for the use until one is chosen. */
   propertyClass?: string | null;
-  isOfficialLandmark?: boolean | null;
-  isLandmarkDistrict?: boolean | null;
-  landmarkDistrictName?: string | null;
   lat: number;
   lon: number;
   projectCategory?: string | null;
   projectType?: string | null;
   /** Live answers for this point; missing means they could not be checked. */
-  officialAreas?: Pick<OfficialAreas, "dda" | "register"> | null;
+  officialAreas?: Pick<OfficialAreas, "dda"> | null;
   tractGeoid?: string | null;
   zipCode?: string | null;
   zoningCode?: string | null;
@@ -332,18 +329,18 @@ export async function checkIncentives(input: IncentivesCheckInput): Promise<Chec
     // ── Conditional (landmark-gated) ──────────────────────────────────────────
     } else if (program.method === 'conditional' && program.implement === 'now') {
       if (program.requiresLandmark) {
-        const match = historicMatch(program.key, { ...input, register: input.officialAreas?.register });
+        const match = historicMatch(program.key, input);
         results.push({ source: match.source,
           key: program.key, name: program.name, category: program.category, status: match.status,
           statement: match.note ?? program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`,
           automatic: program.automatic, actionRequired: match.status !== 'not_applicable', priority: program.priority,
         });
       } else if (program.requiresOfficialLandmark) {
-        const isOfficial = !!input.isOfficialLandmark;
+        const isOfficial = !!input.isOfficialLandmark, unchecked = input.isOfficialLandmark === null;
         results.push({
           key: program.key, name: program.name, category: program.category,
-          status: isOfficial ? 'potentially_eligible' : 'not_applicable',
-          statement: isOfficial
+          status: isOfficial ? 'potentially_eligible' : unchecked ? 'data_pending' : 'not_applicable',
+          statement: unchecked ? "The City's landmark list could not be checked for this address." : isOfficial
             ? (program.resultPhrasing.potentiallyEligible ?? `Potentially eligible for ${program.name}.`)
             : (program.resultPhrasing.notApplicable ?? `Not applicable — official Chicago Landmark designation required.`),
           automatic: program.automatic,

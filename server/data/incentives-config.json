@@ -243,7 +243,7 @@
       "priority": "LOW",
       "resultPhrasing": {
         "potentiallyEligible": "This property is a designated Chicago Landmark and may be eligible for the Adopt-a-Landmark Grant. These NOB-funded grants support rehabilitation of designated landmarks. Contact DPD Landmarks Division to confirm current funding cycles and application requirements.",
-        "notApplicable": "Adopt-a-Landmark grants are available only for officially designated Chicago Landmarks. This property does not appear in the City's designated landmarks database (uct4-hrvh). If you believe this is a designated landmark, contact DPD Landmarks Division to verify."
+        "notApplicable": "Adopt-a-Landmark grants are available only for officially designated Chicago Landmarks. This property is not on the City's map of designated landmarks. If you believe this is a designated landmark, contact DPD Landmarks Division to verify."
       },
       "learnMoreUrl": "https://www.chicago.gov/city/en/depts/dcd/provdrs/hist/svcs/citywide-adopt-a-landmark-fund.html"
     },

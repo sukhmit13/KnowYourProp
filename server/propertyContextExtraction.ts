@@ -10,7 +10,7 @@
  *   call getPropertyTax()/getLienData(), which spawn Playwright on miss.
  * - Geocode uses getGeocodeAnyAge (no re-fetch path).
  * - LoopNet uses its readCached* helper (saved results only, no actor runs).
- * - Landmark + zoning reference checks are local datasets.
+ * - Historic status is the answer the report saved; zoning reference checks are local datasets.
  *
  * Extraction is idempotent per run: each pass wipes previously-extracted
  * facts/derived/notes and rebuilds them from current cache state, while
@@ -31,7 +31,8 @@ import { propertyTaxCache, lienCache } from "@shared/schema";
 import { storage } from "./storage";
 import { loadReportRecord } from "./reportRecord";
 import { readCachedCrexi } from "./crexi";
-import { checkLandmarkStatus } from "./gis";
+import { savedHistoricStatus } from "./historicStatus";
+import { surveyColor, type HistoricStatus } from "../shared/historicStatus";
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { applyContextBatch, type ContextBatchOps } from "./propertyContext";
 import type { PropertyContext } from "@shared/propertyContext";
@@ -147,16 +148,15 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
     }
   }
 
-  let landmark: any = null;
+  let landmark: HistoricStatus | null = null;
   const glat = geo ? parseFloat(String(geo.lat)) : NaN;
   const glon = geo ? parseFloat(String(geo.lon)) : NaN;
   if (!isNaN(glat) && !isNaN(glon)) {
     try {
-      // No address passed on purpose: providing one enables checkLandmarkStatus's
-      // live city-API fallback, and extraction must stay cache/local-only.
-      landmark = await checkLandmarkStatus(glat, glon);
+      // Extraction must not call outside sources, so it only uses the answer the report already looked up.
+      landmark = await savedHistoricStatus({ lat: glat, lon: glon }, run.address);
     } catch (e: any) {
-      failures.push(`landmark_local: ${e?.message || e}`);
+      failures.push(`historic_cache: ${e?.message || e}`);
     }
   }
 
@@ -232,9 +232,9 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
 
     const srcLandmark = landmark
       ? ops.addSourceReference({
-          source_document: "chicago_landmarks_local",
-          source_section: "Chicago Landmarks & Historic Resources Survey (local dataset)",
-          source_type: "local_dataset",
+          source_document: "chicago_historic_lists",
+          source_section: "City of Chicago landmark, landmark district, National Register and Historic Resources Survey maps",
+          source_type: "official_dataset",
         })
       : null;
 
@@ -366,38 +366,19 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
     }
 
     if (srcLandmark && landmark) {
-      ops.addSectionFact("physical_constraints", {
-        field: "official_landmark",
-        value: Boolean(landmark.isOfficialLandmark),
-        display_value: landmark.isOfficialLandmark
-          ? `Designated Chicago Landmark${landmark.officialLandmarkName ? `: ${landmark.officialLandmarkName}` : ""}`
-          : "Not a designated Chicago Landmark",
-        fact_type: "confirmed_fact",
-        verified: true,
-        source_ref_ids: [srcLandmark],
-      });
-      ops.addSectionFact("physical_constraints", {
-        field: "landmark_district",
-        value: Boolean(landmark.isLandmarkDistrict),
-        display_value: landmark.isLandmarkDistrict
-          ? `In a landmark district${landmark.districtName ? `: ${landmark.districtName}` : ""}`
-          : "Not in a landmark district",
-        fact_type: "confirmed_fact",
-        verified: true,
-        source_ref_ids: [srcLandmark],
-      });
-      if (landmark.landmarkName || landmark.colorTag) {
+      const color = surveyColor(landmark);
+      for (const [field, value, display] of [
+        ["official_landmark", true, `Designated Chicago Landmark: ${landmark.landmark.items.map((i) => i.name).join(", ")}`],
+        ["landmark_district", true, `In a Chicago Landmark district: ${landmark.district.items.map((i) => i.name).join(", ")}`],
+        ["national_register", true, `National Register: ${landmark.register.items.map((i) => `${i.name}${i.district ? " (district)" : ""}`).join(", ")}`],
+        ["chrs_survey_entry", { color, name: landmark.survey.items[0]?.name ?? null }, `Historic Resources Survey rating, not a designation: ${color ?? "building marked demolished"}`],
+      ] as const) {
+        const { status } = field === "official_landmark" ? landmark.landmark : field === "landmark_district" ? landmark.district : field === "national_register" ? landmark.register : landmark.survey;
+        if (status === "unknown") continue;
+        const label = { official_landmark: "a designated Chicago Landmark", landmark_district: "in a Chicago Landmark district", national_register: "on the National Register", chrs_survey_entry: "rated in the City's historic survey map" }[field];
         ops.addSectionFact("physical_constraints", {
-          field: "chrs_survey_entry",
-          value: {
-            name: landmark.landmarkName ?? null,
-            classification: landmark.className ?? null,
-            colorTag: landmark.colorTag ?? null,
-          },
-          display_value: `CHRS survey: ${[landmark.landmarkName, landmark.className, landmark.colorTag].filter(Boolean).join(" — ")}`,
-          fact_type: "confirmed_fact",
-          verified: true,
-          source_ref_ids: [srcLandmark],
+          field, value: status === "yes" ? value : false, display_value: status === "yes" ? display : `Not ${label}`,
+          fact_type: "confirmed_fact", verified: true, source_ref_ids: [srcLandmark],
         });
       }
     }

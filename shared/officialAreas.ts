@@ -9,8 +9,6 @@ export interface AreaCheck {
   checkedAt: string;
 }
 export interface TransitServed extends AreaCheck { cta: boolean; metra: boolean; bus: string[]; downtown: boolean }
-/** National Register of Historic Places. `place` says how the point relates to the listing. */
-export interface RegisterCheck extends AreaCheck { place?: "building" | "district" | "nearby" }
 /** Rules drawn on the city's zoning map for this lot. Read only when status is "yes". */
 export interface LotRules extends AreaCheck {
   district?: string;
@@ -19,7 +17,7 @@ export interface LotRules extends AreaCheck {
   rezoned?: { date: string; record: string; url?: string };
 }
 export interface OfficialAreas {
-  oz1: AreaCheck; oz2: AreaCheck; qct: AreaCheck; dda: AreaCheck; tif: AreaCheck; register: RegisterCheck; transit: TransitServed;
+  oz1: AreaCheck; oz2: AreaCheck; qct: AreaCheck; dda: AreaCheck; tif: AreaCheck; transit: TransitServed;
   /** Missing on reports saved before this was added. */
   lot?: LotRules;
 }

@@ -59,14 +59,15 @@ test("Class L follows City landmarks; the historic credits follow the National R
   assert.equal(historicMatch("cook_class_l", {}).status, "not_applicable");
   assert.equal(historicMatch("cook_class_l", { isLandmarkDistrict: true }).status, "manual_check");
   assert.equal(historicMatch("cook_class_l", { isOfficialLandmark: true }).status, "potentially_eligible");
-  const reg = (status: "yes" | "no" | "unknown", place?: "building" | "district" | "nearby") =>
-    historicMatch("historic_fed", { isOfficialLandmark: true, register: { status, place, name: "Test Hall", source: "", sourceUrl: "", checkedAt: "" } }).status;
+  const reg = (status: "yes" | "no" | "unknown", place?: "building" | "district") =>
+    historicMatch("historic_fed", { isOfficialLandmark: true, register: { status, place, name: "Test Hall" } }).status;
   assert.equal(reg("no"), "not_applicable");
-  assert.equal(historicMatch("historic_fed", { isLandmarkDistrict: true, register: { status: "no", source: "", sourceUrl: "", checkedAt: "" } }).status, "manual_check");
+  assert.equal(historicMatch("historic_fed", { isLandmarkDistrict: true, register: { status: "no" } }).status, "manual_check");
   assert.equal(reg("yes", "building"), "potentially_eligible");
   assert.equal(reg("yes", "district"), "manual_check");
-  assert.equal(reg("no", "nearby"), "manual_check");
   assert.equal(reg("unknown"), "manual_check");
+  // A list that could not be checked is never reported as "not a landmark".
+  assert.equal(historicMatch("cook_class_l", { isOfficialLandmark: null, isLandmarkDistrict: false }).status, "manual_check");
 });
 
 test("utility rebates need three homes", () => {

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { useAuth } from "@/contexts/AuthContext";
 import { SubscriberGate } from "@/components/SubscriberGate";
 import { ReportChat } from "@/components/ReportChat";
@@ -1380,19 +1381,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <Skeleton className="h-10 w-full" />
                 ) : landmarkData ? (
                   <div className={`rounded-lg p-2 text-xs bg-white border border-[#eae8e2]`}>
-                    {landmarkData.isLandmark ? (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1">
-                          <Landmark className="w-3 h-3 text-muted-foreground" />
-                          <span className="font-medium">Historic Landmark</span>
-                        </div>
-                        {landmarkData.landmarkName && (
-                          <p className="text-muted-foreground truncate">{landmarkData.landmarkName}</p>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">Not a landmark</span>
-                    )}
+                    <span className={historicBadge(landmarkData) ? "font-medium" : "text-muted-foreground"}>{historicTakeaway(landmarkData)}</span>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No data</p>
