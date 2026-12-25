@@ -2324,3 +2324,14 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-tax .kyp-recgrid.inline>div{flex-wrap:wrap}
 .kyp-tax .kyp-recgrid.inline .v{white-space:normal;overflow-wrap:break-word;min-width:0}
 .kyp-tax .kyp-tax-eligibility .kyp-recgrid.inline{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+
+/* Parcel & Building Details: which source the number of homes came from, and the reader's own count. */
+.kyp-units .u.used{border-color:var(--kyp-indigo);background:var(--kyp-indigoSoft)}
+.kyp-unitset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--kyp-ink2)}
+.kyp-unitset input{width:96px;height:36px}
+/* A short last row leaves no gray hole. */
+.kyp-recgrid.fill{display:flex;flex-wrap:wrap}
+.kyp-recgrid.fill>.kyp-rec{flex:1 1 200px}
+.kyp-recgrid.fill>.kyp-rec.w2{flex-basis:340px}
+.kyp-recmissing{font-size:11.5px;color:var(--kyp-muted);margin:0 0 12px}
+@media (max-width:640px){.kyp-recgrid.fill>.kyp-rec{flex-basis:130px}.kyp-recgrid.fill>.kyp-rec.w2{flex-basis:100%}}

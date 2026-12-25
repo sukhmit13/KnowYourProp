@@ -19,6 +19,7 @@ export const manualPropertyPatchSchema = z.object({
   manualBuildingSqFt: measurement(true, true),
   manualLandSqFt: measurement(false, true),
   manualStories: measurement(true, false),
+  manualUnits: measurement(true, true),
   askingPrice: measurement(false, true),
   sourceListingUrl: z.preprocess(blankToNull, z.string().url().refine(
     value => /^https?:\/\//i.test(value),
@@ -35,6 +36,7 @@ export function manualPropertyColumns(data: Partial<ManualPropertyData>) {
     ...(data.manualBuildingSqFt !== undefined ? { manualBuildingSqFt: data.manualBuildingSqFt } : {}),
     ...(data.manualLandSqFt !== undefined ? { manualLandSqFt: data.manualLandSqFt } : {}),
     ...(data.manualStories !== undefined ? { manualStories: data.manualStories == null ? null : String(data.manualStories) } : {}),
+    ...(data.manualUnits !== undefined ? { manualUnits: data.manualUnits } : {}),
     ...(data.sourceListingUrl !== undefined ? { sourceListingUrl: data.sourceListingUrl } : {}),
     ...(data.askingPrice !== undefined ? { askingPrice: data.askingPrice } : {}),
   };

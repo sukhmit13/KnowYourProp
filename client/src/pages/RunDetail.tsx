@@ -1,3 +1,5 @@
+import { countyUnits, listingUnits, propertyUnits } from "@shared/propertyUnits";
+import { permitsAt } from "@shared/permitUnits";
 import { AssessorAppeals } from "@/components/report/AssessorAppeals";
 import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessorReducedYears } from "@shared/assessorAppeals";
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
@@ -127,24 +129,6 @@ function parseFormattedNumber(value: string): number {
 function formatSignedValue(value: number): string {
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
   return `${sign}${Math.abs(value).toLocaleString("en-US")}`;
-}
-
-function getValuationUnitEstimate(listingSnapshot: any, listingData: any, parcelUnits: unknown, propertyClass: unknown, commercialData: any) {
-  const classUnits: Record<string, number> = { '211': 2, '212': 3, '213': 7, '214': 13, '205': 6, '206': 13, '207': 4, '202': 1, '203': 1, '209': 1, '210': 1, '208': 1 };
-  const validPositive = (value: unknown) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
-  const snapshotUnits = validPositive(listingSnapshot?.unitCount);
-  const rentRollCount = Array.isArray(listingSnapshot?.rentRoll) && listingSnapshot.rentRoll.length > 1 ? listingSnapshot.rentRoll.length : null;
-  const listingCount = snapshotUnits ?? rentRollCount ?? validPositive(listingData?.unitCount);
-  const parsedParcel = validPositive(typeof parcelUnits === "string" ? parseInt(parcelUnits, 10) : parcelUnits);
-  const classCount = classUnits[String(propertyClass)] ?? null;
-  const commercialUnits = validPositive(commercialData?.totalUnits);
-  return {
-    count: listingCount ?? parsedParcel ?? classCount ?? commercialUnits ?? 1,
-    source: listingCount != null ? "listing" : parsedParcel != null ? "parcel record" : classCount != null ? "Cook County class-code range estimate" : commercialUnits != null ? "commercial record estimate" : "fallback estimate",
-  };
 }
 
 function buildValuationRentalSources(snapshot: any, radiusRentcast: any, rentcast: any, fmr: any, units: number) {
@@ -408,61 +392,6 @@ function zoningHistoryCoverageText(coverage: any): string | null {
   const zba = coverage.zba?.note;
   const parts = [city ? `City Council: ${city}` : null, zba ? `ZBA: ${zba}` : null].filter(Boolean);
   return parts.length ? parts.join(' ') : null;
-}
-
-const COOK_COUNTY_CLASS_DESCRIPTIONS: Record<string, string> = {
-  '100': 'Vacant Land',
-  '190': 'Exempt Vacant Land',
-  '200': 'Farm / Estate',
-  '202': 'Single Family 2-Story',
-  '203': 'Single Family 1.5-Story',
-  '204': 'Condominium (Low-Rise)',
-  '205': 'Small Apt. Building (6–12 units)',
-  '206': 'Large Apt. Building (13+ units)',
-  '207': 'Flat (4+ units)',
-  '208': 'Townhouse',
-  '209': 'Single Family',
-  '210': 'Single Family Detached',
-  '211': 'Two-Flat',
-  '212': 'Three- to Six-Flat',
-  '213': 'Seven- to Twelve-Flat',
-  '214': 'Thirteen or More Units',
-  '215': 'Condo Association',
-  '218': 'Cooperative',
-  '219': 'Residential (Other)',
-  '234': 'High-Rise Condo',
-  '241': 'Boat Slip',
-  '278': 'Exempt Residential',
-  '289': 'Residential (Other)',
-  '295': 'Garage/Parking',
-  '299': 'Condominium',
-  '300': 'Commercial',
-  '313': 'Vacant Commercial Land',
-  '318': 'Office / Retail',
-  '390': 'Industrial / Commercial',
-  '391': 'Industrial / Commercial (2)',
-  '399': 'Industrial / Commercial',
-  '400': 'Commercial (Small Retail)',
-  '401': 'Commercial',
-  '414': 'Commercial (Large)',
-  '478': 'Exempt Commercial',
-  '489': 'Commercial (Other)',
-  '499': 'Commercial',
-  '500': 'Industrial',
-  '550': 'Industrial',
-  '578': 'Exempt Industrial',
-  '589': 'Industrial (Other)',
-  '599': 'Industrial',
-  '600': 'Commercial / Mixed-Use',
-  '700': 'Railroad',
-  '800': 'Mineral',
-  '900': 'Exempt',
-};
-
-function getCookCountyClassLabel(propertyClass: string | null | undefined): string {
-  if (!propertyClass) return '';
-  const desc = COOK_COUNTY_CLASS_DESCRIPTIONS[propertyClass];
-  return desc ? `Class ${propertyClass}: ${desc}` : `Class ${propertyClass}`;
 }
 
 function LocationFactCard({ label, value, icon: Icon, loading = false, highlight = false }: any) {
@@ -2456,15 +2385,7 @@ export default function RunDetail() {
 
   // Component-scope bedroom-per-unit inference — drives highlights in rental table, Airbnb, and summary
   const compInferredBedroomsPerUnit: number | null = (() => {
-    const APT_WORD: Record<string, number> = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10 };
-    const rawApts = propertyTaxData?.apartments;
-    const parsedApts = rawApts
-      ? (APT_WORD[String(rawApts).toLowerCase().trim()] ?? (parseInt(String(rawApts), 10) || null))
-      : null;
-    const CLASS_UNITS: Record<string,number> = {'211':2,'212':3,'213':7,'214':13,'205':6,'206':13,'207':4,'202':1,'203':1,'209':1,'210':1,'208':1};
-    const classUnits = propertyTaxData?.propertyClass ? (CLASS_UNITS[String(propertyTaxData.propertyClass)] ?? null) : null;
-    const unitCount: number | null = (listingData?.unitCount != null ? Number(listingData.unitCount) : null)
-      ?? parsedApts ?? classUnits ?? null;
+    const unitCount = countyUnits(propertyTaxData, pinLookupData)?.dwellings ?? listingUnits(listingSnapshot, listingData);
     if (!unitCount) return null;
     if (listingData?.unitTypes && (listingData.unitTypes as any[]).length > 0) {
       const brs = (listingData.unitTypes as any[]).filter((u:any) => u.bedrooms != null).map((u:any) => Number(u.bedrooms));
@@ -2577,22 +2498,38 @@ export default function RunDetail() {
   const primaryLandmarkData = landmarkData?.foundOnCoParcel ? null : landmarkData;
   const landmarkIsRelevant = !!(landmarkData?.isLandmark || landmarkData?.isLandmarkDistrict);
 
-  // Config-driven incentives checker (runs after landmark data is available)
-  // Parse parcel unit count for incentives checker — handles word form ("Two") and numeric strings.
-  // Note: coParcelLookupData is declared later in the component; do NOT reference it here.
-  const parcelUnitCount: number | null = (() => {
-    const APT_WORD: Record<string, number> = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10 };
-    // Active listing count first (most current), then tax-record apartments, then commercial totals
-    const raw = (listingData?.unitCount != null ? listingData.unitCount : null)
-      ?? propertyTaxData?.apartments ?? (pinLookupData?.commercialData as any)?.totalUnits ?? null;
-    if (raw == null) return null;
-    const s = String(raw).toLowerCase().trim();
-    const wordVal = APT_WORD[s];
-    if (wordVal != null) return wordVal;
-    const intVal = parseInt(s, 10);
-    return isNaN(intVal) ? null : intVal;
-  })();
+  const coParcel = relatedParcels[0] || null;
+  const coParcelPin = coParcel?.pin || null;
+  const coParcelAddress = coParcel?.formattedAddress || null;
 
+  // Building permits and violations - uses combined hook to check all associated addresses
+  // Include the subject PIN (for multi-address parcels like 2819/2821 on one PIN) plus co-parcel PINs
+  const associatedPins = Array.from(new Set([
+    ...(pinLookupData?.pin ? [pinLookupData.pin.trim()] : []),
+    ...(pinLookupData?.commercialData?.pins
+      ? pinLookupData.commercialData.pins.split(',').map((p: string) => p.trim()).filter(Boolean)
+      : []),
+    ...(coParcelPin ? [coParcelPin.trim()] : []),
+  ]));
+  const { data: combinedPermitViolations, isLoading: isLoadingPermitsViolations } = useCombinedPermitViolations(
+    run?.address,
+    associatedPins,
+    facts?.city
+  );
+  const permitsData = combinedPermitViolations?.permits || null;
+  const violationsData = combinedPermitViolations?.violations || null;
+
+  // One count of homes for incentives, projections and the listing check. A nearest-parcel match is another building.
+  const unitInputs = {
+    chosen: run?.manualUnits,
+    county: pinLookupData?.source === "geo_fallback" ? null : countyUnits(propertyTaxData, pinLookupData),
+    listing: listingUnits(listingSnapshot, listingData),
+    listingDate: listingSnapshot?.listedDate ?? null,
+    permits: permitsAt(run?.address, permitsData),
+  };
+  const homes = propertyUnits(unitInputs);
+
+  // Config-driven incentives checker (runs after landmark data is available)
   const isCondoUnit = (pinLookupData?.characteristicsData as any)?.isCondo === true
     || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
   const assessorClass: string | null = String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || '') || null;
@@ -2602,7 +2539,7 @@ export default function RunDetail() {
     landmarkData?.isLandmarkDistrict ?? false,
     facts?.tractGeoid, facts?.zipCode,
     facts?.zoning ?? null,
-    parcelUnitCount,
+    homes.count,
     run?.lastRole,
     run?.lastTransactionType,
     isCondoUnit,
@@ -2683,7 +2620,7 @@ export default function RunDetail() {
     const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
       role: run?.lastRole, transactionType: run?.lastTransactionType, isCondo: isCondoUnit,
       projectType: selectedProjectType, projectCategory: selectedProjectCategory,
-      propertyClass: assessorClass, unitCount: parcelUnitCount,
+      propertyClass: assessorClass, unitCount: homes.count,
     });
     for (const [id, item] of Object.entries(m)) {
       const adjustment = purposeFor(id);
@@ -2751,9 +2688,6 @@ export default function RunDetail() {
   })();
 
   // Co-parcel derived variables (support first co-parcel only for now)
-  const coParcel = relatedParcels[0] || null;
-  const coParcelPin = coParcel?.pin || null;
-  const coParcelAddress = coParcel?.formattedAddress || null;
   const coParcelCurrentOwner = coParcel?.ownerName || null;
 
   // Co-parcel data hooks — enabled only when co-parcel is detected
@@ -2848,8 +2782,6 @@ export default function RunDetail() {
           setManualBuildingSqFt(propertyTaxData.buildingSquareFeet.toString());
         } else if (pinLookupData?.commercialData?.bldgSf) {
           setManualBuildingSqFt(pinLookupData.commercialData.bldgSf.toString());
-        } else if (coParcelLookupData?.commercialData?.bldgSf) {
-          setManualBuildingSqFt(coParcelLookupData.commercialData.bldgSf.toString());
         }
       }
       if (run.manualLandSqFt == null) {
@@ -2857,15 +2789,13 @@ export default function RunDetail() {
           setManualLandSqFt(propertyTaxData.landSquareFeet.toString());
         } else if (pinLookupData?.commercialData?.landSf != null) {
           setManualLandSqFt(pinLookupData.commercialData.landSf.toString());
-        } else if (coParcelLookupData?.commercialData?.landSf != null) {
-          setManualLandSqFt(coParcelLookupData.commercialData.landSf.toString());
         }
       }
       if (run.manualStories == null && propertyTaxData?.stories) {
         setManualStories(propertyTaxData.stories.toString());
       }
     }
-  }, [propertyTaxData, pinLookupData?.commercialData, coParcelLookupData?.commercialData, run?.id, run?.manualBuildingSqFt, run?.manualLandSqFt, run?.manualStories]);
+  }, [propertyTaxData, pinLookupData?.commercialData, run?.id, run?.manualBuildingSqFt, run?.manualLandSqFt, run?.manualStories]);
 
   // Reset tax field when switching to a new report so fresh data always populates
   const autoFilledTaxes = useRef<string | null>(null);
@@ -2901,12 +2831,12 @@ export default function RunDetail() {
   useEffect(() => {
     if (valuationAnnualInsurance) return; // never overwrite a user-entered value
     const localSqFt = parseInt(manualBuildingSqFt) || 0;
-    const sqFt = localSqFt || run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0;
+    const sqFt = localSqFt || run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
     if (sqFt > 0) {
       setValuationAnnualInsurance(formatNumberWithCommas(String(Math.round(sqFt * 200 * 0.007))));
       setInsuranceEstimated(true);
     }
-  }, [run?.id, valuationAnnualInsurance, manualBuildingSqFt, run?.manualBuildingSqFt, propertyTaxData?.buildingSquareFeet, pinLookupData?.commercialData?.bldgSf, coParcelLookupData?.commercialData?.bldgSf]);
+  }, [run?.id, valuationAnnualInsurance, manualBuildingSqFt, run?.manualBuildingSqFt, propertyTaxData?.buildingSquareFeet, pinLookupData?.commercialData?.bldgSf]);
 
   // Auto-fill gross income from listing data (total annual rent)
   useEffect(() => {
@@ -3090,22 +3020,6 @@ export default function RunDetail() {
   const { data: nearbyLicensesData, isLoading: isLoadingNearbyLicenses, isError: isErrorNearbyLicenses } = useNearbyBusinessLicenses(facts?.lat, facts?.lon);
   const { data: nearbyConstructionData, isLoading: isLoadingNearbyConstruction } = useNearbyNewConstruction(facts?.lat, facts?.lon, facts?.communityArea);
 
-  // Building permits and violations - uses combined hook to check all associated addresses
-  // Include the subject PIN (for multi-address parcels like 2819/2821 on one PIN) plus co-parcel PINs
-  const associatedPins = Array.from(new Set([
-    ...(pinLookupData?.pin ? [pinLookupData.pin.trim()] : []),
-    ...(pinLookupData?.commercialData?.pins
-      ? pinLookupData.commercialData.pins.split(',').map((p: string) => p.trim()).filter(Boolean)
-      : []),
-    ...(coParcelPin ? [coParcelPin.trim()] : []),
-  ]));
-  const { data: combinedPermitViolations, isLoading: isLoadingPermitsViolations } = useCombinedPermitViolations(
-    run?.address,
-    associatedPins,
-    facts?.city
-  );
-  const permitsData = combinedPermitViolations?.permits || null;
-  const violationsData = combinedPermitViolations?.violations || null;
   const { data: sidewalkCafeData, isLoading: isLoadingSidewalkCafe } = useSidewalkCafe(run?.address);
 
   // Vacant and abandoned buildings nearby
@@ -4254,7 +4168,7 @@ export default function RunDetail() {
     const parsed = typeof value === "number" ? value : Number(value);
     return Number.isFinite(parsed) ? parsed : null;
   };
-  const listingApartments = listingParseNumber(propertyTaxData?.apartments);
+  const listingApartments = unitInputs.county?.dwellings ?? null;
   const listingLotSize = listingParseNumber(propertyTaxData?.landSquareFeet);
   const listingZoningLotPerUnit = listingParseNumber(zoningInfo?.minLotAreaPerUnit);
   const listingZoningMaxUnits = listingLotSize && listingZoningLotPerUnit && listingZoningLotPerUnit > 0
@@ -5813,14 +5727,7 @@ export default function RunDetail() {
                 const view = zoningHistoryView;
                 const filing = view.rezoning;
                 const pendingDpd = zoningHistoryData?.pendingDpd || [];
-                const countyUnitRaw = propertyTaxData?.apartments
-                  ?? (pinLookupData?.characteristicsData as any)?.units
-                  ?? pinLookupData?.commercialData?.totalUnits
-                  ?? null;
-                const countyUnitCount = (() => {
-                  const match = String(countyUnitRaw ?? '').match(/\d+/);
-                  return match ? Number(match[0]) : null;
-                })();
+                const countyUnitCount = unitInputs.county?.dwellings ?? null;
                 const filingIsChecked = filing?.enriched === true;
                 // One card per person. Someone who changed firms is still one person.
                 const namedContacts = new Map<string, { role: 'ZONING COUNSEL' | 'ARCHITECT'; contact: any; rows: any[]; firms: string[] }>();
@@ -6125,12 +6032,12 @@ export default function RunDetail() {
                 onGoogleRetry={() => refetchGooglePlacesDaycare()}
                 googleConfirmed={isDaycare && !!daycareSearchTerm && placesConfirmed}
                 googleSearchTerm={daycareSearchTerm || undefined}
-                buildingSqFt={run?.manualBuildingSqFt ?? propertyTaxData?.buildingSquareFeet ?? pinLookupData?.commercialData?.bldgSf ?? coParcelLookupData?.commercialData?.bldgSf ?? null}
+                buildingSqFt={run?.manualBuildingSqFt ?? propertyTaxData?.buildingSquareFeet ?? pinLookupData?.commercialData?.bldgSf ?? null}
                 buildingType={propertyTaxData?.buildingType ?? null}
-                landSqFt={run?.manualLandSqFt ?? propertyTaxData?.landSquareFeet ?? pinLookupData?.commercialData?.landSf ?? coParcelLookupData?.commercialData?.landSf ?? null}
+                landSqFt={run?.manualLandSqFt ?? propertyTaxData?.landSquareFeet ?? pinLookupData?.commercialData?.landSf ?? null}
                 stories={run?.manualStories ?? propertyTaxData?.stories ?? null}
-                buildingSource={run?.manualBuildingSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.bldgSf != null || coParcelLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : undefined}
-                landSource={run?.manualLandSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.landSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.landSf != null || coParcelLookupData?.commercialData?.landSf != null ? "Commercial property record" : undefined}
+                buildingSource={run?.manualBuildingSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : undefined}
+                landSource={run?.manualLandSqFt != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.landSquareFeet != null ? "Cook County Assessor" : pinLookupData?.commercialData?.landSf != null ? "Commercial property record" : undefined}
                 storiesSource={run?.manualStories != null ? (run.sourceListingUrl ? "Manual entry or listing" : "Manual entry") : propertyTaxData?.stories != null ? "Cook County Assessor" : undefined}
                 updateProperty={({ id: propertyId, data }) => updateManualProperty.mutateAsync({ id: propertyId, data: data as any })}
                 updatePending={updateManualProperty.isPending}
@@ -6362,8 +6269,8 @@ export default function RunDetail() {
               <div>
                 {(() => {
                   // Priority: manual/listing data first, then property tax API, then commercial data (primary then co-parcel)
-                  const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0;
-                  const landSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || coParcelLookupData?.commercialData?.landSf || 0;
+                  const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
+                  const landSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
                   const stories = (run?.manualStories ? parseFloat(String(run.manualStories)) : null) || propertyTaxData?.stories || 1;
 
                   // Show form if no data OR if user is editing
@@ -7663,10 +7570,8 @@ export default function RunDetail() {
 
                             {/* Number of ADUs allowed when eligible */}
                             {facts?.aduZone && (() => {
-                              const _aduRawUnits = propertyTaxData?.apartments || (pinLookupData?.commercialData as any)?.totalUnits || (coParcelLookupData?.commercialData as any)?.totalUnits || null;
-                              const _aduWordMap: Record<string,number> = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15 };
-                              const existingUnits = _aduRawUnits === null ? null : (() => { const n = Number(_aduRawUnits); if (!isNaN(n) && n > 0) return n; const w = String(_aduRawUnits).toLowerCase().trim().replace(/\s*\(.*$/,''); return _aduWordMap[w] ?? null; })();
-                              const yearBuilt = propertyTaxData?.yearBuilt || (coParcelLookupData?.commercialData as any)?.yearBuilt || null;
+                              const existingUnits = homes.count;
+                              const yearBuilt = propertyTaxData?.yearBuilt || null;
                               const buildingAge = yearBuilt ? (new Date().getFullYear() - Number(yearBuilt)) : null;
                               const conversionEligible = buildingAge !== null ? buildingAge >= 20 : null;
                               const conversionUnits =
@@ -7850,19 +7755,19 @@ export default function RunDetail() {
                             {violationsData.openViolations} Open Violation{violationsData.openViolations !== 1 ? 's' : ''}
                           </Badge>
                         )}
-                        {(propertyTaxData?.yearBuilt || coParcelLookupData?.commercialData?.yearBuilt) && (
+                        {(propertyTaxData?.yearBuilt) && (
                           <Badge variant="outline" className="text-xs">
-                            Built {propertyTaxData?.yearBuilt || coParcelLookupData?.commercialData?.yearBuilt}
+                            Built {propertyTaxData?.yearBuilt}
                           </Badge>
                         )}
-                        {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf) && (
+                        {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf) && (
                           <Badge variant="outline" className="text-xs">
-                            {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf)?.toLocaleString()} sq ft
+                            {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf)?.toLocaleString()} sq ft
                           </Badge>
                         )}
-                        {(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits || coParcelLookupData?.commercialData?.totalUnits) && (
+                        {(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits) && (
                           <Badge variant="outline" className="text-xs">
-                            {propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits || coParcelLookupData?.commercialData?.totalUnits} Unit{(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits || coParcelLookupData?.commercialData?.totalUnits) !== 1 ? 's' : ''}
+                            {propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits} Unit{(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits) !== 1 ? 's' : ''}
                           </Badge>
                         )}
                         {(() => {
@@ -7997,11 +7902,11 @@ export default function RunDetail() {
                     {/* ── Property Details Takeaway ── */}
                     {(() => {
                       // Building profile
-                      const pdYearBuilt = propertyTaxData?.yearBuilt || coParcelLookupData?.commercialData?.yearBuilt || null;
-                      const pdBldgSf = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || null;
-                      const pdLandSf = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || coParcelLookupData?.commercialData?.landSf || null;
+                      const pdYearBuilt = propertyTaxData?.yearBuilt || null;
+                      const pdBldgSf = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || null;
+                      const pdLandSf = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || null;
                       const pdStories = run?.manualStories || (propertyTaxData as any)?.stories || (pinLookupData?.commercialData as any)?.stories || null;
-                      const pdUnits = propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits || coParcelLookupData?.commercialData?.totalUnits || null;
+                      const pdUnits = propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits || null;
                       const profileParts = [];
                       if (pdYearBuilt) profileParts.push(`Built ${pdYearBuilt}`);
                       if (pdStories) profileParts.push(`${pdStories}-story`);
@@ -8522,895 +8427,6 @@ export default function RunDetail() {
                       </CollapsibleContent>
                     </Collapsible>
                     )}
-
-                     {/* Legacy nested Parcel Information subsection. The live County Record is top-level below. */}
-                     {false && (
-                    <Collapsible open={isParcelSectionOpen} onOpenChange={setIsParcelSectionOpen}>
-                      <CollapsibleTrigger asChild>
-                        <div className="flex items-center justify-between cursor-pointer hover-elevate rounded-lg p-3 -mx-1">
-                          <h3 className="chead chead-icon">
-                            <DollarSign className="w-4 h-4" />
-                            Parcel Information (Cook County)
-                          </h3>
-                          <div className="flex items-center gap-2">
-                            {isParcelSectionOpen && propertyTaxData?.propertyClass && (
-                              <span className="prc-cls" data-testid="chip-parcel-class">
-                                Class {propertyTaxData.propertyClass}{COOK_COUNTY_CLASS_DESCRIPTIONS[propertyTaxData.propertyClass] ? ` · ${COOK_COUNTY_CLASS_DESCRIPTIONS[propertyTaxData.propertyClass]}` : ''}
-                              </span>
-                            )}
-                            {!isParcelSectionOpen && !isLoadingPinLookup && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {pinLookupData?.propertyType && (
-                                  <span className="records-fact">{pinLookupData.propertyType}</span>
-                                )}
-                                {pinLookupData?.pin && (
-                                  <span className="records-fact">PIN Found</span>
-                                )}
-                                {(propertyTaxData?.yearBuilt || pinLookupData?.commercialData?.yearBuilt) && (
-                                  <span className="records-fact">
-                                    Built {propertyTaxData?.yearBuilt || pinLookupData?.commercialData?.yearBuilt}
-                                  </span>
-                                )}
-                                {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf) && (
-                                  <span className="records-fact">
-                                    {(propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf)?.toLocaleString()} sq ft
-                                  </span>
-                                )}
-                                {(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits) && (
-                                  <span className="records-fact">
-                                    {propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits} Apt{(propertyTaxData?.apartments || pinLookupData?.commercialData?.totalUnits) !== 1 ? 's' : ''}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <span className="text-muted-foreground text-sm">{isParcelSectionOpen ? '▼' : '▶'}</span>
-                          </div>
-                        </div>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                      <div className="px-4 space-y-4">
-                        {isLoadingPinLookup && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      Looking up property PIN from address...
-                    </div>
-                  )}
-
-                  {pinLookupData && (
-                    <div className={`text-sm ${pinLookupData.pin ? ((pinLookupData.source as string) === 'geo_fallback' ? 'text-muted-foreground' : (pinLookupData.source as string) === 'exempt_api' ? 'text-foreground' : 'text-foreground') : 'text-muted-foreground'}`}>
-                      {pinLookupData.pin ? (
-                        (pinLookupData.source as string) === 'exempt_api' ? (
-                          <div className="space-y-1">
-                            <span className="flex items-center gap-1">
-                              <CheckCircle2 className="w-4 h-4" />
-                              Tax-exempt property found
-                            </span>
-                            {pinLookupData.note && (
-                              <span className="text-xs text-muted-foreground block ml-5">
-                                {pinLookupData.note}
-                              </span>
-                            )}
-                          </div>
-                        ) : (pinLookupData.source as string) === 'geo_fallback' ? (
-                          <div className="space-y-1">
-                            <span className="flex items-center gap-1">
-                              <AlertTriangle className="w-4 h-4" />
-                              Property not in assessor database (may be tax-exempt/non-profit)
-                            </span>
-                            {pinLookupData.nearestAddress && (
-                              <span className="text-xs text-muted-foreground block ml-5">
-                                Showing data from nearest parcel: {pinLookupData.nearestAddress}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="prc-pinbadge">
-                            <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                            PIN auto-detected from address
-                            {pinLookupData.confidence === 'medium' && ' (verify below)'}
-                          </span>
-                        )
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <AlertTriangle className="w-4 h-4" />
-                          {pinLookupData.error || 'Could not find PIN for this address. Enter manually below.'}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex gap-2 no-print">
-                    <Input
-                      type="text"
-                      placeholder="Enter 14-digit PIN (e.g., 17-16-123-456-0000)"
-                      value={propertyPin}
-                      onChange={(e) => {
-                        setPropertyPin(e.target.value);
-                        setPinManuallyEdited(true);
-                      }}
-                      className="flex-1 parcel-pin-input"
-                      data-testid="input-property-pin"
-                    />
-                    <Button
-                      onClick={() => {
-                        const normalized = propertyPin.replace(/[^0-9]/g, '');
-                        if (normalized.length === 14) {
-                          setSubmittedPin(normalized);
-                        }
-                      }}
-                      disabled={propertyPin.replace(/[^0-9]/g, '').length !== 14}
-                      className="btn-indigo"
-                      data-testid="button-lookup-tax"
-                    >
-                      Look Up
-                    </Button>
-                  </div>
-
-                  {(isLoadingPropertyTax || isLoadingPinLookup) && submittedPin && (
-                    <div className="space-y-3">
-                      <Skeleton className="h-6 w-2/3" />
-                      <Skeleton className="h-4 w-full" />
-                    </div>
-                  )}
-
-                  {propertyTaxData && (
-                    <div className="seccard space-y-4">
-                      <div className="flex items-start justify-between gap-4 mb-2">
-                        <p className="parcel-meta">
-                          PIN <b>{propertyTaxData.pin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5')}</b>
-                          {propertyTaxData.taxYearMostRecent && <> · Tax year <b>{propertyTaxData.taxYearMostRecent}</b></>}
-                          {propertyTaxData.propertyClass && <> · Class <b>{propertyTaxData.propertyClass}</b>{COOK_COUNTY_CLASS_DESCRIPTIONS[propertyTaxData.propertyClass] ? ` — ${COOK_COUNTY_CLASS_DESCRIPTIONS[propertyTaxData.propertyClass]}` : ''}</>}
-                          {pinLookupData?.propertyType && ` · Type ${pinLookupData.propertyType}`}
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => refreshPropertyTax.mutate(submittedPin!)}
-                          disabled={refreshPropertyTax.isPending}
-                          data-testid="button-refresh-tax"
-                          className="no-print"
-                        >
-                          <RefreshCw className={`w-4 h-4 mr-1 ${refreshPropertyTax.isPending ? 'animate-spin' : ''}`} />
-                          Refresh
-                        </Button>
-                      </div>
-
-                      {propertyTaxData.error ? (
-                        <div className="p-4 rounded-lg bg-secondary border border-border">
-                          <p className="parcel-fact-v">
-                            {propertyTaxData.error}
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          {/* Snapshot — derived from county record; caveat only when active listing conflicts */}
-                          {(() => {
-                            const cd = pinLookupData?.characteristicsData;
-                            const APT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-                            const NUM_WORDS = ['zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'];
-                            const numWord = (n: number) => (n >= 1 && n <= 12 ? NUM_WORDS[n] : String(n));
-                            const aptsNum = propertyTaxData.apartments
-                              ? (APT_WORDS[String(propertyTaxData.apartments).toLowerCase().trim()] ?? (parseInt(String(propertyTaxData.apartments), 10) || null))
-                              : null;
-                            const beds = cd?.bedrooms ?? null;
-                            const baths = cd?.fullBaths ?? null;
-                            const yearBuilt = propertyTaxData.yearBuilt ?? cd?.yearBuilt ?? null;
-                            const age = yearBuilt ? new Date().getFullYear() - yearBuilt : null;
-                            const taxYear = propertyTaxData.taxYearMostRecent ?? (cd?.assessmentYear ? String(cd.assessmentYear).replace(/\.0$/, '') : null);
-                            const bldgSf = propertyTaxData.buildingSquareFeet ?? cd?.buildingSf ?? null;
-                            const landSf = propertyTaxData.landSquareFeet ?? cd?.landSf ?? null;
-                            const exterior = cd?.exteriorWall ?? null;
-                            const quality = cd?.constructionQuality ?? null;
-                            const condition = cd?.repairCondition ?? null;
-                            if (!aptsNum && !yearBuilt && !bldgSf) return null;
-                            const matching = aptsNum != null && beds != null && baths != null && aptsNum === beds && beds === baths;
-                            const classDesc = propertyTaxData.propertyClass ? COOK_COUNTY_CLASS_DESCRIPTIONS[propertyTaxData.propertyClass] : null;
-                            const bldgNoun = classDesc ? classDesc.toLowerCase().replace(/three- to six-flat/, 'three-flat+').replace(/two- to six-flat/, 'flat') : 'building';
-                            const headline = aptsNum
-                              ? `A ${aptsNum}-unit${exterior ? ` ${exterior.toLowerCase()}` : ''} ${bldgNoun}${yearBuilt ? `, built ${yearBuilt}` : ''} — ${matching ? `configured as ${numWord(aptsNum).toLowerCase()} matching 1BR / 1BA apartments` : `${aptsNum} units${beds != null && baths != null ? ` with ${beds} beds / ${baths} baths — mixed unit sizes` : ''}`}.`
-                              : `${exterior ? `A ${exterior.toLowerCase()} building` : 'A building'}${yearBuilt ? `, built ${yearBuilt}` : ''}${bldgSf ? ` — ${bldgSf.toLocaleString('en-US')} SF per the county record` : ''}.`;
-                            // Listing-discrepancy caveat: only when an active listing exists AND unit counts conflict
-                            const snapshotUnits = Number((listingSnapshot as any)?.unitCount);
-                            const listingUnits = Number.isFinite(snapshotUnits) && snapshotUnits > 0 ? snapshotUnits : null;
-                            const listingIsActive = (listingSnapshot as any)?.status === 'active';
-                            const listingConflicts = listingIsActive && listingUnits != null && listingUnits > 0 && aptsNum != null && listingUnits !== aptsNum;
-                            const listingMix = (() => {
-                              if (!listingConflicts) return null;
-                              const types = (listingData?.unitTypes as any[] | undefined)?.filter(u => u?.bedrooms != null);
-                              if (!types || types.length === 0) return `${listingUnits} units`;
-                              const byBr: Record<string, number> = {};
-                              types.forEach(u => { const k = String(u.bedrooms); byBr[k] = (byBr[k] ?? 0) + 1; });
-                              return `${listingUnits} units (${Object.entries(byBr).map(([br, n]) => `${n}× ${br}-bed`).join(', ')})`;
-                            })();
-                            return (
-                              <div className="crm-take" data-testid="parcel-snapshot">
-                                <div className="crm-takeh">
-                                  <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.5.4.8 1 .9 1.6l.1.7h6l.1-.7c.1-.6.4-1.2.9-1.6A7 7 0 0 0 12 2z"/></svg>
-                                  Takeaway
-                                </div>
-                                <div className="crm-taket">{headline}</div>
-                                <div className="crm-conn">
-                                  {matching && aptsNum != null ? (
-                                    <div className="crm-cn i"><span className="dt" /><span><b>{numWord(aptsNum)} 1-bedroom units.</b> {numWord(aptsNum).toLowerCase()} matching 1-bed / 1-bath apartments per the county record.</span></div>
-                                  ) : aptsNum != null && (beds != null || baths != null) ? (
-                                    <div className="crm-cn i"><span className="dt" /><span><b>{aptsNum} units{beds != null ? ` · ${beds} beds` : ''}{baths != null ? ` / ${baths} baths` : ''}</b> — mixed unit sizes.</span></div>
-                                  ) : null}
-                                  {(bldgSf || landSf) && (
-                                    <div className="crm-cn"><span className="dt" /><span><b>{bldgSf ? `${bldgSf.toLocaleString('en-US')} SF building` : 'Building'}{landSf ? ` on a ${landSf.toLocaleString('en-US')} SF lot` : ''}</b>{[
-                                      propertyTaxData.basement ? `${String(propertyTaxData.basement).toLowerCase()} basement` : null,
-                                      propertyTaxData.attic ? (String(propertyTaxData.attic).toLowerCase() === 'none' ? 'no attic' : `${String(propertyTaxData.attic).toLowerCase()} attic`) : null,
-                                      exterior ? `${exterior.toLowerCase()} exterior` : null,
-                                    ].filter(Boolean).length > 0 ? ` — ${[
-                                      propertyTaxData.basement ? `${String(propertyTaxData.basement).toLowerCase()} basement` : null,
-                                      propertyTaxData.attic ? (String(propertyTaxData.attic).toLowerCase() === 'none' ? 'no attic' : `${String(propertyTaxData.attic).toLowerCase()} attic`) : null,
-                                      exterior ? `${exterior.toLowerCase()} exterior` : null,
-                                    ].filter(Boolean).join(', ')}` : ''}.</span></div>
-                                  )}
-                                  {yearBuilt && (
-                                    <div className="crm-cn"><span className="dt" /><span>Built <b>{yearBuilt}</b>{age != null ? ` (${age} yrs)` : ''}{quality || condition ? <> · <b>{(quality ?? condition ?? '').toLowerCase()}</b> {quality && condition ? 'construction and condition' : quality ? 'construction' : 'condition'}{taxYear ? ` per the county's ${taxYear} assessment` : ''}</> : taxYear ? ` per the county's ${taxYear} assessment` : ''}.</span></div>
-                                  )}
-                                </div>
-                                {listingConflicts && (
-                                  <div className="prc-caveat" data-testid="parcel-listing-caveat">
-                                    <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-                                    <span><b>The active listing differs — needs confirmation.</b> The current listing describes {listingMix}, not the county's {aptsNum} apartments. The listing and assessor describe different measures, so confirm the legal unit count before relying on either figure.</span>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
-
-                          {/* Show residential data if available */}
-                          {propertyTaxData.coParcelPin && (
-                            <div className="mb-3 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-                              Building data sourced from adjacent lot {propertyTaxData.coParcelAddress || propertyTaxData.coParcelPin} — this parcel spans multiple lots and the primary PIN carries no building record.
-                            </div>
-                          )}
-                          {(propertyTaxData.landSquareFeet || propertyTaxData.buildingSquareFeet ||
-                            propertyTaxData.buildingType || propertyTaxData.buildingUse || propertyTaxData.yearBuilt) ? (
-                            <div>
-                              <div className="prc-grouplbl">Parcel &amp; Structure</div>
-                              <div className="prc-g4">
-                                {propertyTaxData.landSquareFeet && (
-                                  <div className="prc-pt"><div className="l">Land Size</div><div className="v">{propertyTaxData.landSquareFeet.toLocaleString('en-US')} sq ft</div></div>
-                                )}
-                                {propertyTaxData.buildingSquareFeet && (
-                                  <div className="prc-pt"><div className="l">Building Size</div><div className="v">{propertyTaxData.buildingSquareFeet.toLocaleString('en-US')} sq ft</div></div>
-                                )}
-                                {(propertyTaxData.buildingType || pinLookupData?.propertyType) && (
-                                  <div className="prc-pt"><div className="l">Building Type</div><div className="v">{propertyTaxData.buildingType || pinLookupData?.propertyType}</div></div>
-                                )}
-                                {propertyTaxData.buildingUse && (
-                                  <div className="prc-pt"><div className="l">Use</div><div className="v">{propertyTaxData.buildingUse}</div></div>
-                                )}
-                                {propertyTaxData.apartments && (
-                                  <div className="prc-pt"><div className="l">Apartments</div><div className="v">{propertyTaxData.apartments}</div></div>
-                                )}
-                                {propertyTaxData.yearBuilt && (
-                                  <div className="prc-pt"><div className="l">Age</div><div className="v">{new Date().getFullYear() - propertyTaxData.yearBuilt} yrs</div><div className="s">built {propertyTaxData.yearBuilt}</div></div>
-                                )}
-                                {propertyTaxData.basement && (
-                                  <div className="prc-pt"><div className="l">Basement</div><div className="v">{propertyTaxData.basement}</div></div>
-                                )}
-                                {propertyTaxData.attic && (
-                                  <div className="prc-pt"><div className="l">Attic</div><div className="v">{propertyTaxData.attic}</div></div>
-                                )}
-                              </div>
-                            </div>
-                          ) : pinLookupData?.commercialData && Object.keys(pinLookupData.commercialData).length > 0 ? (
-                            /* Show commercial data when no residential data available */
-                            <div className="space-y-4">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Badge variant="outline" className="text-xs">
-                                  {pinLookupData.commercialData.assessmentYear || '2024'} Commercial Assessment
-                                </Badge>
-                              </div>
-                              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                {pinLookupData.propertyType && (
-                                  <div className="parcel-fact col-span-2 md:col-span-3">
-                                    <p className="parcel-fact-l">Property Type</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.propertyType}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.bldgSf && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Building Size</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.commercialData.bldgSf.toLocaleString()} sq ft
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.landSf && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Land Size</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.commercialData.landSf.toLocaleString()} sq ft
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.yearBuilt && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Age</p>
-                                    <p className="parcel-fact-v">
-                                      {new Date().getFullYear() - pinLookupData.commercialData.yearBuilt} yrs
-                                    </p>
-                                    <p className="parcel-fact-q">built {pinLookupData.commercialData.yearBuilt}</p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.marketValue && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Market Value</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.marketValue.toLocaleString()}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.marketValuePerSf && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Value/SF</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.marketValuePerSf}/SF
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.township && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Township</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.commercialData.township}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.classEstimate && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Class</p>
-                                    <p className="parcel-fact-v">
-                                      {getCookCountyClassLabel(pinLookupData.commercialData.classEstimate)}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.noi && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">NOI</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.noi.toLocaleString()}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.capRate && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Cap Rate</p>
-                                    <p className="parcel-fact-v">
-                                      {(pinLookupData.commercialData.capRate * 100).toFixed(2)}%
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.egi && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Eff. Gross Income</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.egi.toLocaleString()}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.pgi && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Potential Gross Income</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.pgi.toLocaleString()}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.vacancyRate !== undefined && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Vacancy Rate</p>
-                                    <p className="parcel-fact-v">
-                                      {(pinLookupData.commercialData.vacancyRate * 100).toFixed(1)}%
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.expenseRatio && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Expense Ratio</p>
-                                    <p className="parcel-fact-v">
-                                      {(pinLookupData.commercialData.expenseRatio * 100).toFixed(1)}%
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.adjustedRentPerSf && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Rent/SF</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.adjustedRentPerSf}/SF
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.investmentRating && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Investment Rating</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.commercialData.investmentRating}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.totalUnits && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Total Units</p>
-                                    <p className="parcel-fact-v">
-                                      {pinLookupData.commercialData.totalUnits}
-                                    </p>
-                                  </div>
-                                )}
-                                {pinLookupData.commercialData.marketValuePerUnit && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Value/Unit</p>
-                                    <p className="parcel-fact-v">
-                                      ${pinLookupData.commercialData.marketValuePerUnit.toLocaleString()}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Associated PINs */}
-                              {pinLookupData.commercialData.pins && pinLookupData.commercialData.pins.includes(',') && (
-                                <div className="parcel-fact">
-                                  <p className="parcel-fact-l">Associated PINs</p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {pinLookupData.commercialData.pins.split(',').map((p: string, i: number) => (
-                                      <Badge key={i} variant="outline" className="bg-background text-foreground border-border">
-                                        {p.trim()}
-                                      </Badge>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Unit Breakdown (for multifamily) */}
-                              {(pinLookupData.commercialData.studioUnits || pinLookupData.commercialData.oneBrUnits ||
-                                pinLookupData.commercialData.twoBrUnits || pinLookupData.commercialData.threeBrUnits ||
-                                pinLookupData.commercialData.fourBrUnits) && (
-                                <div className="parcel-fact">
-                                  <p className="parcel-fact-l">Unit Breakdown</p>
-                                  <div className="flex flex-wrap gap-3">
-                                    {pinLookupData.commercialData.studioUnits && pinLookupData.commercialData.studioUnits > 0 && (
-                                      <span className="text-sm text-foreground">
-                                        <strong>{pinLookupData.commercialData.studioUnits}</strong> Studio
-                                      </span>
-                                    )}
-                                    {pinLookupData.commercialData.oneBrUnits && pinLookupData.commercialData.oneBrUnits > 0 && (
-                                      <span className="text-sm text-foreground">
-                                        <strong>{pinLookupData.commercialData.oneBrUnits}</strong> 1-BR
-                                      </span>
-                                    )}
-                                    {pinLookupData.commercialData.twoBrUnits && pinLookupData.commercialData.twoBrUnits > 0 && (
-                                      <span className="text-sm text-foreground">
-                                        <strong>{pinLookupData.commercialData.twoBrUnits}</strong> 2-BR
-                                      </span>
-                                    )}
-                                    {pinLookupData.commercialData.threeBrUnits && pinLookupData.commercialData.threeBrUnits > 0 && (
-                                      <span className="text-sm text-foreground">
-                                        <strong>{pinLookupData.commercialData.threeBrUnits}</strong> 3-BR
-                                      </span>
-                                    )}
-                                    {pinLookupData.commercialData.fourBrUnits && pinLookupData.commercialData.fourBrUnits > 0 && (
-                                      <span className="text-sm text-foreground">
-                                        <strong>{pinLookupData.commercialData.fourBrUnits}</strong> 4-BR
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 gap-4 no-print" />
-                          )}
-
-                          {/* Building Characteristics from Cook County dataset - only show fields that differ from parcel info */}
-                          {pinLookupData?.characteristicsData && Object.keys(pinLookupData.characteristicsData).length > 0 && (() => {
-                            // Get parcel data values for comparison
-                            const parcelBuildingSf = propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf;
-                            const parcelLandSf = propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf;
-                            const parcelYearBuilt = propertyTaxData?.yearBuilt || pinLookupData?.commercialData?.yearBuilt;
-                            const parcelBuildingType = propertyTaxData?.buildingType;
-                            const parcelBasement = propertyTaxData?.basement;
-                            const parcelAttic = propertyTaxData?.attic;
-
-                            // Check which characteristics are different from parcel data
-                            const charData = pinLookupData.characteristicsData!;
-                            const showBuildingSf = charData.buildingSf && charData.buildingSf !== parcelBuildingSf;
-                            const showLandSf = charData.landSf && charData.landSf !== parcelLandSf;
-                            const showYearBuilt = charData.yearBuilt && charData.yearBuilt !== parcelYearBuilt;
-                            const showBuildingType = charData.buildingType && charData.buildingType !== parcelBuildingType;
-                            const showBasement = charData.basement && charData.basement !== parcelBasement;
-                            const showAttic = charData.atticType && charData.atticType !== parcelAttic;
-
-                            // Fields unique to characteristics (always show if present)
-                            const hasUniqueFields = charData.bedrooms || charData.fullBaths || charData.halfBaths ||
-                              charData.rooms || charData.constructionQuality || charData.exteriorWall ||
-                              charData.roofConstruction || charData.basementFinish || charData.garageSize ||
-                              charData.heating || charData.airConditioning || charData.fireplaces ||
-                              charData.repairCondition || charData.porch || charData.atticFinish;
-
-                            const hasCondoFields = charData.isCondo || charData.unitSf || charData.buildingUnits || charData.prorationRate;
-
-                            // Only show section if there are differences or unique fields
-                            const hasDifferentFields = showBuildingSf || showLandSf || showYearBuilt ||
-                              showBuildingType || showBasement || showAttic || hasUniqueFields || hasCondoFields;
-
-                            if (!hasDifferentFields) return null;
-
-                            return (
-                            <div className="mt-4">
-                              <div className="prc-grouplbl">
-                                {charData.isCondo ? 'Condominium Characteristics' : 'Building Characteristics'}
-                                {charData.assessmentYear && <span className="yr">· assessment year {String(charData.assessmentYear).replace(/\.0$/, '')}</span>}
-                              </div>
-                              <div className="prc-g3">
-                                {charData.isCondo && charData.unitSf && (
-                                  <div className="prc-pt" data-testid="condo-unit-sf">
-                                    <div className="l">Unit Size</div>
-                                    <div className="v">
-                                      {charData.unitSf.toLocaleString()} sq ft
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.isCondo && charData.buildingUnits && (
-                                  <div className="prc-pt" data-testid="condo-building-units">
-                                    <div className="l">Units in Building</div>
-                                    <div className="v">
-                                      {charData.buildingUnits}
-                                      {charData.nonResidentialUnits ? ` (${charData.nonResidentialUnits} non-res)` : ''}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.isCondo && charData.prorationRate && (
-                                  <div className="prc-pt" data-testid="condo-proration">
-                                    <div className="l">Unit Share of Building</div>
-                                    <div className="v">
-                                      {(charData.prorationRate * 100).toFixed(2)}%
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.isCondo && charData.isMixedUse && (
-                                  <div className="prc-pt" data-testid="condo-mixed-use">
-                                    <div className="l">Mixed Use</div>
-                                    <div className="v">Yes</div>
-                                  </div>
-                                )}
-                                {charData.isCondo && (charData.isParkingSpace || charData.isCommonArea) && (
-                                  <div className="prc-pt" data-testid="condo-unit-type">
-                                    <div className="l">Unit Type</div>
-                                    <div className="v">
-                                      {charData.isParkingSpace ? 'Parking Space' : charData.isCommonArea ? 'Common Area' : 'Residential'}
-                                    </div>
-                                  </div>
-                                )}
-                                {showBuildingSf && (
-                                  <div className="prc-pt">
-                                    <div className="l">Building Size</div>
-                                    <div className="v">
-                                      {charData.buildingSf!.toLocaleString()} sq ft
-                                    </div>
-                                  </div>
-                                )}
-                                {showLandSf && (
-                                  <div className="prc-pt">
-                                    <div className="l">Land Size</div>
-                                    <div className="v">
-                                      {charData.landSf!.toLocaleString()} sq ft
-                                    </div>
-                                  </div>
-                                )}
-                                {showYearBuilt && (
-                                  <div className="prc-pt">
-                                    <div className="l">Year Built</div>
-                                    <div className="v">
-                                      {charData.yearBuilt}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.bedrooms && (
-                                  <div className="prc-pt">
-                                    <div className="l">Bedrooms</div>
-                                    <div className="v">
-                                      {charData.bedrooms}
-                                    </div>
-                                  </div>
-                                )}
-                                {(charData.fullBaths || charData.halfBaths) && (
-                                  <div className="prc-pt">
-                                    <div className="l">Bathrooms</div>
-                                    <div className="v">
-                                      {charData.fullBaths || 0} full
-                                      {charData.halfBaths ? `, ${charData.halfBaths} half` : ''}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.rooms && (
-                                  <div className="prc-pt">
-                                    <div className="l">Total Rooms</div>
-                                    <div className="v">
-                                      {charData.rooms}
-                                    </div>
-                                  </div>
-                                )}
-                                {showBuildingType && (
-                                  <div className="prc-pt">
-                                    <div className="l">Building Type</div>
-                                    <div className="v">
-                                      {charData.buildingType}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.constructionQuality && (
-                                  <div className="prc-pt">
-                                    <div className="l">Construction Quality</div>
-                                    <div className="v">
-                                      {charData.constructionQuality}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.exteriorWall && (
-                                  <div className="prc-pt">
-                                    <div className="l">Exterior</div>
-                                    <div className="v">
-                                      {charData.exteriorWall}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.roofConstruction && (
-                                  <div className="prc-pt">
-                                    <div className="l">Roof</div>
-                                    <div className="v">
-                                      {charData.roofConstruction}
-                                    </div>
-                                  </div>
-                                )}
-                                {(showBasement || charData.basementFinish) && (
-                                  <div className="prc-pt">
-                                    <div className="l">Basement</div>
-                                    <div className="v">
-                                      {showBasement ? charData.basement : ''}
-                                      {charData.basementFinish ? (showBasement ? ` (${charData.basementFinish})` : charData.basementFinish) : ''}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.garageSize && (
-                                  <div className="prc-pt">
-                                    <div className="l">Garage</div>
-                                    <div className="v">
-                                      {charData.garageSize}
-                                      {charData.garageAttached ? ' (attached)' : ''}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.heating && (
-                                  <div className="prc-pt">
-                                    <div className="l">Heating</div>
-                                    <div className="v">
-                                      {charData.heating}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.airConditioning && (
-                                  <div className="prc-pt">
-                                    <div className="l">A/C</div>
-                                    <div className="v">
-                                      {charData.airConditioning}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.fireplaces && (
-                                  <div className="prc-pt">
-                                    <div className="l">Fireplaces</div>
-                                    <div className="v">
-                                      {charData.fireplaces}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.repairCondition && (
-                                  <div className="prc-pt">
-                                    <div className="l">Condition</div>
-                                    <div className="v">
-                                      {charData.repairCondition}
-                                    </div>
-                                  </div>
-                                )}
-                                {charData.porch && (
-                                  <div className="prc-pt">
-                                    <div className="l">Porch</div>
-                                    <div className="v">
-                                      {charData.porch}
-                                    </div>
-                                  </div>
-                                )}
-                                {(showAttic || charData.atticFinish) && (
-                                  <div className="prc-pt">
-                                    <div className="l">Attic</div>
-                                    <div className="v">
-                                      {showAttic ? charData.atticType : ''}
-                                      {charData.atticFinish ? (showAttic ? ` (${charData.atticFinish})` : charData.atticFinish) : ''}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            );
-                          })()}
-
-                        </>
-                      )}
-
-                      {/* Manual Property Entry Section - Show when API data is missing */}
-                      {(!propertyTaxData.landSquareFeet || !propertyTaxData.buildingSquareFeet) && (
-                        <div className="mt-4 parcel-callout">
-                          <div className="flex items-start gap-2 mb-3">
-                            <Info className="w-4 h-4 text-foreground mt-0.5 flex-shrink-0" />
-                            <div>
-                              <p className="parcel-callout-h">
-                                {propertyTaxData.propertyClass?.startsWith('5') ?
-                                  'Commercial property - building details not in public database' :
-                                  'Some property details are unavailable'}
-                              </p>
-                              <p className="parcel-callout-s mt-1">
-                                {run?.sourceListingUrl ? (
-                                  <>Check your <a href={run.sourceListingUrl} target="_blank" rel="noopener noreferrer" className="underline">original listing</a> for this information, or enter manually below.</>
-                                ) : (
-                                  'You can enter the square footage manually if you have it from a listing (LoopNet, Zillow, Redfin, etc.).'
-                                )}
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Show saved manual data or entry form */}
-                          {(run?.manualBuildingSqFt || run?.manualLandSqFt) && !showManualEntryForm ? (
-                            <div className="space-y-3">
-                              <div className="grid grid-cols-2 gap-3">
-                                {run.manualBuildingSqFt && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Building Size (Manual)</p>
-                                    <p className="parcel-fact-v">
-                                      {run.manualBuildingSqFt.toLocaleString('en-US')} sq ft
-                                    </p>
-                                  </div>
-                                )}
-                                {run.manualLandSqFt && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Land Size (Manual)</p>
-                                    <p className="parcel-fact-v">
-                                      {run.manualLandSqFt.toLocaleString('en-US')} sq ft
-                                    </p>
-                                  </div>
-                                )}
-                                {run.manualStories && (
-                                  <div className="parcel-fact">
-                                    <p className="parcel-fact-l">Stories (Manual)</p>
-                                    <p className="parcel-fact-v">
-                                      {run.manualStories}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setShowManualEntryForm(true)}
-                                data-testid="button-edit-manual-property"
-                              >
-                                Edit Manual Data
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="space-y-3">
-                              <div className="grid grid-cols-3 gap-3">
-                                <div>
-                                  <label className="parcel-flabel block mb-1.5">Building Sq Ft</label>
-                                  <Input
-                                    type="number"
-                                    placeholder="e.g. 5000"
-                                    value={manualBuildingSqFt}
-                                    onChange={(e) => setManualBuildingSqFt(e.target.value)}
-                                    data-testid="input-manual-building-sqft"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="parcel-flabel block mb-1.5">Land Sq Ft</label>
-                                  <Input
-                                    type="number"
-                                    placeholder="e.g. 8000"
-                                    value={manualLandSqFt}
-                                    onChange={(e) => setManualLandSqFt(e.target.value)}
-                                    data-testid="input-manual-land-sqft"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="parcel-flabel block mb-1.5">Stories</label>
-                                  <Input
-                                    type="number"
-                                    step="0.5"
-                                    placeholder="e.g. 2"
-                                    value={manualStories}
-                                    onChange={(e) => setManualStories(e.target.value)}
-                                    data-testid="input-manual-stories"
-                                  />
-                                </div>
-                              </div>
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  className="btn-indigo"
-                                  onClick={handleSaveManualProperty}
-                                  disabled={updateManualProperty.isPending || (!manualBuildingSqFt && !manualLandSqFt)}
-                                  data-testid="button-save-manual-property"
-                                >
-                                  {updateManualProperty.isPending ? 'Saving...' : 'Save Property Data'}
-                                </Button>
-                                {(run?.manualBuildingSqFt || run?.manualLandSqFt) && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setShowManualEntryForm(false)}
-                                    data-testid="button-cancel-manual-property"
-                                  >
-                                    Cancel
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-4 pt-4 border-t" style={{borderColor:'var(--sb-line)'}}>
-                        {propertyTaxData.assessorUrl && (
-                          <a
-                            href={propertyTaxData.assessorUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`btn-indigo inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-sm font-semibold ${
-                              !propertyTaxData.landSquareFeet && !propertyTaxData.buildingSquareFeet &&
-                              !propertyTaxData.buildingType && !propertyTaxData.buildingUse &&
-                              !propertyTaxData.yearBuilt ? 'no-print' : ''
-                            }`}
-                            data-testid="link-assessor-detail"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            Verify on Assessor Site
-                          </a>
-                        )}
-                        <a
-                          href={propertyTaxData.treasurerBillUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="parcel-link hover:underline"
-                          data-testid="link-treasurer-bill"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          View Tax Bill (Treasurer)
-                        </a>
-                      </div>
-
-                      <p className={`text-[11.5px] leading-snug ${
-                        !propertyTaxData.landSquareFeet && !propertyTaxData.buildingSquareFeet &&
-                        !propertyTaxData.buildingType && !propertyTaxData.buildingUse &&
-                        !propertyTaxData.yearBuilt ? 'no-print' : ''
-                      }`} style={{color:'#8b8a84'}}>
-                        Data from Open Data Portal may differ from the official Assessor website. Always verify details on the Assessor site for official records.
-                      </p>
-                    </div>
-                  )}
-
-                        {!submittedPin && !isLoadingPropertyTax && !isLoadingPinLookup && !pinLookupData?.pin && (
-                          <p className="text-sm text-muted-foreground">
-                            Enter a Cook County Property Index Number (PIN) to look up tax information.
-                          </p>
-                        )}
-                      </div>
-                      </CollapsibleContent>
-                     </Collapsible>
-                     )}
                   </CardContent>
                 </CollapsibleContent>
               </Card>
@@ -9882,8 +8898,8 @@ export default function RunDetail() {
               setManualStories={setManualStories}
               handleSaveManualProperty={handleSaveManualProperty}
               updateManualProperty={updateManualProperty}
-              coParcelPin={coParcelPin}
-              coParcelAddress={coParcelAddress}
+              homes={propertyUnits({ ...unitInputs, board: { count: zoningHistoryView.boardUnitCount, date: zoningHistoryView.caseRows.find((item: any) => item.decision === "Approved")?.date ?? null } })}
+              onSaveUnits={(units) => id && updateManualProperty.mutate({ id, data: { manualUnits: units } })}
             />
           </AccordionSection>
 
@@ -9915,7 +8931,7 @@ export default function RunDetail() {
           {/* Development Potential Section */}
           <AccordionSection {...accProps("potential")}>
           {(() => {
-            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0;
+            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
             const primaryLandSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
             const coParcelLandSqFt = (!run?.manualLandSqFt && (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf)) ? (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf || 0) : 0;
             const landSqFt = primaryLandSqFt + coParcelLandSqFt;
@@ -10160,7 +9176,7 @@ export default function RunDetail() {
             );
           })()}
           {false && (<>{(() => {
-            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0;
+            const buildingSqFt = run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
             const primaryLandSqFt = run?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
             const coParcelLandSqFt = (!run?.manualLandSqFt && (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf)) ? (coParcelTaxData?.landSquareFeet || coParcelLookupData?.commercialData?.landSf || 0) : 0;
             const landSqFt = primaryLandSqFt + coParcelLandSqFt;
@@ -14384,8 +13400,8 @@ export default function RunDetail() {
             runId={id}
             onChatController={(controller) => { calculatorChatRef.current = controller; }}
             isDaycare={isDaycare}
-            buildingSqFt={run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || coParcelLookupData?.commercialData?.bldgSf || 0}
-            buildingAreaSource={run?.manualBuildingSqFt != null ? "Manual site entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor building record" : pinLookupData?.commercialData?.bldgSf != null || coParcelLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : "No site-area record"}
+            buildingSqFt={run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0}
+            buildingAreaSource={run?.manualBuildingSqFt != null ? "Manual site entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor building record" : pinLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : "No site-area record"}
             onUpdateProperty={({ id: propertyId, data }) => updateManualProperty.mutateAsync({ id: propertyId, data: data as any })}
             annualCountyTaxes={parseFormattedNumber(valuationAnnualTaxes)}
             annualInsuranceEstimate={parseFormattedNumber(valuationAnnualInsurance)}
@@ -14412,21 +13428,21 @@ export default function RunDetail() {
               businessDown: sbaBusinessDownPercent, businessTerm: sbaBusinessTermYears, businessRate: sbaBusinessInterestRate,
               realEstateDown: sbaRealEstateDownPercent, realEstateTerm: sbaRealEstateTermYears, realEstateRate: sbaRealEstateInterestRate,
             }}
-            initialUnitCount={getValuationUnitEstimate(listingSnapshot, listingData, propertyTaxData?.apartments, propertyTaxData?.propertyClass, pinLookupData?.commercialData).count}
-            unitCountSource={getValuationUnitEstimate(listingSnapshot, listingData, propertyTaxData?.apartments, propertyTaxData?.propertyClass, pinLookupData?.commercialData).source}
+            initialUnitCount={homes.count ?? 1}
+            unitCountSource={homes.count === null ? "not recorded by any source, so 1 is assumed; set it in Parcel & Building Details" : `${homes.count}, from ${homes.source === "chosen" ? "your number" : `the ${homes.label}`}${homes.disagree ? ". Sources disagree; see Parcel & Building Details" : ""}`}
             dscrLoanEligible={
               !String(propertyTaxData?.propertyClass ?? "").startsWith("5")
               && String(propertyTaxData?.propertyClass ?? "") !== "212"
               && !(Number(pinLookupData?.commercialData?.bldgSf) > 0)
-              && getValuationUnitEstimate(listingSnapshot, listingData, propertyTaxData?.apartments, propertyTaxData?.propertyClass, pinLookupData?.commercialData).count <= 4
+              && (homes.count ?? 1) <= 4
             }
             commercialIncomeAllowed={
               String(propertyTaxData?.propertyClass ?? "").startsWith("5")
               || String(propertyTaxData?.propertyClass ?? "") === "212"
               || Number(pinLookupData?.commercialData?.bldgSf) > 0
-              || Number(coParcelLookupData?.commercialData?.bldgSf) > 0
+              || Number(unitInputs.county?.commercial) > 0
             }
-            commercialOnly={String(propertyTaxData?.propertyClass ?? "").startsWith("5") && !(/^(one|two|three|four|five|six|seven|eight|nine|ten)$/i.test(String(propertyTaxData?.apartments ?? "").trim()) || parseInt(String(propertyTaxData?.apartments ?? ""), 10) > 0)}
+            commercialOnly={String(propertyTaxData?.propertyClass ?? "").startsWith("5") && !homes.count}
             onLoanTypeChange={setValuationLoanType}
             onFinancingChange={(next) => {
               setSbaBusinessPrice(next.businessPrice);
@@ -14465,7 +13481,7 @@ export default function RunDetail() {
               rentcastRadiusData,
               rentcastData,
               fmrData,
-              getValuationUnitEstimate(listingSnapshot, listingData, propertyTaxData?.apartments, propertyTaxData?.propertyClass, pinLookupData?.commercialData).count,
+              (homes.count ?? 1),
             )}
           />
           </AccordionSection>

@@ -1,3 +1,4 @@
+import type { CountyBuilding, CountyUnits } from './propertyUnits';
 import type { OfficialAreas } from "./officialAreas";
 import type { TaxBillMailing } from "./taxMailing";
 
@@ -42,6 +43,7 @@ export const runs = pgTable("runs", {
   manualBuildingSqFt: integer("manual_building_sq_ft"),
   manualLandSqFt: integer("manual_land_sq_ft"),
   manualStories: numeric("manual_stories"),
+  manualUnits: integer("manual_units"), // Homes on the property, when the user picks or enters the count
   sourceListingUrl: text("source_listing_url"), // Original listing URL if pasted
   askingPrice: integer("asking_price"), // Property asking price from listing
   purchasedAt: timestamp("purchased_at"), // Set when a single-report purchase is completed
@@ -457,9 +459,11 @@ export interface PropertyTaxResult {
   yearBuilt: number | null;
   stories: number | null;
   propertyClass: string | null;
-  // Set when building characteristics came from a sibling parcel (multi-lot property)
-  coParcelPin?: string;
-  coParcelAddress?: string;
+  /** Homes the county records, across every building on the parcel. */
+  units?: CountyUnits | null;
+  buildings?: CountyBuilding[];
+  /** Lots the county files under one building, this one included. */
+  lots?: Array<{ pin: string; landSf: number | null }>;
 }
 
 // Lien / Recorder of Deeds Types
@@ -547,6 +551,7 @@ export interface PinLookupResult {
   confidence: 'high' | 'medium' | 'low' | 'none';
   error?: string;
   propertyType?: string;
+  units?: CountyUnits;
   nearestAddress?: string;
   note?: string;
   commercialData?: {

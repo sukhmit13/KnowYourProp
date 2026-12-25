@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { CountyLookupStatus } from "./CountyLookupStatus";
 import type { CountyLookupState } from "@/lib/countyLookupState";
+import { classCode, classMeaning } from "@shared/assessorClasses";
+import { countyUnits, type CountyBuilding, type propertyUnits } from "@shared/propertyUnits";
 
 type TaxRecord = any;
 type LookupRecord = any;
@@ -32,36 +34,14 @@ interface CountyRecordSectionProps {
   setManualStories: (value: string) => void;
   handleSaveManualProperty: () => void;
   updateManualProperty: { isPending: boolean };
-  coParcelPin?: string | null;
-  coParcelAddress?: string | null;
+  homes: ReturnType<typeof propertyUnits>;
+  onSaveUnits?: (units: number | null) => void;
 }
-
-const CLASS_DESCRIPTIONS: Record<string, string> = {
-  "211": "Two- to six-flat",
-  "212": "Three- to six-flat",
-  "213": "Seven- to nine-unit building",
-  "214": "Ten- to twenty-unit building",
-  "205": "Apartment building",
-  "206": "Apartment building",
-  "207": "Apartment building",
-  "5": "Commercial",
-};
 
 function numberValue(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(String(value).replace(/,/g, ""));
   return Number.isFinite(parsed) ? parsed : null;
-}
-
-function parseUnits(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const words: Record<string, number> = {
-    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
-    seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  };
-  const raw = String(value).toLowerCase().trim();
-  const leadingWord = raw.match(/^[a-z]+/)?.[0];
-  return words[raw] ?? (leadingWord ? words[leadingWord] : undefined) ?? (Number.isInteger(Number.parseInt(raw, 10)) ? Number.parseInt(raw, 10) : null);
 }
 
 function fmtNumber(value: unknown): string {
@@ -94,33 +74,26 @@ function pinLabel(pin: unknown): string {
 function sourceLabel(source: string | undefined): string {
   if (source === "exempt_api") return "Exempt-property assessment record";
   if (source === "geo_fallback") return "Nearest-parcel match";
-  if (source === "commercial_api" || source === "assessor_api+commercial") return "Cook County Assessor commercial record";
+  if (source === "commercial_api") return "Cook County Assessor commercial record";
   if (source === "cache") return "Cook County record";
   return "Cook County Assessor record";
 }
 
-function RecordField({
-  label,
-  value,
-  reason = "this field is not carried for this parcel",
-  className = "",
-  sub,
-}: {
-  label: string;
-  value: React.ReactNode;
-  reason?: string;
-  className?: string;
-  sub?: React.ReactNode;
-}) {
-  const missing = value === null || value === undefined || value === "";
+interface Fact { label: string; value: React.ReactNode; sub?: React.ReactNode; wide?: boolean }
+
+const blank = (value: unknown) => value === null || value === undefined || value === "";
+
+function RecordField({ label, value, sub, wide }: Fact) {
   return (
-    <div className={`kyp-rec${missing ? " none" : ""}${className ? ` ${className}` : ""}`}>
+    <div className={`kyp-rec${wide ? " w2" : ""}`}>
       <div className="l">{label}</div>
-      <div className="v">{missing ? "Not available" : value}</div>
-      {missing ? <div className="s">{reason}</div> : sub ? <div className="s">{sub}</div> : null}
+      <div className="v">{value}</div>
+      {sub ? <div className="s">{sub}</div> : null}
     </div>
   );
 }
+
+const plural = (count: number, one: string) => `${count.toLocaleString("en-US")} ${one}${count === 1 ? "" : "s"}`;
 
 function Tile({ label, value, sub, tone = "dark" }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "ind" | "dark" }) {
   return (
@@ -132,83 +105,71 @@ function Tile({ label, value, sub, tone = "dark" }: { label: string; value: Reac
   );
 }
 
-function UnitTile({ index, bedrooms, baths, empty = false, note }: { index: number; bedrooms?: number; baths?: number; empty?: boolean; note?: string }) {
+/** What each source says about the number of homes, and the one number the report uses. */
+function UnitSources({ homes, rangeText, previous, saving, onSave }: {
+  homes: ReturnType<typeof propertyUnits>; rangeText: string | null; previous: { dwellings: number; year: number } | null; saving: boolean; onSave?: (units: number | null) => void;
+}) {
+  const [entry, setEntry] = useState("");
+  const entered = /^[1-9]\d{0,3}$/.test(entry.trim()) ? Number(entry) : null;
+  const permit = homes.permit;
+  // One source with nothing to compare fits in the heading line.
+  const only = homes.claims.length === 1 && homes.source === homes.claims[0].source ? homes.claims[0] : null;
+  const when = (date: string) => /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : date;
+  const notes: Record<string, React.ReactNode> = {
+    county: previous ? `${previous.dwellings} recorded in ${previous.year}` : null,
+    listing: "stated by the seller",
+    permit: permit ? `${permit.from ? `changes ${permit.from} to ${permit.count} · ` : ""}${permit.complete ? "closed as complete" : "not closed as complete"}${permit.permit ? ` · #${permit.permit}` : ""}` : null,
+  };
   return (
-    <div className={`u${empty ? " empty" : ""}`}>
-      <div className="n">Unit {index}</div>
-      <div className="c">{empty ? "—" : <>{bedrooms}<span className="x">bed</span> / {baths ?? "—"}<span className="x">bath</span></>}</div>
-      <div className="s">{note || (empty ? "no bedroom recorded" : "consistent with totals")}</div>
+    <div className="kyp-unitwrap" data-testid="county-unit-sources">
+      <div className="kyp-unithd">
+        <span className="l">Number of homes, by source</span>
+        <span className="tot">the report uses <b>{homes.count ?? "no number"}</b>{homes.count !== null && <> · {homes.label}{only?.date ? `, ${when(only.date)}` : ""}</>}{only && notes[only.source] ? <> · {notes[only.source]}</> : null}</span>
+        {homes.claims.length > 1 && <span className={`tag ${homes.disagree ? "uneven" : "known"}`}>{homes.disagree ? "Sources differ" : "Sources agree"}</span>}
+      </div>
+      {homes.claims.length > 0 && !only && <div className="kyp-units">
+        {homes.claims.map(claim => (
+          <div className={`u${homes.source === claim.source ? " used" : ""}`} key={claim.source} data-testid={`unit-source-${claim.source}`}>
+            <div className="n">{claim.label}{claim.date ? ` · ${when(claim.date)}` : ""}</div>
+            <div className="c">{claim.count}</div>
+            {notes[claim.source] ? <div className="s">{notes[claim.source]}</div> : null}
+          </div>
+        ))}
+        {homes.source === "chosen" && <div className="u used" data-testid="unit-source-chosen"><div className="n">Your number</div><div className="c">{homes.count}</div><div className="s">used over every other source</div></div>}
+      </div>}
+      {rangeText && <div className="kyp-unitnote">{rangeText}</div>}
+      {onSave && (
+        <div className="kyp-unitset no-print">
+          <label htmlFor="own-unit-count">Have the zoning certificate or know the count?</label>
+          <Input id="own-unit-count" type="number" min={1} step={1} placeholder="Homes" value={entry} onChange={event => setEntry(event.target.value)} data-testid="input-own-units" />
+          <Button size="sm" className="btn-indigo" disabled={saving || entered === null} onClick={() => { onSave(entered); setEntry(""); }} data-testid="button-save-units">{saving ? "Saving…" : "Use this number"}</Button>
+          {homes.source === "chosen" && <Button size="sm" variant="ghost" disabled={saving} onClick={() => onSave(null)} data-testid="button-clear-units">Go back to the records</Button>}
+        </div>
+      )}
     </div>
   );
 }
 
-function ResidentialUnits({ units, beds, fullBaths, halfBaths }: { units: number | null; beds: number | null; fullBaths: number | null; halfBaths: number | null }) {
-  if (units === null) return null;
-  const totals = (
-    <span className="tot">
-      county totals · <b>{beds ?? "—"} beds</b> · <b>{fullBaths ?? "—"} full{halfBaths ? ` + ${halfBaths} half` : ""} baths</b> · <b>{units} units</b>
-    </span>
-  );
-  if (beds === null || fullBaths === null) {
-    return (
-      <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-        <div className="kyp-unithd"><span className="l">Unit configuration</span>{totals}<span className="tag uneven">Totals only</span></div>
-        <div className="kyp-unitnote">The county records building totals, but there are not enough bedroom and full-bath totals to draw a unit split.</div>
-      </div>
-    );
-  }
-  if (beds < units) {
-    return (
-      <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-        <div className="kyp-unithd"><span className="l">Unit configuration</span>{totals}<span className="tag uneven">Studios likely</span></div>
-        <div className="kyp-units maybe">
-          {Array.from({ length: units }, (_, i) => <UnitTile key={i} index={i + 1} bedrooms={i < beds ? 1 : undefined} baths={i < beds ? Math.max(1, Math.floor(fullBaths / Math.max(1, beds))) : undefined} empty={i >= beds} />)}
-        </div>
-        <div className="kyp-unitnote"><b>{units - beds} unit{units - beds === 1 ? "" : "s"} have no bedroom recorded.</b> This is a likely studio signal, not a unit-by-unit county record.</div>
-      </div>
-    );
-  }
-  if (units === beds && beds === fullBaths) {
-    return (
-      <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-        <div className="kyp-unithd"><span className="l">Unit configuration</span>{totals}<span className="tag known">Determined</span></div>
-        <div className="kyp-units known">
-          {Array.from({ length: units }, (_, i) => <UnitTile key={i} index={i + 1} bedrooms={1} baths={1} note="recorded totals leave no other split" />)}
-        </div>
-      </div>
-    );
-  }
-  if (beds % units === 0) {
-    const evenBeds = beds / units;
-    const alternative = evenBeds >= 1 ? [evenBeds + 1, Math.max(0, evenBeds - 1)] : [1, 0];
-    return (
-      <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-        <div className="kyp-unithd"><span className="l">Unit configuration</span>{totals}<span className="tag split">Split not recorded</span></div>
-        <div className="kyp-units maybe">
-          {Array.from({ length: units }, (_, i) => <UnitTile key={i} index={i + 1} bedrooms={evenBeds} baths={Math.max(1, Math.floor(fullBaths / units))} note="if divided evenly" />)}
-        </div>
-        <div className="kyp-unitalt">Alternative distribution · same county totals</div>
-        <div className="kyp-units alt">
-          {Array.from({ length: units }, (_, i) => <UnitTile key={i} index={i + 1} bedrooms={alternative[i % 2]} baths={Math.max(1, Math.floor(fullBaths / units))} note="also consistent" />)}
-        </div>
-        <div className="kyp-unitnote">The assessor records building totals, not the bedroom split. The dashed layouts are consistent with those totals and are not recorded unit plans.</div>
-      </div>
-    );
-  }
-  const larger = Math.ceil(beds / units);
-  const smaller = Math.floor(beds / units);
+function BuildingTable({ buildings }: { buildings: CountyBuilding[] }) {
   return (
-    <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-      <div className="kyp-unithd"><span className="l">Unit configuration</span>{totals}<span className="tag uneven">Units differ</span></div>
-      <div className="kyp-units maybe">
-        {Array.from({ length: units }, (_, i) => <UnitTile key={i} index={i + 1} bedrooms={i < beds % units ? larger : smaller} baths={Math.max(1, Math.floor(fullBaths / units))} note={i < beds % units ? "larger unit · likely split" : "smaller unit · likely split"} />)}
-      </div>
-      <div className="kyp-unitnote"><b>The totals prove the units are not uniform.</b> The exact distribution is not recorded; this is the most likely whole-bedroom split.</div>
+    <div className="kyp-tblwrap" data-testid="county-building-list">
+      <table className="kyp-dtab">
+        <thead><tr><th>Building</th><th>Class</th><th>Homes</th><th>Size</th><th>Built</th><th>Beds</th><th>Baths</th></tr></thead>
+        <tbody>{buildings.map((b, i) => (
+          <tr key={i}>
+            <td>{i + 1}{b.type ? ` · ${b.type}` : ""}</td><td>{b.propertyClass ?? "—"}</td>
+            <td>{b.dwellings ?? "—"}{b.commercial ? ` + ${plural(b.commercial, "store")}` : ""}</td>
+            <td>{b.squareFeet ? `${fmtNumber(b.squareFeet)} sq ft` : "—"}</td><td>{b.yearBuilt ?? "—"}</td><td>{b.bedrooms ?? "—"}</td>
+            <td>{b.fullBaths ?? "—"}{b.halfBaths ? ` + ${b.halfBaths} half` : ""}</td>
+          </tr>
+        ))}</tbody>
+      </table>
     </div>
   );
 }
 
-function CommercialUnitMix({ data, totalUnits }: { data: LookupRecord; totalUnits: number | null }) {
+function CommercialUnitMix({ data }: { data: LookupRecord }) {
+  const totalUnits = numberValue(data.totalUnits);
   const mix = [
     ["Studio", numberValue(data.studioUnits)],
     ["1 bed", numberValue(data.oneBrUnits)],
@@ -217,12 +178,13 @@ function CommercialUnitMix({ data, totalUnits }: { data: LookupRecord; totalUnit
     ["4 bed", numberValue(data.fourBrUnits)],
   ].filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0);
   if (mix.length === 0) return null;
-  const total = totalUnits || mix.reduce((sum, [, count]) => sum + count, 0);
+  const homes = mix.reduce((sum, [, count]) => sum + count, 0);
+  const other = totalUnits && totalUnits > homes ? totalUnits - homes : 0;
   return (
     <div className="kyp-unitwrap" data-testid="county-unit-configuration">
-      <div className="kyp-unithd"><span className="l">Unit mix</span><span className="tot">county totals · <b>{total} units</b></span><span className="tag known">Recorded</span></div>
+      <div className="kyp-unithd"><span className="l">Unit mix</span><span className="tot">county totals · <b>{plural(homes, "home")}</b>{other ? ` + ${other} other` : ""}</span><span className="tag known">Recorded</span></div>
       <div className="kyp-units known">
-        {mix.map(([label, count], i) => <div className="u" key={label}><div className="n">{label}</div><div className="c">{count}</div><div className="s">{total ? `${((count / total) * 100).toFixed(0)}% of units` : "recorded"}</div></div>)}
+        {mix.map(([label, count], i) => <div className="u" key={label}><div className="n">{label}</div><div className="c">{count}</div><div className="s">{`${((count / homes) * 100).toFixed(0)}% of homes`}</div></div>)}
       </div>
     </div>
   );
@@ -251,32 +213,32 @@ export function CountyRecordSection({
   setManualStories,
   handleSaveManualProperty,
   updateManualProperty,
-  coParcelPin,
-  coParcelAddress,
+  homes,
+  onSaveUnits,
 }: CountyRecordSectionProps) {
   const [forcePinEntry, setForcePinEntry] = useState(false);
   const cd = pinLookupData?.characteristicsData || {};
   const commercial = pinLookupData?.commercialData && Object.keys(pinLookupData.commercialData).length > 0 ? pinLookupData.commercialData : null;
   const taxError = propertyTaxData?.error;
-  const hasResidential = !!propertyTaxData && !taxError && [propertyTaxData.landSquareFeet, propertyTaxData.buildingSquareFeet, propertyTaxData.buildingType, propertyTaxData.buildingUse, propertyTaxData.yearBuilt].some((value: unknown) => value !== null && value !== undefined);
+  const hasResidential = !!propertyTaxData && !taxError && (cd.isCondo === true || [propertyTaxData.landSquareFeet, propertyTaxData.buildingSquareFeet, propertyTaxData.buildingType, propertyTaxData.buildingUse, propertyTaxData.yearBuilt].some((value: unknown) => value !== null && value !== undefined));
   const isCommercial = !hasResidential && !!commercial;
-  const record = hasResidential ? propertyTaxData : commercial;
   const buildingSf = numberValue(cd.buildingSf) ?? numberValue(hasResidential ? propertyTaxData?.buildingSquareFeet : commercial?.bldgSf);
   const landSf = numberValue(cd.landSf) ?? numberValue(hasResidential ? propertyTaxData?.landSquareFeet : commercial?.landSf);
   const yearBuilt = numberValue(cd.yearBuilt) ?? numberValue(hasResidential ? propertyTaxData?.yearBuilt : commercial?.yearBuilt);
-  const taxYear = cleanYear(propertyTaxData?.taxYearMostRecent ?? cd.assessmentYear ?? commercial?.assessmentYear);
+  const taxYear = cleanYear((isCommercial ? commercial?.assessmentYear : null) ?? propertyTaxData?.taxYearMostRecent ?? cd.assessmentYear ?? commercial?.assessmentYear);
   const age = yearBuilt !== null ? Math.max(0, new Date().getFullYear() - yearBuilt) : null;
-  const units = parseUnits(hasResidential ? propertyTaxData?.apartments : commercial?.totalUnits);
+  const county = countyUnits(propertyTaxData, pinLookupData);
+  const units = county?.dwellings ?? null;
+  const buildings: CountyBuilding[] = propertyTaxData?.buildings ?? [];
+  const lots: Array<{ pin: string; landSf: number | null }> = propertyTaxData?.lots ?? [];
   const beds = numberValue(cd.bedrooms);
   const fullBaths = numberValue(cd.fullBaths);
   const halfBaths = numberValue(cd.halfBaths);
-  const coverage = buildingSf !== null && landSf ? `${((buildingSf / landSf) * 100).toFixed(0)}% lot coverage · derived` : null;
-  const perUnit = buildingSf !== null && units ? `${Math.round(buildingSf / units).toLocaleString("en-US")} sf per unit · derived` : null;
-  const classCode = String(propertyTaxData?.propertyClass ?? commercial?.classEstimate ?? "");
-  const classDescription = CLASS_DESCRIPTIONS[classCode] || (classCode ? `Class ${classCode}` : null);
+  const ratio = buildingSf !== null && landSf ? `${(buildingSf / landSf).toFixed(2)} × the lot area` : null;
+  const perUnit = buildingSf !== null && units && units > 1 && !county?.commercial ? `${Math.round(buildingSf / units).toLocaleString("en-US")} sq ft per home, averaged` : null;
+  const code = classCode(propertyTaxData?.propertyClass ?? cd.propertyClass);
   const condo = cd.isCondo === true;
   const hasCommercialMix = isCommercial && !!commercial && [commercial.studioUnits, commercial.oneBrUnits, commercial.twoBrUnits, commercial.threeBrUnits, commercial.fourBrUnits].some((value: unknown) => numberValue(value) !== null && numberValue(value)! > 0);
-  const hasBuildingRecord = buildingSf !== null;
   const missingManualFields = [
     buildingSf === null ? "building square footage" : null,
     landSf === null ? "land square footage" : null,
@@ -292,8 +254,9 @@ export function CountyRecordSection({
       <span>Source: Cook County Open Data Portal. Values may differ from the official Assessor website.</span>
       <span className={pinLookupData?.confidence === "medium" ? "kyp-yn-note" : "kyp-src-ok"}>{pinLookupData?.confidence === "medium" ? "⚠ PIN matched — verify" : "✓ PIN resolved"}</span>
       <span>PIN <b>{pinLabel(pinLookupData?.pin || propertyTaxData?.pin || submittedPin)}</b></span>
-      {lookupSource && <span>{sourceLabel(lookupSource)}</span>}
+      {lookupSource && <span>{isCommercial ? sourceLabel("commercial_api") : sourceLabel(lookupSource)}</span>}
       {taxYear && <span>tax year <b>{taxYear}</b></span>}
+      <span>The Zoning Department’s certificate states the legal number of homes; the City does not publish those online.</span>
       {submittedPin && <button type="button" className="kyp-morelink no-print" onClick={() => { setPropertyPin(""); setSubmittedPin(null); setForcePinEntry(true); }}>Wrong parcel? Enter a PIN →</button>}
       {assessorUrl && <a href={assessorUrl} target="_blank" rel="noopener noreferrer" data-testid="link-assessor-detail"><ExternalLink className="w-3 h-3" />Verify on Assessor site</a>}
       {treasurerUrl && <a href={treasurerUrl} target="_blank" rel="noopener noreferrer" data-testid="link-treasurer-bill"><ExternalLink className="w-3 h-3" />Tax bill (Treasurer)</a>}
@@ -326,8 +289,8 @@ export function CountyRecordSection({
       {lookupSource === "geo_fallback" && (
         <div className="kyp-caveat" data-testid="county-record-geo-fallback"><b>Nearest-parcel match.</b> The figures below describe {pinLookupData?.nearestAddress || "the nearest parcel we could match"} — not this address.</div>
       )}
-      {coParcelPin && (
-        <div className="kyp-caveat" data-testid="county-record-co-parcel"><b>Co-parcel record.</b> Building data is filed under {coParcelAddress || pinLabel(coParcelPin)}. This site spans multiple lots; confirm which PIN carries each building fact.</div>
+      {lots.length > 1 && (
+        <div className="kyp-caveat" data-testid="county-record-lots"><b>One building, {lots.length} tax parcels.</b> The county files this building across {lots.map(lot => `${pinLabel(lot.pin)}${lot.landSf ? ` (${fmtNumber(lot.landSf)} sq ft of land)` : ""}`).join(", ")}. Building figures cover the whole building; land is this parcel only.</div>
       )}
       {pinLookupData?.confidence === "medium" && lookupSource !== "geo_fallback" && (
         <div className="kyp-caveat" data-testid="county-record-medium-match"><b>Confirm the parcel match.</b> Confirm it is your parcel before relying on the figures.</div>
@@ -351,41 +314,42 @@ export function CountyRecordSection({
     return <div id="print-section-county-record">{caveats}{provenance}</div>;
   }
 
+  const fields: Fact[] = [
+    { label: "Property class", value: code || commercial?.classEstimate, sub: classMeaning(code), wide: true },
+    { label: "Use", value: hasResidential ? propertyTaxData?.buildingUse || cd.use : commercial?.propertyTypeUse || pinLookupData?.propertyType, sub: cd.isMixedUse ? "the building is recorded as mixed use" : null },
+    { label: "Stories", value: propertyTaxData?.stories ?? cd.buildingType ?? commercial?.stories ?? (run?.manualStories ? `${run.manualStories} (entered by you)` : null) },
+    { label: "Building to lot", value: ratio, sub: perUnit },
+    { label: "Beds", value: beds, sub: cd.rooms ? `${cd.rooms} rooms in all` : null },
+    { label: "Baths", value: fullBaths === null ? null : `${fullBaths} full${halfBaths ? ` + ${halfBaths} half` : ""}` },
+    { label: "Basement", value: propertyTaxData?.basement || cd.basement, sub: cd.basementFinish },
+    { label: "Attic", value: propertyTaxData?.attic || cd.atticType, sub: cd.atticFinish },
+    { label: "Exterior", value: cd.exteriorWall, sub: cd.roofConstruction ? `Roof: ${cd.roofConstruction}` : null },
+    { label: "Heating", value: cd.heating, sub: cd.airConditioning },
+    { label: "Garage", value: cd.garageSize, sub: cd.garageAttached ? "attached" : cd.garageConstruction },
+    { label: "Porch", value: cd.porch },
+    { label: "Fireplaces", value: cd.fireplaces || null },
+    { label: "Condition", value: cd.repairCondition, sub: cd.constructionQuality ? `Construction quality: ${cd.constructionQuality}` : null },
+    ...(condo ? [
+      { label: "Condo unit size", value: numberValue(cd.unitSf) !== null ? `${fmtNumber(cd.unitSf)} sq ft` : null },
+      { label: "Homes in the building", value: cd.buildingUnits ?? null, sub: cd.nonLivingParcels ? `plus ${cd.nonLivingParcels} parking, storage or common parcels` : null },
+      { label: "Share of the building", value: cd.prorationRate != null ? `${(cd.prorationRate * 100).toFixed(2)}%` : null },
+      { label: "Parcel type", value: cd.isParkingSpace ? "Parking space" : cd.isCommonArea ? "Common area" : null },
+    ] : []),
+    ...(isCommercial ? [
+      { label: "Township", value: commercial?.township },
+      { label: "Parcels valued together", value: String(commercial?.pins ?? "").includes(",") ? commercial?.pins : null, wide: true },
+    ] : []),
+  ];
+  const missing = fields.filter(field => blank(field.value) && (hasResidential || ["Stories", "Use"].includes(field.label))
+    && ["Use", "Stories", "Beds", "Baths", "Basement", "Exterior", "Heating"].includes(field.label)).map(field => field.label.toLowerCase());
   const recordGrid = (
-    <div className="kyp-recgrid" data-testid="county-record-fields">
-      <RecordField label="Land" value={landSf !== null ? `${fmtNumber(landSf)} sq ft` : null} reason="land size is not recorded" sub={run?.manualLandSqFt && numberValue(run.manualLandSqFt) === landSf ? "manual value" : undefined} />
-      <RecordField label="Building" value={buildingSf !== null ? `${fmtNumber(buildingSf)} sq ft` : null} reason="building size is not recorded" sub={[
-        run?.manualBuildingSqFt && numberValue(run.manualBuildingSqFt) === buildingSf ? "manual value" : null,
-        coverage,
-        perUnit,
-      ].filter(Boolean).join(" · ") || undefined} />
-      <RecordField label="Use" value={hasResidential ? propertyTaxData?.buildingUse || cd.use : commercial?.propertyTypeUse || pinLookupData?.propertyType} reason="use is not recorded" sub={cd.isMixedUse !== undefined ? <>{cd.isMixedUse ? "Mixed use" : "Residential-only"}{cd.nonResidentialUnits ? ` · ${cd.nonResidentialUnits} non-residential units` : ""}</> : undefined} />
-      <RecordField label="Rooms" value={cd.rooms != null ? cd.rooms : null} reason="room count is not carried" sub={cd.fireplaces ? `${cd.fireplaces} fireplace${cd.fireplaces === 1 ? "" : "s"}` : undefined} />
-      <RecordField label="Basement" value={hasResidential ? propertyTaxData?.basement || cd.basement : cd.basement} reason="basement type is not recorded" sub={cd.basementFinish ? `Finish / ${cd.basementFinish}` : undefined} />
-      <RecordField label="Attic" value={hasResidential ? propertyTaxData?.attic || cd.atticType : cd.atticType} reason="attic type is not recorded" sub={cd.atticFinish ? `Finish / ${cd.atticFinish}` : undefined} />
-      <RecordField label="Exterior" value={cd.exteriorWall || null} reason="exterior material is not carried" sub={cd.roofConstruction ? `Roof / ${cd.roofConstruction}` : undefined} />
-      <RecordField label="Porch" value={cd.porch || null} reason="porch type is not recorded" sub={cd.constructionQuality ? `Construction / ${cd.constructionQuality}` : undefined} />
-      <RecordField label="Garage" value={cd.garageSize || null} reason="garage is not recorded" sub={cd.garageAttached !== undefined ? (cd.garageAttached ? "Attached" : "Detached") : undefined} />
-      <RecordField label="Heating" value={cd.heating || null} reason="heating type is not carried" sub={cd.airConditioning ? `A/C / ${cd.airConditioning}` : undefined} />
-      <RecordField label="Stories" value={propertyTaxData?.stories ?? (run?.manualStories ? `${run.manualStories} (manual)` : null)} reason="stories are not recorded" />
-      <RecordField label="Property class" value={classCode || null} reason="property class is not recorded" sub={classDescription} />
-      {(cd.repairCondition || propertyTaxData?.repairCondition) && <RecordField label="Condition" value={cd.repairCondition || propertyTaxData?.repairCondition} />}
-      {isCommercial ? <RecordField label="Township" value={commercial?.township || null} reason="township is not carried" sub={commercial?.classEstimate ? `Class estimate / ${commercial.classEstimate}` : undefined} /> : null}
-      {isCommercial ? <RecordField label="Associated PINs" value={commercial?.pins || null} reason="associated PINs are not recorded" className="w2" sub={commercial?.pins ? "assessment covers both listed PINs" : undefined} /> : null}
-      {condo ? <RecordField label="Condominium record" value={cd.isCondo ? "Yes" : null} reason="condominium status is not recorded" sub={cd.prorationRate != null ? `Proration / ${(cd.prorationRate * 100).toFixed(2)}%` : undefined} /> : null}
-      {condo && numberValue(cd.unitSf) !== null && <RecordField label="Condo unit size" value={`${fmtNumber(cd.unitSf)} sq ft`} />}
-      {condo && numberValue(cd.buildingUnits) !== null && <RecordField label="Units in building" value={fmtNumber(cd.buildingUnits)} sub={cd.nonResidentialUnits ? `${cd.nonResidentialUnits} non-residential` : undefined} />}
-      {condo && (cd.isParkingSpace || cd.isCommonArea) && <RecordField label="Condo unit type" value={cd.isParkingSpace ? "Parking space" : "Common area"} />}
+    <div data-testid="county-record-fields">
+      {fields.some(field => !blank(field.value)) && <div className="kyp-recgrid fill">
+        {fields.filter(field => !blank(field.value)).map(field => <RecordField key={field.label} {...field} />)}
+      </div>}
+      {missing.length > 0 && <p className="kyp-recmissing">Not recorded by the county: {missing.join(", ")}.</p>}
     </div>
   );
-
-  const recordedBooleans = (cd.isMixedUse !== undefined || condo || hasBuildingRecord) ? (
-    <div className="kyp-yn" data-testid="county-record-booleans">
-      {cd.isMixedUse !== undefined && <div className={`r ${cd.isMixedUse ? "y" : "n"}`}><span className="m">{cd.isMixedUse ? "✓" : "✗"}</span><span><b>Mixed use</b> <span className="q">{cd.isMixedUse ? "recorded" : "not recorded as mixed use"}</span></span></div>}
-      {condo && <div className="r y"><span className="m">✓</span><span><b>Condominium</b> <span className="q">recorded</span></span></div>}
-      <div className={`r ${hasBuildingRecord ? "y" : "n"}`}><span className="m">{hasBuildingRecord ? "✓" : "✗"}</span><span><b>Building record</b> <span className="q">{hasBuildingRecord ? "present" : "not recorded"}</span></span></div>
-    </div>
-  ) : null;
 
   const modelled = isCommercial && commercial ? (
     <div data-testid="county-record-modelled">
@@ -409,9 +373,9 @@ export function CountyRecordSection({
       {(run?.manualBuildingSqFt || run?.manualLandSqFt || run?.manualStories) && !showManualEntryForm ? (
         <div className="space-y-3">
           <div className="kyp-recgrid">
-            {run.manualBuildingSqFt && <RecordField label="Building sf (manual)" value={`${fmtNumber(run.manualBuildingSqFt)} sq ft`} />}
-            {run.manualLandSqFt && <RecordField label="Land sf (manual)" value={`${fmtNumber(run.manualLandSqFt)} sq ft`} />}
-            {run.manualStories && <RecordField label="Stories (manual)" value={run.manualStories} />}
+            {run.manualBuildingSqFt && <RecordField label="Building sf (entered by you)" value={`${fmtNumber(run.manualBuildingSqFt)} sq ft`} />}
+            {run.manualLandSqFt && <RecordField label="Land sf (entered by you)" value={`${fmtNumber(run.manualLandSqFt)} sq ft`} />}
+            {run.manualStories && <RecordField label="Stories (entered by you)" value={run.manualStories} />}
           </div>
           <Button variant="outline" size="sm" onClick={() => setShowManualEntryForm(true)} data-testid="button-edit-manual-property">Edit Manual Data</Button>
         </div>
@@ -438,14 +402,21 @@ export function CountyRecordSection({
       </KypSubhead>
       <div>
       <div className="kyp-tiles">
-        <Tile label="Land" value={landSf !== null ? fmtNumber(landSf) : "—"} sub={landSf !== null ? "sq ft" : "unavailable"} tone="ind" />
-        <Tile label="Building" value={buildingSf !== null ? fmtNumber(buildingSf) : "—"} sub={buildingSf !== null ? "sq ft" : "unavailable"} />
-        <Tile label={isCommercial ? "Units" : "Apartments"} value={units ?? "—"} sub={units !== null ? "recorded" : "unavailable"} />
+        <Tile label="Land" value={landSf !== null ? fmtNumber(landSf) : "—"} sub={landSf !== null ? `sq ft${condo ? ", whole building" : ""}` : "unavailable"} tone="ind" />
+        <Tile label="Building" value={buildingSf !== null ? fmtNumber(buildingSf) : "—"} sub={buildingSf !== null ? `sq ft${buildings.length > 1 ? ` across ${buildings.length} buildings` : condo ? ", whole building" : ""}` : "unavailable"} />
+        <Tile label={condo ? "Condo" : county?.rooms ? "Rooms or beds" : "Homes"} value={condo ? "1 unit" : units ?? county?.rooms ?? "—"} sub={[
+          condo ? (cd.buildingUnits ? `of ${cd.buildingUnits} in the building` : null) : units !== null ? `county record${county?.year ? `, ${county.year}` : ""}` : county?.rooms ? "not homes" : "count not recorded",
+          county?.commercial ? `plus ${county.commercial} commercial` : null,
+        ].filter(Boolean).join(" · ")} />
         <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "unavailable"} />
       </div>
-      {hasCommercialMix ? <CommercialUnitMix data={commercial} totalUnits={units} /> : hasResidential ? <ResidentialUnits units={units} beds={beds} fullBaths={fullBaths} halfBaths={halfBaths} /> : null}
+      {!condo && lookupSource !== "geo_fallback" && (
+        <UnitSources homes={homes} previous={county?.previous ?? null} saving={updateManualProperty.isPending} onSave={onSaveUnits}
+          rangeText={units === null && county?.range ? `The county classes this as ${county.range[0]} to ${county.range[1]} homes but left the exact count blank.` : null} />
+      )}
+      {buildings.length > 1 && <BuildingTable buildings={buildings} />}
+      {hasCommercialMix ? <CommercialUnitMix data={commercial} /> : null}
       {recordGrid}
-      {recordedBooleans}
       {manualEntry}
       </div>
       {modelled}

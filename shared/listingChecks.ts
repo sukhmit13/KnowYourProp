@@ -33,6 +33,7 @@ export interface ClassifiedDisclosure {
 export interface ListingCheckContext {
   annualTaxes?: number | null;
   lotSizeSf?: number | null;
+  /** Homes the county records. */
   assessorApartments?: number | null;
   yearBuilt?: number | null;
   zoningMaxUnits?: number | null;
@@ -131,24 +132,21 @@ export function buildListingChecks(claims: ListingClaim[] | null | undefined, co
       case 'unitCount': {
         const units = Math.round(claim.value);
         const zoningCap = finite(context.zoningMaxUnits);
-        if (zoningCap !== null && units > zoningCap) {
+        const recorded = finite(context.assessorApartments);
+        // The county's count answers this directly. Zoning only says what could be built today.
+        if (recorded !== null) {
+          const check = resultForExact(claim, recorded, 'Cook County Assessor', count, 'differs');
+          const over = zoningCap !== null && units > zoningCap ? `Today’s zoning would allow ${count(zoningCap)} on this lot; an older building can legally have more.` : null;
+          rows.push({ ...check, note: [check.note, over].filter(Boolean).join(' ') || null });
+        } else if (zoningCap !== null) {
+          const over = units > zoningCap;
           rows.push({
-            field: claim.field, claimLabel: count(units), recordLabel: `Zoning maximum ${count(zoningCap)}`,
-            recordSource: 'Chicago zoning code', result: 'wrong',
-            note: 'The listed unit count exceeds the zoning maximum for this lot.',
+            field: claim.field, claimLabel: count(units), recordLabel: over ? `Zoning maximum ${count(zoningCap)}` : `Up to ${count(zoningCap)} permitted`,
+            recordSource: 'Chicago zoning code', result: over ? 'differs' : 'permitted',
+            note: over ? 'The listed count is above what zoning would allow today. Older buildings can legally exceed it; the county has no count to settle it.'
+              : 'Zoning permits this claim, but it does not confirm the property’s legal or occupied unit count.',
           });
-        } else if (zoningCap !== null && units <= zoningCap && finite(context.assessorApartments) !== units) {
-          rows.push({
-            field: claim.field,
-            claimLabel: count(units),
-            recordLabel: `Up to ${count(zoningCap)} permitted`,
-            recordSource: 'Chicago zoning code',
-            result: 'permitted',
-            note: 'Zoning permits this claim, but it does not confirm the property’s legal or occupied unit count.',
-          });
-        } else {
-          rows.push(resultForExact(claim, finite(context.assessorApartments), 'Cook County Assessor', (value) => `${count(value)} apartments`, 'differs'));
-        }
+        } else rows.push(resultForExact(claim, null, 'Cook County Assessor', count, 'differs'));
         break;
       }
       case 'renovationYear': {

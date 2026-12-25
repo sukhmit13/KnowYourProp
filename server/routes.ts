@@ -54,7 +54,9 @@ import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
 import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
 import { captureReportData, loadReportRecord } from "./reportRecord";
 import { shareAnswers } from "./sharedCache";
-import { incentiveContext } from "./reportInputs";
+import { incentiveContext, reportUnits } from "./reportInputs";
+import { assessorBuilding } from "./assessorBuilding";
+import { countyUnits } from "@shared/propertyUnits";
 import { marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
@@ -197,35 +199,6 @@ function rateLimiter(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// Fetches assessor improvement characteristics for a PIN (building sf, land sf, year built)
-async function fetchAssessorCharsForPin(pin: string): Promise<{ buildingSf: number | null; landSf: number | null; yearBuilt: number | null; stories: number | null }> {
-  const empty = { buildingSf: null, landSf: null, yearBuilt: null, stories: null };
-  try {
-    const cleanPin = pin.replace(/-/g, '');
-    const url = `https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json?$where=${encodeURIComponent(`pin14='${cleanPin}'`)}&$limit=1&$select=char_bldg_sf,char_land_sf,char_yrblt,char_type_resd`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) return empty;
-    const data: any[] = await res.json();
-    if (!data?.length) return empty;
-    const r = data[0];
-    const buildingSf = r.char_bldg_sf && parseFloat(r.char_bldg_sf) > 0 ? Math.floor(parseFloat(r.char_bldg_sf)) : null;
-    const landSf = r.char_land_sf && parseFloat(r.char_land_sf) > 0 ? Math.floor(parseFloat(r.char_land_sf)) : null;
-    const yearBuilt = r.char_yrblt && parseFloat(r.char_yrblt) > 1800 ? Math.floor(parseFloat(r.char_yrblt)) : null;
-    // Parse stories from char_type_resd (e.g. "1 Story", "2 Story", "3+ Story")
-    let stories: number | null = null;
-    if (r.char_type_resd) {
-      const m = String(r.char_type_resd).match(/(\d+)/);
-      if (m) stories = parseInt(m[1]);
-    }
-    return { buildingSf, landSf, yearBuilt, stories };
-  } catch (_) {
-    return empty;
-  }
-}
-
 // Builds a rich context block for a single run+geocode for use in the AI chat
 async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
@@ -263,6 +236,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   let manualStories: number | null = run.manualStories || null;
   let yearBuilt: number | null = null;
   let dataSource = 'manually entered';
+  let county = reportOptions?.tax ? countyUnits(reportOptions.tax) : null;
 
   // The report's own figures come first, so the numbers always match it.
   const shownTax = reportOptions?.tax;
@@ -279,28 +253,19 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
     const addressHash = run.address.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const pin = reportOptions ? reportOptions.pin : await storage.getPinForAddress(addressHash).catch(() => null);
     if (pin) {
-      // First try improvement characteristics API (fast, no cache)
-      const chars = await fetchAssessorCharsForPin(pin);
-      if (!buildingSf && chars.buildingSf) { buildingSf = chars.buildingSf; dataSource = 'Cook County Assessor'; }
-      if (!landSf && chars.landSf) { landSf = chars.landSf; dataSource = 'Cook County Assessor'; }
-      if (!manualStories && chars.stories) { manualStories = chars.stories; }
-      if (chars.yearBuilt) yearBuilt = chars.yearBuilt;
-
-      // Fallback: use the same property tax API the frontend uses — it has richer data
-      if (!buildingSf || !landSf) {
-        try {
-          const taxData = await getPropertyTax(pin, { address: run.address });
-          if (!buildingSf && taxData.buildingSquareFeet) { buildingSf = taxData.buildingSquareFeet; dataSource = 'Cook County Assessor (property tax)'; }
-          if (!landSf && taxData.landSquareFeet) { landSf = taxData.landSquareFeet; dataSource = 'Cook County Assessor (property tax)'; }
-          if (!manualStories && taxData.stories) { manualStories = taxData.stories; }
-          if (!yearBuilt && taxData.yearBuilt) { yearBuilt = taxData.yearBuilt; }
-        } catch (e) {
-          console.error('[EVIDENCE] block failed: assessorTaxFallback', e);
-          lines.push(
-            '[EXTRACTION FAILED — assessor property-tax fallback could not be read; building/land square footage below may be incomplete. Missing figures are unread, not absent from the public record.]'
-          );
-        }
-      }
+      // The same record the report page shows, already saved if anyone has opened this parcel.
+      const building = await assessorBuilding(pin).catch(() => null);
+      const facts = building?.characteristics ?? building?.commercial;
+      const area = building?.characteristics?.buildingSf ?? building?.commercial?.bldgSf;
+      const land = building?.characteristics?.landSf ?? building?.commercial?.landSf;
+      if (!buildingSf && area) { buildingSf = area; dataSource = 'Cook County Assessor'; }
+      if (!landSf && land) { landSf = land; dataSource = 'Cook County Assessor'; }
+      manualStories ||= parseFloat(building?.characteristics?.buildingType) || building?.commercial?.stories || null;
+      yearBuilt ||= facts?.yearBuilt ?? null;
+      county ??= building?.units ?? null;
+      if (!building?.answered) lines.push(
+        '[EXTRACTION FAILED — the county building records did not answer; building/land square footage below may be incomplete. Missing figures are unread, not absent from the public record.]'
+      );
     }
   }
 
@@ -310,6 +275,8 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   if (landSf) lines.push(`  Lot (Land) Square Feet: ${landSf.toLocaleString()} sf`);
   if (manualStories) lines.push(`  Stories: ${manualStories}`);
   if (yearBuilt) lines.push(`  Year Built: ${yearBuilt}`);
+  if (run.manualUnits) lines.push(`  Homes on the property (entered by the user): ${run.manualUnits}`);
+  if (county?.dwellings) lines.push(`  Homes recorded by the county: ${county.dwellings}${county.commercial ? ` plus ${county.commercial} commercial` : ''} (${county.year ?? 'year not stated'})`);
   if (run.askingPrice) lines.push(`  Asking Price: $${Number(run.askingPrice).toLocaleString()}`);
 
   // Zoning details + use compatibility matrix
@@ -583,6 +550,7 @@ const reportContextPatchSchema = z.object({
     manualBuildingSqFt: z.number().nullable().optional(),
     manualLandSqFt: z.number().nullable().optional(),
     manualStories: z.number().nullable().optional(),
+    manualUnits: z.number().int().positive().nullable().optional(),
     sourceListingUrl: z.string().nullable().optional(),
     askingPrice: z.number().nullable().optional(),
   }).optional(),
@@ -692,6 +660,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // Needs the parcel number.
   const taxRequest = pin ? start(record.use('/api/property-tax', { pin }, () => getPropertyTax(pin))) : null;
   const lienRequest = pin ? start(record.use('/api/lien-search', { pin }, () => getLienData(pin))) : null;
+  const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
+  const permitRequest = Promise.resolve(savedPermits?.permits ?? fetchPermitHistory(run.address).catch(() => null));
   const scope = condoPurchasePolicy(run, parcel);
   const baseContext = await buildPropertyChatContext(run, geo, { pin, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
 
@@ -714,6 +684,14 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     try {
       const taxData = await taxRequest!;
       taxEvidence = taxData;
+      const homes = reportUnits(run, { tax: taxData, pinDetail: parcel, listing: (run as any).listingSnapshot, permits: await permitRequest });
+      if (homes.claims.length) {
+        extraLines.push(`\nHOMES ON THE PROPERTY (the report uses ${homes.count ?? 'no number'}, from ${homes.label}):`);
+        for (const claim of homes.claims) extraLines.push(`  ${claim.label}: ${claim.count}${claim.date ? ` (${claim.date})` : ''}`);
+        if (homes.permit) extraLines.push(`  Permit ${homes.permit.permit ?? ''} issued ${homes.permit.issued ?? 'on an unstated date'}, ${homes.permit.complete ? 'closed as complete' : 'not closed as complete'}: ${homes.permit.text}`);
+        const before = countyUnits(taxData, parcel)?.previous;
+        if (before) extraLines.push(`  The county recorded ${before.dwellings} in ${before.year}.`);
+      }
       if (taxData) {
         extraLines.push('\nPROPERTY TAX DATA:');
         if (taxData.totalAnnualTaxAmount) {
@@ -917,7 +895,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // Config-driven incentive program screening (same engine as the property page)
   if (hasCoords) {
     try {
-      const context = incentiveContext(run, { tax: taxEvidence, pinDetail: parcel });
+      const context = incentiveContext(run, { tax: taxEvidence, pinDetail: parcel, listing: (run as any).listingSnapshot, permits: await permitRequest });
       context.isCondo ||= scope.condoUnitPurchase;
       const { results: screenResults } = await record.use('/api/incentives', {
         lat: glat, lon: glon, role: run.lastRole, transactionType: run.lastTransactionType, projectType: run.lastProjectType,

@@ -8,6 +8,8 @@
  * - nj4t-kc8j: Parcel Universe (lat/long, census data)
  */
 
+import { countyStreet, countyStreetNames } from './countyStreet';
+
 interface AddressPoint {
   pin: string;
   add_number: string;
@@ -184,6 +186,10 @@ async function fetchWithTimeout(url: string, timeoutMs: number = 8000): Promise<
   }
 }
 
+// 63rd Place is not 63rd Street.
+const sameEnding = (row: AddressPoint, streetType: string) =>
+  !streetType || !row.st_postyp || normalizeStreetType(row.st_postyp) === streetType;
+
 // Search Address Points dataset (78yw-iddh)
 async function searchAddressPoints(address: string): Promise<AddressMatchResult | null> {
   const parsed = parseAddress(address);
@@ -209,7 +215,7 @@ async function searchAddressPoints(address: string): Promise<AddressMatchResult 
     results = results.filter(r => 
       r.placename?.toUpperCase() === 'CHICAGO' || 
       r.cmpaddabrv?.includes('CHICAGO')
-    );
+    ).filter(r => sameEnding(r, parsed.streetType));
     
     if (results.length > 0) {
       const match = results[0];
@@ -233,7 +239,7 @@ async function searchAddressPoints(address: string): Promise<AddressMatchResult 
       
       response = await fetchWithTimeout(url);
       if (response && response.ok) {
-        results = await response.json();
+        results = (await response.json() as AddressPoint[]).filter(r => sameEnding(r, parsed.streetType));
         
         if (results.length > 0) {
           // Find closest address number
@@ -242,7 +248,8 @@ async function searchAddressPoints(address: string): Promise<AddressMatchResult 
           
           for (const r of results) {
             const addrNum = parseInt(r.add_number, 10);
-            if (!isNaN(addrNum)) {
+            // The other side of the street is never the same lot.
+            if (!isNaN(addrNum) && (addrNum - parsed.number) % 2 === 0) {
               const diff = Math.abs(addrNum - parsed.number);
               if (diff < closestDiff) {
                 closestDiff = diff;
@@ -284,19 +291,20 @@ async function searchParcelAddresses(address: string): Promise<AddressMatchResul
   }
   
   try {
-    // Search for addresses with similar street numbers on the same street
-    // For 148 S California, find 134 S California which is the actual parcel
+    const wanted = countyStreet(address);
+    if (!wanted?.direction || !wanted.suffix) return null;
+    // A lot can be recorded under a neighboring number on its side of the street (134 for 148).
+    // Asking for the exact addresses answers in a third of a second; a text pattern takes over 8.
+    const suffixes = wanted.suffix === 'PKWY' ? ['PKWY', 'PKY'] : [wanted.suffix];
+    const addresses = [];
+    for (let number = Math.max(1, parsed.number - 30); number <= parsed.number + 30; number++) {
+      if ((number - parsed.number) % 2) continue;
+      for (const name of countyStreetNames(wanted.name)) for (const suffix of suffixes) addresses.push(`'${number} ${wanted.direction} ${name.replace(/'/g, "''")} ${suffix}'`);
+    }
+    const url = `https://datacatalog.cookcountyil.gov/resource/3723-97qp.json?${new URLSearchParams({
+      $where: `prop_address_city_name='CHICAGO' AND prop_address_full in (${addresses.join(',')})`, $order: 'year DESC', $limit: '1000',
+    })}`;
     
-    // Create a search pattern that looks for addresses starting with nearby numbers
-    // e.g., for 148, search for "1__ S CALIFORNIA" pattern
-    const numStr = parsed.number.toString();
-    const searchBase = numStr.length >= 2 ? numStr.substring(0, numStr.length - 1) : numStr;
-    
-    // Search for addresses starting with same leading digits (e.g., "1" for 100-199)
-    const searchPattern = `${searchBase}%${parsed.direction ? parsed.direction + ' ' : ''}${parsed.streetName}`;
-    const url = `https://datacatalog.cookcountyil.gov/resource/3723-97qp.json?$limit=50&$where=upper(prop_address_full) like '${encodeURIComponent(searchPattern)}%25' AND prop_address_city_name='CHICAGO'&$order=year DESC`;
-    
-    console.log(`[AddressMatcher] Searching Parcel Addresses: ${searchPattern}`);
     const response = await fetchWithTimeout(url);
     if (!response || !response.ok) {
       console.log('[AddressMatcher] Parcel Addresses API error or timeout');
@@ -392,6 +400,8 @@ export async function matchAddress(address: string): Promise<AddressMatchResult 
   const parsed = parseAddress(address);
   console.log(`[AddressMatcher] Parsed:`, parsed);
   
+  // Neither search needs the other's answer, so both start now.
+  const parcelSearch = searchParcelAddresses(address);
   // 1. Try Address Points dataset for exact match
   let result = await searchAddressPoints(address);
   if (result && result.confidence >= 80) {
@@ -400,7 +410,7 @@ export async function matchAddress(address: string): Promise<AddressMatchResult 
   }
   
   // 2. Try Parcel Addresses dataset (best for range matching)
-  const parcelResult = await searchParcelAddresses(address);
+  const parcelResult = await parcelSearch;
   if (parcelResult && (!result || parcelResult.confidence > result.confidence)) {
     result = parcelResult;
     console.log(`[AddressMatcher] Found via Parcel Addresses: ${result.pin} (${result.confidence}%)`);

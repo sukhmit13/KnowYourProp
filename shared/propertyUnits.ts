@@ -1,0 +1,138 @@
+import { classCode } from './assessorClasses';
+import { permitUnits, type PermitUnits } from './permitUnits';
+
+/** One building on a parcel, as the Assessor records it. */
+export interface CountyBuilding {
+  propertyClass: string | null;
+  dwellings: number | null;
+  commercial: number | null;
+  squareFeet: number | null;
+  yearBuilt: number | null;
+  type: string | null;
+  bedrooms: number | null;
+  fullBaths: number | null;
+  halfBaths: number | null;
+}
+
+/** How many homes the county records, never estimated from the property class. */
+export interface CountyUnits {
+  /** Homes across every building on the parcel; null when the county does not say. */
+  dwellings: number | null;
+  /** Stores or offices recorded separately from the homes. */
+  commercial: number | null;
+  /** Hotel rooms or nursing-home beds: not homes. */
+  rooms?: number;
+  /** What the class allows when the county left the count blank. */
+  range?: [number, number];
+  year: number | null;
+  from: 'residential' | 'commercial' | 'condo';
+  /** An earlier year that recorded a different number. */
+  previous?: { dwellings: number; year: number };
+}
+
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const count = (value: unknown): number | null => {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/**
+ * One Assessor building card. The county writes the count as a word and has no code for one apartment.
+ * Class 212's count includes its stores ("apartments and commercial area totaling 6 units or less"),
+ * so the stores come off. City building records agree: a 212 listed as "Two" with one store has one home.
+ */
+export function cardUnits(card: { class?: string; char_apts?: string; char_use?: string; char_ncu?: string }): Pick<CountyBuilding, 'dwellings' | 'commercial'> {
+  const cls = classCode(card.class);
+  const recorded = WORDS[String(card.char_apts ?? '').trim().toLowerCase()] ?? null;
+  const stores = count(card.char_ncu) || null;
+  if (cls === '212') {
+    const homes = recorded == null || stores == null ? null : recorded - stores;
+    return { dwellings: homes != null && homes > 0 ? homes : null, commercial: stores };
+  }
+  if (recorded != null) return { dwellings: recorded, commercial: stores };
+  // "No apartments" on a single-family card is one home; on a flat it is a blank.
+  return { dwellings: cls !== '211' && card.char_use === 'Single-Family' ? 1 : null, commercial: stores };
+}
+
+/** Adds the homes in every building. One blank building makes the total unknown. */
+export function residentialUnits(buildings: CountyBuilding[], year: number | null): CountyUnits {
+  const known = buildings.every(b => b.dwellings != null);
+  const flats = buildings.length === 1 && buildings[0].propertyClass === '211';
+  return {
+    dwellings: known && buildings.length ? buildings.reduce((sum, b) => sum + b.dwellings!, 0) : null,
+    commercial: buildings.reduce((sum, b) => sum + (b.commercial ?? 0), 0) || null,
+    ...(!known && flats ? { range: [2, 6] as [number, number] } : {}),
+    year, from: 'residential',
+  };
+}
+
+/** The commercial file's total can include stores, hotel rooms and nursing-home beds. */
+export function commercialUnits(record: Record<string, any>, use: string | null, year: number | null): CountyUnits | null {
+  const mix = ['studiounits', '_1brunits', '_2brunits', '_3brunits', '_4brunits'].reduce((sum, key) => sum + (count(record[key]) ?? 0), 0);
+  const total = count(record.tot_units) ?? 0;
+  const apartments = count(record.apt) || mix || (/multi-?family|apartment/i.test(use ?? '') ? total : 0);
+  if (apartments) return { dwellings: apartments, commercial: total > apartments ? total - apartments : null, year, from: 'commercial' };
+  return total && /hotel|motel|nursing|529/i.test(`${use ?? ''} ${record.sheet ?? ''}`)
+    ? { dwellings: null, commercial: null, rooms: total, year, from: 'commercial' } : null;
+}
+
+/** Reports saved before `units` existed carry only the county's word for the primary building. */
+export function countyUnits(tax: any, lookup?: any): CountyUnits | null {
+  const units = tax?.units ?? lookup?.units;
+  if (units) return units;
+  const cls = classCode(tax?.propertyClass);
+  const text = String(tax?.apartments ?? '').trim().toLowerCase();
+  const year = count(tax?.taxYearMostRecent);
+  if (text && !/primary bldg/.test(text) && cls !== '212') {
+    const dwellings = WORDS[text] ?? (/^\d+$/.test(text) ? Number(text) : text === 'none' && /single/i.test(tax?.buildingUse ?? '') ? 1 : null);
+    if (dwellings) return { dwellings, commercial: null, year, from: 'residential' };
+  }
+  const c = lookup?.commercialData;
+  return c ? commercialUnits({ tot_units: c.totalUnits, studiounits: c.studioUnits, _1brunits: c.oneBrUnits, _2brunits: c.twoBrUnits, _3brunits: c.threeBrUnits, _4brunits: c.fourBrUnits, sheet: c.sheet },
+    c.propertyTypeUse ?? null, count(c.assessmentYear)) : null;
+}
+
+export type UnitSource = 'chosen' | 'county' | 'listing' | 'board' | 'permit';
+export interface UnitClaim { source: UnitSource; count: number; label: string; date?: string | null }
+
+const LABELS: Record<UnitSource, string> = {
+  chosen: 'your number', county: 'Cook County Assessor', listing: 'listing', board: 'Zoning Board order', permit: 'building permit',
+};
+
+/**
+ * The number of homes the report uses everywhere. Your own number wins, then the county's, then the listing's.
+ * The county can trail finished work by years: of the City permits since 2015 that state a change and are
+ * closed as complete, about one in five still shows the old count at the county. So a finished permit that
+ * starts from the county's own number replaces it. Unfinished permits and Zoning Board orders are only shown.
+ */
+export function propertyUnits(input: {
+  chosen?: unknown; county?: CountyUnits | null; listing?: unknown; listingDate?: string | null;
+  board?: { count: unknown; date?: string | null } | null; permits?: any[] | null;
+}): {
+  permit: PermitUnits | null; count: number | null; source: UnitSource | null; label: string; claims: UnitClaim[]; disagree: boolean } {
+  const claims: UnitClaim[] = [];
+  const add = (source: UnitSource, value: unknown, date?: string | null) => {
+    const n = count(value);
+    if (n && Number.isInteger(n)) claims.push({ source, count: n, label: LABELS[source], date });
+  };
+  add('county', input.county?.dwellings, input.county?.year ? String(input.county.year) : null);
+  add('listing', input.listing, input.listingDate);
+  add('board', input.board?.count, input.board?.date);
+  const permit = permitUnits(input.permits);
+  add('permit', permit?.count, permit?.issued);
+  const countyCount = input.county?.dwellings ?? null;
+  const built = permit?.complete && (countyCount === null || permit.from === countyCount) ? claims.find(claim => claim.source === 'permit') : undefined;
+  const chosen = count(input.chosen);
+  const used = chosen ? { source: 'chosen' as const, count: chosen, label: LABELS.chosen }
+    : built ?? claims.find(claim => claim.source === 'county') ?? claims.find(claim => claim.source === 'listing');
+  return {
+    count: used?.count ?? null, source: used?.source ?? null, label: used?.label ?? 'not recorded',
+    claims, permit, disagree: new Set(claims.map(claim => claim.count)).size > 1,
+  };
+}
+
+/** The listing's own count: what it states, else its rent roll, else the older scrape. */
+export function listingUnits(snapshot: any, listingData?: any): number | null {
+  const roll = Array.isArray(snapshot?.rentRoll) && snapshot.rentRoll.length > 1 ? snapshot.rentRoll.length : null;
+  return (count(snapshot?.unitCount) || roll || count(listingData?.unitCount)) || null;
+}

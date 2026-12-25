@@ -2,7 +2,8 @@ import { db } from './db';
 import { propertyTaxCache } from '@shared/schema';
 import { derivePaymentStatus, extractSoldTaxYears } from '@shared/taxSaleStatus';
 import { eq } from 'drizzle-orm';
-import { getShared, putShared, watched } from './sharedCache';
+import { assessorBuilding, type AssessorBuilding } from './assessorBuilding';
+import type { CountyBuilding, CountyUnits } from '../shared/propertyUnits';
 import { assessorBills, billedExemptions } from './taxBillHistory';
 import { taxBillRows } from '../shared/taxBillTable';
 import { lookupState, startLookup } from './countyLookups';
@@ -24,8 +25,6 @@ const playwrightEnv = existsSync(workspaceBrowsersPath)
   ? { PLAYWRIGHT_BROWSERS_PATH: workspaceBrowsersPath }
   : {};
 const TREASURER_CACHE_DURATION_DAYS = 90;
-const BUILDING_CHARS_API = 'https://datacatalog.cookcountyil.gov/resource/x54s-btds.json';
-const ASSESSED_VALUES_API = 'https://datacatalog.cookcountyil.gov/resource/uzyt-m557.json';
 
 function normalizePin(pin: string): string {
   return pin.replace(/[^0-9]/g, '');
@@ -90,14 +89,14 @@ interface PropertyData {
   buildingSquareFeet: number | null;
   buildingType: string | null;
   buildingUse: string | null;
-  apartments: string | null;
+  units: CountyUnits | null;
+  buildings: CountyBuilding[];
+  lots: AssessorBuilding['lots'];
   basement: string | null;
   attic: string | null;
   yearBuilt: number | null;
   stories: number | null;
   success: boolean;
-  isMultiCard: boolean;
-  numCards: number;
 }
 
 interface TreasurerData {
@@ -264,203 +263,26 @@ export function parseTreasurerText(bodyText: string): TreasurerData {
     soldTaxYears: taxYears.length > 0 || soldTaxYears.length > 0 ? soldTaxYears : null };
 }
 
-async function fetchBuildingCharacteristics(pin: string): Promise<PropertyData> {
-  const normalizedPin = normalizePin(pin);
-
-  try {
-    const params = new URLSearchParams();
-    params.set('pin', normalizedPin);
-    params.set('$order', 'year DESC, card ASC');
-    params.set('$limit', '10');
-
-    const url = `${BUILDING_CHARS_API}?${params.toString()}`;
-    console.log('Fetching building characteristics:', url);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        headers: { 'Accept': 'application/json' },
-        signal: controller.signal,
-      });
-    } catch (fetchError: any) {
-      clearTimeout(timeoutId);
-      if (fetchError.name === 'AbortError') {
-        console.error('Building characteristics API timeout after 10s');
-      } else {
-        console.error('Building characteristics fetch error:', fetchError.message);
-      }
-      return await fetchAssessedValuesOnly(normalizedPin);
-    }
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      console.error(`Building characteristics API error: ${response.status}`);
-      return await fetchAssessedValuesOnly(normalizedPin);
-    }
-
-    const data: BuildingCharsRecord[] = await response.json();
-    console.log('Building characteristics response count:', data.length);
-
-    if (!Array.isArray(data) || data.length === 0) {
-      console.log('No building characteristics found, trying assessed values API...');
-      return await fetchAssessedValuesOnly(normalizedPin);
-    }
-
-    const mostRecentYear = data[0].year;
-    const recordsForYear = data.filter(r => r.year === mostRecentYear);
-
-    const primaryRecord = recordsForYear.find(r => r.card === '1.0' || r.card === '1') || recordsForYear[0];
-
-    const isMultiCard = primaryRecord.pin_is_multicard === true || recordsForYear.length > 1;
-    const numCards = primaryRecord.pin_num_cards
-      ? parseInt(primaryRecord.pin_num_cards.replace('.0', ''), 10)
-      : recordsForYear.length;
-
-    const taxYear = primaryRecord.year ? parseInt(primaryRecord.year.replace('.0', ''), 10) : null;
-
-    console.log(`Using primary record (card ${primaryRecord.card || '1'}) for PIN ${normalizedPin}, multicard: ${isMultiCard}, numCards: ${numCards}`);
-
-    return {
-      taxYear,
-      propertyClass: primaryRecord.class || null,
-      landSquareFeet: primaryRecord.char_land_sf ? parseFloat(primaryRecord.char_land_sf) : null,
-      buildingSquareFeet: primaryRecord.char_bldg_sf ? parseFloat(primaryRecord.char_bldg_sf) : null,
-      buildingType: primaryRecord.char_type_resd || null,
-      buildingUse: primaryRecord.char_use || null,
-      apartments: primaryRecord.char_apts || null,
-      basement: primaryRecord.char_bsmt || null,
-      attic: primaryRecord.char_attic_type || null,
-      yearBuilt: primaryRecord.char_yrblt ? parseInt(primaryRecord.char_yrblt.replace('.0', ''), 10) : null,
-      stories: parseStoriesFromType(primaryRecord.char_type_resd),
-      success: true,
-      isMultiCard,
-      numCards,
-    };
-  } catch (err) {
-    console.error('Error fetching building characteristics:', err);
-    return getEmptyPropertyData();
-  }
-}
-
-async function fetchAssessedValuesOnly(pin: string): Promise<PropertyData> {
-  try {
-    const params = new URLSearchParams();
-    params.set('pin', pin);
-    params.set('$order', 'year DESC');
-    params.set('$limit', '1');
-
-    const url = `${ASSESSED_VALUES_API}?${params.toString()}`;
-    console.log('Fetching assessed values:', url);
-
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(10000),
-    });
-
-    if (!response.ok) {
-      return getEmptyPropertyData();
-    }
-
-    const data: AssessedValuesRecord[] = await response.json();
-
-    if (!Array.isArray(data) || data.length === 0) {
-      return getEmptyPropertyData();
-    }
-
-    const record = data[0];
-    const taxYear = record.year ? parseInt(record.year, 10) : null;
-
-    return {
-      taxYear,
-      propertyClass: record.class || null,
-      landSquareFeet: null,
-      buildingSquareFeet: null,
-      buildingType: null,
-      buildingUse: null,
-      apartments: null,
-      basement: null,
-      attic: null,
-      yearBuilt: null,
-      stories: null,
-      success: taxYear !== null,
-      isMultiCard: false,
-      numCards: 1,
-    };
-  } catch (err) {
-    console.error('Error fetching assessed values:', err);
-    return getEmptyPropertyData();
-  }
-}
-
-// When the primary PIN has no building characteristics (e.g. a vacant lot that is one of
-// several lots in a multi-lot parcel), scan adjacent address numbers on the same street
-// for a sibling PIN that does have characteristics.  Returns the first match together with
-// the sibling PIN and its street address so the UI can display the attribution.
-async function tryCoParcelCharacteristics(
-  address: string,
-): Promise<{ data: PropertyData; pin: string; parsedAddress: string } | null> {
-  const deadline = Date.now() + 15000; // 15s total budget for all co-parcel attempts
-  try {
-    const upper = address.toUpperCase().trim();
-    const addrMatch = upper.match(
-      /^(\d+)\s+(?:(N|S|E|W|NORTH|SOUTH|EAST|WEST)\.?\s+)?(.+?)(?:\s+(ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|DR|DRIVE|RD|ROAD|CT|COURT|PL|PLACE|WAY|LN|LANE|TER|TERRACE|PKWY|PARKWAY|CIR|CIRCLE))?(?:,|\s|$)/i,
-    );
-    if (!addrMatch) return null;
-
-    const houseNum = parseInt(addrMatch[1], 10);
-    const rawDir = (addrMatch[2] || '').replace(/\./g, '').trim().toUpperCase();
-    const DMAP: Record<string, string> = { NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', N: 'N', S: 'S', E: 'E', W: 'W' };
-    const dir = DMAP[rawDir] || '';
-    const streetName = (addrMatch[3] || '')
-      .trim()
-      .replace(/\s+(ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|DR|DRIVE|RD|ROAD|CT|COURT|PL|PLACE|WAY|LN|LANE|TER|TERRACE|PKWY|PARKWAY|CIR|CIRCLE)$/i, '')
-      .trim();
-
-    const parity = houseNum % 2;
-    // Closest first: ±2, then ±4
-    const adjacentNums = [houseNum - 2, houseNum + 2, houseNum - 4, houseNum + 4]
-      .filter(n => n > 0 && n % 2 === parity);
-
-    const ASSESSOR_API = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
-
-    for (const num of adjacentNums) {
-      if (Date.now() > deadline) {
-        console.log('[PROPERTY-TAX] Co-parcel deadline reached, giving up');
-        break;
-      }
-      try {
-        const streetQuery = dir ? `${num} ${dir} ${streetName}%` : `${num} %${streetName}%`;
-        const params = new URLSearchParams({
-          '$where': `property_address like '${streetQuery.replace(/'/g, "''")}' AND property_city = 'CHICAGO'`,
-          '$limit': '3',
-        });
-        const resp = await fetch(`${ASSESSOR_API}?${params}`, {
-          headers: { 'Accept': 'application/json' },
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!resp.ok) continue;
-        const data = await resp.json();
-        if (!Array.isArray(data) || data.length === 0) continue;
-
-        const record = data[0];
-        const siblingPin = ((record.pin || record.pin14 || '') as string).replace(/[^0-9]/g, '');
-        if (!siblingPin || siblingPin.length !== 14) continue;
-
-        const siblingChars = await fetchBuildingCharacteristics(siblingPin);
-        if (siblingChars.success) {
-          const parsedAddress = (record.property_address || `${num} ${dir ? dir + ' ' : ''}${streetName}`).trim();
-          console.log(`[PROPERTY-TAX] Co-parcel fallback: characteristics from ${parsedAddress} (PIN ${siblingPin})`);
-          return { data: siblingChars, pin: siblingPin, parsedAddress };
-        }
-      } catch (_) {}
-    }
-    return null;
-  } catch (_) {
-    return null;
-  }
+/** The building facts in the shape the tax result carries. */
+function propertyData(building: AssessorBuilding): PropertyData {
+  // Commercial and condo parcels show those facts from their own records.
+  const c = building.buildings.length ? building.characteristics! : null;
+  return {
+    taxYear: building.taxYear,
+    propertyClass: building.propertyClass,
+    landSquareFeet: c?.landSf ?? null,
+    buildingSquareFeet: c?.buildingSf ?? null,
+    buildingType: c?.buildingType ?? null,
+    buildingUse: c?.use ?? null,
+    units: building.units,
+    buildings: building.buildings,
+    lots: building.lots,
+    basement: c?.basement ?? null,
+    attic: c?.atticType ?? null,
+    yearBuilt: c?.yearBuilt ?? null,
+    stories: parseStoriesFromType(c?.buildingType ?? null),
+    success: building.taxYear !== null,
+  };
 }
 
 function getEmptyPropertyData(): PropertyData {
@@ -471,14 +293,14 @@ function getEmptyPropertyData(): PropertyData {
     buildingSquareFeet: null,
     buildingType: null,
     buildingUse: null,
-    apartments: null,
+    units: null,
+    buildings: [],
+    lots: [],
     basement: null,
     attic: null,
     yearBuilt: null,
     stories: null,
     success: false,
-    isMultiCard: false,
-    numCards: 1,
   };
 }
 
@@ -519,42 +341,12 @@ async function saveAssessmentYear(pin: string, taxYear: number | null): Promise<
     .onConflictDoUpdate({ target: propertyTaxCache.pin, set: facts });
 }
 
-interface BuildingFacts { data: PropertyData; coParcelPin?: string; coParcelAddress?: string; answered: boolean }
-const buildingLookups = new Map<string, { work: Promise<BuildingFacts>; until: number }>();
-
-/**
- * The Assessor's building facts. The page asks every few seconds while a bill is
- * being retrieved, so a complete answer is saved for everyone and an incomplete one
- * is reused briefly instead of repeating up to 30 seconds of county lookups.
- */
-function buildingFacts(pin: string, address: string | undefined, refresh: boolean): Promise<BuildingFacts> {
-  const key = [pin, address?.trim().toUpperCase() ?? null];
-  const id = JSON.stringify(key);
-  const current = buildingLookups.get(id);
-  if (current && current.until > Date.now() && !refresh) return current.work;
-  const entry = { work: null as unknown as Promise<BuildingFacts>, until: Infinity };
-  entry.work = (async () => {
-    const saved = refresh ? null : await getShared<BuildingFacts>('assessor-building', key, CACHE_DURATION_DAYS);
-    if (saved) return saved.body;
-    const { value, allAnswered } = await watched(async (): Promise<Omit<BuildingFacts, 'answered'>> => {
-      const data = await fetchBuildingCharacteristics(pin);
-      // Multi-lot properties: one lot is a vacant portion but an adjacent lot carries the
-      // building record (e.g. an old grocery store + parking lot spanning two PINs).
-      const sibling = !data.success && address ? await tryCoParcelCharacteristics(address) : null;
-      return sibling ? { data: sibling.data, coParcelPin: sibling.pin, coParcelAddress: sibling.parsedAddress } : { data };
-    });
-    const facts = { ...value, answered: allAnswered };
-    if (facts.data.success) await saveAssessmentYear(pin, facts.data.taxYear);
-    if (allAnswered) await putShared('assessor-building', key, facts);
-    return facts;
-  })();
-  buildingLookups.set(id, entry);
-  const settle = () => {
-    entry.until = Date.now() + 5 * 60 * 1000;
-    if (buildingLookups.size > 500) buildingLookups.forEach((value, name) => { if (value.until <= Date.now()) buildingLookups.delete(name); });
-  };
-  entry.work.then(settle, () => { if (buildingLookups.get(id) === entry) buildingLookups.delete(id); });
-  return entry.work;
+interface BuildingFacts { data: PropertyData; answered: boolean }
+async function buildingFacts(pin: string, refresh: boolean): Promise<BuildingFacts> {
+  const building = await assessorBuilding(pin, refresh);
+  const data = propertyData(building);
+  if (data.success) await saveAssessmentYear(pin, data.taxYear);
+  return { data, answered: building.answered };
 }
 
 export function isTreasurerCacheStale(cached: any): boolean {
@@ -624,7 +416,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   // The bill and the building facts come from different county offices: ask both at once.
   const wait = new Promise<null>(resolve => setTimeout(resolve, options.waitMs ?? BUILDING_FACTS_WAIT_MS, null).unref());
   const building = Promise.race([
-    buildingFacts(normalizedPin, options.address, options.forceRefresh === true)
+    buildingFacts(normalizedPin, options.forceRefresh === true)
       .catch(error => { console.error('[PROPERTY-TAX] Building facts failed:', error.message); return null; }),
     wait,
   ]);
@@ -647,18 +439,12 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
 
   const facts = await building;
   const assessorData = facts?.data ?? getEmptyPropertyData();
-  const { coParcelPin, coParcelAddress } = facts ?? {};
 
   // Ask whether the lookup is running before reading the bill, so a lookup that ends
   // in between is still seen as running and the page asks once more.
   const pending = await lookupState(normalizedPin) === 'running';
   cachedData = await readRow();
   const finalTreasurer = savedBill(cachedData);
-
-  let apartmentsDisplay = assessorData.apartments;
-  if (assessorData.isMultiCard && assessorData.numCards > 1) {
-    apartmentsDisplay = `${assessorData.apartments || 'None'} (primary bldg of ${assessorData.numCards})`;
-  }
 
   const baseResult: PropertyTaxResult = {
     pin: normalizedPin,
@@ -682,7 +468,10 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     buildingSquareFeet: assessorData.buildingSquareFeet,
     buildingType: assessorData.buildingType,
     buildingUse: assessorData.buildingUse,
-    apartments: apartmentsDisplay,
+    apartments: assessorData.units?.dwellings != null ? String(assessorData.units.dwellings) : null,
+    units: assessorData.units,
+    buildings: assessorData.buildings,
+    lots: assessorData.lots,
     basement: assessorData.basement,
     attic: assessorData.attic,
     yearBuilt: assessorData.yearBuilt,
@@ -690,10 +479,9 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     propertyClass: assessorData.propertyClass,
     mailingOwnerName: null,
     taxMailing: finalTreasurer?.taxMailing ?? null,
-    ...(coParcelPin ? { coParcelPin, coParcelAddress } : {}),
   };
 
-  if (facts && !assessorData.success && !coParcelPin) {
+  if (facts && !assessorData.success) {
     // A county outage is not proof that the property has no record.
     baseResult.error = facts.answered
       ? 'Property not found in assessor database. This may be a commercial property or the PIN may be invalid.'
@@ -701,17 +489,11 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
   }
 
   if (needsZeroTaxReview(baseResult)) {
-    const evidence = {
-      ...baseResult,
-      // A sibling parcel's building assessment cannot establish this PIN's exemption.
-      propertyClass: coParcelPin ? null : baseResult.propertyClass,
-      taxYearMostRecent: coParcelPin ? null : baseResult.taxYearMostRecent,
-    };
     const exemptions = await billedExemptions(normalizedPin);
-    const lookup = needsExemptRegister(evidence, exemptions)
+    const lookup = needsExemptRegister(baseResult, exemptions)
       ? await Promise.race([lookupParcelExemptions(normalizedPin), new Promise<null>(resolve => setTimeout(resolve, options.waitMs ?? 10_000, null).unref())])
       : { status: 'not_needed' as const, checkedAt: now.toISOString(), records: [] };
-    if (lookup) baseResult.zeroTaxReview = buildZeroTaxReview(evidence, lookup, exemptions);
+    if (lookup) baseResult.zeroTaxReview = buildZeroTaxReview(baseResult, lookup, exemptions);
     else baseResult.buildingFactsPending = true; // Still being looked up: the page asks again.
   }
   return baseResult;

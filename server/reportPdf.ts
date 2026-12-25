@@ -7,6 +7,7 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { countyUnits } from '@shared/propertyUnits';
 import { ASSESSOR_APPEALS_SINCE, assessorOutcome, type AssessorAppeal } from '@shared/assessorAppeals';
 import { chromium } from 'playwright';
 import { chromiumLaunchOverrides } from './playwrightEnv';
@@ -454,7 +455,6 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       </tbody>
     </table>
     <p class="fn">${taxBillRows(t).some(y => y.fromAssessor) ? "Amounts marked Not confirmed are full-year totals from the Cook County Assessor's tax database; the Treasurer has not confirmed payment. " : ''}Chicago is reassessed every three years. Next reassessment: ${nextChicagoReassessment(t)}.</p>` : ''}
-    ${t?.coParcelPin ? `<p class="fn">Building characteristics from sibling parcel ${esc(fmtPin(t.coParcelPin))} (multi-lot property).</p>` : ''}
     ${d.landmark ? `<h3 class="sub-h">Landmark Status</h3><p class="body-p">${
       d.landmark.isOfficialLandmark ? `Official Chicago Landmark${d.landmark.officialLandmarkName ? `: ${esc(d.landmark.officialLandmarkName)}` : ''}.`
       : d.landmark.isLandmarkDistrict ? `Within the ${esc(d.landmark.landmarkDistrictName ?? 'a')} landmark district.`
@@ -578,10 +578,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
       annualTaxes: d.tax?.totalAnnualTaxAmount || lastFullBill(d.tax)?.billed || null,
       lotSizeSf: d.tax?.landSquareFeet ?? null,
-      assessorApartments: (() => {
-        const n = Number(d.tax?.apartments);
-        return Number.isFinite(n) && n > 0 ? n : null;
-      })(),
+      assessorApartments: countyUnits(d.tax, d.pinDetail)?.dwellings ?? null,
       yearBuilt: d.tax?.yearBuilt ?? null,
       permitYears: (d.permits?.permits ?? []).map((p: any) => new Date(p.issueDate).getFullYear()).filter(Number.isFinite),
     });

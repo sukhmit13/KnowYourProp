@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askCounty } from "./pinResolver";
+import { askCounty } from "./askCounty";
 import { watched } from "./sharedCache";
 
 /** Each entry is one county request: how long it takes, and its HTTP status. */

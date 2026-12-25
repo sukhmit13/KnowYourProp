@@ -7,15 +7,16 @@ import { eq } from 'drizzle-orm';
 import { matchAddress } from './addressMatcher';
 import { parseExemptionHistory } from './exemptionHistory';
 import { watched, withBackup } from './sharedCache';
+import { askCounty } from './askCounty';
+import { countyStreet, countyStreetFilter, sameCountyStreet, type CountyStreet } from './countyStreet';
 import type { ExemptionRecord } from '../shared/exemptions';
 import { resolveCondoUnitIdentity } from "./condoUnitIdentity";
+import { assessorBuilding } from './assessorBuilding';
 import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
 
 const CACHE_DURATION_DAYS = 30;
 const ASSESSOR_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/c49d-89sn.json';
 const COMMERCIAL_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/csik-bsws.json';
-const CHARACTERISTICS_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/x54s-btds.json';
-const CONDO_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/3r7i-mrz4.json';
 const SALE_HISTORY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json';
 const SALE_HISTORY_ARCHIVED_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/93st-4bxh.json';
 const ASSESSOR_APPEALS_API = 'https://datacatalog.cookcountyil.gov/resource/y282-6ig3.json';
@@ -23,188 +24,58 @@ const APPEAL_HISTORY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/7
 const ASSESSED_VALUES_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/uzyt-m557.json';
 const PROXIMITY_API_BASE = 'https://datacatalog.cookcountyil.gov/resource/ydue-e5u3.json';
 
-const DIRECTION_MAP: Record<string, string> = {
-  'NORTH': 'N',
-  'SOUTH': 'S',
-  'EAST': 'E',
-  'WEST': 'W',
-  'N': 'N',
-  'S': 'S',
-  'E': 'E',
-  'W': 'W',
-};
-
-function escapeQuotes(str: string): string {
-  return str.replace(/'/g, "''");
-}
-
-// Streets whose common shorthand doesn't match the Assessor's stored name.
-// Keys are the normalized short form; values are all Assessor variants to try.
-const STREET_NAME_ALIASES: Record<string, string[]> = {
-  'KING':               ['MARTIN LUTHER KING'],
-  'MLK':                ['MARTIN LUTHER KING'],
-  'MARTIN LUTHER KING': ['MARTIN LUTHER KING'],  // passthrough — already correct
-  'DR KING':            ['MARTIN LUTHER KING'],
-};
-
-function normalizeAddress(address: string): {
-  houseNumber: string;
-  streetDirection: string;
-  streetName: string;
-  streetSuffix: string;
-} {
-  const upper = address.toUpperCase().trim();
-  
-  const match = upper.match(/^(\d+)\s+(?:(N|S|E|W|NORTH|SOUTH|EAST|WEST)\.?\s+)?(.+?)(?:\s+(ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|DR|DRIVE|RD|ROAD|CT|COURT|PL|PLACE|WAY|LN|LANE|TER|TERRACE|PKWY|PARKWAY|CIR|CIRCLE))?(?:,|\s|$)/i);
-  
-  if (!match) {
-    return { houseNumber: '', streetDirection: '', streetName: '', streetSuffix: '' };
-  }
-  
-  const houseNumber = match[1] || '';
-  const rawDirection = (match[2] || '').replace(/\./g, '').trim();
-  const streetDirection = DIRECTION_MAP[rawDirection] || '';
-  let streetName = (match[3] || '').trim();
-  const streetSuffix = (match[4] || '').trim();
-  
-  streetName = streetName.replace(/\s+(ST|STREET|AVE|AVENUE|BLVD|BOULEVARD|DR|DRIVE|RD|ROAD|CT|COURT|PL|PLACE|WAY|LN|LANE|TER|TERRACE|PKWY|PARKWAY|CIR|CIRCLE)$/i, '');
-  
-  return { houseNumber, streetDirection, streetName, streetSuffix };
-}
-
 function createCacheKey(address: string): string {
-  const normalized = "unit_identity_v2_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const normalized = "whole_street_v3_" + address.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return normalized;
 }
 
-async function queryAssessorByName(
-  houseNumber: string,
-  streetDirection: string,
-  streetName: string,
-  lat?: number,
-  lon?: number,
-  unitNumber?: string
-): Promise<{ pin: string | null; confidence: 'high' | 'medium' | 'low' }> {
-  const params = new URLSearchParams();
-  params.set('$limit', '50');
-  
-  const escapedStreetName = escapeQuotes(streetName);
-  let query: string;
-  if (streetDirection) {
-    query = `property_address like '${houseNumber} ${streetDirection} ${escapedStreetName}%'`;
-  } else {
-    query = `property_address like '${houseNumber} %${escapedStreetName}%'`;
-  }
-  query += ` AND property_city = 'CHICAGO'`;
-  
-  params.set('$where', query);
-  
-  const url = `${ASSESSOR_API_BASE}?${params.toString()}`;
-  
-  const response = await askCounty(url);
-  
-  if (!response.ok) {
-    console.error(`Assessor API error: ${response.status}`);
-    return { pin: null, confidence: 'low' };
-  }
-  
-  const data = await response.json();
-  
-  if (!Array.isArray(data) || data.length === 0) {
-    return { pin: null, confidence: 'low' };
-  }
-
-  if (unitNumber && data.length > 1) {
-    const normalizedUnit = unitNumber.toUpperCase().replace(/^(UNIT|APT|STE|SUITE|#)\s*/i, '').trim();
-    const unitMatch = data.find((r: any) => {
-      const apt = (r.property_apt_no || '').trim().toUpperCase();
-      return apt === normalizedUnit;
-    });
-    if (unitMatch) {
-      const pin = unitMatch.pin || unitMatch.pin14 || null;
-      console.log(`[ASSESSOR] Matched unit ${normalizedUnit} to PIN: ${pin}`);
-      return { pin, confidence: 'high' };
-    }
-    return { pin: null, confidence: 'low' };
-  }
-  
-  if (data.length === 1) {
-    const pin = data[0].pin || data[0].pin14 || null;
-    return { pin, confidence: 'high' };
-  }
-  
-  if (lat !== undefined && lon !== undefined) {
-    let closestPin: string | null = null;
-    let closestDist = Infinity;
-    
-    for (const record of data) {
-      const recLat = parseFloat(record.latitude || record.lat);
-      const recLon = parseFloat(record.longitude || record.lon || record.lng);
-      
-      if (!isNaN(recLat) && !isNaN(recLon)) {
-        const dist = Math.sqrt(Math.pow(recLat - lat, 2) + Math.pow(recLon - lon, 2));
-        if (dist < closestDist) {
-          closestDist = dist;
-          closestPin = record.pin || record.pin14;
-        }
-      }
-    }
-    
-    if (closestPin && closestDist < 0.001) {
-      return { pin: closestPin, confidence: 'high' };
-    } else if (closestPin) {
-      return { pin: closestPin, confidence: 'medium' };
-    }
-  }
-  
-  const firstPin = data[0].pin || data[0].pin14 || null;
-  return { pin: firstPin, confidence: 'medium' };
-}
-
 async function lookupPinFromAssessor(
-  houseNumber: string,
-  streetDirection: string,
-  streetName: string,
+  street: CountyStreet,
   lat?: number,
   lon?: number,
   unitNumber?: string
 ): Promise<{ pin: string | null; confidence: 'high' | 'medium' | 'low' }> {
+  const none = { pin: null, confidence: 'low' as const };
   try {
-    // Primary lookup using the street name as parsed from the input
-    const primary = await queryAssessorByName(houseNumber, streetDirection, streetName, lat, lon, unitNumber);
-    if (primary.pin) return primary;
+    const params = new URLSearchParams({
+      $where: `${countyStreetFilter('property_address', street)} AND property_city = 'CHICAGO'`, $limit: '1000',
+    });
+    const response = await askCounty(`${ASSESSOR_API_BASE}?${params}`);
+    if (!response.ok) return none;
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return none;
+    const pinOf = (row: any): string | null => row.pin || row.pin14 || null;
+    const matches = rows.map(row => ({ row, match: sameCountyStreet(String(row.property_address ?? ''), street) }));
+    const same = matches.filter(item => item.match === 'same').map(item => item.row);
 
-    // If nothing found, check whether the street name has known Assessor aliases
-    // (e.g. user types "King Dr" but Assessor stores "Martin Luther King Dr")
-    const upperStreet = streetName.toUpperCase().trim();
-    const aliases = STREET_NAME_ALIASES[upperStreet];
-    if (aliases && aliases.length > 0) {
-      for (const alias of aliases) {
-        if (alias.toUpperCase() === upperStreet) continue; // skip identity entries
-        console.log(`[ASSESSOR] Retrying with street alias: "${streetName}" → "${alias}"`);
-        const aliasResult = await queryAssessorByName(houseNumber, streetDirection, alias, lat, lon, unitNumber);
-        if (aliasResult.pin) return aliasResult;
-      }
+    if (unitNumber && same.length > 1) {
+      const unit = unitNumber.toUpperCase().replace(/^(UNIT|APT|STE|SUITE|#)\s*/i, '').trim();
+      const row = same.find((r: any) => (r.property_apt_no || '').trim().toUpperCase() === unit);
+      return row ? { pin: pinOf(row), confidence: 'high' } : none;
     }
+    if (same.length === 1) return { pin: pinOf(same[0]), confidence: 'high' };
 
-    return { pin: null, confidence: 'low' };
+    const nearest = (candidates: any[]) => {
+      if (lat === undefined || lon === undefined) return null;
+      let best: { row: any; distance: number } | null = null;
+      for (const row of candidates) {
+        const distance = Math.hypot(parseFloat(row.latitude) - lat, parseFloat(row.longitude) - lon);
+        if (Number.isFinite(distance) && (!best || distance < best.distance)) best = { row, distance };
+      }
+      return best;
+    };
+    if (same.length) {
+      const closest = nearest(same);
+      return closest ? { pin: pinOf(closest.row), confidence: closest.distance < 0.001 ? 'high' : 'medium' }
+        : { pin: pinOf(same[0]), confidence: 'medium' };
+    }
+    // 63rd Place is not 63rd Street. A different ending counts only where the map confirms the spot.
+    const closest = nearest(matches.filter(item => item.match === 'suffix').map(item => item.row));
+    return closest && closest.distance < 0.001 ? { pin: pinOf(closest.row), confidence: 'medium' } : none;
   } catch (err) {
     console.error('Error looking up PIN from assessor:', err);
-    return { pin: null, confidence: 'low' };
+    return none;
   }
-}
-
-interface CommercialLookupResult {
-  pin: string | null;
-  confidence: 'high' | 'medium' | 'low';
-  propertyType?: string;
-  commercialData?: {
-    bldgSf?: number;
-    landSf?: number;
-    yearBuilt?: number;
-    marketValue?: number;
-    propertyTypeUse?: string;
-  };
 }
 
 // Exempt parcels API (non-profits, government, religious, etc.)
@@ -220,21 +91,10 @@ interface ExemptParcelResult {
   confidence: 'high' | 'medium' | 'low';
 }
 
-async function lookupExemptParcel(
-  houseNumber: string,
-  streetDirection: string,
-  streetName: string,
-): Promise<ExemptParcelResult> {
+async function lookupExemptParcel(street: CountyStreet): Promise<ExemptParcelResult> {
   try {
     // First try address-based lookup
-    const escapedStreetName = escapeQuotes(streetName);
-    let addressQuery: string;
-    if (streetDirection) {
-      const addressPattern = `${houseNumber} ${streetDirection} ${escapedStreetName}`;
-      addressQuery = `(property_address = '${addressPattern}' OR property_address like '${addressPattern} %') AND property_city = 'CHICAGO'`;
-    } else {
-      addressQuery = `property_address like '${houseNumber} %${escapedStreetName}%' AND property_city = 'CHICAGO'`;
-    }
+    const addressQuery = `${countyStreetFilter('property_address', street)} AND property_city = 'CHICAGO'`;
     
     const params = new URLSearchParams();
     params.set('$limit', '100');
@@ -247,8 +107,9 @@ async function lookupExemptParcel(
     const response = await askCounty(url);
     
     if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data) && data.length > 0) {
+      const rows = await response.json();
+      const data = Array.isArray(rows) ? rows.filter((row: any) => sameCountyStreet(String(row.property_address ?? ''), street) === 'same') : [];
+      if (data.length > 0) {
         // Found by address
         const record = data[0];
         console.log(`[EXEMPT API] Found exempt property: ${record.owner_name}`);
@@ -330,395 +191,15 @@ async function lookupPinByLocation(
   }
 }
 
-async function lookupCommercialByPin(pin: string): Promise<CommercialLookupResult> {
-  try {
-    const cleanPin = pin.replace(/[^0-9]/g, '');
-    const params = new URLSearchParams();
-    params.set('$where', `pin='${cleanPin}'`);
-    params.set('$select', 'property_address');
-    params.set('$limit', '1');
-    const resp = await askCounty(`${ASSESSOR_API_BASE}?${params.toString()}`);
-    if (!resp.ok) return { pin: null, confidence: 'low' };
-    const data = await resp.json();
-    if (!Array.isArray(data) || data.length === 0 || !data[0].property_address) {
-      return { pin: null, confidence: 'low' };
-    }
-    const registeredAddress = data[0].property_address as string;
-    console.log(`[COMMERCIAL BY PIN] Got registered address: ${registeredAddress}`);
-    const { houseNumber: hn, streetDirection: sd, streetName: sn } = normalizeAddress(registeredAddress);
-    if (!hn || !sn) return { pin: null, confidence: 'low' };
-    return lookupPinFromCommercial(hn, sd, sn);
-  } catch (e) {
-    return { pin: null, confidence: 'low' };
-  }
-}
-
-async function lookupPinFromCommercial(
-  houseNumber: string,
-  streetDirection: string,
-  streetName: string
-): Promise<CommercialLookupResult> {
-  try {
-    const params = new URLSearchParams();
-    params.set('$limit', '10');
-    
-    const escapedStreetName = escapeQuotes(streetName);
-    let query: string;
-    if (streetDirection) {
-      const addressPattern = `${houseNumber} ${streetDirection} ${escapedStreetName}`;
-      query = `address like '%${addressPattern}%'`;
-    } else {
-      query = `address like '%${houseNumber}%${escapedStreetName}%'`;
-    }
-    
-    params.set('$where', query);
-    
-    const url = `${COMMERCIAL_API_BASE}?${params.toString()}`;
-    console.log(`[COMMERCIAL API] Querying: ${url}`);
-    
-    const response = await askCounty(url);
-    
-    if (!response.ok) {
-      console.error(`Commercial API error: ${response.status}`);
-      return { pin: null, confidence: 'low' };
-    }
-    
-    const data = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      // Try street name aliases before giving up
-      const upperStreet = streetName.toUpperCase().trim();
-      const aliases = STREET_NAME_ALIASES[upperStreet];
-      if (aliases && aliases.length > 0) {
-        for (const alias of aliases) {
-          if (alias.toUpperCase() === upperStreet) continue;
-          console.log(`[COMMERCIAL API] Retrying with street alias: "${streetName}" → "${alias}"`);
-          return lookupPinFromCommercial(houseNumber, streetDirection, alias);
-        }
-      }
-      console.log('[COMMERCIAL API] No results found');
-      return { pin: null, confidence: 'low' };
-    }
-    
-    console.log(`[COMMERCIAL API] Found ${data.length} results`);
-    
-    const record = data[0];
-    const pin = record.keypin || record.pins?.split(',')[0]?.trim() || null;
-    const propertyType = record.property_type_use || null;
-    
-    // Capture all populated fields from commercial dataset
-    const commercialData: Record<string, any> = {};
-    
-    // Core property info
-    if (record.keypin) commercialData.keypin = record.keypin;
-    if (record.pins) commercialData.pins = record.pins;
-    if (record.property_type_use) commercialData.propertyTypeUse = record.property_type_use;
-    if (record.bldgsf) commercialData.bldgSf = parseFloat(record.bldgsf);
-    if (record.landsf) commercialData.landSf = parseFloat(record.landsf);
-    if (record.yearbuilt) commercialData.yearBuilt = parseFloat(record.yearbuilt);
-    if (record.finalmarketvalue) commercialData.marketValue = parseFloat(record.finalmarketvalue);
-    if (record.finalmarketvalue_sf) commercialData.marketValuePerSf = parseFloat(record.finalmarketvalue_sf);
-    if (record.finalmarketvalue_unit) commercialData.marketValuePerUnit = parseFloat(record.finalmarketvalue_unit);
-    
-    // Location info
-    if (record.township) commercialData.township = record.township;
-    if (record.taxdist) commercialData.taxDistrict = record.taxdist;
-    if (record.address) commercialData.address = record.address;
-    
-    // Class & rating
-    if (record.class_es) commercialData.classEstimate = record.class_es;
-    if (record.investmentrating) commercialData.investmentRating = record.investmentrating;
-    if (record.sheet) commercialData.sheet = record.sheet;
-    if (record.year) commercialData.assessmentYear = record.year;
-    
-    // Income & expense data
-    if (record.noi) commercialData.noi = parseFloat(record.noi);
-    if (record.egi) commercialData.egi = parseFloat(record.egi);
-    if (record.pgi) commercialData.pgi = parseFloat(record.pgi);
-    if (record.exp) commercialData.expenseRatio = parseFloat(record.exp);
-    if (record.totalexp) commercialData.totalExpenses = parseFloat(record.totalexp);
-    if (record.caprate) commercialData.capRate = parseFloat(record.caprate);
-    if (record.vacancy) commercialData.vacancyRate = parseFloat(record.vacancy);
-    if (record.adj_rent_sf) commercialData.adjustedRentPerSf = parseFloat(record.adj_rent_sf);
-    
-    // Commercial space info
-    if (record.aprx_comm_sf && parseFloat(record.aprx_comm_sf) > 0) {
-      commercialData.commercialSf = parseFloat(record.aprx_comm_sf);
-    }
-    
-    // Unit breakdown (for multifamily)
-    if (record.tot_units && parseFloat(record.tot_units) > 0) {
-      commercialData.totalUnits = parseFloat(record.tot_units);
-    }
-    if (record.studiounits && parseFloat(record.studiounits) > 0) {
-      commercialData.studioUnits = parseFloat(record.studiounits);
-    }
-    if (record._1brunits && parseFloat(record._1brunits) > 0) {
-      commercialData.oneBrUnits = parseFloat(record._1brunits);
-    }
-    if (record._2brunits && parseFloat(record._2brunits) > 0) {
-      commercialData.twoBrUnits = parseFloat(record._2brunits);
-    }
-    if (record._3brunits && parseFloat(record._3brunits) > 0) {
-      commercialData.threeBrUnits = parseFloat(record._3brunits);
-    }
-    if (record._4brunits && parseFloat(record._4brunits) > 0) {
-      commercialData.fourBrUnits = parseFloat(record._4brunits);
-    }
-    
-    // Excess land
-    if (record.excesslandarea && parseFloat(record.excesslandarea) > 0) {
-      commercialData.excessLandArea = parseFloat(record.excesslandarea);
-    }
-    if (record.excesslandval && parseFloat(record.excesslandval) > 0) {
-      commercialData.excessLandValue = parseFloat(record.excesslandval);
-    }
-    
-    return {
-      pin,
-      confidence: data.length === 1 ? 'high' : 'medium',
-      propertyType,
-      commercialData,
-    };
-    
-  } catch (err) {
-    console.error('Error looking up PIN from commercial API:', err);
-    return { pin: null, confidence: 'low' };
-  }
-}
-
-// Fetch building characteristics from Cook County dataset
-async function fetchBuildingCharacteristics(pin: string): Promise<Record<string, any> | null> {
-  try {
-    // Remove dashes from PIN for API query
-    const cleanPin = pin.replace(/[^0-9]/g, '');
-    
-    const url = `${CHARACTERISTICS_API_BASE}?pin=${cleanPin}&$order=year DESC&$limit=1`;
-    console.log(`[CHARACTERISTICS API] Querying: ${url}`);
-    
-    const response = await askCounty(url);
-    
-    if (!response.ok) {
-      console.error(`Characteristics API error: ${response.status}`);
-      return null;
-    }
-    
-    const data = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      console.log('[CHARACTERISTICS API] No results found for PIN:', cleanPin);
-      return await fetchCondoCharacteristics(cleanPin);
-    }
-    
-    const record = data[0];
-    console.log('[CHARACTERISTICS API] Found characteristics data');
-    
-    // Build characteristics object, only including fields with actual values
-    const chars: Record<string, any> = {};
-    
-    // Core building info
-    if (record.char_yrblt && parseFloat(record.char_yrblt) > 0) {
-      chars.yearBuilt = Math.floor(parseFloat(record.char_yrblt));
-    }
-    if (record.char_bldg_sf && parseFloat(record.char_bldg_sf) > 0) {
-      chars.buildingSf = Math.floor(parseFloat(record.char_bldg_sf));
-    }
-    if (record.char_land_sf && parseFloat(record.char_land_sf) > 0) {
-      chars.landSf = Math.floor(parseFloat(record.char_land_sf));
-    }
-    
-    // Room counts
-    if (record.char_beds && parseFloat(record.char_beds) > 0) {
-      chars.bedrooms = Math.floor(parseFloat(record.char_beds));
-    }
-    if (record.char_rooms && parseFloat(record.char_rooms) > 0) {
-      chars.rooms = Math.floor(parseFloat(record.char_rooms));
-    }
-    if (record.char_fbath && parseFloat(record.char_fbath) > 0) {
-      chars.fullBaths = Math.floor(parseFloat(record.char_fbath));
-    }
-    if (record.char_hbath && parseFloat(record.char_hbath) > 0) {
-      chars.halfBaths = Math.floor(parseFloat(record.char_hbath));
-    }
-    if (record.char_frpl && parseFloat(record.char_frpl) > 0) {
-      chars.fireplaces = Math.floor(parseFloat(record.char_frpl));
-    }
-    
-    // Building type and quality
-    if (record.char_type_resd && record.char_type_resd !== 'None') {
-      chars.buildingType = record.char_type_resd;
-    }
-    if (record.char_cnst_qlty && record.char_cnst_qlty !== 'None') {
-      chars.constructionQuality = record.char_cnst_qlty;
-    }
-    if (record.char_use && record.char_use !== 'None') {
-      chars.use = record.char_use;
-    }
-    
-    // Garage info
-    if (record.char_gar1_size && record.char_gar1_size !== '0 cars' && record.char_gar1_size !== 'None') {
-      chars.garageSize = record.char_gar1_size;
-    }
-    if (record.char_gar1_cnst && record.char_gar1_cnst !== 'None') {
-      chars.garageConstruction = record.char_gar1_cnst;
-    }
-    if (record.char_gar1_att && record.char_gar1_att === 'Yes') {
-      chars.garageAttached = true;
-    }
-    
-    // Basement
-    if (record.char_bsmt && record.char_bsmt !== 'None') {
-      chars.basement = record.char_bsmt;
-    }
-    if (record.char_bsmt_fin && record.char_bsmt_fin !== 'None' && record.char_bsmt_fin !== 'Unfinished') {
-      chars.basementFinish = record.char_bsmt_fin;
-    }
-    
-    // Attic
-    if (record.char_attic_type && record.char_attic_type !== 'None') {
-      chars.atticType = record.char_attic_type;
-    }
-    if (record.char_attic_fnsh && record.char_attic_fnsh !== 'None') {
-      chars.atticFinish = record.char_attic_fnsh;
-    }
-    
-    // Construction details
-    if (record.char_ext_wall && record.char_ext_wall !== 'None') {
-      chars.exteriorWall = record.char_ext_wall;
-    }
-    if (record.char_roof_cnst && record.char_roof_cnst !== 'None') {
-      chars.roofConstruction = record.char_roof_cnst;
-    }
-    
-    // Systems
-    if (record.char_heat && record.char_heat !== 'None') {
-      chars.heating = record.char_heat;
-    }
-    if (record.char_air && record.char_air !== 'None' && record.char_air !== 'No Central A/C') {
-      chars.airConditioning = record.char_air;
-    }
-    
-    // Condition
-    if (record.char_repair_cnd && record.char_repair_cnd !== 'None') {
-      chars.repairCondition = record.char_repair_cnd;
-    }
-    
-    // Porch
-    if (record.char_porch && record.char_porch !== 'None') {
-      chars.porch = record.char_porch;
-    }
-    
-    // Class info
-    if (record.class) {
-      chars.propertyClass = record.class;
-    }
-    if (record.year) {
-      chars.assessmentYear = record.year;
-    }
-    
-    if (Object.keys(chars).length > 0) {
-      const condoData = await fetchCondoCharacteristics(cleanPin);
-      if (condoData) {
-        for (const [key, val] of Object.entries(condoData)) {
-          if (val !== undefined && val !== null && !(key in chars)) {
-            chars[key] = val;
-          }
-        }
-        chars.isCondo = true;
-      }
-      return chars;
-    }
-    
-    return await fetchCondoCharacteristics(cleanPin);
-    
-  } catch (err) {
-    console.error('Error fetching building characteristics:', err);
-    return null;
-  }
-}
-
-async function fetchCondoCharacteristics(pin: string): Promise<Record<string, any> | null> {
-  try {
-    const cleanPin = pin.replace(/[^0-9]/g, '');
-    
-    const url = `${CONDO_API_BASE}?pin=${cleanPin}&$order=year DESC&$limit=1`;
-    console.log(`[CONDO API] Querying: ${url}`);
-    
-    const response = await askCounty(url);
-    
-    if (!response.ok) {
-      console.error(`Condo API error: ${response.status}`);
-      return null;
-    }
-    
-    const data = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      console.log('[CONDO API] No condo results for PIN:', cleanPin);
-      return null;
-    }
-    
-    const record = data[0];
-    console.log('[CONDO API] Found condo characteristics data');
-    
-    const chars: Record<string, any> = {};
-    chars.isCondo = true;
-    
-    if (record.char_yrblt && parseFloat(record.char_yrblt) > 0) {
-      chars.yearBuilt = Math.floor(parseFloat(record.char_yrblt));
-    }
-    if (record.char_building_sf && parseFloat(record.char_building_sf) > 0) {
-      chars.buildingSf = Math.floor(parseFloat(record.char_building_sf));
-    }
-    if (record.char_unit_sf && parseFloat(record.char_unit_sf) > 0) {
-      chars.unitSf = Math.floor(parseFloat(record.char_unit_sf));
-    }
-    if (record.char_land_sf && parseFloat(record.char_land_sf) > 0) {
-      chars.landSf = Math.floor(parseFloat(record.char_land_sf));
-    }
-    if (record.char_bedrooms && parseFloat(record.char_bedrooms) > 0) {
-      chars.bedrooms = Math.floor(parseFloat(record.char_bedrooms));
-    }
-    if (record.char_full_baths && parseFloat(record.char_full_baths) > 0) {
-      chars.fullBaths = Math.floor(parseFloat(record.char_full_baths));
-    }
-    if (record.char_half_baths && parseFloat(record.char_half_baths) > 0) {
-      chars.halfBaths = Math.floor(parseFloat(record.char_half_baths));
-    }
-    if (record.char_building_pins && parseInt(record.char_building_pins) > 0) {
-      chars.buildingUnits = parseInt(record.char_building_pins);
-    }
-    if (record.char_building_non_units && parseInt(record.char_building_non_units) > 0) {
-      chars.nonResidentialUnits = parseInt(record.char_building_non_units);
-    }
-    if (record.tieback_proration_rate && parseFloat(record.tieback_proration_rate) > 0) {
-      chars.prorationRate = parseFloat(record.tieback_proration_rate);
-    }
-    if (record.tieback_key_pin) {
-      chars.tiebackKeyPin = record.tieback_key_pin;
-    }
-    if (record.is_parking_space === true || record.is_parking_space === 'true') {
-      chars.isParkingSpace = true;
-    }
-    if (record.is_common_area === true || record.is_common_area === 'true') {
-      chars.isCommonArea = true;
-    }
-    if (record.bldg_is_mixed_use === true || record.bldg_is_mixed_use === 'true') {
-      chars.isMixedUse = true;
-    }
-    if (record.class) {
-      chars.propertyClass = record.class;
-    }
-    if (record.year) {
-      chars.assessmentYear = record.year;
-    }
-    chars.use = 'Condominium';
-    
-    return Object.keys(chars).length > 1 ? chars : null;
-  } catch (err) {
-    console.error('Error fetching condo characteristics:', err);
-    return null;
-  }
+/** Finds a parcel only through its commercial valuation. The building's facts are read by parcel number afterwards. */
+async function lookupPinFromCommercial(street: CountyStreet): Promise<{ pin: string | null; confidence: 'high' | 'medium' | 'low' }> {
+  const response = await askCounty(`${COMMERCIAL_API_BASE}?${new URLSearchParams({ $where: countyStreetFilter('address', street), $order: 'year DESC', $limit: '100' })}`);
+  const data = response.ok ? await response.json() : [];
+  const pins = Array.isArray(data) ? Array.from(new Set(data.filter(row => sameCountyStreet(String(row.address ?? ''), street) === 'same')
+    .map(row => String(row.keypin ?? row.pins?.split(',')[0] ?? '').replace(/\D/g, '')).filter(pin => pin.length === 14))) : [];
+  // These records leave off the ending, so "63rd" could be the Street or the Place.
+  const certain = pins.length === 1 && !/^\d/.test(street.name);
+  return pins.length ? { pin: pins[0], confidence: certain ? 'high' : 'medium' } : { pin: null, confidence: 'low' };
 }
 
 export interface SaleRecord {
@@ -909,26 +390,6 @@ interface AppealRecord {
   attorneyLastName?: string;
   attorneyFirmName?: string;
   appellant: string;
-}
-
-/**
- * The county's server sometimes stalls or drops a request. Answers normally take under a second,
- * so after 2.5 seconds, or an error, ask once more and take whichever good answer comes first.
- */
-export function askCounty(url: string, patience = 2500): Promise<Response> {
-  const ask = async () => {
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error(`County answered ${response.status}`);
-    // Read it all here: a stalled download counts as no answer.
-    return new Response(await response.text(), { headers: { 'Content-Type': 'application/json' } });
-  };
-  return withBackup(async () => {
-    let answered = false;
-    const first = ask().then(response => { answered = true; return response; });
-    const second = new Promise<void>(resolve => { setTimeout(resolve, patience); first.catch(() => resolve()); })
-      .then(() => answered ? first : ask());
-    return Promise.any([first, second]).catch(() => Response.error());
-  }, response => response.ok);
 }
 
 /** Appeals at the Assessor's office, before the Board of Review. Null when the county did not answer. */
@@ -1236,34 +697,25 @@ export async function findPin(address: string, lat?: number, lon?: number): Prom
 
 /** The parcel and its whole county record. */
 export async function resolvePinFromAddress(address: string, lat?: number, lon?: number): Promise<PinLookupResult> {
-  const { parcel, fromCache } = await searchParcel(address, lat, lon);
+  const { parcel } = await searchParcel(address, lat, lon);
   const { pin } = parcel;
   if (!pin) return parcel;
   // Not saved with the PIN, as they may have changed since. None needs another's answer.
-  const [characteristicsData, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory, commercialByPin] = await Promise.all([
-    fetchBuildingCharacteristics(pin),
+  const [building, saleHistory, appealHistory, assessorAppeals, assessedValues, exemptionHistory] = await Promise.all([
+    assessorBuilding(pin).catch(error => { console.error('[PIN RESOLVER] Building facts failed:', error.message); return null; }),
     fetchSaleHistory(pin),
     fetchAppealHistory(pin),
     fetchAssessorAppeals(pin),
     fetchAssessedValues(pin),
     fetchExemptionHistory(pin),
-    // PINs saved before this lookup existed have no commercial data.
-    fromCache && !parcel.commercialData ? lookupCommercialByPin(pin) : null,
   ]);
-  if (commercialByPin?.commercialData) {
-    parcel.commercialData = commercialByPin.commercialData;
-    parcel.propertyType = commercialByPin.propertyType || parcel.propertyType;
-    await cachePin(createCacheKey(address), address, {
-      pin,
-      confidence: parcel.confidence,
-      source: `${parcel.source.replace(/\+commercial$/, '')}+commercial`,
-      propertyType: parcel.propertyType,
-      commercialData: parcel.commercialData,
-    });
-  }
   return {
     ...parcel,
-    characteristicsData: characteristicsData || undefined,
+    // Never the copy saved with the address: that was matched by street number, not by parcel.
+    commercialData: building?.commercial ?? undefined,
+    propertyType: building?.commercial?.propertyTypeUse ?? parcel.propertyType,
+    units: building?.units ?? undefined,
+    characteristicsData: building?.characteristics ?? undefined,
     saleHistory: saleHistory || undefined,
     appealHistory: appealHistory || undefined,
     assessorAppeals: assessorAppeals || undefined,
@@ -1317,9 +769,9 @@ async function findParcelNow(
   
   const unitNumber = addressUnit(address) || undefined;
   const addressForLookup = withoutAddressUnit(address);
-  const { houseNumber, streetDirection, streetName } = normalizeAddress(addressForLookup);
+  const street = countyStreet(addressForLookup);
   
-  if (!houseNumber || !streetName) {
+  if (!street?.name) {
     return {
       pin: null,
       source: 'none',
@@ -1328,87 +780,44 @@ async function findParcelNow(
     };
   }
   
-  // Neither lookup needs the other's answer. Commercial data is always fetched for extra
-  // property info: commercial buildings often have no characteristics in the residential API.
-  const [result, commercialResult] = await Promise.all([
-    identity.pin ? { pin: identity.pin, confidence: "high" as const }
-      : lookupPinFromAssessor(houseNumber, streetDirection, streetName, lat, lon, unitNumber),
-    (identity.pin ? { pin: null, confidence: "low", propertyType: "Condominium unit" }
-      : lookupPinFromCommercial(houseNumber, streetDirection, streetName)) as CommercialLookupResult | Promise<CommercialLookupResult>,
-  ]);
-  
+  // Building facts are read by parcel number once the parcel is known, so nothing here waits for them.
+  const result = identity.pin ? { pin: identity.pin, confidence: "high" as const }
+    : await lookupPinFromAssessor(street, lat, lon, unitNumber);
   if (result.pin) {
-    outcome.save = {
-      pin: result.pin,
-      confidence: result.confidence,
-      source: commercialResult.commercialData ? 'assessor_api+commercial' : 'assessor_api',
-      propertyType: commercialResult.propertyType,
-      commercialData: commercialResult.commercialData,
-    };
-    return {
-      pin: result.pin,
-      matchedUnit: identity.matchedUnit,
-      source: commercialResult.commercialData ? 'assessor_api+commercial' : 'assessor_api',
-      confidence: result.confidence,
-      propertyType: commercialResult.propertyType,
-      commercialData: commercialResult.commercialData,
-    };
+    const found = { pin: result.pin, confidence: result.confidence, source: 'assessor_api' as const };
+    outcome.save = found;
+    return { ...found, matchedUnit: identity.matchedUnit };
   }
-  
-  // If assessor API failed but commercial API found the PIN
-  if (commercialResult.pin) {
-    outcome.save = {
-      pin: commercialResult.pin,
-      confidence: commercialResult.confidence,
-      source: 'commercial_api',
-      propertyType: commercialResult.propertyType,
-      commercialData: commercialResult.commercialData,
-    };
-    return {
-      pin: commercialResult.pin,
-      source: 'commercial_api',
-      confidence: commercialResult.confidence,
-      propertyType: commercialResult.propertyType,
-      commercialData: commercialResult.commercialData,
-    };
+
+  const commercial = await lookupPinFromCommercial(street);
+  if (commercial.pin) {
+    const found = { pin: commercial.pin, confidence: commercial.confidence, source: 'commercial_api' as const };
+    outcome.save = found;
+    return found;
   }
-  
+
   // Try enhanced address matching (Address Points + Parcel Addresses datasets)
   console.log('[PIN RESOLVER] Trying enhanced address matching...');
   const addressMatchResult = await matchAddress(address);
   if (addressMatchResult && addressMatchResult.pin) {
     console.log(`[PIN RESOLVER] Address matcher found PIN: ${addressMatchResult.pin} (${addressMatchResult.matchType}, ${addressMatchResult.confidence}%)`);
-    
-    // If address-based commercial lookup found nothing, retry using the PIN to get
-    // the Cook County registered address (e.g. "1438 W LAKE" → registered as "1440 W LAKE")
-    let finalCommercialResult = commercialResult;
-    if (!commercialResult.commercialData) {
-      console.log(`[PIN RESOLVER] No commercial data from input address — retrying via registered address for PIN ${addressMatchResult.pin}...`);
-      const pinCommercialResult = await lookupCommercialByPin(addressMatchResult.pin);
-      if (pinCommercialResult.commercialData) {
-        finalCommercialResult = pinCommercialResult;
-      }
-    }
 
     // Determine confidence level from percentage
     const confidenceLevel: 'high' | 'medium' | 'low' = 
-      addressMatchResult.confidence >= 80 ? 'high' :
+      // A neighboring number on the lot is likely, not certain.
+      addressMatchResult.confidence >= 80 && addressMatchResult.matchType === 'exact' ? 'high' :
       addressMatchResult.confidence >= 50 ? 'medium' : 'low';
     
     outcome.save = {
       pin: addressMatchResult.pin,
       confidence: confidenceLevel,
-      source: finalCommercialResult.commercialData ? `address_matcher_${addressMatchResult.matchType}+commercial` : `address_matcher_${addressMatchResult.matchType}`,
-      propertyType: finalCommercialResult.propertyType,
-      commercialData: finalCommercialResult.commercialData,
+      source: `address_matcher_${addressMatchResult.matchType}`,
     };
     
     return {
       pin: addressMatchResult.pin,
       source: `address_matcher` as any,
       confidence: confidenceLevel,
-      propertyType: finalCommercialResult.propertyType,
-      commercialData: finalCommercialResult.commercialData,
       note: addressMatchResult.details || `Matched via ${addressMatchResult.matchType} (${addressMatchResult.confidence}% confidence)`,
       nearestAddress: addressMatchResult.matchedAddress !== address ? addressMatchResult.matchedAddress : undefined,
     };
@@ -1416,7 +825,7 @@ async function findParcelNow(
   
   // Try exempt parcel lookup (for non-profits, government, religious properties)
   console.log('[PIN RESOLVER] Checking exempt parcels database...');
-  const exemptResult = await lookupExemptParcel(houseNumber, streetDirection, streetName);
+  const exemptResult = await lookupExemptParcel(street);
   if (exemptResult.pin) {
     outcome.save = {
       pin: exemptResult.pin,

@@ -18,6 +18,7 @@ export interface ManualPropertyData {
   manualBuildingSqFt: number | null;
   manualLandSqFt: number | null;
   manualStories: number | null;
+  manualUnits?: number | null;
   sourceListingUrl: string | null;
   askingPrice: number | null;
 }

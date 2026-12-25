@@ -1,3 +1,4 @@
+import type { CountyUnits } from "@shared/propertyUnits";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import { countyLookupState } from "@/lib/countyLookupState";
@@ -238,6 +239,7 @@ export interface ManualPropertyData {
   manualBuildingSqFt?: number | null;
   manualLandSqFt?: number | null;
   manualStories?: number | null;
+  manualUnits?: number | null;
   sourceListingUrl?: string | null;
   askingPrice?: number | null;
 }
@@ -1847,10 +1849,11 @@ interface PinLookupResult {
   matchedUnit?: string;
   unitCandidates?: Array<{ unit: string; pin: string; address: string }>;
   pin: string | null;
-  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'cache' | 'none';
+  source: 'assessor_api' | 'assessor_api+commercial' | 'commercial_api' | 'exempt_api' | 'geo_fallback' | 'cache' | 'none';
   confidence: 'high' | 'medium' | 'low' | 'none';
   error?: string;
   propertyType?: string;
+  units?: CountyUnits;
   commercialData?: CommercialData;
   characteristicsData?: {
     yearBuilt?: number;

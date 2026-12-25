@@ -1,4 +1,4 @@
-const STREET_SUFFIXES: Record<string, string> = {
+export const STREET_SUFFIXES: Record<string, string> = {
   ST: "ST", STREET: "ST", AVE: "AVE", AVENUE: "AVE", BLVD: "BLVD", BOULEVARD: "BLVD",
   RD: "RD", ROAD: "RD", DR: "DR", DRIVE: "DR", CT: "CT", COURT: "CT",
   PL: "PL", PLACE: "PL", LN: "LN", LANE: "LN", TER: "TER", TERRACE: "TER",
@@ -9,13 +9,20 @@ const STREET_SUFFIX_PATTERN = Object.keys(STREET_SUFFIXES).sort((a, b) => b.leng
 const EXPLICIT_UNIT = /(?:\b(?:UNIT|APT|APARTMENT|STE|SUITE)\b\.?\s*(?:#\s*)?|#\s*)([A-Z0-9]+(?:-[A-Z0-9]+)*)(?=\s|,|;|$)/gi;
 const BARE_UNIT = new RegExp(`\\b(?:${STREET_SUFFIX_PATTERN})\\.?\\s+([A-Z0-9]+(?:-[A-Z0-9]+)*)$`, "i");
 
+// "10400 S Avenue L" and "East Circle Ave" are whole street names, not Unit L or Unit Ave.
+const bareUnit = (street: string) => {
+  if (/^\d+(?:-\d+)?\s+(?:(?:N|S|E|W|NORTH|SOUTH|EAST|WEST)\.?\s+)?AVENUE\s+[A-Z]$/i.test(street)) return null;
+  const match = street.match(BARE_UNIT);
+  return match && !STREET_SUFFIXES[match[1].toUpperCase()] ? match : null;
+};
+
 /** Unit identity is user input, not a geocoder inference. No partial/alias matches. */
 export function addressUnit(address: string): string | null {
   const explicit = Array.from(address.matchAll(new RegExp(EXPLICIT_UNIT))).map(match => match[1].toUpperCase());
   // Conflicting designators must not silently pick the first unit.
   if (explicit.length) return new Set(explicit).size === 1 ? explicit[0] : null;
   const street = normalizeLocality(address).split(",")[0].trim();
-  return street.match(BARE_UNIT)?.[1].toUpperCase() || null;
+  return bareUnit(street)?.[1].toUpperCase() || null;
 }
 
 export function withoutAddressUnit(address: string): string {
@@ -27,7 +34,7 @@ export function withoutAddressUnit(address: string): string {
   const normalized = normalizeLocality(address);
   const comma = normalized.indexOf(",");
   const street = (comma < 0 ? normalized : normalized.slice(0, comma)).trim();
-  const bare = street.match(BARE_UNIT);
+  const bare = bareUnit(street);
   return bare ? street.slice(0, street.length - bare[1].length).trim() + (comma < 0 ? "" : normalized.slice(comma)) : address.trim();
 }
 
