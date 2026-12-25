@@ -5975,7 +5975,7 @@ export default function RunDetail() {
                           <>
                             <KypSubhead subsection={subsection.establishes}><span className="lbl">What the record establishes</span><span className="ct">{view.boardConfiguration?.ordinanceId ? `Board order ${view.boardConfiguration.ordinanceId}` : ''}{view.boardConfiguration?.ordinanceId && filing?.applicationNumber ? ' · ' : ''}{filing?.applicationNumber ? `application ${filing.applicationNumber}` : ''}</span><span className="rule" /></KypSubhead>
                             <div>
-                            <div className="kyp-says lg">
+                            <div className="kyp-says lg" style={view.boardConfiguration || view.caseRows.some((item: any) => item.decision === 'Approved') ? undefined : { gridTemplateColumns: '1fr' }}>
                               <div className="sc">
                                 <div className="sh">Found in the record</div>
                                 <ul>
@@ -5988,14 +5988,14 @@ export default function RunDetail() {
                                   {filing?.developmentAddress && !view.developmentElsewhere && <li><b>Named development address:</b> {filing.developmentAddress}<span className="gate">applicant statement, as filed</span></li>}
                                 </ul>
                               </div>
-                              <div className="sc">
+                              {(view.boardConfiguration || view.caseRows.some((item: any) => item.decision === 'Approved')) && <div className="sc">
                                 <div className="sh">Still to confirm</div>
                                 <ul>
                                   {view.boardConfiguration && <li><b>Whether the rear unit is legally established.</b> A Board order is strong evidence, but it is not a certificate of occupancy.</li>}
                                   {view.caseRows.some((item: any) => item.decision === 'Approved') && <li><b>Whether a permit application was filed but never issued.</b> The permit record is issuance-led, so a filed-and-stalled application would not appear.</li>}
                                   {countyUnitCount != null && view.boardUnitCount != null && countyUnitCount !== view.boardUnitCount && <li><b>The recorded unit count.</b> Cook County lists {countyUnitCount}; the Board order states {view.boardUnitCount}.<span className="gate">county: {countyUnitCount} · Board order: {view.boardUnitCount}</span></li>}
                                 </ul>
-                              </div>
+                              </div>}
                             </div>
                             </div>
                           </>
@@ -6049,7 +6049,7 @@ export default function RunDetail() {
                           </>
                         )}
                         <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>
-                        <div className="kyp-caveat"><b>This amendment runs with the land.</b> A map amendment permanently changes the parcel’s district and never expires. A ZBA variation or special use is different — it attaches to one proposal and can lapse.</div>
+                        <div className="kyp-caveat"><b>This amendment stays with the land.</b> It changed the parcel’s district, whoever owns it, until the City Council changes the district again. A ZBA variation or special use is different — it attaches to one proposal and can lapse.</div>
                         <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions · variation validity per Chicago Zoning Ordinance §17-13-1106 · current designation confirmed against the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
                       </>
                     )}
