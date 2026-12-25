@@ -35,3 +35,40 @@ test("use answers follow the ordinance tables", () => {
     assert.equal(checkZoningCompatibility(use, code).permission, permission, `${use} in ${code}`);
   }
 });
+
+test("every manufacturing answer matches the city's use table", () => {
+  // Section 17-5-0207: M1, M2, M3. P = by right, S = special use, N = not allowed.
+  const table: Record<string, string> = {
+    "Community Center / Recreation Building": "NNN", "Community Garden": "NNN", "Emergency Shelter": "SSN", "Post Office": "PPP",
+    "Police / Fire Station": "PPP", "Utility (Minor)": "PPP", "Utility (Major)": "SSS", "Kennel (Indoor Only)": "PPP",
+    "Shelter (Animal)": "PPP", "Animal Hospital / Veterinary": "PPP", "Building Maintenance Services": "PPP",
+    "Business Support Services (Copy, Print, Mail)": "PPP", "Urban Farm (Outdoor)": "NPP", "Communications Services (Broadcasting Studio)": "PPP",
+    "Building Materials Sales": "NPP", "Contractor / Trade Facility": "NPP", "Drive-Through Facility": "SSS", "Restaurant (No Liquor)": "PPP",
+    "Restaurant (With Liquor)": "PPP", "Coffee Shop / Cafe": "PPP", "Tavern / Bar": "PPP", "Bank / Credit Union": "PPP",
+    "Payday / Consumer Loan": "SSS", "Pawn Shop": "SSS", "Grocery Store / Supermarket": "PPP", "Convenience Store": "PPP",
+    "Bakery (Retail)": "PPP", "Gas Station": "SSS", "Medical / Dental Office": "PNN", "Urgent Care / Walk-In Clinic": "PNN",
+    "Office (Professional / Business)": "PPP", "Coworking Space": "PPP", "Data Center": "PPP", "Parking Lot (Non-Accessory)": "SSS",
+    "Parking Garage (Non-Accessory)": "SSS", "Hair Salon / Barbershop": "PPN", "Nail Salon": "PPN", "Laundromat / Dry Cleaner (Drop-off)": "PPP",
+    "Repair Services (Consumer Goods)": "PPP", "Self-Storage Facility": "PPP", "Health Club / Gym": "SSS", "Bowling Alley": "SSS",
+    "Skating Rink": "SSS", "Car Wash": "PPP", "Auto Repair (Minor)": "PPP", "Auto Repair (Major) / Body Shop": "PPP",
+    "Vehicle Sales / Rental (Indoor)": "NPP", "Vehicle Sales / Rental (Outdoor)": "NPP", "Manufacturing (Light)": "PPP",
+    "Manufacturing (Heavy)": "NNP", "Recycling Facility (Class I)": "PPP", "Warehouse / Distribution": "PPP", "Truck Terminal": "NPP",
+    "Wireless Telecommunications Facility": "PPP", "Cannabis Cultivation Center": "NSS", "Cannabis Craft Grower": "NSS",
+    "Cannabis Infuser": "NSS", "Adult Entertainment": "SSS", "Food Production / Commercial Kitchen": "PPP",
+  };
+  assert.equal(Object.keys(table).length, 59);
+  const letter = { permitted: "P", special_use: "S", not_allowed: "N", conditional: "C" };
+  for (const [use, row] of Object.entries(table)) {
+    const got = ["M1-1", "M2-2", "M3-3"].map((code) => letter[checkZoningCompatibility(use, code).permission]).join("");
+    assert.equal(got, row, use);
+  }
+  assert.match(checkZoningCompatibility("Tavern / Bar", "M1-2").message, /4,000 square feet/);
+});
+
+test("a use or district the tables do not settle is never called by right", () => {
+  assert.equal(checkZoningCompatibility("Golf Course / Driving Range", "M1-1").permission, "conditional");
+  assert.match(checkZoningCompatibility("Golf Course / Driving Range", "M3-1").message, /no separate row/);
+  for (const code of ["PMD 11", "PD 1498", "PD", "POS-1", "T"]) {
+    assert.equal(checkZoningCompatibility("Restaurant (No Liquor)", code).permission, "conditional", code);
+  }
+});

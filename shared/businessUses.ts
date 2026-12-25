@@ -2535,13 +2535,18 @@ export function checkZoningCompatibility(
   const normalizedCode = zoningCode.toUpperCase().trim();
   
   let permission: ZoningPermission = 'not_allowed';
+  let note = '';
   
-  if (/^(RS|RT|RM|B|C|DC|DX|DR|DS)-?\d/.test(normalizedCode)) {
+  if (/^(RS|RT|RM|B|C|DC|DX|DR|DS|M)-?\d/.test(normalizedCode)) {
     const listed = getOrdinanceUse(use.name, normalizedCode);
-    const family = /^[BCD]/.test(normalizedCode) ? normalizedCode.slice(0, 2).toLowerCase() : 'residential';
+    const family = /^[BCDM]/.test(normalizedCode) ? normalizedCode.slice(0, 2).toLowerCase() : 'residential';
     const existing = use.permissions[family as keyof typeof use.permissions];
     if (listed?.code === 'C') {
       return { permission: 'conditional', message: `${use.name} may be allowed in ${zoningCode} zoning. ${listed.condition}` };
+    }
+    note = listed?.note ? ` ${listed.note}` : '';
+    if (!listed && existing !== 'not_allowed' && normalizedCode.startsWith('M')) {
+      return { permission: 'conditional', message: "The city's manufacturing use table has no separate row for this use. Confirm with the Department of Planning and Development." };
     }
     if (!listed && existing !== 'not_allowed') {
       return { permission: 'conditional', message: `Our zoning table does not settle ${use.name} in ${zoningCode}. Confirm with the Zoning Ordinance.` };
@@ -2549,18 +2554,12 @@ export function checkZoningCompatibility(
     if (listed) permission = listed.code === 'P' ? 'permitted' : listed.code === 'S' ? 'special_use' : 'not_allowed';
   } else if (normalizedCode === 'T') {
     return { permission: 'conditional', message: `Allowed uses in ${zoningCode} are not loaded. Confirm with the Zoning Ordinance.` };
-  } else if (normalizedCode.startsWith('M1')) {
-    permission = use.permissions.m1;
-  } else if (normalizedCode.startsWith('M2')) {
-    permission = use.permissions.m2;
-  } else if (normalizedCode.startsWith('M3')) {
-    permission = use.permissions.m3;
   } else if (normalizedCode.startsWith('PMD')) {
-    permission = use.permissions.pmd;
+    return { permission: 'conditional', message: `${zoningCode} is a Planned Manufacturing District with its own use list, which is not loaded. Confirm with the Department of Planning and Development.` };
   } else if (normalizedCode.startsWith('PD')) {
-    return { permission: 'special_use', message: 'Planned Development - check specific PD ordinance for allowed uses' };
+    return { permission: 'conditional', message: `Uses in ${zoningCode} are set by its own Planned Development ordinance, not by the city's use tables.` };
   } else if (normalizedCode.startsWith('POS')) {
-    return { permission: 'not_allowed', message: 'Parks and Open Space district - limited uses allowed' };
+    return { permission: 'conditional', message: `${zoningCode} is a Parks and Open Space district. Only limited uses are allowed, and they are not loaded. Confirm with the Zoning Ordinance.` };
   }
 
   const messages: Record<ZoningPermission, string> = {
@@ -2570,5 +2569,5 @@ export function checkZoningCompatibility(
     conditional: `${use.name} may be allowed in ${zoningCode} zoning.`,
   };
 
-  return { permission, message: messages[permission] };
+  return { permission, message: messages[permission] + note };
 }

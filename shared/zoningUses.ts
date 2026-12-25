@@ -1,9 +1,10 @@
 // Allowed uses by district, from the Chicago Zoning Ordinance use tables:
 // residential, section 17-2-0207 (Supplement No. 73); business and commercial, section 17-3-0207 (No. 73-74);
-// downtown, section 17-4-0207 (No. 68-70).
+// downtown, section 17-4-0207 (No. 68-70); manufacturing, section 17-5-0207 (No. 55-66, amended through May 22, 2024).
 // Keys match names in BUSINESS_USES. Pedestrian streets, overlays and size limits can change an answer.
 // P = by right, S = special use, N = not allowed, C = depends on a condition.
-type UseRow = { row: string; condition?: string };
+// A note is a limit the table puts on a use that is otherwise allowed.
+type UseRow = { row: string; condition?: string; note?: string };
 
 const R_COLUMNS = ['RS-1', 'RS-2', 'RS-3', 'RT-3.5', 'RT-4', 'RM-4.5', 'RM-5', 'RM-6'];
 const R_USES: Record<string, UseRow> = {
@@ -238,19 +239,92 @@ const D_USES: Record<string, UseRow> = {
   'Recycling Facility (Class I)': { row: 'PPNP' },
 };
 
-export type OrdinanceUse = { code: 'P' | 'S' | 'N' | 'C'; condition?: string };
+const M_COLUMNS = ['M1', 'M2', 'M3'];
+const M_USES: Record<string, UseRow> = {
+  'Community Center / Recreation Building': { row: 'NNN' },
+  'Community Garden': { row: 'NNN' },
+  'Emergency Shelter': { row: 'SSN' },
+  'Domestic Violence Residence / Shelter': { row: 'CCN', condition: 'The table lists temporary and transitional shelters as a special use in M1 and M2. Confirm which category applies.' },
+  'Interim Housing': { row: 'CCN', condition: 'The table lists temporary and transitional shelters as a special use in M1 and M2. Confirm which category applies.' },
+  'Post Office': { row: 'PPP' },
+  'Police / Fire Station': { row: 'PPP' },
+  'Utility (Minor)': { row: 'PPP' },
+  'Utility (Major)': { row: 'SSS' },
+  'Kennel (Indoor Only)': { row: 'PPP' },
+  'Shelter (Animal)': { row: 'PPP' },
+  'Animal Hospital / Veterinary': { row: 'PPP' },
+  'Building Maintenance Services': { row: 'PPP' },
+  'Business Support Services (Copy, Print, Mail)': { row: 'PPP' },
+  'Urban Farm (Outdoor)': { row: 'NPP', note: 'Sales of goods grown on site are limited to 3,000 square feet.' },
+  'Communications Services (Broadcasting Studio)': { row: 'PPP' },
+  'Building Materials Sales': { row: 'NPP', note: 'Retail sales areas are limited to 20% of the floor area.' },
+  'Contractor / Trade Facility': { row: 'NPP' },
+  'Drive-Through Facility': { row: 'SSS' },
+  'Restaurant (No Liquor)': { row: 'PPP', note: 'Limited to 4,000 square feet, with no entertainment.' },
+  'Restaurant (With Liquor)': { row: 'PPP', note: 'Limited to 4,000 square feet, with no entertainment.' },
+  'Coffee Shop / Cafe': { row: 'PPP', note: 'Limited to 4,000 square feet, with no entertainment.' },
+  'Tavern / Bar': { row: 'PPP', note: 'Limited to 4,000 square feet, with no entertainment.' },
+  'Bank / Credit Union': { row: 'PPP', note: 'Limited to 3,000 square feet.' },
+  'Payday / Consumer Loan': { row: 'SSS', note: 'Limited to 3,000 square feet.' },
+  'Pawn Shop': { row: 'SSS', note: 'Limited to 3,000 square feet.' },
+  'Grocery Store / Supermarket': { row: 'PPP', note: 'Limited to 3,000 square feet.' },
+  'Convenience Store': { row: 'PPP', note: 'Limited to 3,000 square feet.' },
+  'Bakery (Retail)': { row: 'PPP', note: 'Limited to 3,000 square feet.' },
+  'Gas Station': { row: 'SSS' },
+  'Medical / Dental Office': { row: 'PNN' },
+  'Urgent Care / Walk-In Clinic': { row: 'PNN' },
+  'Office (Professional / Business)': { row: 'PPP', note: 'In M2 and M3, limited to 9,000 square feet or accessory to an allowed industrial use.' },
+  'Coworking Space': { row: 'PPP', note: 'In M2 and M3, limited to 9,000 square feet or accessory to an allowed industrial use.' },
+  'Data Center': { row: 'PPP' },
+  'Parking Lot (Non-Accessory)': { row: 'SSS' },
+  'Parking Garage (Non-Accessory)': { row: 'SSS' },
+  'Hair Salon / Barbershop': { row: 'PPN', note: 'Limited to 3,000 square feet.' },
+  'Nail Salon': { row: 'PPN', note: 'Limited to 3,000 square feet.' },
+  'Laundromat / Dry Cleaner (Drop-off)': { row: 'PPP' },
+  'Repair Services (Consumer Goods)': { row: 'PPP' },
+  'Self-Storage Facility': { row: 'PPP' },
+  'Retail Store (General)': { row: 'CCC', condition: 'Only as accessory sales of goods made on site, up to 20% of the floor area.' },
+  'Furniture Store': { row: 'CCC', condition: 'Only as accessory sales of goods made on site, up to 20% of the floor area.' },
+  'Electronics Store': { row: 'CCC', condition: 'Only as accessory sales of goods made on site, up to 20% of the floor area.' },
+  'Clothing / Apparel Store': { row: 'CCC', condition: 'Only as accessory sales of goods made on site, up to 20% of the floor area.' },
+  'Hardware Store': { row: 'CCC', condition: 'Only as accessory sales of goods made on site, up to 20% of the floor area.' },
+  'Health Club / Gym': { row: 'SSS' },
+  'Bowling Alley': { row: 'SSS' },
+  'Skating Rink': { row: 'SSS' },
+  'Car Wash': { row: 'PPP' },
+  'Auto Repair (Minor)': { row: 'PPP' },
+  'Auto Repair (Major) / Body Shop': { row: 'PPP' },
+  'Vehicle Sales / Rental (Indoor)': { row: 'NPP' },
+  'Vehicle Sales / Rental (Outdoor)': { row: 'NPP' },
+  'Manufacturing (Light)': { row: 'PPP' },
+  'Manufacturing (Heavy)': { row: 'NNP' },
+  'Food Production / Commercial Kitchen': { row: 'PPP' },
+  'Recycling Facility (Class I)': { row: 'PPP' },
+  'Recycling Facility (Class II-III)': { row: 'CCP', condition: 'Class II needs a special use in M1 and is by right in M2. Class III is not allowed in M1 and needs a special use in M2.' },
+  'Warehouse / Distribution': { row: 'PPP' },
+  'Truck Terminal': { row: 'NPP' },
+  'Wireless Telecommunications Facility': { row: 'PPP' },
+  'Cannabis Cultivation Center': { row: 'NSS', note: 'In the area set out in section 17-9-0129(1), a zoning map change is needed instead.' },
+  'Cannabis Craft Grower': { row: 'NSS', note: 'In the area set out in section 17-9-0129(1), a zoning map change is needed instead.' },
+  'Cannabis Infuser': { row: 'NSS', note: 'In the area set out in section 17-9-0129(1), a zoning map change is needed instead.' },
+  'Adult Entertainment': { row: 'SSS' },
+};
+
+export type OrdinanceUse = { code: 'P' | 'S' | 'N' | 'C'; condition?: string; note?: string };
 
 /** Returns null when the ordinance tables do not settle this use and district. */
 export function getOrdinanceUse(useName: string, zoningCode: string): OrdinanceUse | null {
   const code = zoningCode.toUpperCase().trim();
   const isBC = /^[BC][1-3]-/.test(code);
   const isD = /^D[CXRS]-?\d/.test(code);
-  const zone = isBC || isD
+  const isM = /^M[1-3]-/.test(code);
+  const zone = isBC || isD || isM
     ? code.slice(0, 2)
     : code.replace(/^(RS|RT|RM)(\d)/, '$1-$2').replace(/^(RM-[56])\.5$/, '$1').replace('RT-4A', 'RT-4');
-  const column = (isBC ? BC_COLUMNS : isD ? D_COLUMNS : R_COLUMNS).indexOf(zone);
-  const use = (isBC ? BC_USES : isD ? D_USES : R_USES)[useName];
+  const column = (isBC ? BC_COLUMNS : isD ? D_COLUMNS : isM ? M_COLUMNS : R_COLUMNS).indexOf(zone);
+  const use = (isBC ? BC_USES : isD ? D_USES : isM ? M_USES : R_USES)[useName];
   if (column < 0 || !use) return null;
   const answer = use.row[column] as OrdinanceUse['code'];
-  return answer === 'C' ? { code: answer, condition: use.condition } : { code: answer };
+  if (answer === 'C') return { code: answer, condition: use.condition };
+  return use.note && answer !== 'N' ? { code: answer, note: use.note } : { code: answer };
 }
