@@ -2,6 +2,7 @@ import { DEFAULT_DAYS, remember } from './sharedCache';
 import fs from 'fs';
 import path from 'path';
 import { stripCensusUnitArtifact } from './utils/addressNormalize';
+import { STOPPED_PERMIT } from '../shared/buildingRecords';
 
 interface ContractorInfo {
   type: string;
@@ -16,6 +17,12 @@ interface BuildingPermit {
   issueDate: string;
   estimatedCost: number | null;
   status: string;
+  /** The City's latest step for the permit, such as a certificate of occupancy. */
+  milestone?: string;
+  /** Only on the Cook County Assessor's list, not in the City's file. */
+  fromCounty?: boolean;
+  sourceAddress?: string;
+  filedAt?: string;
   streetNumber: string;
   streetDirection: string;
   streetName: string;
@@ -35,6 +42,12 @@ interface BuildingViolation {
   violationDescription: string;
   violationStatus: string;
   statusDate: string;
+  /** What the inspector wrote down. */
+  comments?: string;
+  inspectionStatus?: string;
+  inspectionNumber?: string;
+  sourceAddress?: string;
+  filedAt?: string;
   streetNumber: string;
   streetDirection: string;
   streetName: string;
@@ -68,30 +81,17 @@ export interface PermitSummary {
   constructionTypeInferred?: string | null;
   parseError?: boolean;
   apiError?: boolean;
-  parsedAddress?: { streetNumber: string; streetDirection: string; streetName: string };
 }
 
 export interface ViolationSummary {
+  /** Every violation the City still lists as open, whatever its age. */
   openViolations: number;
   totalViolationsLast5Years: number;
-  violationsByType: Record<string, number>;
-  statusBreakdown: {
-    open: number;
-    complied: number;
-    other: number;
-  };
+  statusBreakdown: { open: number; complied: number; other: number };
+  /** Every violation on file, newest first. */
   violations: BuildingViolation[];
-  olderViolationsSummary?: {
-    count: number;
-    earliestYear: number;
-    latestYear: number;
-    hasRepeatPattern: boolean;
-    message: string;
-  } | null;
-  olderViolations?: BuildingViolation[];
   parseError?: boolean;
   apiError?: boolean;
-  parsedAddress?: { streetNumber: string; streetDirection: string; streetName: string };
 }
 
 interface ParsedAddress {
@@ -115,13 +115,6 @@ function normalizeSuffix(streetName: string): string {
     }
   }
   return streetName.replace(/\.$/, '');
-}
-
-function stripStreetSuffix(streetName: string): string {
-  const suffixes = ['ST', 'AVE', 'DR', 'RD', 'BLVD', 'CT', 'PL', 'LN', 'TER', 'CIR', 'PKWY', 'HWY', 'WAY', 'PATH', 'TRL', 'PLZ',
-    'STREET', 'AVENUE', 'DRIVE', 'ROAD', 'BOULEVARD', 'COURT', 'PLACE', 'LANE', 'TERRACE', 'CIRCLE', 'PARKWAY', 'HIGHWAY', 'TRAIL', 'PLAZA'];
-  const pattern = new RegExp(`\\s+(${suffixes.join('|')})\\.?$`, 'i');
-  return streetName.replace(pattern, '').trim();
 }
 
 function parseAddress(address: string): ParsedAddress | null {
@@ -189,20 +182,6 @@ export function categorizePermitType(workType: string, workDescription: string):
   return 'other';
 }
 
-function categorizeViolationType(code: string, description: string): string {
-  const desc = (description || '').toLowerCase();
-  const codeStr = (code || '').toLowerCase();
-  
-  if (desc.includes('fire') || codeStr.includes('fire')) return 'Fire Safety';
-  if (desc.includes('electric') || codeStr.includes('electric')) return 'Electrical';
-  if (desc.includes('struct') || desc.includes('foundation') || desc.includes('wall')) return 'Structural';
-  if (desc.includes('plumb') || desc.includes('water') || desc.includes('sewer')) return 'Plumbing';
-  if (desc.includes('heat') || desc.includes('furnace') || desc.includes('hvac')) return 'HVAC';
-  if (desc.includes('garbage') || desc.includes('refuse') || desc.includes('sanit')) return 'Sanitation';
-  if (desc.includes('exterior') || desc.includes('facade') || desc.includes('roof')) return 'Exterior';
-  return 'Other';
-}
-
 function inferConstructionTypeFromPermits(allPermits: BuildingPermit[]): string | null {
   // Prioritize new construction permits, then fall back to all permits
   const newConst = allPermits.filter(p =>
@@ -233,372 +212,369 @@ function inferConstructionTypeFromPermits(allPermits: BuildingPermit[]): string 
   return null;
 }
 
-export async function fetchPermitHistory(address: string, options?: { includeAllHistory?: boolean }): Promise<PermitSummary> {
-  const cleaned = stripCensusUnitArtifact(address);
-  const parsed = parseAddress(cleaned);
-  if (!parsed) {
-    return {
-      totalPermits: 0,
-      mostRecent: null,
-      byType: { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 },
-      totalEstimatedCost: 0,
-      expiredOrIncomplete: 0,
-      permits: [],
-      parseError: true
-    };
+const quote = (text: string) => `'${text.replace(/'/g, "''")}'`;
+const inList = (texts: string[]) => `(${texts.map(quote).join(',')})`;
+
+/** City files spell a few streets differently from the mailing address, and from each other. */
+function streetSpellings(name: string): string[] {
+  if (/\bMARTIN L(UTHER)?\.? KING\b/.test(name) || name === 'KING') {
+    return ['DR MARTIN L KING JR', 'DR MARTIN LUTHER KING JR', 'DR. MARTIN L KING', 'DR MARTIN L LUTHER KING JR'];
   }
-
-  const fifteenYearsAgo = new Date();
-  fifteenYearsAgo.setFullYear(fifteenYearsAgo.getFullYear() - 15);
-  const dateFilter = fifteenYearsAgo.toISOString().split('T')[0];
-
-  let whereClause = `street_number='${parsed.streetNumber}'`;
-  if (parsed.streetDirection) {
-    whereClause += ` AND street_direction='${parsed.streetDirection}'`;
-  }
-  
-  whereClause += ` AND street_name='${parsed.streetName}'`;
-  if (!options?.includeAllHistory) whereClause += ` AND issue_date >= '${dateFilter}'`;
-
-  const url = `https://data.cityofchicago.org/resource/ydr8-5enu.json?$where=${encodeURIComponent(whereClause)}&$limit=500&$order=issue_date DESC`;
-
-  try {
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' }
-    });
-    
-    if (!response.ok) {
-      console.error(`Permit API error: ${response.status}`);
-      return {
-        totalPermits: 0,
-        mostRecent: null,
-        byType: { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 },
-        totalEstimatedCost: 0,
-        expiredOrIncomplete: 0,
-        permits: [],
-        apiError: true,
-        parsedAddress: parsed
-      };
-    }
-
-    const data = await response.json() as any[];
-    
-    const permits: BuildingPermit[] = data.map((p: any) => {
-      let ownerName: string | null = null;
-      let architectName: string | null = null;
-      let architectType: string | null = null;
-      let expediterName: string | null = null;
-      const contractors: ContractorInfo[] = [];
-      
-      for (let i = 1; i <= 4; i++) {
-        const contactType = (p[`contact_${i}_type`] || '').toUpperCase();
-        const contactName = p[`contact_${i}_name`] || null;
-        
-        if (contactType === 'OWNER' && !ownerName) {
-          ownerName = contactName;
-        }
-        if (contactType.includes('ARCHITECT') && !architectName) {
-          architectName = contactName;
-          if (contactType.includes('SELF')) {
-            architectType = 'Self-Certified';
-          } else {
-            architectType = 'Architect';
-          }
-        }
-        // Capture all contractor types
-        if (contactType.includes('CONTRACTOR') && contactName) {
-          let typeLabel: string;
-          const isGeneralContractor = contactType === 'CONTRACTOR-GENERAL CONTRACTOR' || contactType === 'GENERAL CONTRACTOR';
-          
-          if (isGeneralContractor) {
-            // Check if owner is also the general contractor
-            if (ownerName && contactName.toUpperCase().trim() === ownerName.toUpperCase().trim()) {
-              typeLabel = 'Owner as General Contractor';
-            } else {
-              typeLabel = 'General Contractor';
-            }
-          } else {
-            // Format: "CONTRACTOR-ELECTRICAL CONTRACTOR" -> "Electrical Contractor"
-            let cleaned = contactType.replace('CONTRACTOR-', '').replace(' CONTRACTOR', '');
-            cleaned = cleaned.charAt(0) + cleaned.slice(1).toLowerCase();
-            typeLabel = cleaned + ' Contractor';
-          }
-          // Avoid duplicates
-          if (!contractors.some(c => c.name === contactName && c.type === typeLabel)) {
-            contractors.push({ type: typeLabel, name: contactName });
-          }
-        }
-        if ((contactType === 'EXPEDITER' || contactType === 'EXPEDITOR') && !expediterName) {
-          expediterName = contactName;
-        }
-      }
-      
-      return {
-        id: p.id || p.permit_ || '',
-        permitNumber: p.permit_ || '',
-        permitType: p.permit_type || '',
-        workDescription: p.work_description || '',
-        issueDate: p.issue_date || '',
-        estimatedCost: p.reported_cost ? parseFloat(p.reported_cost) : null,
-        status: p.permit_status || '',
-        streetNumber: p.street_number || '',
-        streetDirection: p.street_direction || '',
-        streetName: p.street_name || '',
-        ownerName,
-        architectName,
-        architectType,
-        expediterName,
-        contractors,
-        contacts: Array.from({ length: 4 }, (_, n) => ({
-          type: p[`contact_${n + 1}_type`] || "",
-          name: p[`contact_${n + 1}_name`] || "",
-        })).filter(c => c.name)
-      };
-    });
-
-    const fiveYearsAgo = new Date();
-    fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
-    const fiveYearsAgoDate = fiveYearsAgo.getTime();
-
-    const recentPermits: BuildingPermit[] = [];
-    const olderPermits: BuildingPermit[] = [];
-
-    for (const permit of permits) {
-      const pDate = new Date(permit.issueDate).getTime();
-      if (pDate >= fiveYearsAgoDate) {
-        recentPermits.push(permit);
-      } else {
-        olderPermits.push(permit);
-      }
-    }
-
-    const byType: PermitSummary['byType'] = {
-      newConstruction: 0,
-      renovation: 0,
-      repair: 0,
-      demolition: 0,
-      other: 0
-    };
-
-    let totalCost = 0;
-    let expiredOrIncomplete = 0;
-
-    for (const permit of recentPermits) {
-      const category = categorizePermitType(permit.permitType, permit.workDescription);
-      byType[category]++;
-      
-      if (permit.estimatedCost) {
-        totalCost += permit.estimatedCost;
-      }
-      
-      const status = (permit.status || '').toLowerCase();
-      if (status.includes('expired') || status.includes('revoked') || status.includes('void')) {
-        expiredOrIncomplete++;
-      }
-    }
-
-    const mostRecent = recentPermits.length > 0 ? {
-      date: recentPermits[0].issueDate,
-      type: recentPermits[0].permitType || recentPermits[0].workDescription.substring(0, 50),
-      status: recentPermits[0].status,
-      cost: recentPermits[0].estimatedCost
-    } : null;
-
-    let olderPermitsSummary = null;
-    if (olderPermits.length > 0) {
-      const years = olderPermits.map(p => new Date(p.issueDate).getFullYear()).filter(y => !isNaN(y));
-      const earliestYear = Math.min(...years);
-      const latestYear = Math.max(...years);
-      let olderTotalCost = 0;
-      for (const p of olderPermits) {
-        if (p.estimatedCost) olderTotalCost += p.estimatedCost;
-      }
-      olderPermitsSummary = {
-        count: olderPermits.length,
-        earliestYear,
-        latestYear,
-        totalEstimatedCost: olderTotalCost,
-      };
-    }
-
-    const constructionTypeInferred = inferConstructionTypeFromPermits([...recentPermits, ...olderPermits]);
-
-    return {
-      totalPermits: recentPermits.length,
-      mostRecent,
-      byType,
-      totalEstimatedCost: totalCost,
-      expiredOrIncomplete,
-      permits: recentPermits,
-      olderPermitsSummary,
-      olderPermits,
-      constructionTypeInferred,
-      parsedAddress: parsed
-    };
-  } catch (error) {
-    console.error('Error fetching permits:', error);
-    return {
-      totalPermits: 0,
-      mostRecent: null,
-      byType: { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 },
-      totalEstimatedCost: 0,
-      expiredOrIncomplete: 0,
-      permits: [],
-      apiError: true,
-      parsedAddress: parsed
-    };
-  }
+  if (/\bLAKE SHORE$/.test(name)) return ['LAKE SHORE', 'DUSABLE LAKE SHORE', 'JEAN BAPTISTE POINTE DUSABLE LAKE SHORE'];
+  if (/^LA ?SALLE$/.test(name)) return ['LA SALLE', 'LASALLE'];
+  const mc = name.match(/^MC ?(\w.*)$/);
+  if (mc) return [`MC${mc[1]}`, `MC ${mc[1]}`];
+  return [name.replace(/^SAINT /, 'ST ')];
 }
 
-export async function fetchViolationHistory(address: string): Promise<ViolationSummary> {
-  const cleaned = address.replace(/,?\s+unit\s+[a-z]{1,4}(?!\w*\d)/gi, '').trim();
-  const parsed = parseAddress(cleaned);
-  if (!parsed) {
-    return {
-      openViolations: 0,
-      totalViolationsLast5Years: 0,
-      violationsByType: {},
-      statusBreakdown: { open: 0, complied: 0, other: 0 },
-      violations: [],
-      parseError: true
-    };
-  }
+/** How the City's files write this address. St and Pl of the same name are different streets. */
+export function cityAddress(address: string) {
+  const parsed = parseAddress(stripCensusUnitArtifact(address).replace(/,?\s+unit\s+[a-z]{1,4}(?!\w*\d)/gi, '').trim());
+  if (!parsed) return null;
+  const typed = parsed.streetName.match(/^(.+?)\s+(ST|AVE|DR|RD|BLVD|CT|PL|LN|TER|CIR|PKWY|HWY|WAY|PATH|TRL|PLZ)$/);
+  const type = typed?.[2] ?? null;
+  return { number: parsed.streetNumber, direction: parsed.streetDirection, type, names: streetSpellings(typed?.[1] ?? parsed.streetName) };
+}
+type CityAddress = NonNullable<ReturnType<typeof cityAddress>>;
 
-  const fifteenYearsAgo = new Date();
-  fifteenYearsAgo.setFullYear(fifteenYearsAgo.getFullYear() - 15);
-  const dateFilter = fifteenYearsAgo.toISOString().split('T')[0];
+const numberAndSide = (at: CityAddress) =>
+  `street_number=${quote(at.number)}${at.direction ? ` AND street_direction=${quote(at.direction)}` : ''}`;
+/** Violation and hearing files keep the street type in its own column, blank for a few records. */
+const typedStreet = (at: CityAddress) =>
+  `${numberAndSide(at)} AND street_name IN ${inList(at.names)}${at.type ? ` AND (street_type=${quote(at.type)} OR street_type IS NULL)` : ''}`;
+/** The permit file writes the type as part of the name. */
+const permitStreet = (at: CityAddress) =>
+  `${numberAndSide(at)} AND street_name IN ${inList(at.type ? at.names.flatMap(name => [`${name} ${at.type}`, name]) : at.names)}`;
 
-  const strippedStreetName = stripStreetSuffix(parsed.streetName);
+const PAGE = 5000;
+const COUNTY_PERMITS = '6yjf-dfxs';
+async function cityRows(dataset: string, params: Record<string, string>): Promise<any[]> {
+  const query = new URLSearchParams({ $limit: String(PAGE), ...params });
+  const response = await fetch(`https://${dataset === COUNTY_PERMITS ? 'datacatalog.cookcountyil.gov' : 'data.cityofchicago.org'}/resource/${dataset}.json?${query}`, {
+    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Dataset ${dataset} answered ${response.status}`);
+  return response.json() as Promise<any[]>;
+}
+
+/** The page asks again as it learns the parcel's other addresses. The first address is only looked up once. */
+const RECENT_MS = 10 * 60_000;
+const recentRows = new Map<string, { at: number; rows: Promise<any[]> }>();
+function recentCityRows(dataset: string, params: Record<string, string>): Promise<any[]> {
+  const key = JSON.stringify([dataset, params]);
+  const saved = recentRows.get(key);
+  if (saved && Date.now() - saved.at < RECENT_MS) return saved.rows;
+  const entry = { at: Date.now(), rows: cityRows(dataset, params) };
+  entry.rows.catch(() => { if (recentRows.get(key) === entry) recentRows.delete(key); });
+  recentRows.set(key, entry);
+  if (recentRows.size > 500) recentRows.delete(recentRows.keys().next().value!);
+  return entry.rows;
+}
+
+const PERMIT_COLUMNS = ['id', 'permit_', 'permit_type', 'work_description', 'issue_date', 'reported_cost', 'permit_status', 'permit_milestone',
+  'street_number', 'street_direction', 'street_name', ...[1, 2, 3, 4].flatMap(n => [`contact_${n}_type`, `contact_${n}_name`])].join(',');
+
+function readPermit(p: any): BuildingPermit {
+  let ownerName: string | null = null;
+  let architectName: string | null = null;
+  let architectType: string | null = null;
+  let expediterName: string | null = null;
+  const contractors: ContractorInfo[] = [];
   
-  let whereClause = `street_number='${parsed.streetNumber}'`;
-  if (parsed.streetDirection) {
-    whereClause += ` AND street_direction='${parsed.streetDirection}'`;
-  }
-  
-  whereClause += ` AND street_name='${strippedStreetName}'`;
-  // Fetch ALL violations for the address to capture historical records for summary
-  // We'll filter by date/status in code to separate recent vs older
-
-  const url = `https://data.cityofchicago.org/resource/22u3-xenr.json?$where=${encodeURIComponent(whereClause)}&$limit=500&$order=violation_date DESC`;
-
-  try {
-    const response = await fetch(url, {
-      headers: { 'Accept': 'application/json' }
-    });
+  for (let i = 1; i <= 4; i++) {
+    const contactType = (p[`contact_${i}_type`] || '').toUpperCase();
+    const contactName = p[`contact_${i}_name`] || null;
     
-    if (!response.ok) {
-      console.error(`Violations API error: ${response.status}`);
-      return {
-        openViolations: 0,
-        totalViolationsLast5Years: 0,
-        violationsByType: {},
-        statusBreakdown: { open: 0, complied: 0, other: 0 },
-        violations: [],
-        apiError: true,
-        parsedAddress: parsed
-      };
+    if (contactType === 'OWNER' && !ownerName) {
+      ownerName = contactName;
     }
-
-    const data = await response.json() as any[];
-    
-    const allViolations: BuildingViolation[] = data.map((v: any) => ({
-      id: v.id || '',
-      violationDate: v.violation_date || '',
-      violationCode: v.violation_code || '',
-      violationDescription: v.violation_description || '',
-      violationStatus: v.violation_status || '',
-      statusDate: v.violation_status_date || '',
-      streetNumber: v.street_number || '',
-      streetDirection: v.street_direction || '',
-      streetName: v.street_name || ''
-    }));
-
-    const fiveYearsAgoForViolations = new Date();
-    fiveYearsAgoForViolations.setFullYear(fiveYearsAgoForViolations.getFullYear() - 5);
-    const fiveYearsAgoDate = fiveYearsAgoForViolations.getTime();
-    
-    // Separate recent (last 5 years) vs older violations
-    const recentOpenViolations: BuildingViolation[] = [];
-    const allRecentViolations: BuildingViolation[] = [];
-    const olderViolations: BuildingViolation[] = [];
-    
-    for (const v of allViolations) {
-      const vDate = new Date(v.violationDate).getTime();
-      const isOpen = (v.violationStatus || '').toUpperCase() === 'OPEN';
+    if (contactType.includes('ARCHITECT') && !architectName) {
+      architectName = contactName;
+      if (contactType.includes('SELF')) {
+        architectType = 'Self-Certified';
+      } else {
+        architectType = 'Architect';
+      }
+    }
+    // Capture all contractor types
+    if (contactType.includes('CONTRACTOR') && contactName) {
+      let typeLabel: string;
+      const isGeneralContractor = contactType === 'CONTRACTOR-GENERAL CONTRACTOR' || contactType === 'GENERAL CONTRACTOR';
       
-      if (vDate >= fiveYearsAgoDate) {
-        allRecentViolations.push(v);
-        if (isOpen) {
-          recentOpenViolations.push(v);
+      if (isGeneralContractor) {
+        // Check if owner is also the general contractor
+        if (ownerName && contactName.toUpperCase().trim() === ownerName.toUpperCase().trim()) {
+          typeLabel = 'Owner as General Contractor';
+        } else {
+          typeLabel = 'General Contractor';
         }
       } else {
-        olderViolations.push(v);
+        // Format: "CONTRACTOR-ELECTRICAL CONTRACTOR" -> "Electrical Contractor"
+        let cleaned = contactType.replace('CONTRACTOR-', '').replace(' CONTRACTOR', '');
+        cleaned = cleaned.charAt(0) + cleaned.slice(1).toLowerCase();
+        typeLabel = cleaned + ' Contractor';
+      }
+      // Avoid duplicates
+      if (!contractors.some(c => c.name === contactName && c.type === typeLabel)) {
+        contractors.push({ type: typeLabel, name: contactName });
       }
     }
-
-    // Calculate stats for all recent violations
-    const violationsByType: Record<string, number> = {};
-    const statusBreakdown = { open: 0, complied: 0, other: 0 };
-
-    for (const violation of allRecentViolations) {
-      const type = categorizeViolationType(violation.violationCode, violation.violationDescription);
-      violationsByType[type] = (violationsByType[type] || 0) + 1;
-      
-      const status = (violation.violationStatus || '').toUpperCase();
-      if (status === 'OPEN') {
-        statusBreakdown.open++;
-      } else if (status === 'COMPLIED' || status === 'CLOSED') {
-        statusBreakdown.complied++;
-      } else {
-        statusBreakdown.other++;
-      }
+    if ((contactType === 'EXPEDITER' || contactType === 'EXPEDITOR') && !expediterName) {
+      expediterName = contactName;
     }
-
-    // Analyze older violations for pattern detection
-    let olderViolationsSummary = null;
-    if (olderViolations.length > 0) {
-      const years = olderViolations.map(v => new Date(v.violationDate).getFullYear()).filter(y => !isNaN(y));
-      const earliestYear = Math.min(...years);
-      const latestYear = Math.max(...years);
-      
-      // Detect repeat patterns: multiple inspection dates or multiple years
-      const uniqueDates = new Set(olderViolations.map(v => v.violationDate.split('T')[0]));
-      const uniqueYears = new Set(years);
-      const hasRepeatPattern = uniqueDates.size > 1 || uniqueYears.size > 1;
-      
-      olderViolationsSummary = {
-        count: olderViolations.length,
-        earliestYear,
-        latestYear,
-        hasRepeatPattern,
-        message: hasRepeatPattern
-          ? `${olderViolations.length} records found across ${earliestYear}–${latestYear}, indicating repeated enforcement activity under prior ownership.`
-          : `${olderViolations.length} records found. These are commonly marked open in public datasets despite being resolved by DOB. No repeat patterns detected.`
-      };
-    }
-
-    return {
-      openViolations: recentOpenViolations.length,
-      totalViolationsLast5Years: allRecentViolations.length,
-      violationsByType,
-      statusBreakdown,
-      violations: recentOpenViolations,
-      olderViolationsSummary,
-      olderViolations,
-      parsedAddress: parsed
-    };
-  } catch (error) {
-    console.error('Error fetching violations:', error);
-    return {
-      openViolations: 0,
-      totalViolationsLast5Years: 0,
-      violationsByType: {},
-      statusBreakdown: { open: 0, complied: 0, other: 0 },
-      violations: [],
-      apiError: true,
-      parsedAddress: parsed
-    };
   }
+  
+  return {
+    id: p.id || p.permit_ || '',
+    permitNumber: p.permit_ || '',
+    permitType: p.permit_type || '',
+    workDescription: p.work_description || '',
+    issueDate: p.issue_date || '',
+    estimatedCost: p.reported_cost ? parseFloat(p.reported_cost) : null,
+    status: p.permit_status || '',
+    milestone: p.permit_milestone || '',
+    streetNumber: p.street_number || '',
+    streetDirection: p.street_direction || '',
+    streetName: p.street_name || '',
+    ownerName,
+    architectName,
+    architectType,
+    expediterName,
+    contractors,
+    contacts: Array.from({ length: 4 }, (_, n) => ({
+      type: p[`contact_${n + 1}_type`] || "",
+      name: p[`contact_${n + 1}_name`] || "",
+    })).filter(c => c.name)
+  };
+}
+
+const readViolation = (v: any): BuildingViolation => ({
+  id: v.id || '',
+  violationDate: v.violation_date || '',
+  violationCode: v.violation_code || '',
+  violationDescription: v.violation_description || '',
+  violationStatus: v.violation_status || '',
+  statusDate: v.violation_status_date || '',
+  comments: v.violation_inspector_comments || '',
+  inspectionStatus: v.inspection_status || '',
+  inspectionNumber: v.inspection_number || '',
+  streetNumber: v.street_number || '',
+  streetDirection: v.street_direction || '',
+  streetName: v.street_name || '',
+});
+
+const newest = <T>(rows: T[], date: (row: T) => string) => rows.sort((a, b) => date(b).localeCompare(date(a)));
+const fiveYearsAgo = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 5); return d.getTime(); };
+
+function summarizePermits(all: BuildingPermit[]): PermitSummary {
+  newest(all, p => p.issueDate);
+  const cutoff = fiveYearsAgo();
+  const permits = all.filter(p => new Date(p.issueDate).getTime() >= cutoff);
+  const olderPermits = all.filter(p => !(new Date(p.issueDate).getTime() >= cutoff));
+  const cost = (rows: BuildingPermit[]) => rows.reduce((sum, p) => sum + (p.estimatedCost || 0), 0);
+  const byType: PermitSummary['byType'] = { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 };
+  for (const p of permits) byType[categorizePermitType(p.permitType, p.workDescription)]++;
+  const years = olderPermits.map(p => new Date(p.issueDate).getFullYear()).filter(y => !isNaN(y));
+  const latest = permits[0];
+  return {
+    totalPermits: permits.length,
+    mostRecent: latest ? { date: latest.issueDate, type: latest.permitType || latest.workDescription.substring(0, 50), status: latest.status, cost: latest.estimatedCost } : null,
+    byType,
+    totalEstimatedCost: cost(permits),
+    expiredOrIncomplete: all.filter(p => STOPPED_PERMIT.test(p.status)).length,
+    permits,
+    olderPermitsSummary: olderPermits.length ? { count: olderPermits.length, earliestYear: Math.min(...years), latestYear: Math.max(...years), totalEstimatedCost: cost(olderPermits) } : null,
+    olderPermits,
+    constructionTypeInferred: inferConstructionTypeFromPermits(all),
+  };
+}
+
+function summarizeViolations(violations: BuildingViolation[]): ViolationSummary {
+  newest(violations, v => v.violationDate);
+  const cutoff = fiveYearsAgo();
+  const statusBreakdown = { open: 0, complied: 0, other: 0 };
+  for (const v of violations) statusBreakdown[/^open$/i.test(v.violationStatus) ? 'open' : /^complied$/i.test(v.violationStatus) ? 'complied' : 'other']++;
+  return {
+    openViolations: statusBreakdown.open,
+    totalViolationsLast5Years: violations.filter(v => new Date(v.violationDate).getTime() >= cutoff).length,
+    statusBreakdown, violations,
+  };
+}
+
+/** One record per id across every address, remembering which address it came from. */
+async function gather<T extends { id: string }>(addresses: string[], load: (at: CityAddress) => Promise<T[]>) {
+  const missed: string[] = [];
+  let unreadable = 0;
+  const found = await Promise.all(addresses.map(async address => {
+    const at = cityAddress(address);
+    if (!at) { unreadable++; missed.push(address); return []; }
+    try { return (await load(at)).map(row => ({ ...row, sourceAddress: address })); }
+    catch (error) { console.error('[permits]', (error as Error).message); missed.push(address); return []; }
+  }));
+  const seen = new Map<string, T>();
+  for (const row of found.flat()) if (!seen.has(row.id)) seen.set(row.id, row);
+  const failed = missed.length === addresses.length;
+  return { rows: Array.from(seen.values()), missed,
+    failure: failed ? (unreadable === addresses.length ? { parseError: true } : { apiError: true }) : {} };
+}
+
+const loadPermits = (at: CityAddress) =>
+  recentCityRows('ydr8-5enu', { $select: PERMIT_COLUMNS, $where: permitStreet(at) }).then(rows => rows.map(readPermit));
+const loadViolations = (at: CityAddress) =>
+  recentCityRows('22u3-xenr', {
+    $select: 'id,violation_date,violation_code,violation_description,violation_status,violation_status_date,violation_inspector_comments,inspection_status,inspection_number,street_number,street_direction,street_name',
+    $where: typedStreet(at),
+  }).then(rows => rows.map(readViolation));
+
+/** The City records a parcel number on about half its permits, always the first ten digits. It finds work
+ * filed under another address of the lot. The rest carry none, so the address search is still needed. */
+async function permitsByPin(parcels: string[]): Promise<BuildingPermit[]> {
+  if (!parcels.length) return [];
+  const rows = await recentCityRows('ydr8-5enu', { $select: PERMIT_COLUMNS, $where: parcels.map(pin => `pin_list like ${quote(`%${pin}%`)}`).join(' OR ') });
+  return rows.map(readPermit).map(placed);
+}
+
+const parcelNumbers = (pins: string[]) =>
+  Array.from(new Set(pins.map(pin => pin.replace(/\D/g, '').slice(0, 10)).filter(pin => pin.length === 10 && !/^0+$/.test(pin)))).sort();
+
+/** The same permit number in both files: the City adds a letter to demolitions, and the county drops the leading 100 on 2020 permits. */
+export const permitDigits = (number: string) => { const n = number.replace(/\D/g, ''); return n.length === 6 ? `100${n}` : n; };
+
+/** City permit numbers have nine digits; a few county rows hold something else, such as the cost, and cannot be matched. */
+const isPermitNumber = (digits: string) => /^\d{9}$/.test(digits);
+
+/**
+ * The Assessor's list of permits, each tied to a parcel the Assessor confirmed (Chicago from 2020). Its "open"
+ * and "closed" describe the Assessor's own paperwork, so they are never shown as the permit's status.
+ */
+async function countyPermits(parcels: string[]): Promise<{ county: any[]; city: BuildingPermit[] }> {
+  if (!parcels.length) return { county: [], city: [] };
+  const rows = await recentCityRows(COUNTY_PERMITS, {
+    $select: 'local_permit_number,date_issued,amount,work_description,property_address',
+    $where: `municipality='CITY OF CHICAGO' AND local_permit_number IS NOT NULL AND (${parcels.map(pin => `pin like ${quote(`${pin}%`)}`).join(' OR ')})`,
+  });
+  const county = Array.from(new Map(rows.filter(row => isPermitNumber(permitDigits(row.local_permit_number))).map(row => [permitDigits(row.local_permit_number), row])).values());
+  // The City's own record of the same permits, asked for in parts that fit in one web address.
+  const numbers = county.map(row => permitDigits(row.local_permit_number)).sort();
+  const parts = Array.from({ length: Math.ceil(numbers.length / 50) }, (_, i) => numbers.slice(i * 50, i * 50 + 50));
+  const city = (await Promise.all(parts.map(part => recentCityRows('ydr8-5enu', {
+    $select: PERMIT_COLUMNS, $where: `permit_ IN ${inList(part.flatMap(n => [n, `W${n}`, `B${n}`, `ER${n}`]))}`,
+  })))).flat().map(readPermit).map(placed);
+  return { county, city };
+}
+
+const placed = (p: BuildingPermit): BuildingPermit => ({ ...p, sourceAddress: [p.streetNumber, p.streetDirection, p.streetName].join(' ') });
+
+/** One list: every City record once, then the county's record of any permit the City does not have. */
+function combinePermits(city: BuildingPermit[], county: any[]): BuildingPermit[] {
+  const byId = new Map<string, BuildingPermit>();
+  for (const permit of city) if (!byId.has(permit.id)) byId.set(permit.id, permit);
+  const inCity = new Set(city.map(p => permitDigits(p.permitNumber)));
+  return [...Array.from(byId.values()), ...county.filter(row => !inCity.has(permitDigits(row.local_permit_number))).map(row => ({
+    ...readPermit({ id: `county-${permitDigits(row.local_permit_number)}`, permit_: permitDigits(row.local_permit_number), issue_date: row.date_issued,
+      work_description: row.work_description, reported_cost: Number(row.amount) > 1 ? row.amount : null }),
+    fromCounty: true, sourceAddress: row.property_address || undefined,
+  }))];
+}
+
+/** The address on the City's record, when it is not the one the report is about. */
+function filedElsewhere(row: { streetNumber: string; streetDirection: string; streetName: string }, primary: CityAddress | null) {
+  if (!primary || !row.streetNumber) return {};
+  const name = row.streetName.toUpperCase();
+  const same = row.streetNumber === primary.number && primary.names.some(n => name === n || name === `${n} ${primary.type}`);
+  return same ? {} : { filedAt: [row.streetNumber, row.streetDirection, row.streetName].filter(Boolean).join(' ') };
+}
+
+/** Every permit the City has published for the address, back to 2006. */
+export async function fetchPermitHistory(address: string): Promise<PermitSummary> {
+  const { rows, failure } = await gather([address], loadPermits);
+  return { ...summarizePermits(rows), ...failure };
+}
+
+export interface HearingCase {
+  id: string;
+  hearingDate: string | null;
+  /** The City's own word for how the case stands. Null until one is recorded. */
+  disposition: string | null;
+  /** As the City lists it. A case repeats its fine on every row, so rows are never added up. */
+  fine: { low: number; high: number } | null;
+  violationDate: string | null;
+  violations: string[];
+  sourceAddress?: string;
+}
+
+/** A case is one row per violation. */
+export function readHearingCases(rows: any[]): HearingCase[] {
+  const cases = new Map<string, any[]>();
+  for (const row of rows) {
+    const id = row.docket_number || row.nov_number;
+    if (id) cases.set(id, [...(cases.get(id) ?? []), row]);
+  }
+  return newest(Array.from(cases, ([id, all]) => {
+    const each = Array.from(new Map(all.map(row => [row.id, row])).values());
+    const dispositions = Array.from(new Set(each.map(row => row.case_disposition).filter(Boolean)));
+    const fines = each.map(row => Number(row.imposed_fine)).filter(n => n > 0);
+    const day = (name: string) => newest(each.map(row => String(row[name] ?? '').slice(0, 10)).filter(d => /^(19|20)\d\d-/.test(d)), d => d)[0] ?? null;
+    return { id, hearingDate: day('hearing_date'), disposition: dispositions.join(' and ') || null,
+      fine: fines.length ? { low: Math.min(...fines), high: Math.max(...fines) } : null, violationDate: day('violation_date'),
+      violations: Array.from(new Set(each.map(row => row.violation_description).filter(Boolean))) as string[], sourceAddress: each[0].sourceAddress };
+  }), c => c.hearingDate ?? c.violationDate ?? '');
+}
+
+const loadHearings = (at: CityAddress) =>
+  recentCityRows('awqx-tuwv', {
+    $select: 'id,docket_number,nov_number,hearing_date,case_disposition,imposed_fine,violation_date,violation_description', $where: typedStreet(at),
+  });
+
+export interface ScofflawCheck { latestList: string; lists: string[]; caseNumber: string | null }
+
+/** Whether "7000-7010 S SANGAMON ST" or "7000 S SANGAMON ST" covers the address. */
+export function scofflawCovers(listed: string | null | undefined, at: CityAddress): boolean {
+  const range = (listed ?? '').toUpperCase().match(/^(\d+)(?:\s*-\s*(\d+))?\s+(.+)$/);
+  if (!range) return false;
+  const [low, number] = [Number(range[1]), Number(at.number)];
+  const high = Math.max(low, Number(range[2] ?? low));
+  if (number < low || number > high || number % 2 !== low % 2) return false;
+  const other = cityAddress(`${range[1]} ${range[3]}`);
+  return !!other && other.direction === at.direction && (!other.type || !at.type || other.type === at.type) && other.names.some(name => at.names.includes(name));
+}
+
+/** The City publishes this short list twice a year, so the whole list is read once. */
+async function checkScofflaws(addresses: string[]): Promise<ScofflawCheck> {
+  const rows = await recentCityRows('crg5-4zyp', { $select: 'address,secondary_address,tertiary_address,circuit_court_case_number,building_list_date' });
+  if (!rows.length) throw new Error('Scofflaw list came back empty');
+  const at = addresses.map(cityAddress).filter((a): a is CityAddress => !!a);
+  const mine = newest(rows.filter(row => at.some(a => [row.address, row.secondary_address, row.tertiary_address].some(listed => scofflawCovers(listed, a)))),
+    row => row.building_list_date);
+  return { latestList: newest(rows.map(row => String(row.building_list_date).slice(0, 10)), d => d)[0],
+    lists: Array.from(new Set(mine.map(row => String(row.building_list_date).slice(0, 10)))), caseNumber: mine[0]?.circuit_court_case_number ?? null };
+}
+
+/** Permits, violations, hearings and the scofflaw list for every address of the property. Everything is asked for at once. */
+export async function fetchBuildingRecords(primaryAddress: string, pins: string[] = [], otherAddresses: Promise<string[]> = Promise.resolve([])) {
+  const primary = cityAddress(primaryAddress);
+  const parcels = parcelNumbers(pins);
+  const orNull = <T>(what: string, work: Promise<T>) => work.catch(error => { console.error(`[${what}]`, error.message); return null; });
+  // Neither the parcel searches nor the report's own address wait for the parcel's other addresses.
+  const parcelSearches = Promise.all([orNull('permits by PIN', permitsByPin(parcels)), orNull('county permits', countyPermits(parcels))]);
+  if (primary) for (const load of [loadPermits, loadViolations, loadHearings]) load(primary).catch(() => {});
+  const addresses = Array.from(new Set([primaryAddress, ...await otherAddresses]));
+  const [permits, violations, hearings, scofflaw, [byPin, county]] = await Promise.all([
+    gather(addresses, loadPermits), gather(addresses, loadViolations), gather(addresses, loadHearings), orNull('scofflaw', checkScofflaws(addresses)), parcelSearches,
+  ]);
+  // Compared with the county only when the City's own lists loaded, so a City outage never makes a permit look county-only.
+  const cityComplete = !!byPin && !!county && !permits.missed.length;
+  const allPermits = combinePermits([...permits.rows, ...(byPin ?? []), ...(county?.city ?? [])], cityComplete ? county.county : [])
+    .map(p => ({ ...p, ...filedElsewhere(p, primary) }));
+  const missedPermits = [...permits.missed, ...(byPin ? [] : ['this parcel number']), ...(county ? [] : ['the county permit list'])];
+  return {
+    addresses,
+    permits: { ...summarizePermits(allPermits), missedAddresses: missedPermits, ...(allPermits.length ? {} : permits.failure) },
+    violations: { ...summarizeViolations(violations.rows.map(v => ({ ...v, ...filedElsewhere(v, primary) }))), missedAddresses: violations.missed, ...violations.failure },
+    // Null means it could not be checked, which is not the same as none found.
+    hearings: hearings.missed.length ? null : readHearingCases(hearings.rows),
+    scofflaw,
+  };
 }
 
 // Community-area crime ranking (cached citywide aggregate, 77 community areas)

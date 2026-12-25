@@ -2556,62 +2556,25 @@ export interface PermitSummary {
 export interface ViolationSummary {
   openViolations: number;
   totalViolationsLast5Years: number;
-  violationsByType: Record<string, number>;
-  statusBreakdown: {
-    open: number;
-    complied: number;
-    other: number;
-  };
+  statusBreakdown: { open: number; complied: number; other: number };
+  violations: any[];
+  missedAddresses?: string[];
   parseError?: boolean;
   apiError?: boolean;
-  parsedAddress?: { streetNumber: string; streetDirection: string; streetName: string };
-}
-
-export function usePermitHistory(address: string | null | undefined) {
-  return useQuery<PermitSummary | null>({
-    queryKey: ['/api/permits', address],
-    enabled: !!address,
-    queryFn: async () => {
-      if (!address) return null;
-      const encodedAddress = encodeURIComponent(address);
-      const res = await fetch(`/api/permits?address=${encodedAddress}`);
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useViolationHistory(address: string | null | undefined) {
-  return useQuery<ViolationSummary | null>({
-    queryKey: ['/api/violations', address],
-    enabled: !!address,
-    queryFn: async () => {
-      if (!address) return null;
-      const encodedAddress = encodeURIComponent(address);
-      const res = await fetch(`/api/violations?address=${encodedAddress}`);
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
 }
 
 // Combined Permits/Violations for associated PINs
 export interface CombinedPermitViolation {
   addresses: string[];
-  permits: PermitSummary & {
-    addressBreakdown: Record<string, { count: number; totalCost: number }>;
-  };
-  violations: ViolationSummary & {
-    addressBreakdown: Record<string, { open: number; total: number }>;
-  };
+  permits: PermitSummary & { missedAddresses?: string[] };
+  violations: ViolationSummary;
+  /** Null when the City's file could not be checked. */
+  hearings?: any[] | null;
+  scofflaw?: { latestList: string; lists: string[]; caseNumber: string | null } | null;
 }
 
 // Cache version - increment to invalidate cached data after API changes
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 
 export function useCombinedPermitViolations(
   address: string | null | undefined,
@@ -2632,9 +2595,11 @@ export function useCombinedPermitViolations(
           city: city || undefined,
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error('City building records could not be checked');
       return res.json();
     },
+    // The parcel's other addresses arrive later. Keep what is already on the page while they are checked.
+    placeholderData: (previous, query) => query?.queryKey[1] === address ? previous : undefined,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
   });

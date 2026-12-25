@@ -28,7 +28,7 @@ import { getCommunityAreaChildcareAccess } from './childcare';
 import type { CheckResult } from './incentivesChecker';
 import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
-import { fetchPermitHistory, fetchViolationHistory, fetchCrimeStats, fetchCrimeTractRanking } from './permits';
+import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from './permits';
 import { getSBALoans } from './sbaLoans';
 import { getComparableSales, type CompsResult } from './comparableSales';
 import { getAirbnbStats, type AirbnbNeighborhoodStats } from './airbnbStats';
@@ -517,9 +517,9 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Permits, Violations &amp; Development Activity</h2>
     ${P && !P.apiError ? `
     <div class="grid3">
-      ${fact('Building permits', fmtNum(P.totalPermits), P.mostRecent ? `Most recent: ${P.mostRecent.date?.slice(0, 10)} (${P.mostRecent.type})` : undefined)}
-      ${fact('Total estimated cost', fmtMoney(P.totalEstimatedCost))}
-      ${fact('Expired / incomplete', fmtNum(P.expiredOrIncomplete))}
+      ${fact('Building permits, last 5 years', fmtNum(P.totalPermits), P.mostRecent ? `Most recent: ${P.mostRecent.date?.slice(0, 10)} (${P.mostRecent.type})` : undefined)}
+      ${fact('Estimated cost, last 5 years', fmtMoney(P.totalEstimatedCost))}
+      ${fact('Expired, suspended or revoked', fmtNum(P.expiredOrIncomplete))}
     </div>
     <p class="body-p">By type: ${esc(`new construction ${P.byType?.newConstruction ?? 0} • renovation ${P.byType?.renovation ?? 0} • repair ${P.byType?.repair ?? 0} • demolition ${P.byType?.demolition ?? 0} • other ${P.byType?.other ?? 0}`)}</p>
     ${(() => {
@@ -528,13 +528,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${P.olderPermitsSummary ? `<p class="fn">Plus ${P.olderPermitsSummary.count} older permits (${P.olderPermitsSummary.earliestYear}–${P.olderPermitsSummary.latestYear}, ${fmtMoney(P.olderPermitsSummary.totalEstimatedCost)} estimated) included below.</p>` : ''}
     <table class="dt">
       <thead><tr><th>Date</th><th>Type</th><th>Status</th><th>Cost</th><th>Scope</th></tr></thead>
-      <tbody>${rows.map((p: any) => `<tr><td>${esc((p.issueDate ?? p.date ?? '').slice(0, 10) || '—')}</td><td>${esc(String(p.permitType ?? p.type ?? '—').replace(/^PERMIT[ –-]+/i, ''))}</td><td>${esc(p.status || '—')}</td><td>${p.estimatedCost != null ? fmtMoney(p.estimatedCost) : '—'}</td><td class="wrap">${esc(String(p.workDescription ?? p.description ?? '—').slice(0, 110))}</td></tr>`).join('')}</tbody>
+      <tbody>${rows.map((p: any) => `<tr><td>${esc((p.issueDate ?? p.date ?? '').slice(0, 10) || '—')}</td><td>${esc(String(p.permitType ?? p.type ?? '—').replace(/^PERMIT[ –-]+/i, ''))}</td><td>${esc(p.status || 'Not published')}</td><td>${p.estimatedCost != null ? fmtMoney(p.estimatedCost) : '—'}</td><td class="wrap">${esc(String(p.workDescription ?? p.description ?? '—').slice(0, 110))}</td></tr>`).join('')}</tbody>
     </table>` : '';
     })()}` : '<p class="unavail">Permit history unavailable.</p>'}
     <h3 class="sub-h">Building Violations</h3>
     ${V && !V.apiError ? `
     <div class="grid3">
-      ${fact('Open violations', fmtNum(V.openViolations))}
+      ${fact('Listed open by the City', fmtNum(V.openViolations))}
       ${fact('Last 5 years', fmtNum(V.totalViolationsLast5Years))}
       ${fact('Complied', fmtNum(V.statusBreakdown?.complied))}
     </div>` : '<p class="unavail">Violation history unavailable.</p>'}

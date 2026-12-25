@@ -148,6 +148,9 @@ function titleSequence(index: any, snap: any, sales?: SaleRowLike[] | null) {
   return { loans, closings };
 }
 
+/** Each genuine sale, newest first, with the mortgage recorded alongside it if there is one. */
+export const saleFinancing = (index: any, snap: any, sales?: SaleRowLike[] | null) => titleSequence(index, snap, sales).closings;
+
 /** Deeds that finish a foreclosure by order of the court. Land-trust "trustee's deeds" and deeds in lieu are not. */
 function courtSaleDeeds(index: any): { time: number; doc: any }[] {
   return [...(index?.documents || []), ...(index?.deeds || [])]

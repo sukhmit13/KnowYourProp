@@ -55,7 +55,7 @@ export interface ScanCtx {
     sourceCoverage?: Record<string, { status?: string }>;
   } | null;
   /** Permits & Violations — computed in RunDetail from dobDerived + violationsData */
-  dobScan?: { headline?: string | null; openViolations?: number | null; notClosedCount?: number | null } | null;
+  dobScan?: { headline?: string | null; openViolations?: number | null; stoppedCount?: number | null } | null;
   /** Ownership & Title — shared distress resolution and recorder-search state. */
   lienDistress?: {
     hasForeclosureActive?: boolean;
@@ -183,15 +183,15 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   if (ctx.dobScan?.headline != null) {
     // open === null means violations are unknown (loading/error) — never show "Clean record" then
     const open = num(ctx.dobScan.openViolations);
-    const notClosed = num(ctx.dobScan.notClosedCount) ?? 0;
+    const stopped = num(ctx.dobScan.stoppedCount) ?? 0;
     dyn.permits = {
       takeaway: <span data-testid="dob-takeaway">{mdEmph(ctx.dobScan.headline)}</span>,
       verdict: open != null && open > 0
         ? { tone: "attention", label: `${open} open` }
-        : notClosed > 0
-          ? { tone: "attention", label: `${notClosed} not closed` }
+        : stopped > 0
+          ? { tone: "attention", label: `${stopped} permit${stopped === 1 ? "" : "s"} stopped` }
           : open === 0
-            ? { tone: "good", label: "Clean record" }
+            ? { tone: "good", label: "No open violations" }
             : undefined,
     };
   }

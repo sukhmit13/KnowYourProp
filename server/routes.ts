@@ -48,7 +48,7 @@ import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
 import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares, resetDaycareCache } from "./ev-stations";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
-import { fetchPermitHistory, fetchViolationHistory, fetchCrimeStats, fetchCrimeTractRanking, categorizePermitType } from "./permits";
+import { fetchBuildingRecords, fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
@@ -5176,21 +5176,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === BUILDING PERMITS & VIOLATIONS ===
 
-  app.get('/api/permits', async (req, res) => {
-    const address = req.query.address as string;
-    if (!address) {
-      return res.status(400).json({ message: "Address required" });
-    }
-    
-    try {
-      const data = await fetchPermitHistory(address);
-      res.json(data);
-    } catch (error) {
-      console.error('Error fetching permits:', error);
-      res.status(500).json({ message: "Failed to fetch permit history" });
-    }
-  });
-
   app.get('/api/business-license-history', async (req, res) => {
     const address = req.query.address as string;
     if (!address) return res.status(400).json({ message: 'Address required' });
@@ -5239,21 +5224,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  app.get('/api/violations', async (req, res) => {
-    const address = req.query.address as string;
-    if (!address) {
-      return res.status(400).json({ message: "Address required" });
-    }
-    
-    try {
-      const data = await fetchViolationHistory(address);
-      res.json(data);
-    } catch (error) {
-      console.error('Error fetching violations:', error);
-      res.status(500).json({ message: "Failed to fetch violation history" });
-    }
-  });
-
   // Fetch permits/violations for all associated addresses (when property has multiple PINs)
   app.post('/api/permits-violations-combined', async (req, res) => {
     const { primaryAddress, associatedPins, city } = req.body;
@@ -5273,223 +5243,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ permitsData, violationsData });
       }
 
-      // Get all unique addresses for the property
-      let addresses = [primaryAddress];
-      
-      if (associatedPins && Array.isArray(associatedPins) && associatedPins.length > 0) {
-        console.log(`[COMBINED LOOKUP] Looking up addresses for ${associatedPins.length} associated PINs`);
-        addresses = await getAssociatedAddresses(primaryAddress, associatedPins);
-        console.log(`[COMBINED LOOKUP] Found ${addresses.length} unique addresses:`, addresses);
-      }
-      
-      // Fetch permits and violations for all addresses in parallel
-      const permitPromises = addresses.map(addr => fetchPermitHistory(addr));
-      const violationPromises = addresses.map(addr => fetchViolationHistory(addr));
-      
-      const [permitResults, violationResults] = await Promise.all([
-        Promise.all(permitPromises),
-        Promise.all(violationPromises),
-      ]);
-      
-      // Combine results with deduplication by ID
-      const seenPermitIds = new Set<string>();
-      const seenOlderPermitIds = new Set<string>();
-      const seenViolationIds = new Set<string>();
-      const seenOlderViolationIds = new Set<string>();
-
-      const combinedPermits = {
-        totalPermits: 0,
-        mostRecent: null as any,
-        byType: { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 },
-        totalEstimatedCost: 0,
-        expiredOrIncomplete: 0,
-        permits: [] as any[],
-        addressBreakdown: {} as Record<string, { count: number; totalCost: number }>,
-        olderPermitsSummary: null as { count: number; earliestYear: number; latestYear: number; totalEstimatedCost: number } | null,
-        olderPermits: [] as any[],
-      };
-      
-      const combinedViolations = {
-        openViolations: 0,
-        totalViolationsLast5Years: 0,
-        violationsByType: {} as Record<string, number>,
-        statusBreakdown: { open: 0, complied: 0, other: 0 },
-        violations: [] as any[],
-        addressBreakdown: {} as Record<string, { open: number; total: number }>,
-        olderViolationsSummary: null as { count: number; earliestYear: number; latestYear: number; hasRepeatPattern: boolean; message: string } | null,
-        olderViolations: [] as any[],
-      };
-      
-      // Merge permit results with deduplication
-      for (let i = 0; i < addresses.length; i++) {
-        const addr = addresses[i];
-        const permits = permitResults[i];
-        
-        if (permits && !permits.parseError && !permits.apiError) {
-          let newRecentCount = 0;
-          let newRecentCost = 0;
-          let newExpired = 0;
-          const newByType = { newConstruction: 0, renovation: 0, repair: 0, demolition: 0, other: 0 };
-
-          for (const permit of permits.permits) {
-            const permitKey = permit.id || permit.permitNumber || `${permit.issueDate}-${permit.permitType}-${permit.streetNumber}`;
-            if (seenPermitIds.has(permitKey)) continue;
-            seenPermitIds.add(permitKey);
-            combinedPermits.permits.push({ ...permit, sourceAddress: addr });
-            newRecentCount++;
-            if (permit.estimatedCost) newRecentCost += permit.estimatedCost;
-            const status = (permit.status || '').toLowerCase();
-            if (status.includes('expired') || status.includes('revoked') || status.includes('void')) {
-              newExpired++;
-            }
-            const category = categorizePermitType(permit.permitType, permit.workDescription);
-            newByType[category]++;
-          }
-
-          combinedPermits.totalPermits += newRecentCount;
-          combinedPermits.totalEstimatedCost += newRecentCost;
-          combinedPermits.expiredOrIncomplete += newExpired;
-          combinedPermits.byType.newConstruction += newByType.newConstruction;
-          combinedPermits.byType.renovation += newByType.renovation;
-          combinedPermits.byType.repair += newByType.repair;
-          combinedPermits.byType.demolition += newByType.demolition;
-          combinedPermits.byType.other += newByType.other;
-          
-          combinedPermits.addressBreakdown[addr] = {
-            count: newRecentCount,
-            totalCost: newRecentCost,
-          };
-          
-          if (permits.mostRecent) {
-            if (!combinedPermits.mostRecent || 
-                new Date(permits.mostRecent.date) > new Date(combinedPermits.mostRecent.date)) {
-              combinedPermits.mostRecent = permits.mostRecent;
-            }
-          }
-          
-          let newOlderCount = 0;
-          let newOlderCost = 0;
-          if (permits.olderPermits && permits.olderPermits.length > 0) {
-            for (const permit of permits.olderPermits) {
-              const permitKey = permit.id || permit.permitNumber || `${permit.issueDate}-${permit.permitType}-${permit.streetNumber}`;
-              if (seenOlderPermitIds.has(permitKey)) continue;
-              seenOlderPermitIds.add(permitKey);
-              combinedPermits.olderPermits.push({ ...permit, sourceAddress: addr });
-              newOlderCount++;
-              if (permit.estimatedCost) newOlderCost += permit.estimatedCost;
-            }
-          }
-
-          if (newOlderCount > 0) {
-            const years = combinedPermits.olderPermits.map((p: any) => new Date(p.issueDate).getFullYear()).filter((y: number) => !isNaN(y));
-            combinedPermits.olderPermitsSummary = {
-              count: combinedPermits.olderPermits.length,
-              earliestYear: Math.min(...years),
-              latestYear: Math.max(...years),
-              totalEstimatedCost: combinedPermits.olderPermits.reduce((sum: number, p: any) => sum + (p.estimatedCost || 0), 0),
-            };
-          }
-        }
-      }
-      
-      // Merge violation results with deduplication
-      for (let i = 0; i < addresses.length; i++) {
-        const addr = addresses[i];
-        const violations = violationResults[i];
-        
-        if (violations && !violations.parseError && !violations.apiError) {
-          let newRecentCount = 0;
-          let newOpen = 0;
-          let newComplied = 0;
-          let newOther = 0;
-          const newByType: Record<string, number> = {};
-
-          for (const violation of violations.violations) {
-            const violKey = violation.id || `${violation.violationDate}-${violation.violationCode}-${violation.streetNumber}`;
-            if (seenViolationIds.has(violKey)) continue;
-            seenViolationIds.add(violKey);
-            combinedViolations.violations.push({ ...violation, sourceAddress: addr });
-            newRecentCount++;
-            const status = (violation.violationStatus || '').toLowerCase();
-            if (status.includes('open')) newOpen++;
-            else if (status.includes('compl')) newComplied++;
-            else newOther++;
-            const desc = violation.violationDescription || 'Other';
-            newByType[desc] = (newByType[desc] || 0) + 1;
-          }
-
-          combinedViolations.totalViolationsLast5Years += newRecentCount;
-          combinedViolations.openViolations += newOpen;
-          combinedViolations.statusBreakdown.open += newOpen;
-          combinedViolations.statusBreakdown.complied += newComplied;
-          combinedViolations.statusBreakdown.other += newOther;
-          
-          for (const [type, count] of Object.entries(newByType)) {
-            combinedViolations.violationsByType[type] = 
-              (combinedViolations.violationsByType[type] || 0) + count;
-          }
-          
-          combinedViolations.addressBreakdown[addr] = {
-            open: newOpen,
-            total: newRecentCount,
-          };
-          
-          if (violations.olderViolations && violations.olderViolations.length > 0) {
-            for (const violation of violations.olderViolations) {
-              const violKey = violation.id || `${violation.violationDate}-${violation.violationCode}-${violation.streetNumber}`;
-              if (seenOlderViolationIds.has(violKey)) continue;
-              seenOlderViolationIds.add(violKey);
-              combinedViolations.olderViolations.push({ ...violation, sourceAddress: addr });
-            }
-          }
-
-          if (combinedViolations.olderViolations.length > 0) {
-            const years = combinedViolations.olderViolations.map((v: any) => new Date(v.violationDate).getFullYear()).filter((y: number) => !isNaN(y));
-            const hasRepeat = combinedViolations.olderViolations.length >= 5;
-            const summary = {
-              count: combinedViolations.olderViolations.length,
-              earliestYear: Math.min(...years),
-              latestYear: Math.max(...years),
-              hasRepeatPattern: hasRepeat,
-              message: '',
-            };
-            summary.message = hasRepeat
-              ? `${summary.count} records found across ${summary.earliestYear}–${summary.latestYear}, indicating repeated enforcement activity under prior ownership.`
-              : `${summary.count} records found. These are commonly marked open in public datasets despite being resolved by DOB. No repeat patterns detected.`;
-            combinedViolations.olderViolationsSummary = summary;
-          }
-        }
-      }
-      
-      // If every per-address lookup failed, flag the result as an error so
-      // consumers don't present zeros as a successful "no permits" lookup.
-      if (addresses.length && permitResults.every((p: any) => !p || p.parseError || p.apiError)) {
-        (combinedPermits as any).apiError = true;
-      }
-      if (addresses.length && violationResults.every((v: any) => !v || v.parseError || v.apiError)) {
-        (combinedViolations as any).apiError = true;
-      }
-
-      // Sort permits and violations by date
-      combinedPermits.permits.sort((a, b) => 
-        new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()
-      );
-      combinedViolations.violations.sort((a, b) => 
-        new Date(b.violationDate).getTime() - new Date(a.violationDate).getTime()
-      );
-      combinedViolations.olderViolations.sort((a, b) => 
-        new Date(b.violationDate).getTime() - new Date(a.violationDate).getTime()
-      );
-      combinedPermits.olderPermits.sort((a, b) => 
-        new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()
-      );
-      
-      res.json({
-        addresses,
-        permits: combinedPermits,
-        violations: combinedViolations,
-      });
-      
+      const pins: string[] = Array.isArray(associatedPins) ? associatedPins.map(String) : [];
+      res.json(await fetchBuildingRecords(primaryAddress, pins, pins.length ? getAssociatedAddresses(primaryAddress, pins) : undefined));
     } catch (error) {
       console.error('Error fetching combined permits/violations:', error);
       res.status(500).json({ message: "Failed to fetch combined permit/violation history" });

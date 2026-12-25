@@ -1,32 +1,29 @@
 ---
-name: Permits and violations review findings
-description: What the December 2026 review of Permits & Violations found, with City data checks. Recommended fixes await the user's go-ahead.
+name: Permits and violations section
+description: How Permits & Violations finds, matches and reads its records (built December 2026), why the old lookup missed some, and measured load times.
 ---
 
-Checked live against the City datasets on December 25, 2026. Nothing built yet.
+Built December 25, 2026 in `server/permits.ts`, `shared/buildingRecords.ts` and
+`client/src/components/report/BuildingViolations.tsx`.
 
-- **Permit status is guessed.** `dobDerived` in RunDetail marks any permit without
-  "complete" as "Expired · not closed / no final inspection recorded" after 18
-  months. The City publishes no status for 303,471 permits (easy permits, signs,
-  elevators, scaffolding, porches). Its real statuses (Active, Expired, Suspended,
-  Cancelled, Revoked, Phased permitting) are not shown.
-- **User's rule (December 25, 2026):** a violation followed by a sale is read like a
-  foreclosure or lis pendens filing followed by one, unless the sale was all cash.
-  Use the sale and mortgage matching in `shared/recorderFilingDetails.ts`, not the
-  five-year cutoff. Keep the City's own status visible beside it.
-- **Example of the status guess:** permit 100691297 at 522 N Claremont (easy permit,
-  2017) has no City status, yet the page labels it "Expired · not closed".
-- **Old open violations are called "not a current problem"** and a record with only
-  those reads "clean". The City defines Open as open; about 1.0 of 1.16 million open
-  ones are over five years old. The City also warns the data is historical and may
-  not reflect current condition, and points to the title commitment, Circuit Court
-  and Administrative Hearings for outstanding actions.
-- **Recent violations that are Complied or No Entry are never listed.**
-- **Street type is dropped in the violation match**, so 18th St and 18th Pl mix: 47
-  of 353 W 18th house numbers with violations exist on both.
-- **Permits stop at 15 years**; the City's file starts in 2006.
-- Unused and free: inspector comments (what is actually wrong), `pin_list` on
-  permits, `property_group` on violations, Ordinance Violations (Buildings)
-  `awqx-tuwv` (hearing outcomes), Building Code Scofflaw List `crg5-4zyp`.
-- The permit, violation and hearing wording also reaches scanBuilder, Compare,
-  reportPdf and the chat/insight text; change them together.
+- **Order of sources (user's choice):** the City's permits first, by PIN and by
+  address (the City leaves the PIN blank on more than half), then the Cook County
+  Assessor's permits (`6yjf-dfxs`, Chicago from 2020, by PIN) for anything the City
+  lacks. In a sample of 2,278 county permit numbers, 48 were not in the City's file.
+- **Matching numbers:** compare digits only. Demolitions carry a letter in the City's
+  file, and the county drops the leading "100" on 2020 permits. County rows whose
+  number is not nine digits are skipped (some hold a cost or a date).
+- **The Assessor's "open/closed" is its own paperwork**, never a permit's status.
+- **Permit status is the City's**, or "Status not published" when it is blank.
+- **User's rule for violations:** a later sale with a recorded mortgage reads as
+  "likely resolved"; a cash sale, no sale or a refinance alone leaves it open.
+- **Why the old lookup missed records:** the City writes streets differently from how
+  people type them (King Dr is "Dr Martin L King Jr"), permits stopped at 15 years,
+  only the typed address was searched and never the PIN, violations over five years
+  old were treated as not current, and the street type was dropped, so 18th St and
+  18th Pl were mixed.
+- A failed lookup says it could not be checked. It never reads as "none".
+- Hearings (`awqx-tuwv`): the fine repeats on every row of a case, so never add it up.
+- Typical server time over eight addresses, before and after: first look 195 and
+  196 ms; with the parcel's PINs 324 and 680 ms (adds PIN, county, hearings and the
+  scofflaw list; the first results stay on screen meanwhile).

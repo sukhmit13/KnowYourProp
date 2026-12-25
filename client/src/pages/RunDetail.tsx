@@ -34,6 +34,8 @@ import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
 import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
+import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
+import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
@@ -1490,8 +1492,8 @@ export default function RunDetail() {
   const [manualLandSqFt, setManualLandSqFt] = useState<string>("");
   const [manualStories, setManualStories] = useState<string>("");
   const [showManualEntryForm, setShowManualEntryForm] = useState(false);
-  const [showOlderViolationsList, setShowOlderViolationsList] = useState(false);
   const [showAllPermits, setShowAllPermits] = useState(false);
+  const [showAllProfessionals, setShowAllProfessionals] = useState(false);
   const [isEditingDaycareDetails, setIsEditingDaycareDetails] = useState(false);
 
   // Freddie Mac mortgage rate
@@ -2315,13 +2317,23 @@ export default function RunDetail() {
       : []),
     ...(coParcelPin ? [coParcelPin.trim()] : []),
   ]));
-  const { data: combinedPermitViolations, isLoading: isLoadingPermitsViolations } = useCombinedPermitViolations(
+  const { data: combinedPermitViolations, isLoading: isLoadingPermitsViolations, isPlaceholderData: checkingMoreAddresses } = useCombinedPermitViolations(
     run?.address,
     associatedPins,
     facts?.city
   );
   const permitsData = combinedPermitViolations?.permits || null;
   const violationsData = combinedPermitViolations?.violations || null;
+  // The one reading of the violations that the header, the section and the assistant all use.
+  const violationRows = useMemo(() => readViolations(violationsData, {
+    sales: pinLookupData?.saleHistory,
+    index: lienData,
+    snap: isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec!.snap : null,
+    isCondo: (pinLookupData?.characteristicsData as any)?.isCondo === true,
+    loansChecked: !!lienData && !lienData.searchFailed && !lienData.detailsPending,
+  }), [violationsData, pinLookupData?.saleHistory, pinLookupData?.characteristicsData, lienData, debtSnapRec]);
+  const violationsKnown = !!violationsData && !violationsData.apiError && !violationsData.parseError;
+  const openViolationCount = countReadings(violationRows).open;
 
   // One count of homes for incentives, projections and the listing check.
   const unitInputs = {
@@ -2951,7 +2963,7 @@ export default function RunDetail() {
     "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
-    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, dobDerived, vacantBuildingsData },
+    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsData },
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
@@ -3131,9 +3143,9 @@ export default function RunDetail() {
     const permitSummary = combinedPermitViolations?.permits;
     if (permitSummary?.totalPermits != null && permitSummary.totalPermits > 0) {
       lines.push(`\nBUILDING PERMITS:`);
-      lines.push(`  Total permits: ${permitSummary.totalPermits}`);
+      lines.push(`  Permits in the last 5 years: ${permitSummary.totalPermits}`);
       if (permitSummary.totalEstimatedCost) lines.push(`  Total estimated cost: $${Number(permitSummary.totalEstimatedCost).toLocaleString()}`);
-      if (permitSummary.expiredOrIncomplete > 0) lines.push(`  Expired/incomplete: ${permitSummary.expiredOrIncomplete}`);
+      if (permitSummary.expiredOrIncomplete > 0) lines.push(`  Listed by the City as expired, suspended or revoked: ${permitSummary.expiredOrIncomplete}`);
       if (permitSummary.mostRecent) lines.push(`  Most recent: ${permitSummary.mostRecent.date} — ${permitSummary.mostRecent.type} (${permitSummary.mostRecent.status})`);
       const recentPermits = (permitSummary.permits || []).slice(0, 3);
       for (const p of recentPermits) {
@@ -3151,9 +3163,9 @@ export default function RunDetail() {
       if (construction.permittedUnits) lines.push(`  Units identified in nearby permits: ${construction.permittedUnits}`);
       if (!newConstructionData.trend?.suppressed && newConstructionData.trend?.changePct != null) lines.push(`  12-month permit trend: ${newConstructionData.trend.changePct > 0 ? '+' : ''}${newConstructionData.trend.changePct}%`);
     }
-    const violationSummary = combinedPermitViolations?.violations;
-    if (violationSummary && violationSummary.openViolations > 0) {
-      lines.push(`  Open violations: ${violationSummary.openViolations} (${violationSummary.totalViolationsLast5Years} total last 5 yrs)`);
+    if (violationsKnown && violationRows.length > 0) {
+      const count = countReadings(violationRows);
+      lines.push(`\nBUILDING VIOLATIONS: ${count.open} open, ${count.likely_resolved} likely resolved (sold with a mortgage since; the City still lists them), ${count.complied} complied`);
     }
 
     // Childcare — only relevant for Day Care / School project uses
@@ -3450,26 +3462,15 @@ export default function RunDetail() {
     const saleTime = saleDateRaw ? new Date(saleDateRaw).getTime() : null;
     const hasSaleDate = saleTime !== null && !isNaN(saleTime);
 
-    const isComplete = (p: any) => {
-      const s = (p.status || '').toLowerCase();
-      return s.includes('complete') || s.includes('closed') || s.includes('final');
-    };
-    const EIGHTEEN_MONTHS = 1000 * 60 * 60 * 24 * 548;
     const decorated = allPermits.map((p: any) => {
       const era: 'current' | 'prior' | null = hasSaleDate
         ? (new Date(p.issueDate).getTime() >= (saleTime as number) ? 'current' : 'prior')
         : null;
-      // Effective status: closed/finaled → complete; otherwise a permit past its plausible
-      // life without a close-out reads as "Expired · not closed" (amber loose end, not red).
-      let eff: 'complete' | 'expired' | 'open';
-      if (isComplete(p)) eff = 'complete';
-      else if (Date.now() - new Date(p.issueDate).getTime() > EIGHTEEN_MONTHS) eff = 'expired';
-      else eff = 'open';
-      return { ...p, era, eff };
+      return { ...p, era, city: permitStatus(p) };
     });
     const currentPermits = decorated.filter(p => p.era === 'current');
     const priorPermits = decorated.filter(p => p.era === 'prior');
-    const notClosedCount = decorated.filter(p => p.eff !== 'complete').length;
+    const stoppedCount = decorated.filter(p => p.city.tone === 'stopped').length;
     const sumCost = (arr: any[]) => arr.reduce((s, p) => s + (p.estimatedCost || 0), 0);
 
     // Professionals — aggregate EVERY firm across all permits, deduped by normalized name
@@ -3528,7 +3529,7 @@ export default function RunDetail() {
 
     return {
       allPermits: decorated, currentPermits, priorPermits, hasSaleDate, saleDateRaw,
-      notClosedCount, currentCost: sumCost(currentPermits), priorCost: sumCost(priorPermits),
+      stoppedCount, currentCost: sumCost(currentPermits), priorCost: sumCost(priorPermits),
       totalCost: sumCost(decorated), professionals, bigWork,
       permitYears: decorated.length > 0 ? {
         earliest: new Date(decorated[decorated.length - 1].issueDate).getFullYear(),
@@ -3544,6 +3545,7 @@ export default function RunDetail() {
     ['history', !isLoadingPermits],
     ['professionals', permitProfessionalsVisible],
     ['violations', !isLoadingViolations],
+    ['hearings', !isLoadingViolations],
   ]);
   const dobFirmList = dobDerived?.professionals.map(p => ({ name: p.name, role: p.role })) || [];
   const { data: dobEnrichment, isLoading: isLoadingDobEnrichment } = useQuery<{ results: Array<{ name: string; matched: boolean; citywide: { permits: number; totalValue: number; lastActiveYear: number | null; mix: string } | null; certs: string[] }>; asOf: string } | null>({
@@ -3568,9 +3570,9 @@ export default function RunDetail() {
   // ---- Step 6: Permits & Violations header takeaway (computed, not AI) ----
   const dobScan = useMemo(() => {
     const permitsOk = !!permitsData && !(permitsData as any).parseError && !(permitsData as any).apiError;
-    const openViol = violationsData && !violationsData.parseError && !violationsData.apiError && typeof violationsData.openViolations === 'number'
-      ? violationsData.openViolations
-      : null;
+    // Not "none" until every address of the parcel has been checked.
+    const partly = checkingMoreAddresses || !!violationsData?.missedAddresses?.length;
+    const openViol = violationsKnown && !(partly && openViolationCount === 0) ? openViolationCount : null;
     if (!dobDerived && !permitsOk && openViol == null) return null;
     const d = dobDerived;
     const permitCount = d?.allPermits.length ?? 0;
@@ -3581,13 +3583,13 @@ export default function RunDetail() {
     } else if (d && permitCount > 0) {
       headline = `${permitCount} permit${permitCount !== 1 ? 's' : ''} on record${d.permitYears ? `, ${d.permitYears.earliest}–${d.permitYears.latest}` : ''}`;
     } else {
-      headline = 'No permits on record';
+      headline = permitsOk ? 'No permits on record' : 'Permits could not be checked';
     }
     if (openViol === 0) headline += ' — **no open violations**.';
     else if (openViol != null && openViol > 0) headline += ` — **${openViol} open violation${openViol !== 1 ? 's' : ''}**.`;
     else headline += '.';
-    return { headline, openViolations: openViol, notClosedCount: d?.notClosedCount ?? 0 };
-  }, [dobDerived, permitsData, violationsData]);
+    return { headline, openViolations: openViol, stoppedCount: d?.stoppedCount ?? 0 };
+  }, [dobDerived, permitsData, violationsData, violationsKnown, openViolationCount, checkingMoreAddresses]);
 
   // Reuse settled property-specific evidence. This roll-up never re-scrapes Recorder
   // documents or fetches citywide counts, and all hooks precede the early returns.
@@ -7525,14 +7527,14 @@ export default function RunDetail() {
                           </Badge>
                         )}
                         {historic?.tag && <Badge className="text-xs">{historic!.tag}</Badge>}
-                        {permitsData && (
-                          <Badge className={`text-xs ${permitsData.totalPermits > 0 ? '' : ''}`}>
-                            {permitsData.totalPermits} Permit{permitsData.totalPermits !== 1 ? 's' : ''}
+                        {dobDerived && !permitsData?.apiError && !permitsData?.parseError && (
+                          <Badge className="text-xs">
+                            {dobDerived.allPermits.length} Permit{dobDerived.allPermits.length !== 1 ? 's' : ''}
                           </Badge>
                         )}
-                        {violationsData && (
-                          <Badge className={`text-xs ${violationsData.openViolations > 0 ? 'bg-red-600 text-white border-red-600' : 'bg-green-600 text-white border-green-600'}`}>
-                            {violationsData.openViolations} Open Violation{violationsData.openViolations !== 1 ? 's' : ''}
+                        {dobScan?.openViolations != null && (
+                          <Badge className={`text-xs ${openViolationCount > 0 ? 'bg-red-600 text-white border-red-600' : 'bg-green-600 text-white border-green-600'}`}>
+                            {openViolationCount} Open Violation{openViolationCount !== 1 ? 's' : ''}
                           </Badge>
                         )}
                         {(propertyTaxData?.yearBuilt) && (
@@ -7768,8 +7770,9 @@ export default function RunDetail() {
                       let permitBullet = null;
                       if (permitsData != null || violationsData != null) {
                         const permitParts: string[] = [];
-                        if (permitsData) {
-                          const recentPermit = permitsData.permits?.[0];
+                        if (dobDerived && !permitsData?.apiError && !permitsData?.parseError) {
+                          const permitTotal = dobDerived.allPermits.length;
+                          const recentPermit = dobDerived.allPermits[0];
                           if (recentPermit) {
                             const pYear = recentPermit.issueDate ? new Date(recentPermit.issueDate).getFullYear() : null;
                             const pCost = recentPermit.estimatedCost ? `$${Number(recentPermit.estimatedCost).toLocaleString('en-US')}` : null;
@@ -7782,14 +7785,14 @@ export default function RunDetail() {
                             pScope = pScope.replace(/^(and\s+)/i, '').replace(/^(renovation\s+of\s+existing\s+[\w\s]+?\.\s*)/i, '').trim();
                             if (pScope.length > 85) pScope = pScope.slice(0, 85).replace(/\s\S+$/, '') + '…';
                             const permitDetail = [pYear, pCost, pScope || null].filter(Boolean).join(' · ');
-                            permitParts.push(`${permitsData.totalPermits} permit${permitsData.totalPermits !== 1 ? 's' : ''}${permitDetail ? ` (${permitDetail})` : ''}`);
+                            permitParts.push(`${permitTotal} permit${permitTotal !== 1 ? 's' : ''}${permitDetail ? ` (${permitDetail})` : ''}`);
                           } else {
-                            permitParts.push(`${permitsData.totalPermits} permit${permitsData.totalPermits !== 1 ? 's' : ''}`);
+                            permitParts.push(`${permitTotal} permit${permitTotal !== 1 ? 's' : ''}`);
                           }
                         }
-                        if (violationsData) {
-                          if (violationsData.openViolations > 0) {
-                            permitParts.push(`⚠ ${violationsData.openViolations} open violation${violationsData.openViolations !== 1 ? 's' : ''}`);
+                        if (dobScan?.openViolations != null) {
+                          if (openViolationCount > 0) {
+                            permitParts.push(`⚠ ${openViolationCount} open violation${openViolationCount !== 1 ? 's' : ''}`);
                           } else {
                             permitParts.push(`No open violations`);
                           }
@@ -9211,7 +9214,7 @@ export default function RunDetail() {
           {/* Transit Proximity Section */}
 
           <AccordionSection {...accProps("permits")}>
-            <div id="print-section-permits" className="space-y-5">
+            <div id="print-section-permits" className="kyp-records space-y-5">
               {/* ---- A. Permit History ---- */}
               <div id="dob-permits">
                 <KypSubhead className="first" subsection={permitSubsections.history}>
@@ -9229,16 +9232,16 @@ export default function RunDetail() {
                     <Skeleton className="h-4 w-1/2" />
                   </div>
                 ) : permitsData?.parseError ? (
-                  <p className="text-sm text-muted-foreground flex items-center gap-1"><AlertTriangle className="w-4 h-4" />Unable to parse address for permit lookup</p>
-                ) : permitsData?.apiError ? (
-                  <p className="text-sm text-muted-foreground flex items-center gap-1"><AlertTriangle className="w-4 h-4" />Could not fetch permit data</p>
+                  <NotChecked>This address could not be read, so permits were not checked.</NotChecked>
+                ) : !permitsData || permitsData.apiError ? (
+                  <NotChecked>City permit records could not be checked.</NotChecked>
                 ) : dobDerived && dobDerived.allPermits.length > 0 ? (() => {
                   const d = dobDerived;
                   const fmt$ = (n: number) => '$' + Math.round(n).toLocaleString();
                   const fmtK = (n: number) => n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`;
                   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                   const saleLabel = d.saleDateRaw ? new Date(d.saleDateRaw).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : null;
-                  const cleanType = (t: string) => (t || '').replace(/^PERMIT\s*-\s*/i, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+                  const cleanType = (t: string) => (t || '').replace(/^PERMIT\s*[-–]\s*/i, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
                   // Display-only: sentence-case raw all-caps DOB scope text for legibility
                   const sentenceCase = (s: string) => {
                     const t = (s || '').trim();
@@ -9249,32 +9252,36 @@ export default function RunDetail() {
                     const gc = (permit.contractors || []).find((c: any) => /GENERAL/i.test(c.type || '')) || (permit.contractors || [])[0] || null;
                     const gcLabel = gc?.type ? cleanType(gc.type) : 'General contractor';
                     return (
-                      <div key={permit.id || index} className={`kyp-permit ${permit.eff === 'complete' ? 'good' : permit.eff === 'expired' ? 'att' : ''}`} data-testid={`permit-item-${index}`}>
+                      <div key={permit.id || index} className={`kyp-permit ${permit.city.tone === 'complete' ? 'good' : permit.city.tone === 'stopped' ? 'att' : ''}`} data-testid={`permit-item-${index}`}>
                         <div className="ph">
                           <div className="pscope">{sentenceCase(permit.workDescription || '') || cleanType(permit.permitType)}</div>
                           {permit.estimatedCost != null && permit.estimatedCost > 0 && <div className="pcost">{fmt$(permit.estimatedCost)}</div>}
                         </div>
                         <div className="ptags">
-                          <span className={`ptag ${permit.eff === 'complete' ? 'good' : 'att'}`}>{permit.eff === 'complete' ? 'Complete' : permit.eff === 'expired' ? 'Expired · not closed' : 'Open'}</span>
+                          <span className={`ptag ${permit.city.tone === 'complete' ? 'good' : permit.city.tone === 'stopped' ? 'att' : ''}`}>{permit.city.label}</span>
+                          {permit.city.step && <span className="ptag">{permit.city.step}</span>}
                           {permit.era && <span className="ptag era">{permit.era === 'current' ? 'Current owner' : 'Prior owner'}</span>}
-                          <span className="ptag">{cleanType(permit.permitType)}</span>
+                          {permit.fromCounty ? <span className="ptag">County record only</span> : <span className="ptag">{cleanType(permit.permitType)}</span>}
                           {permit.architectType === 'Self-Certified' && <span className="ptag">Self-certified</span>}
                         </div>
                         <div className="pmeta">
                           <div><div className="pml">Permit no.</div><div className="pmv">{permit.permitNumber || '—'}{permit.issueDate ? ` · ${fmtDate(permit.issueDate)}` : ''}</div></div>
+                          {permit.filedAt && <div><div className="pml">Filed at</div><div className="pmv">{permit.filedAt}</div></div>}
                           <div><div className="pml">Owner of record</div><div className="pmv">{permit.ownerName || '—'}</div></div>
-                          <div><div className="pml">Architect</div>{permit.architectName && permit.architectName.toUpperCase().trim() !== (permit.ownerName || '').toUpperCase().trim() ? <div className="pmv">{permit.architectName}</div> : <div className="pmv dim">— (not required)</div>}</div>
+                          <div><div className="pml">Architect</div>{permit.architectName && permit.architectName.toUpperCase().trim() !== (permit.ownerName || '').toUpperCase().trim() ? <div className="pmv">{permit.architectName}</div> : <div className="pmv dim">None listed</div>}</div>
                           <div><div className="pml">{gcLabel}</div><div className="pmv">{gc?.name || '—'}</div></div>
                         </div>
                       </div>
                     );
                   };
-                  // Truncation: 3 current + 1 prior visible; the rest expand via the
-                  // more-link and always print (hidden print:block) so nothing is lost.
-                  const CUR_CAP = 3, PRIOR_CAP = 1;
+                  // The newest few show first, plus every permit the City lists as stopped. The
+                  // rest expand via the more-link and always print, so nothing is lost.
+                  const CUR_CAP = 3, PRIOR_CAP = 2;
+                  const shownFirst = (p: any, i: number, cap: number) => i < cap || p.city.tone === 'stopped';
+                  const countHidden = (permits: any[], cap: number) => permits.filter((p, i) => !shownFirst(p, i, cap)).length;
                   const renderEraList = (permits: any[], cap: number, startIdx: number) => {
-                    const visible = showAllPermits ? permits : permits.slice(0, cap);
-                    const hidden = showAllPermits ? [] : permits.slice(cap);
+                    const visible = permits.filter((p: any, i: number) => showAllPermits || shownFirst(p, i, cap));
+                    const hidden = permits.filter((p: any) => !visible.includes(p));
                     return (
                       <>
                         {visible.map((p: any, i: number) => permitCard(p, startIdx + i))}
@@ -9283,29 +9290,30 @@ export default function RunDetail() {
                     );
                   };
                   const hiddenCount = d.hasSaleDate
-                    ? Math.max(0, d.currentPermits.length - CUR_CAP) + Math.max(0, d.priorPermits.length - PRIOR_CAP)
-                    : Math.max(0, d.allPermits.length - (CUR_CAP + PRIOR_CAP));
+                    ? countHidden(d.currentPermits, CUR_CAP) + countHidden(d.priorPermits, PRIOR_CAP)
+                    : countHidden(d.allPermits, CUR_CAP + PRIOR_CAP);
                   return (
                     <>
-                      <div className="kyp-blocks" style={d.notClosedCount > 0 ? undefined : { gridTemplateColumns: 'repeat(2,1fr)' }}>
+                      <div className="kyp-blocks" style={d.stoppedCount > 0 ? undefined : { gridTemplateColumns: 'repeat(2,1fr)' }}>
                         <div className="kyp-block ind">
                           <div className="bv">{d.allPermits.length}</div>
-                          <div><div className="bl">Permits on record</div><div className="bd">{d.permitYears ? `${d.permitYears.earliest} – ${d.permitYears.latest} · ` : ''}15-yr window</div></div>
+                          <div><div className="bl">Permits on record</div><div className="bd">{d.permitYears ? `${d.permitYears.earliest} – ${d.permitYears.latest}` : ''}</div></div>
                         </div>
                         <div className="kyp-block dark">
                           <div className="bv">{d.totalCost > 0 ? fmtK(d.totalCost) : '—'}</div>
                           <div><div className="bl">Declared value</div><div className="bd">{d.totalCost > 0 ? 'across all permitted work' : 'no declared values on record'}</div></div>
                         </div>
-                        {d.notClosedCount > 0 && (
+                        {d.stoppedCount > 0 && (
                           <div className="kyp-block orange">
-                            <div className="bv">{d.notClosedCount}</div>
-                            <div><div className="bl">Not closed out</div><div className="bd">no final inspection recorded</div></div>
+                            <div className="bv">{d.stoppedCount}</div>
+                            <div><div className="bl">Stopped</div><div className="bd">City status: expired, suspended, revoked or cancelled</div></div>
                           </div>
                         )}
                       </div>
+                      <MissedAddresses data={permitsData} what="Permits" />
                       {!d.hasSaleDate && (
                         <p className="dob-basis">
-                          No recorded sale date was found for this property, so permits are shown as one list — the current-vs-prior-owner split couldn't be computed.
+                          No recorded sale date was found, so permits are not split by owner.
                         </p>
                       )}
                       {d.hasSaleDate ? (
@@ -9340,7 +9348,7 @@ export default function RunDetail() {
                     </>
                   );
                 })() : (
-                  <p className="text-sm text-muted-foreground">No building permits on record for this address.</p>
+                  <p className="text-sm text-muted-foreground">{checkingMoreAddresses ? "None found yet. Checking the parcel's other addresses…" : permitsData.missedAddresses?.length ? `No permits found. Could not check ${permitsData.missedAddresses.join('; ')}.` : 'No building permits on record since 2006.'}</p>
                 )}
                 </div>
               </div>
@@ -9361,7 +9369,7 @@ export default function RunDetail() {
                       const isExpediter = /EXPEDIT/i.test(pro.role);
                       const rankingView = pro.isDesign ? 'architect-rankings' : isExpediter ? 'expeditor-rankings' : 'gc-rankings';
                       return (
-                        <div key={pro.key} className={`kyp-procard ${pro.era === 'prior' ? 'prior' : ''}`} data-testid={`dob-pro-${pi}`}>
+                        <div key={pro.key} className={`kyp-procard ${pro.era === 'prior' ? 'prior' : ''} ${pi >= 5 && !showAllProfessionals ? 'print-only' : ''}`} data-testid={`dob-pro-${pi}`}>
                           <div className="ptop">
                             <span className="prole">{pro.role}</span>
                             <span className="pnm">{pro.name}</span>
@@ -9392,6 +9400,11 @@ export default function RunDetail() {
                         </div>
                       );
                     })}
+                    {dobDerived.professionals.length > 5 && (
+                      <button type="button" className="kyp-hlmore no-print" onClick={() => setShowAllProfessionals(!showAllProfessionals)} data-testid="button-toggle-all-professionals">
+                        {showAllProfessionals ? 'Show fewer professionals ↑' : `Show all ${dobDerived.professionals.length} professionals →`}
+                      </button>
+                    )}
                     <div className="kyp-footnote">
                       Every professional on the building's permits is listed — a starting point, not a recommendation. Citywide figures are <b>permit activity, not a quality rating</b>; matches are made by firm name, and where we can't match confidently only this property's record is shown. Verify licensing and references before relying on any firm.
                     </div>
@@ -9400,105 +9413,9 @@ export default function RunDetail() {
                 );
               })()}
 
-              {/* ---- C. Building Violations ---- */}
-              <div id="dob-violations">
-                <KypSubhead subsection={permitSubsections.violations}>
-                  <span className="lbl">Building Violations</span>
-                  {violationsData && !violationsData.parseError && !violationsData.apiError && (
-                    <span className="ct">{violationsData.openViolations || 0} open · {((violationsData as any).olderViolations || []).length} historical</span>
-                  )}
-                  <span className="rule" />
-                </KypSubhead>
-                <div>
-                {isLoadingViolations ? (
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-4 w-2/3" />
-                  </div>
-                ) : violationsData?.parseError ? (
-                  <p className="text-sm text-muted-foreground flex items-center gap-1"><AlertTriangle className="w-4 h-4" />Unable to parse address for violation lookup</p>
-                ) : violationsData?.apiError ? (
-                  <p className="text-sm text-muted-foreground flex items-center gap-1"><AlertTriangle className="w-4 h-4" />Could not fetch violation data</p>
-                ) : violationsData ? (() => {
-                  const v: any = violationsData;
-                  const openCount = v.openViolations || 0;
-                  const older: any[] = v.olderViolations || [];
-                  const olderSummary = v.olderViolationsSummary;
-                  const saleTime = dobDerived?.hasSaleDate && dobDerived.saleDateRaw ? new Date(dobDerived.saleDateRaw).getTime() : null;
-                  const isComplied = (viol: any) => /compl/i.test(viol.violationStatus || '');
-                  const staleOpenCount = older.filter(o => !isComplied(o)).length;
-                  const fmtVDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                  return (
-                    <>
-                      <div className="kyp-blocks" style={{ gridTemplateColumns: older.length > 0 ? 'repeat(2,1fr)' : '1fr' }} data-testid="dob-violations-hero">
-                        <div className={`kyp-block ${openCount === 0 ? 'grn' : 'bad'}`}>
-                          <div className="bv">{openCount}</div>
-                          <div>
-                            <div className="bl">Open violations</div>
-                            <div className="bd">{openCount === 0 ? `clean record, last 5 years${v.totalViolationsLast5Years === 0 && !olderSummary ? ' — clean record overall' : ''}` : 'unresolved building-code violations — review below'}</div>
-                          </div>
-                        </div>
-                        {older.length > 0 && (
-                          <div className="kyp-block slate">
-                            <div className="bv">{older.length}</div>
-                            <div>
-                              <div className="bl">Historical records</div>
-                              <div className="bd">{olderSummary && olderSummary.earliestYear !== olderSummary.latestYear ? `${olderSummary.earliestYear} – ${olderSummary.latestYear}` : olderSummary?.earliestYear || ''}{saleTime !== null && older.every(o => new Date(o.violationDate).getTime() < saleTime) ? ' · all prior owner' : ''}</div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {openCount > 0 && v.violations && v.violations.length > 0 && (
-                        <div className="mb-2">
-                          {v.violations.map((viol: any, vi: number) => (
-                            <div key={viol.id || vi} className="kyp-viol" data-testid={`dob-open-violation-${vi}`}>
-                              <span className="vchip open">Open</span>
-                              <div className="vbody">
-                                <div className="vsc">{viol.violationDescription}</div>
-                                <div className="vmeta">Issued {fmtVDate(viol.violationDate)}{viol.violationCode ? ` · ${viol.violationCode}` : ''}</div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {older.length > 0 && (
-                        <>
-                          <span className="kyp-morelink no-print" role="button" tabIndex={0} onClick={() => setShowOlderViolationsList(!showOlderViolationsList)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOlderViolationsList(!showOlderViolationsList); } }} data-testid="button-toggle-older-violations">
-                            {showOlderViolationsList ? 'Hide historical records ↑' : `Show ${older.length} historical record${older.length !== 1 ? 's' : ''} · older than 5 years →`}
-                          </span>
-                          <div className={showOlderViolationsList ? '' : 'hidden print:block'}>
-                            {older.map((viol: any, vi: number) => {
-                              const complied = isComplied(viol);
-                              const yr = new Date(viol.violationDate).getFullYear();
-                              const era = saleTime !== null ? (new Date(viol.violationDate).getTime() >= saleTime ? 'current owner' : 'prior owner') : null;
-                              return (
-                                <div key={viol.id || vi} className="kyp-viol" data-testid={`dob-hist-violation-${vi}`}>
-                                  <span className={`vchip ${complied ? 'complied' : 'stale'}`}>{complied ? 'Complied' : `Open · ${yr}`}</span>
-                                  <div className="vbody">
-                                    <div className="vsc">{viol.violationDescription}</div>
-                                    <div className="vmeta">Issued {fmtVDate(viol.violationDate)}{viol.statusDate ? ` · ${complied ? 'complied' : 'last status'} ${new Date(viol.statusDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}{era ? ` · ${era}` : ''}</div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
-                      {staleOpenCount > 0 && (
-                        <div className="kyp-caveat" data-testid="dob-violations-caveat">
-                          <b>{staleOpenCount} historical record{staleOpenCount !== 1 ? 's' : ''} still show "Open," but {staleOpenCount !== 1 ? 'they are' : 'it is'} not a current problem.</b> {staleOpenCount !== 1 ? 'They' : 'It'} predate{staleOpenCount !== 1 ? '' : 's'} the current 5-year window and the city often never posts a final disposition on old cases. We treat records older than 5 years as historical, not active. If any matter to you, confirm current standing with the Department of Buildings.
-                        </div>
-                      )}
-                    </>
-                  );
-                })() : (
-                  <p className="text-sm text-muted-foreground">Unable to load violation history</p>
-                )}
-                </div>
-              </div>
+              {/* ---- C. Building Violations and hearings ---- */}
+              <BuildingViolations data={violationsData} rows={violationRows} isLoading={isLoadingViolations} checkingMore={checkingMoreAddresses} subsection={permitSubsections.violations} />
+              <CityHearings hearings={combinedPermitViolations?.hearings} scofflaw={combinedPermitViolations?.scofflaw} isLoading={isLoadingViolations} subsection={permitSubsections.hearings} />
 
               {/* ---- D. Sidewalk Cafe Permits (kept as-is) ---- */}
               {isLoadingSidewalkCafe ? (
@@ -9542,7 +9459,9 @@ export default function RunDetail() {
                 </div>
               ) : null}
 
-              <div className="kyp-src">Source: Chicago Data Portal (Building Permits &amp; Building Violations)</div>
+              <div className="kyp-src">
+                Source: Chicago Data Portal, <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">Building Permits</a>, <a href="https://data.cityofchicago.org/d/22u3-xenr" target="_blank" rel="noopener noreferrer">Building Violations</a>, <a href="https://data.cityofchicago.org/d/awqx-tuwv" target="_blank" rel="noopener noreferrer">Ordinance Violations (Buildings)</a> and the <a href="https://data.cityofchicago.org/d/crg5-4zyp" target="_blank" rel="noopener noreferrer">Building Code Scofflaw List</a>; Cook County Assessor, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Permits</a>. City records start in 2006. The City publishes no status for some permit types. "Likely resolved" means the property sold with a recorded mortgage after the violation. The City says its violation records are historical and may not show the building's current condition. Cases in Circuit Court are not in the hearings file.
+              </div>
             </div>
           </AccordionSection>
 

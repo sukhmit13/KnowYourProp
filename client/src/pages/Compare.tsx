@@ -1683,7 +1683,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <FileText className="w-3 h-3" />
                   Permits & Violations
                 </h4>
-                {isLoadingPermitsViolations ? <Skeleton className="h-10 w-full" /> : combinedPermitViolations ? (() => {
+                {isLoadingPermitsViolations ? <Skeleton className="h-10 w-full" /> : combinedPermitViolations && !combinedPermitViolations.permits?.apiError && !combinedPermitViolations.violations?.apiError ? (() => {
                   const d = combinedPermitViolations as any;
                   const totalPermits = d.permits?.totalPermits || 0;
                   const totalViolations = d.violations?.totalViolationsLast5Years || 0;
@@ -1695,14 +1695,14 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         <span className={`font-medium ${totalViolations > 0 ? 'text-muted-foreground' : ''}`}>{totalViolations}</span>
                       </div>
                       {openViolations > 0 && (
-                        <div className="flex justify-between"><span className="text-muted-foreground">Open:</span>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Listed open by the City:</span>
                           <span className="font-bold text-muted-foreground">{openViolations}</span>
                         </div>
                       )}
                     </div>
                   );
                 })() : (
-                  <p className="text-xs text-muted-foreground">No permit data</p>
+                  <p className="text-xs text-muted-foreground">Permits and violations could not be checked</p>
                 )}
               </div>
             )}

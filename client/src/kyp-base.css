@@ -701,6 +701,7 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
 .kyp-viol .vchip.open{background:var(--kyp-bad)} .kyp-viol .vchip.complied{background:var(--kyp-green)} .kyp-viol .vchip.stale{background:var(--kyp-slate)}
 .kyp-viol .vbody{flex:1;min-width:0}
 .kyp-viol .vsc{font-size:14.5px;font-weight:700;color:var(--kyp-ink);line-height:1.35}
+.kyp-viol .vnote{font-size:13px;color:var(--kyp-ink2);line-height:1.45;margin-top:3px;overflow-wrap:anywhere}
 .kyp-viol .vmeta{font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted);margin-top:4px}
 .kyp-caveat{font-size:12.5px;color:var(--kyp-ink2);line-height:1.5;background:var(--kyp-wash);border-radius:10px;padding:12px 14px;margin-top:14px}
 .kyp-caveat b{color:var(--kyp-ink);font-weight:600}
@@ -1169,18 +1170,18 @@ svg .kyp-gl{stroke:#eae8e2;stroke-width:1}
 .kyp-vs .vr .d s{text-decoration:none;display:block;font-weight:400;color:var(--kyp-muted);font-size:9.5px;margin-top:4px;letter-spacing:.03em}
 
 /* Ownership & Title: disclosure uses the section's mono labels and record cards. */
-.kyp-ownership .kyp-recorder-details{border-top:1px solid var(--kyp-line);border-bottom:1px solid var(--kyp-line);margin:12px 0 22px}
-.kyp-ownership .kyp-recorder-details summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 2px;list-style:none}
-.kyp-ownership .kyp-recorder-details summary::-webkit-details-marker{display:none}
-.kyp-ownership .kyp-recorder-details .kyp-recorder-label{font-family:var(--kyp-mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--kyp-indigo)}
-.kyp-ownership .kyp-recorder-details .kyp-recorder-count{font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted);margin-left:auto;text-align:right}
-.kyp-ownership .kyp-recorder-details .kyp-recorder-chevron{font-family:var(--kyp-mono);font-size:18px;line-height:1;color:var(--kyp-indigo);transition:transform .15s}
-.kyp-ownership .kyp-recorder-details[open] .kyp-recorder-chevron{transform:rotate(180deg)}
-.kyp-ownership .kyp-recorder-details summary:focus-visible{outline:2px solid var(--kyp-indigo);outline-offset:2px}
-.kyp-ownership .kyp-recorder-content{padding:3px 0 16px}
-.kyp-ownership .kyp-recorder-content .kyp-method{margin:0 0 13px}
-.kyp-ownership .kyp-recorder-list .kyp-xact{margin-bottom:8px}
-.kyp-ownership .kyp-recorder-list .kyp-xact:last-child{margin-bottom:0}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details{border-top:1px solid var(--kyp-line);border-bottom:1px solid var(--kyp-line);margin:12px 0 22px}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 2px;list-style:none}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details summary::-webkit-details-marker{display:none}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details .kyp-recorder-label{font-family:var(--kyp-mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--kyp-indigo)}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details .kyp-recorder-count{font-family:var(--kyp-mono);font-size:10px;color:var(--kyp-muted);margin-left:auto;text-align:right}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details .kyp-recorder-chevron{font-family:var(--kyp-mono);font-size:18px;line-height:1;color:var(--kyp-indigo);transition:transform .15s}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details[open] .kyp-recorder-chevron{transform:rotate(180deg)}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-details summary:focus-visible{outline:2px solid var(--kyp-indigo);outline-offset:2px}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-content{padding:3px 0 16px}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-content .kyp-method{margin:0 0 13px}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-list .kyp-xact{margin-bottom:8px}
+:is(.kyp-ownership,.kyp-records) .kyp-recorder-list .kyp-xact:last-child{margin-bottom:0}
 @media (max-width:760px){
   .kyp-recgrid.inline{grid-template-columns:1fr 1fr}
   .kyp-tax .kyp-recgrid.inline.kyp-tax-mailing-grid{grid-template-columns:1fr}
