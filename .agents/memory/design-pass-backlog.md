@@ -117,6 +117,9 @@ The owner wants one consistent card system. They named this as a problem across 
 - **User:** people who tried the site say it has too much data, is overwhelming and maybe too busy. The interface may need to be redone. Keep it easy, user-friendly and built around the person's workflow.
 - The order the user wants: address, a couple of questions, the one-page Insight Report, then the sections as evidence. See `insight-report-context.md` sections 11 and 13.
 
+## Report header
+- **User:** "we should relook at the header too once we identify how we're going to redo the funnel and the report." Do it after the funnel and report redesign is settled, not before.
+
 ## Section eye and drag controls
 - **User:** does not understand what the eye does, since the section "just stays in place".
 - Done (user approved): the eye is now "Remove from my report". It takes the section off the page, numbers close up, and "Removed sections" at the bottom adds it back. Order and removed sections are saved with the report (`runs.section_layout`), so other devices and shared links follow them. A shared link names what was left out and cannot change it. "Reset order" no longer brings removed sections back.

@@ -43,8 +43,11 @@ test("every property-page data hook is represented in the assistant section regi
   // The finished list reaches the assistant as professionalRecord, which also covers the list while it is being built.
   assert.match(source, /const professionalRecord = useMemo\(\(\) => finishedProfessionals \?\?/);
   assert.match(registry, /\bprofessionalRecord\b/);
+  // The assistant gets the listing only after sales the county does not back are left out.
+  assert.match(source, /const listingSnapshot = listingAsShown\(savedListing,/);
+  assert.match(registry, /\blistingSnapshot\b/);
   const dataHooks = Array.from(source.matchAll(/const\s*\{\s*data:\s*(\w+)/g), match => match[1]);
-  for (const name of dataHooks.filter(name => !["regularRun", "publicRun", "finishedProfessionals"].includes(name))) {
+  for (const name of dataHooks.filter(name => !["regularRun", "publicRun", "finishedProfessionals", "savedListing"].includes(name))) {
     assert.match(registry, new RegExp(`\\b${name}\\b`), `${name} must not silently disappear from chat context`);
   }
   assert.match(registry, /valuationSnapshotRef.current/);

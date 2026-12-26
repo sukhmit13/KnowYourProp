@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listingNeedsRecheck, marketStatus, newestListing, reconcileListing } from "../shared/marketStatus";
+import { listingAsShown, listingNeedsRecheck, marketStatus, newestListing, reconcileListing } from "../shared/marketStatus";
 
 const now = Date.parse("2026-12-25T12:00:00Z");
 const snap = (s: object) => ({ statusLabel: "", checkedAt: "2026-12-24T12:00:00Z", sourceName: "Redfin", ...s });
@@ -13,17 +13,35 @@ test("on the market, for lease and under contract read plainly", () => {
   assert.match(pending.detail!, /^contingent/);
 });
 
+test("a neighbor's sale on a listing page is never repeated as this property's", () => {
+  // Redfin's page for this address carries a card for another street marked "SOLD OCT 5, 2026".
+  const county = [{ saleDate: "2013-11-01T00:00:00.000" }, { saleDate: "2001-09-01T00:00:00.000" }];
+  const s = snap({ status: "off_market", statusLabel: "Sold Oct 2026", soldDate: "2026-10-05", soldPrice: 1200000,
+    whyHistorical: "Redfin shows it sold on Oct 5, 2026. No newer listing was found.", remarksSummary: "Sold as-is with tenants in place.", keyFacts: ["Sold Oct 5, 2026 for $1,200,000", "Built 1879"] });
+  for (const sales of [county, [], undefined, null]) {
+    assert.deepEqual([marketStatus(s, sales, now)!.state, marketStatus(s, sales, now)!.detail], ["not_listed", null]);
+    const shown: any = listingAsShown(s, sales);
+    assert.deepEqual([shown.soldDate, shown.soldPrice, shown.statusLabel, shown.whyHistorical, shown.keyFacts], [null, null, "Off market", "No newer listing was found.", ["Built 1879"]]);
+    assert.equal(shown.remarksSummary, "Sold as-is with tenants in place.");
+  }
+  const real = snap({ status: "off_market", soldDate: "2013-11-22", soldPrice: 475000 });
+  assert.equal(listingAsShown(real, county), real, "a sale the county has is kept");
+  const active = snap({ status: "active", keyFacts: ["Last sold in 2013"] });
+  assert.equal(listingAsShown(active, county), active);
+});
+
 test("a recent sale says whether the county shows it yet", () => {
-  const s = snap({ status: "off_market", soldDate: "2026-12-10", soldPrice: 615000 });
+  const s = snap({ status: "off_market", soldDate: "2026-12-10", soldPrice: 615000, wasOnMarket: true });
   assert.equal(marketStatus(s, [{ saleDate: "2019-05-01T00:00:00.000" }], now)!.detail, "$615,000 · not in county sale records yet");
   assert.equal(marketStatus(s, [{ saleDate: "2026-12-08T00:00:00.000" }], now)!.detail, "$615,000 · also in county sale records");
   assert.equal(marketStatus(s, undefined, now)!.detail, "$615,000", "no claim when county records did not answer");
-  assert.equal(marketStatus(s, [], now)!.label, "Sold Dec 10, 2026");
+  assert.equal(marketStatus(s, [], now)!.label, "Reported sold Dec 10, 2026");
+  assert.equal(marketStatus({ ...s, wasOnMarket: undefined }, [{ saleDate: "2026-12-08T00:00:00.000" }], now)!.label, "Sold Dec 10, 2026");
 });
 
 test("a month-only date, or one only in the label, still counts", () => {
-  assert.equal(marketStatus(snap({ status: "off_market", soldDate: "2026-10" }), [], now)!.label, "Sold Oct 2026");
-  assert.equal(marketStatus(snap({ status: "off_market", statusLabel: "Sold Mar 2026" }), [], now)!.label, "Sold Mar 2026");
+  assert.equal(marketStatus(snap({ status: "off_market", soldDate: "2026-10" }), [{ saleDate: "2026-10-20" }], now)!.label, "Sold Oct 2026");
+  assert.equal(marketStatus(snap({ status: "off_market", statusLabel: "Sold Mar 2026" }), [{ saleDate: "2026-03-09" }], now)!.label, "Sold Mar 2026");
 });
 
 test("old sales, withdrawn listings and impossible dates are not called sold", () => {
@@ -41,8 +59,9 @@ test("on-market answers are looked up again daily, others less often", () => {
   }
   assert.equal(due({ status: "not_found" }, 6), false);
   assert.equal(due({ status: "not_found" }, 7), true);
-  assert.equal(due({ status: "off_market", soldDate: "2026-11-01" }, 20), false);
-  assert.equal(due({ status: "off_market", soldDate: "2026-11-01" }, 30), true);
+  assert.equal(due({ status: "off_market", soldDate: "2026-11-01", wasOnMarket: true }, 20), false);
+  assert.equal(due({ status: "off_market", soldDate: "2026-11-01", wasOnMarket: true }, 30), true);
+  assert.equal(due({ status: "off_market", soldDate: "2026-11-01" }, 7), true, "a sale nothing backs is looked at again sooner");
 });
 
 test("one empty search does not erase an on-market status, but two weeks of them do", () => {

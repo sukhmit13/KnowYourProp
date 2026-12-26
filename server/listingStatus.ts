@@ -29,6 +29,7 @@ Last known (${previous.checkedAt.slice(0, 10)}): ${previous.statusLabel}${previo
 Search the web, at most ${MAX_SEARCHES} times. Start with the address plus "for sale OR pending OR under contract OR sold". Useful sites: Redfin, Zillow, Realtor.com, LoopNet, Crexi, brokerages.
 
 Rules:
+- Pages about this address also show cards for nearby or similar homes with their own "SOLD", "Active" and price labels. Check the address on the card: those are other properties. A sale counts only from this property's own status or sale history.
 - Use only a page about this exact address and unit. Ignore neighbors, other units, and estimates of value.
 - When pages disagree, use the newest date or the highest MLS number.
 - The last known status is not evidence. If no page shows the current status, answer "not_found".
@@ -105,6 +106,8 @@ export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatus
     soldPrice: check.soldPrice,
     daysOnMarket: check.status === "active" && previous.status === "active" && previous.daysOnMarket != null && days > 0
       ? previous.daysOnMarket + days : previous.daysOnMarket,
+    // Seen for sale before it was seen sold: the sale is this property's, not a neighbor's.
+    ...(["active", "pending"].includes(previous.status) || previous.wasOnMarket ? { wasOnMarket: true } : {}),
     checkedAt: check.checkedAt,
     detailsCheckedAt: previous.detailsCheckedAt ?? previous.checkedAt,
   };

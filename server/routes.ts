@@ -66,7 +66,7 @@ import { shareAnswers } from "./sharedCache";
 import { incentiveContext, localLookupIsOutside, reportUnits } from "./reportInputs";
 import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
-import { marketStatus } from "@shared/marketStatus";
+import { listingAsShown, marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { savedUse } from "@shared/projectUses";
 import { isEntityType } from "@shared/incentiveRules";
@@ -650,9 +650,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     return null;
   });
   const [listingLookup, firstParcel] = await Promise.all([listingRequest, parcelRequest]);
-  run.listingSnapshot = listingLookup.snapshot;
   let parcel: any = firstParcel;
   if (!parcel?.pin) parcel = await cachedInsightParcel(run.address, parcel?.error) ?? parcel;
+  run.listingSnapshot = listingAsShown(listingLookup.snapshot, parcel?.saleHistory);
   const pin = parcel?.pin ?? null;
 
   // Needs the parcel number.
@@ -2890,7 +2890,7 @@ export async function registerRoutes(
         const savedSections = reportAssistantSections({
           "Saved property facts — all sections and subsections": stored,
           "Market status (listing sites, not county records)": marketStatus(run.listingSnapshot),
-          "Saved active listing — seller claims": run.listingSnapshot,
+          "Saved active listing — seller claims": listingAsShown(run.listingSnapshot),
           "Saved listing details": run.listingData,
           "Saved insight report": run.insightReportContent,
           "Saved section takeaways": {

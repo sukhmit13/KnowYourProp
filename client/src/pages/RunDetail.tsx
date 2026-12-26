@@ -107,7 +107,7 @@ import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
 import { restaurantKey } from "@shared/restaurantName";
 import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
-import { listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
+import { listingAsShown, listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
@@ -1490,13 +1490,13 @@ export default function RunDetail() {
   const { data: listingData } = useListingData(run ? shareKey ?? run.id : null);
   const { isSubscriber, user: authUser, isLoading: isAuthLoading } = useAuth();
   const isReportUnlocked = isSubscriber || !!run?.purchasedAt;
-  const { data: listingSnapshot, isFetched: listingSnapshotFetched, isError: isListingSnapshotError, error: listingSnapshotError, refetch: retryListingSnapshot } = useListingSnapshot(run?.id, !isAuthLoading && !!authUser && !isStandaloneReport);
+  const { data: savedListing, isFetched: listingSnapshotFetched, isError: isListingSnapshotError, error: listingSnapshotError, refetch: retryListingSnapshot } = useListingSnapshot(run?.id, !isAuthLoading && !!authUser && !isStandaloneReport);
   const generateListingSnapshot = useGenerateListingSnapshot(run?.id);
   useAutoListingCheck({
     runId: run?.id,
     enabled: isReportUnlocked && !isAuthLoading && !!authUser && !isStandaloneReport,
     fetched: listingSnapshotFetched,
-    hasSnapshot: !!listingSnapshot && !listingNeedsRecheck(listingSnapshot),
+    hasSnapshot: !!savedListing && !listingNeedsRecheck(savedListing),
     loadError: isListingSnapshotError,
     pending: generateListingSnapshot.isPending,
     lookupError: generateListingSnapshot.isError,
@@ -1684,9 +1684,9 @@ export default function RunDetail() {
   // (only when no saved asking price and the user hasn't typed anything yet)
   useEffect(() => {
     if (!run || run.askingPrice) return;
-    if (listingSnapshot?.status !== 'active' || !listingSnapshot.listPrice) return;
-    setValuationPurchasePrice(prev => prev === "" ? formatNumberWithCommas(listingSnapshot.listPrice!.toString()) : prev);
-  }, [run?.id, run?.askingPrice, listingSnapshot?.status, listingSnapshot?.listPrice]);
+    if (savedListing?.status !== 'active' || !savedListing.listPrice) return;
+    setValuationPurchasePrice(prev => prev === "" ? formatNumberWithCommas(savedListing.listPrice!.toString()) : prev);
+  }, [run?.id, run?.askingPrice, savedListing?.status, savedListing?.listPrice]);
 
   // Auto-calculate SBA loan terms based on business vs real estate ratio
   useEffect(() => {
@@ -2196,6 +2196,8 @@ export default function RunDetail() {
   const confirmPin = isStandaloneReport ? undefined : (pin: string | null) => { if (id) updateManualProperty.mutate({ id, data: { confirmedPin: pin } }); };
   const isLoadingPinLookup = countyRecords.isLoadingPin;
   const pinLookupData = countyRecords.lookupData;
+  // A sale read from a listing site shows only when the county agrees or it was seen for sale first.
+  const listingSnapshot = listingAsShown(savedListing, pinLookupData?.saleHistory);
   const { data: propertyTaxData, isLoading: isLoadingPropertyTax } = countyRecords.propertyTax;
   const refreshPropertyTax = useRefreshPropertyTax();
   const retryCountyLookup = () => {
@@ -5417,7 +5419,7 @@ export default function RunDetail() {
                                {legacyListingFacts}
                              </div></>}
                             {(listingSnapshot.status === 'off_market') && listingSnapshot.whyHistorical && <div className="stale" data-testid="text-why-historical"><b>Why this reads as historical:</b> {listingSnapshot.whyHistorical}</div>}
-                            {(listingSnapshot.soldPrice != null && (listingSnapshot.status === 'off_market' || listingSnapshot.status === 'pending')) && <div className="stale"><b>Sold{listingSnapshot.soldDate ? ` ${listingSnapshot.soldDate}` : ''}:</b> ${listingSnapshot.soldPrice.toLocaleString()}</div>}
+                            {(listingSnapshot.soldPrice != null && (listingSnapshot.status === 'off_market' || listingSnapshot.status === 'pending')) && <div className="stale"><b>{market?.label.startsWith('Reported') ? 'Reported sold' : 'Sold'}{listingSnapshot.soldDate ? ` ${listingSnapshot.soldDate}` : ''}:</b> ${listingSnapshot.soldPrice.toLocaleString()}</div>}
                              <div className="kyp-note tight" data-testid="listing-seller-note"><b>This is the seller’s side.</b> Everything above is listing marketing, not official data. “Can’t check” means the public record does not expose that fact. A claim is marked <b>wrong</b> only where the public record is authoritative on that exact question.</div>
                              {listingSnapshot.daysOnMarket != null && <div className="kyp-method"><b>How we read days on market.</b> The 46-day median and 45-day convention are citywide, all-residential benchmarks. There is no public 2–4 / 5+ unit split, and Wicker Park runs 21–35 days while New Eastside runs 28–60, so this benchmark is context rather than a verdict.</div>}
                             <div className="kyp-src">Source: {sourceLabel}{listingSnapshot.sourceUrl ? ` · ${listingSnapshot.sourceUrl}` : ''}</div>

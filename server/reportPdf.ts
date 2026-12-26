@@ -56,7 +56,7 @@ import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfter
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
 import { incentiveContext, localApi } from './reportInputs';
-import { marketStatus } from '../shared/marketStatus';
+import { listingAsShown, marketStatus } from '../shared/marketStatus';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
 const __pdfDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -572,7 +572,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   </section>` });
 
   // --- Active listing (stored snapshot only — never a live paid fetch) ---
-  const L = d.listing;
+  const L = listingAsShown(d.listing, d.pinDetail?.saleHistory);
   if (L) {
     const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
       annualTaxes: d.tax?.totalAnnualTaxAmount || lastFullBill(d.tax)?.billed || null,

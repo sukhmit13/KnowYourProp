@@ -56,6 +56,8 @@ export interface ListingSnapshot {
   checkedAt: string;
   /** Set once a status-only check has run: when everything except status and price was read. */
   detailsCheckedAt?: string;
+  /** An earlier check saw this property for sale, so a later sale is its own. */
+  wasOnMarket?: boolean;
 }
 
 export function buildListingSnapshotPrompt(address: string): string {
@@ -130,7 +132,7 @@ Rules:
 - revenue, sde, and ebitda are separate annual business-listing fields, not aliases for grossAnnualIncome or statedNoi. Populate only when the listing explicitly states that annual metric; do not derive one from another. revenue must be a finite nonnegative number. SDE and EBITDA may be negative only when the listing explicitly states a loss; preserve that signed value.
 - Do NOT report "off_market"/delisted based on search-result snippets, cached previews, or aggregator pages — those are often stale. Only call a listing delisted/off-market if the CURRENT listing page itself (or the source site's own status banner on that page) confirms it. If you cannot open the listing page to confirm, and a recent listing exists, prefer "active" with a note in keyFacts that the status could not be re-verified.
 - Report only what listings actually say. Do NOT infer, estimate, or fill gaps — use null / empty arrays when the information is not shown.
-- Report "pending", or a sale (status "off_market" with soldDate), only when a page names this exact address and unit and states it. A neighbor's, another unit's or an estimated sale does not count. soldDate and soldPrice are the closed sale, never the date or price it went under contract. If one page says active and another says pending or sold, use the one with the newest date or highest MLS number.
+- Report "pending", or a sale (status "off_market" with soldDate), only when a page names this exact address and unit and states it. A neighbor's, another unit's or an estimated sale does not count. Pages about this address also show cards for nearby or similar homes with their own "SOLD", "Active" and price labels: check the address on the card, and take a sale only from this property's own status or sale history. soldDate and soldPrice are the closed sale, never the date or price it went under contract. If one page says active and another says pending or sold, use the one with the newest date or highest MLS number.
 - Always include sourceUrl when you found a listing.`;
 }
 
