@@ -112,3 +112,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - Nearby Development: one full-width card, then two, then four. Its permit counts and Corridor's use different areas and dates, so they look like they disagree.
 - Professional Record: the date range is smaller than the numbers beside it.
 - Neighborhood & People: rows of two and four in one section; the voting label is text at 24px beside a 36px number.
+
+## Feedback to design for
+- **User:** people who tried the site say it has too much data, is overwhelming and maybe too busy. The interface may need to be redone. Keep it easy, user-friendly and built around the person's workflow.
+- The order the user wants: address, a couple of questions, the one-page Insight Report, then the sections as evidence. See `insight-report-context.md` sections 11 and 13.

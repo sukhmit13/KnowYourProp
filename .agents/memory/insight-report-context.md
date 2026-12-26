@@ -140,3 +140,17 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - `server/lodes.ts` keeps every year from 2019 for each Cook County tract, with all twenty of the Census Bureau's industries. Each year counts people employed at the start of April, so 2019 is before the pandemic, 2020 is its first weeks, and 2020 and 2021 are the low years for the county. A trend that starts in 2021 overstates growth.
 - The counts are partly modeled for privacy. Small moves, and percentages on small counts, should not become findings.
 - For the Insight Report: which industries grew or left the tract since 2019, set beside transit ridership, permits and sales over the same years.
+
+## 11. The Insight Report comes first, the sections are the evidence
+- **User:** the sequence should be: put in the address, answer a couple of questions, and the Insight Report develops. From there the reader can look at the details. "There's the one-pager. That's the whole reason why we have this tool. Right away, you get to know what's what, and then you can dive deeper afterwards."
+- **User:** the sections are "really meant to just be supporting evidence". Today a reader goes through all of them and then has to create the Insight Report.
+- **User:** the funnel questions are complicated and need a different approach. Review them with the Insight Report, after the section reviews.
+- Not decided yet: which questions stay, and what shows while the sections are still loading.
+
+## 12. Condos (open question)
+- **User:** Development Potential may not be needed for a condo; someone buying a whole building is usually not looking up a unit.
+- Proposed, not approved: hide it for a condo unit unless the person says they plan an addition or to combine units.
+
+## 13. Feedback from people who tried the site
+- **User:** "a lot of feedback I've gotten so far is that the site has too much data. It's overwhelming for people to consume. Maybe it's a little too busy." Keep it "easy, user-friendly, and take into consideration one's workflow."
+- For the Insight Report: what a person sees first should depend on what they are trying to do. The evidence stays one step behind it and is not deleted.
