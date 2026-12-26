@@ -1,3 +1,4 @@
+import type { CommercialZoningNearby } from "@shared/zoningFilings";
 import type { UseScan } from "@shared/projectUses";
 
 interface Props {
@@ -6,11 +7,14 @@ interface Props {
   zoning?: string | null;
   prohibitedBy?: string;
   onChangeUse?: () => void;
+  /** Offered only where a rezoning or an existing business is realistic. */
   onRunAnyway?: () => void;
+  onSeeAttorneys?: () => void;
+  nearby?: CommercialZoningNearby | null;
 }
 
 /** What Project Use Analysis says when there is nothing to analyze. */
-export function ProjectUseStopped({ use, decision, zoning, prohibitedBy, onChangeUse, onRunAnyway }: Props) {
+export function ProjectUseStopped({ use, decision, zoning, prohibitedBy, onChangeUse, onRunAnyway, onSeeAttorneys, nearby }: Props) {
   if (decision !== "not_allowed") return (
     <p className="text-sm text-muted-foreground" data-testid="analysis-empty">
       {!use ? "Select a use to see project-specific analysis."
@@ -26,10 +30,11 @@ export function ProjectUseStopped({ use, decision, zoning, prohibitedBy, onChang
         {prohibitedBy ? <>The <b>{prohibitedBy}</b> prohibits this use on this lot.</> : <>It is not an allowed use in <b>{zoning}</b>. It would need a rezoning passed by City Council.</>}
         {" "}Nearby competitors were not looked up.
       </p>
-      {onRunAnyway && !prohibitedBy && <p className="vp mt-1 no-print">Is the business already here, or are you planning a rezoning? You can still run it.</p>}
+      {!prohibitedBy && !!nearby?.districts.length && <p className="vp mt-1" data-testid="commercial-zoning-nearby">Commercial zoning within {nearby.feet} feet: <b>{nearby.districts.join(", ")}</b> (City of Chicago zoning map).</p>}
       <div className="flex flex-wrap gap-2 mt-3 no-print">
-        {onChangeUse && <button type="button" className="cyp-upd" onClick={onChangeUse}>Change Use</button>}
-        {onRunAnyway && !prohibitedBy && <button type="button" className="cyp-upd quiet" onClick={onRunAnyway} data-testid="button-run-anyway">Run It Anyway</button>}
+        {onSeeAttorneys && !prohibitedBy && <button type="button" className="cyp-upd" onClick={onSeeAttorneys} data-testid="button-see-attorneys">See Zoning Attorneys</button>}
+        {onChangeUse && <button type="button" className="cyp-upd quiet" onClick={onChangeUse}>Change Use</button>}
+        {onRunAnyway && !prohibitedBy && <button type="button" className="cyp-upd quiet" onClick={onRunAnyway} data-testid="button-run-anyway">Look Up Competitors Anyway</button>}
       </div>
     </div>
   );

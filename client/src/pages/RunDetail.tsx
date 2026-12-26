@@ -16,6 +16,8 @@ import { propertyKind, type IncentiveContext } from "@shared/incentiveRules";
 import { neighborhoodName, possibleCoachHouse, propertyName } from "@shared/propertyName";
 import { RemovedSections } from "@/components/report/RemovedSections";
 import { readLayout } from "@shared/sectionLayout";
+import { isSettledHome, onCorridor, usesForHome } from "@shared/homeUse";
+import { isSiteOrder, SECTION_ORDERS_APPROVED, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
@@ -93,7 +95,7 @@ import { hasCommercialSpace, loopNetSaleCheck } from "@shared/commercialSpace";
 import { AlsoOnLoopNet, OwnLoopNet } from "@/components/report/OwnLoopNet";
 import { RentalMarketSection } from "@/components/report/RentalMarketSection";
 import { developmentPotential } from "@/lib/developmentPotential";
-import { useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
+import { useCommercialZoningNearby, useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
 import { CHICAGO_ZONING_DATA, heightText } from "@shared/zoningData";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1287,7 +1289,7 @@ export default function RunDetail() {
     localStorage.setItem(`kyp-acc-order-${id}`, JSON.stringify(accOrder));
     localStorage.setItem(`kyp-acc-order-incentives-transit-v1-${id}`, "1");
     localStorage.setItem(`kyp-acc-order-tax-historic-zoning-v2-${id}`, "1");
-    if (accOrder.indexOf("countyRecord") === 2 && accOrder.indexOf("historic") === 3) {
+    if (accOrder.indexOf("countyRecord") === 2 && accOrder.indexOf("historic") === 3 || isSiteOrder(accOrder, ACC_DEFAULT_ORDER)) {
       localStorage.setItem(`kyp-acc-order-county-historic-v1-${id}`, "1");
     }
   } catch {} }, [accOrder, id]);
@@ -1302,7 +1304,8 @@ export default function RunDetail() {
     });
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const accReset = useCallback(() => setAccOrder(ACC_DEFAULT_ORDER), []);
+  const startOrderRef = useRef<string[]>(ACC_DEFAULT_ORDER);
+  const accReset = useCallback(() => setAccOrder(startOrderRef.current), []);
 
   // Rows default closed, so any jump/deep-link to an anchor inside a row must
   // open (and un-hide) that row before scrolling. Generic: finds the enclosing
@@ -2776,6 +2779,29 @@ export default function RunDetail() {
   };
   const canCheckLoopNet = !!facts?.zipCode && !isLoadingZoning && countyClassKnown;
   const showCommercialSpace = canCheckLoopNet && hasCommercialSpace(spaceFacts);
+  // Someone with a home here has no use for competitors. A business already in place, or commercial zoning next door, is
+  // what makes a use that needs a rezoning worth sizing up. A failed check is unknown, so the lookup stays on offer.
+  const { data: nearbyCommercial, isError: nearbyCommercialFailed } = useCommercialZoningNearby(/^R[SMT]/i.test(facts?.zoning ?? "") || useScan === "not_allowed", run?.address, facts?.lat, facts?.lon);
+  const hasBusinessSpace = hasCommercialSpace({ ...spaceFacts, commercialUse: false });
+  const rezoningRealistic = (!!nearbyCommercial && onCorridor(nearbyCommercial)) || nearbyCommercialFailed || (countyClassKnown && hasBusinessSpace);
+  const settledHome = countyClassKnown && isSettledHome({ zoning: facts?.zoning, propertyClass: assessorClass, units: homes.count, isCondo: isCondoUnit,
+    hasBusinessSpace, nearby: nearbyCommercial });
+  const homeName = settledHome ? propertyName({ propertyClass: assessorClass, buildings: propertyTaxData?.buildings, isCondo: isCondoUnit, rearBuilding: rearBuildingData?.rear }) ?? "Home" : null;
+  // Nothing to compare for a home: the section comes back when a business use is chosen.
+  const analysisLeftOut = settledHome && (!selectedProjectType || useScan === "home");
+  // The starting order follows the reader's answers, else the county's class. A dragged order is left alone, and
+  // sections never move under someone who has already opened one because of a class that arrived late.
+  const starting = !SECTION_ORDERS_APPROVED ? null : startingOrder({ role: run?.lastRole, transactionType: run?.lastTransactionType,
+    propertyClass: countyClassKnown ? assessorClass : null, units: homes.count, isCondo: isCondoUnit });
+  const startingKey = starting ? `${starting.from}|${starting.order.join()}` : "";
+  startOrderRef.current = starting?.order ?? ACC_DEFAULT_ORDER;
+  useEffect(() => {
+    const known = layoutRef.current;
+    if (!starting || isStandaloneReport || !known || known.runId !== run?.id || known.applying || accHydratedIdRef.current !== id) return;
+    if (starting.from === "property" && Object.values(accOpenRef.current).some(Boolean)) return;
+    if (isSiteOrder(accOrder, ACC_DEFAULT_ORDER) && accOrder.join() !== starting.order.join()) setAccOrder(starting.order);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startingKey, accOrder, loadedRunId, id]);
   const saleCheck = canCheckLoopNet ? loopNetSaleCheck(spaceFacts) : "none";
   const { data: loopnetData, isLoading: isLoadingLoopnet } = useLoopNet(
     geocode.data?.lat,
@@ -3021,7 +3047,7 @@ export default function RunDetail() {
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsNearby: vacantBuildings.data },
     "Professional Record": { professionalRecord, dobEnrichment },
-    "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases },
+    "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
     "Transit access and ridership": { transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
@@ -3996,7 +4022,7 @@ export default function RunDetail() {
   const zoningTakeaway = isPlannedDevelopment
     ? `${facts?.zoning} — use permissions depend on the adopted Planned Development ordinance.`
     : !zoningPermission
-    ? `${facts?.zoning || 'Zoning'} — pick a use and it is tested against the district.`
+    ? settledHome ? `${homeName} in ${facts?.zoning}.` : `${facts?.zoning || 'Zoning'} — pick a use and it is tested against the district.`
     : zoningPermission === 'permitted'
       ? `A ${selectedProjectType} is allowed by right in ${facts?.zoning}.`
       : zoningPermission === 'special_use'
@@ -4172,8 +4198,8 @@ export default function RunDetail() {
     },
   };
   const sectionTitle = (rowId: string) => ACC_CUSTOM_META[rowId]?.title || accScanSections.find((s) => s.id === rowId)?.title || rowId;
-  const shownRows = accOrder.filter((row) => !accHidden[row]);
-  const removedRows = accOrder.filter((row) => accHidden[row]);
+  const shownRows = accOrder.filter((row) => !accHidden[row] && !(row === "analysis" && analysisLeftOut));
+  const removedRows = accOrder.filter((row) => accHidden[row] && !(row === "analysis" && analysisLeftOut));
   sectionTitleRef.current = sectionTitle;
   const accProps = (rowId: string) => {
     const scan = accScanSections.find((s) => s.id === rowId);
@@ -4219,7 +4245,7 @@ export default function RunDetail() {
       info: (scan?.info || custom?.info || []).join(" · "),
       open: accOpen[rowId] === true,
       onToggle: () => setAccOpen((m) => ({ ...m, [rowId]: !m[rowId] })),
-      off: !!accHidden[rowId],
+      off: !!accHidden[rowId] || (rowId === "analysis" && analysisLeftOut),
       onToggleOff: isStandaloneReport ? undefined : () => setAccHidden((m) => ({ ...m, [rowId]: true })),
       dragging: accDragId === rowId,
       over: accOverId === rowId,
@@ -4262,7 +4288,7 @@ export default function RunDetail() {
     { key: 'neighborhood', label: 'Neighborhood', title: 'City of Chicago neighborhood and community area maps',
       value: isLoadingFacts ? undefined : neighborhoodName(facts?.neighborhood, facts?.communityArea) ?? "Couldn't Check" },
     { key: 'zoning', label: 'Zoning', onOpen: () => goToSection('zoning'), value: isLoadingFacts ? undefined : facts?.zoning || "Couldn't Check" },
-    ...(selectedProjectType ? [{ key: 'use', label: 'Planned Use', value: selectedProjectType, onOpen: () => goToSection('analysis') }] : []),
+    ...(selectedProjectType ? [{ key: 'use', label: 'Planned Use', value: selectedProjectType, onOpen: () => goToSection(analysisLeftOut ? 'zoning' : 'analysis') }] : []),
     ...(headerTifCounts && headerTif ? [{ key: 'tif', label: 'TIF District', title: headerTif.name, onOpen: () => goToSection('incentives'),
       value: headerTif.expires ? `Ends ${new Date(headerTif.expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}` : headerTif.name ?? 'Yes' }] : []),
     ...(topListing.shown ? [{ key: 'listing', label: topListing.shown.checkedAt ? `Listing · Checked ${new Date(topListing.shown.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Listing',
@@ -4297,7 +4323,7 @@ export default function RunDetail() {
       />
 
       {sectionSearchOpen && <ReportSearch
-        sections={accOrder.filter((row) => !(isStandaloneReport && accHidden[row])).map((row) => ({ id: row, title: sectionTitle(row), removed: !!accHidden[row],
+        sections={accOrder.filter((row) => !(isStandaloneReport && accHidden[row]) && !(row === "analysis" && analysisLeftOut)).map((row) => ({ id: row, title: sectionTitle(row), removed: !!accHidden[row],
           words: [ACC_CUSTOM_META[row]?.summary ?? accScanSections.find((s) => s.id === row)?.summary, ...(ACC_CUSTOM_META[row]?.info ?? accScanSections.find((s) => s.id === row)?.info ?? [])].join(' ') }))}
         loading={shownRows.filter((row) => checkingHeaders[row]).map(sectionTitle)}
         onOpenSection={openSectionRow}
@@ -4570,7 +4596,7 @@ export default function RunDetail() {
           />}
           {isReportUnlocked && run?.id && (() => {
             const useType = selectedProjectType || (run as any)?.lastProjectType || null;
-            const s1 = !!useType;
+            const s1 = !!useType || settledHome;
             const s2 = !!((run as any)?.lastFreeformDescription || (run as any)?.lastRole || (run as any)?.lastTransactionType);
             const s3 = !!(valuationPurchasePrice || sbaBusinessPrice || sbaRealEstatePrice || (run?.reportContext as any)?.valuation?.purchasePrice);
             const done = [s1, s2, s3].filter(Boolean).length;
@@ -4588,7 +4614,7 @@ export default function RunDetail() {
                   <div className="mid">
                     <div className="st">Step One · Your intended use</div>
                     {s1 ? (
-                      <div className="ln">{String(useType)}{effectiveCompatibility?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}</div>
+                      <div className="ln">{useType ? String(useType) : <>{homeName} <span className="em">· from the county record</span></>}{useType && effectiveCompatibility?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}</div>
                     ) : (<>
                       <div className="ln">What do you plan to do with this property?</div>
                       <div className="pay">See if your use is allowed here, and which incentives you qualify for.</div>
@@ -4706,17 +4732,17 @@ export default function RunDetail() {
                               {confirmedFreeform && <span> — "{confirmedFreeform}"</span>}
                             </span>
                           ) : (
-                            <span>Pick your intended use to test it against this district.</span>
+                            <span>{settledHome ? <>Current use: <b>{homeName}</b>, from the county record</> : "Pick your intended use to test it against this district."}</span>
                           )}
                         </div>
                         <button
                           type="button"
-                          className={`cyp-upd${selectedProjectType ? " quiet" : ""}`}
+                          className={`cyp-upd${selectedProjectType || settledHome ? " quiet" : ""}`}
                           onClick={() => setCypModalOpen(true)}
                           disabled={isProjectTypeLocked}
                           data-testid="button-open-project-type"
                         >
-                          {selectedProjectType ? "Edit Project Use" : "Choose Project Use"}
+                          {selectedProjectType ? "Edit Project Use" : settledHome ? "Change Use" : "Choose Project Use"}
                         </button>
                       </div>
 
@@ -4789,7 +4815,7 @@ export default function RunDetail() {
                             <div className="cyp-fldl">Intended use</div>
                             <div className="flex items-center gap-1">
                               <ProjectTypeCombobox
-                                uses={businessUsesData.uses}
+                                uses={settledHome && facts?.zoning ? usesForHome(businessUsesData.uses, (use) => use !== selectedProjectType && checkZoningCompatibility(use, facts.zoning!)?.permission === "not_allowed") : businessUsesData.uses}
                                 categories={businessUsesData.categories}
                                 value={selectedProjectType}
                                 onValueChange={handleProjectTypeChange}
@@ -4813,6 +4839,9 @@ export default function RunDetail() {
                             <div className="kyp-verdict no" role="status" data-testid="text-use-not-allowed">
                               <span className="vk">Not allowed</span>
                               <p className="vp"><b>{selectedProjectType}</b> is not allowed {effectiveCompatibility?.prohibitedBy ? `on this lot by the ${effectiveCompatibility.prohibitedBy}` : `in ${facts?.zoning}. It would need a rezoning passed by City Council`}. Competitors will not be looked up.</p>
+                              {!effectiveCompatibility?.prohibitedBy && facts?.ward && (
+                                <button type="button" className="cyp-upd mt-3" data-testid="button-modal-attorneys" onClick={() => { setCypModalOpen(false); revealAnchor("print-section-zba"); }}>See Zoning Attorneys</button>
+                              )}
                             </div>
                           )}
                           {useScan !== "not_allowed" && useScan !== "home" && <div>
@@ -6061,7 +6090,9 @@ export default function RunDetail() {
           ) : (
             <ProjectUseStopped use={selectedProjectType} decision={useScan} zoning={facts?.zoning} prohibitedBy={effectiveCompatibility?.prohibitedBy}
               onChangeUse={isProjectTypeLocked || isStandaloneReport ? undefined : () => setCypModalOpen(true)}
-              onRunAnyway={isStandaloneReport ? undefined : () => { setScanAnywayFor(`${id}|${selectedProjectType}`); setPlacesConfirmed(true); }} />
+              nearby={nearbyCommercial}
+              onSeeAttorneys={facts?.ward ? () => revealAnchor("print-section-zba") : undefined}
+              onRunAnyway={isStandaloneReport || !rezoningRealistic ? undefined : () => { setScanAnywayFor(`${id}|${selectedProjectType}`); setPlacesConfirmed(true); }} />
           )}
           </AccordionSection>
 

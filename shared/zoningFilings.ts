@@ -17,6 +17,8 @@ export interface WardFilings {
   /** Citywide lists, added when the ward has too few cases to be useful. */
   city?: { zba?: Filer[]; rezonings?: Filer[] };
 }
+/** Business, commercial and downtown districts close to a lot. */
+export interface CommercialZoningNearby { feet: number; districts: string[]; mainStreet?: string | null }
 export interface SimilarCases {
   total: number; granted: number; since: number;
   nearest: { record: string; address: string; description: string; outcome: string; year: number; miles: number }[];

@@ -27,6 +27,7 @@ import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildc
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
+import { getCommercialZoningNear } from "./commercialZoningNearby";
 import { sectionLayoutSchema } from "@shared/sectionLayout";
 import { buyerKeyFor, publicRunView, readReportKey, sharedKeyFor } from "./shareLinks";
 import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
@@ -6686,6 +6687,17 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('[zoning-cases] ward:', err);
       res.status(500).json({ message: 'Ward zoning records are not available right now' });
+    }
+  });
+  app.get('/api/commercial-zoning-nearby', async (req, res) => {
+    const [lat, lon] = [Number(req.query.lat || NaN), Number(req.query.lon || NaN)];
+    const address = String(req.query.address || '');
+    if (!address || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'address, lat and lon are required' });
+    try {
+      res.json(await getCommercialZoningNear(lat, lon, address));
+    } catch (err) {
+      console.error('[commercial-zoning-nearby]', (err as Error).message);
+      res.status(503).json({ message: 'The City zoning map is not available right now' });
     }
   });
   app.get('/api/zoning-cases/similar', async (req, res) => {

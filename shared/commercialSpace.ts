@@ -2,7 +2,7 @@ import { classCode, classMeaning, isVacantClass } from "./assessorClasses";
 import { countyUnits } from "./propertyUnits";
 
 /** true: commercial space. false: homes only. null: the class does not say, as for vacant or tax-exempt land. */
-function classHasSpace(value: unknown): boolean | null {
+export function classHasSpace(value: unknown): boolean | null {
   const cls = classCode(value), words = classMeaning(cls) ?? "";
   if (!cls || cls === "EX" || cls === "RR" || isVacantClass(cls)) return null;
   if (/^2/.test(cls)) return cls === "212" || cls === "236"; // 236: a home on a parcel used mainly for business

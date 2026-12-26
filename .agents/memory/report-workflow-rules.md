@@ -1,0 +1,32 @@
+---
+name: Report workflow rules
+description: The shared rules every section of the report follows, from checking zoning first to when zoning attorneys show. Says which are built and which wait for the owner's approval.
+---
+
+**User (December 26, 2026):** "Help me come up with the rule that's complete and holistic." "They're all kind of like workflow rules that we need to establish."
+
+1. **Zoning first.** Nothing about a use is looked up until zoning has answered. BUILT (`useScanDecision`).
+2. **Not allowed stops.** Say so in red and send people to the zoning attorneys. The competitor search is offered only on a commercial corridor (a main street address with commercial zoning within 100 feet; `/api/commercial-zoning-nearby`, City zoning map and street file), with business space on record, or a failed check. BUILT.
+3. **Do not ask what the record answers.** A home on an R lot, with no business space on record and not on a commercial corridor, is not asked for a use. Project Use Analysis is left out, and Change Use offers only uses the district does not rule out. BUILT (`shared/homeUse.ts`).
+   100 feet alone was too loose: 2747 N St Louis and 522 N Claremont are both side-street homes within 100 feet of commercial zoning.
+4. **Attorneys show when something triggers a zoning review,** not only when the use is not allowed. NOT BUILT, see below.
+5. **Section order follows who is reading.** Draft in `shared/sectionOrders.ts`, switched off by `SECTION_ORDERS_APPROVED`. The user may "push back on a couple of the reordering numbers". A dragged order always wins.
+6. **Unknown is never no.** A failed check never hides a section, stops a search or calls something allowed.
+
+## The zoning review rule (proposed, not approved)
+**User:** "If you add an addition, it's not a change of use, but you still might need a zoning attorney to go above and beyond the square footage allowed." "it kicks in not just with the zoning use, but also with the setback or the addition (or whatever other information we have that we know would trigger some type of zoning review)."
+
+Compare what is there, or what someone plans, with what the lot allows by right. Each check answers fits, needs review (reason and route), or can't tell. A building already over a limit is noted as existing, not as a problem, unless a change is planned.
+
+- Checks: use, floor area, number of homes, height, parking, setbacks and yards, special layers (planned development, landmark, special district, pedestrian street).
+- Needs new questions: what is planned (addition size, added homes, added height, work closer to a lot line). The report has none of these today.
+- Routes: rezoning attorneys for a use or a size beyond what exceptions cover; Zoning Board attorneys for special uses and variations; the Zoning Administrator for small adjustments.
+- Zoning Board cases since 2021 in our copy: 2,884. By description: setback 847, parking 197, open space 196, floor area 109, lot area 94, height 58. One case can count in more than one group.
+- NOT CONFIRMED: the size limits that separate an adjustment, a variation and a rezoning (17-13-1003 and 17-13-1101). Web search summaries disagreed or gave none, and the code site refuses this machine. Until read in the code, say "needs a zoning review" and do not name one route for floor area.
+
+## Later idea: what got approved near you
+**User:** "a dataset of the types of variances or upzoning that's likely to be accepted based off of the zoning board cases and their results". Then: "We should just go by either near you or in your ward".
+
+- Nearest cases first, then the ward. Never citywide. Always show the count.
+- No "likely to be accepted" score: since 2021, 798 of 847 setback cases were granted and 19 denied; of rezonings 2,071 passed, 3 failed, 1 was withdrawn and 272 are pending. Cases dropped before filing leave no record.
+- The Zoning Board file gives almost no amounts: 3 of 1,010 setback, floor area and height cases since 2021 mention any number. Rezonings give the from and to district (RS-3 to RT-4 is the most common, 97), so the size of the ask can be worked out there.

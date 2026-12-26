@@ -28,6 +28,7 @@ const SECTIONS: Record<string, string> = {
   "/api/zoning": "Zoning rules",
   "/api/zoning/check-compatibility": "Zoning compatibility with the selected use",
   "/api/zba-approvals": "Zoning Board approvals",
+  "/api/commercial-zoning-nearby": "Commercial zoning next to the lot",
   "/api/zoning-cases/ward": "Who has filed zoning cases in the ward",
   "/api/zoning-cases/similar": "Zoning Board decisions on the same kind of use",
   "/api/landmark-status": "Landmark and historic status",

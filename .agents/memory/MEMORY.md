@@ -82,3 +82,4 @@
 - [Childcare supply and the desert line](childcare-supply.md) — slots from the State license list, children from the Census; family homes never named; more than 3 children per slot is the only published cut-off.
 - [Listing sale claims](listing-sale-claims.md) — a listing site's "sold" needs a county deed or an earlier for-sale check before any report repeats it
 - [Nearby activity merge](nearby-activity-merge.md) — section directions for construction, new businesses, nearby places and news; what publishers allow; news search test built, results pending
+- [Report workflow rules](report-workflow-rules.md) — zoning first, what stops, when to ask, when attorneys show; which are built.

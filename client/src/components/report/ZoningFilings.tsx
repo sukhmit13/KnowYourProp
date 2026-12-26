@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Filer, SimilarCases, WardFilings } from "@shared/zoningFilings";
+import type { CommercialZoningNearby, Filer, SimilarCases, WardFilings } from "@shared/zoningFilings";
 import { KypSubhead } from "./AccordionSection";
 
 const get = async <T,>(url: string): Promise<T> => {
@@ -14,6 +14,13 @@ export function useWardFilings(ward: number | null | undefined) {
   return useQuery<WardFilings>({
     queryKey: ["/api/zoning-cases/ward", ward], enabled: !!ward, staleTime: HOUR, refetchOnWindowFocus: false,
     queryFn: () => get(`/api/zoning-cases/ward?ward=${ward}`),
+  });
+}
+/** Asked only when a use is not allowed: commercial zoning next door is what makes a rezoning realistic. */
+export function useCommercialZoningNearby(enabled: boolean, address?: string | null, lat?: number | null, lon?: number | null) {
+  return useQuery<CommercialZoningNearby>({
+    queryKey: ["/api/commercial-zoning-nearby", address, lat, lon], enabled: enabled && !!address && lat != null && lon != null, staleTime: HOUR, refetchOnWindowFocus: false,
+    queryFn: () => get(`/api/commercial-zoning-nearby?${new URLSearchParams({ address: address!, lat: String(lat), lon: String(lon) })}`),
   });
 }
 export function useSimilarCases(use: string | null | undefined, lat?: number | null, lon?: number | null) {
