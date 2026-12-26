@@ -2288,15 +2288,6 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
 .asmb-opt .bd b{color:#141414;font-weight:600}
 
 /* Step 23 — dense evidence layout: parcel anchors, schools and culture. */
-.step23-proximity .dir-facts.pgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:4px}
-.step23-proximity .dir-fact{min-width:0;padding:13px 15px;border:1px solid var(--kyp-line);border-radius:11px;background:var(--kyp-card)}
-.step23-proximity .dir-fact-top{margin-bottom:6px}
-.step23-proximity .dir-fact-icon{display:none}
-.step23-proximity .dir-fact-label{font-size:8.5px;line-height:1.2;letter-spacing:.06em;color:var(--kyp-muted)}
-.step23-proximity .dir-fact-value,.step23-proximity .dir-fact-qualifier{margin-left:0}
-.step23-proximity .dir-fact-value{font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
-.step23-proximity .dir-fact-qualifier{font-size:11.5px;line-height:1.35;margin-top:3px;overflow-wrap:anywhere}
-.step23-proximity .kyp-src{margin-top:12px}
 
 .schbox .subwrap:first-of-type{margin-top:20px}
 .schbox .kyp-blocks.hero{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
@@ -2352,12 +2343,10 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
   .ecbox .more{display:none}
 }
 @media(max-width:680px){
-  .step23-proximity .dir-facts.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .schbox .kyp-blocks.hero,.ecbox .kyp-blocks.hero.three{grid-template-columns:1fr}
   .schbox .step23-childcare-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .schbox .step23-list-row .step23-meta,.ecbox .row .meta,.ecbox .row .addr{flex-basis:100%}
 }
 @media(max-width:380px){
-  .step23-proximity .dir-facts.pgrid{grid-template-columns:1fr}
   .schbox .step23-list-row,.ecbox .row{column-gap:5px}
 }

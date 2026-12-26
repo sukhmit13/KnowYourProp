@@ -91,7 +91,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - **Units** are written several ways: "734sf", "/mo", "1 MI", "WITHIN 1 MILE".
 
 **By section**
-- Business License History, Zoning History, Parcel & Building, Proximity, Valuation: no summary cards.
+- Business License History, Zoning History, Parcel & Building, Valuation: no summary cards.
 - Zoning: "Rezoning" is red, though it is a step to take and not a failure.
 - Project Use Analysis: 42px cards with no third line.
 - Incentives: two cards carry a chip, one does not. "Not applicable" is slate here.
@@ -154,3 +154,9 @@ The owner wants one consistent card system. They named this as a problem across 
 - Year tables scroll sideways on a phone with nothing to say so.
 - Filter buttons here, a segmented switch above them: two styles of control in one section.
 - Several tables in one section; the design pass could fold the types and neighborhood tables behind one area switch.
+
+## What's Nearby
+- Same squeezed one-liner on phones; the address is larger than the name, as in every business list.
+- Cards in the first and third parts, a table in the second; the yearly table scrolls sideways on a phone with nothing to say so.
+- No summary cards, and the badge shows only the park distance.
+- The source text at the end is long: five paragraphs.

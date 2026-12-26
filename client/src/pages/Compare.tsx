@@ -16,7 +16,7 @@ import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
 import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
-import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
+import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildings, useNeighborhoodNews, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { hasUsePanel, useCategory, type UsePanel } from "@shared/projectUses";
 import { busRouteNumber } from "@shared/transit";
 import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
 import { openingCounts } from "@shared/newBusinesses";
+import { expresswayName, milesText, PLACE_LABEL } from "@shared/whatsNearby";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -135,20 +136,20 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'aduEligibility', label: 'ADU Eligibility', isDefault: false, alwaysAvailable: true, group: 'Location Based Incentives' },
   { id: 'buildingInfo', label: 'Dept. of Buildings Info', isDefault: true, alwaysAvailable: true, group: 'Property Details' },
   { id: 'permitHistory', label: 'Permits & Violations', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
-  { id: 'newConstruction', label: 'New Construction Activity', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
+  { id: 'newConstruction', label: 'New Construction Activity', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
   { id: 'landmarkStatus', label: 'Historic Landmark Status', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
   { id: 'parcelInfo', label: 'Parcel Information', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
   { id: 'saleHistory', label: 'Sale History', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
   { id: 'propertyTax', label: 'Property Tax Information', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
   { id: 'assessedValue', label: 'Property Tax', isDefault: true, alwaysAvailable: true, group: 'Property Details' },
   { id: 'appealHistory', label: 'Appeal History', isDefault: false, alwaysAvailable: true, group: 'Property Details' },
-  { id: 'crimeStats', label: 'Area Crime Statistics', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'proximityInfo', label: 'Proximity Information', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'michelinRestaurants', label: 'Entertainment & Culture', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'murals', label: 'Murals', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'designatedLandmarks', label: 'Designated Landmarks', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'vacantBuildings', label: 'Vacant & Abandoned Buildings', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
-  { id: 'nearbySchools', label: 'Nearby CPS Schools', isDefault: false, alwaysAvailable: true, group: 'Property Proximity Details' },
+  { id: 'crimeStats', label: 'Area Crime Statistics', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'proximityInfo', label: 'Closest Places & Surroundings', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'michelinRestaurants', label: 'Entertainment & Culture', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'murals', label: 'Murals', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'designatedLandmarks', label: 'Designated Landmarks', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'vacantBuildings', label: 'Vacant & Abandoned Buildings', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
+  { id: 'nearbySchools', label: 'Nearby CPS Schools', isDefault: false, alwaysAvailable: true, group: "What's Nearby" },
   { id: 'transit', label: 'Transit Access', isDefault: true, alwaysAvailable: true, group: 'Transit & Location' },
   { id: 'ctaRidership', label: 'CTA L Ridership', isDefault: false, alwaysAvailable: true, group: 'Transit & Location' },
   { id: 'ctaBusRidership', label: 'CTA Bus Ridership', isDefault: false, alwaysAvailable: true, group: 'Transit & Location' },
@@ -340,9 +341,11 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('demographicTrends') ? facts?.zipCode : undefined
   );
 
-  const { data: proximityResponse, isLoading: isLoadingProximity } = useProximityData(
+  const surroundings = useSurroundings(
     visibleSections.has('proximityInfo') ? pin : undefined
   );
+  const showsPlaces = visibleSections.has('proximityInfo');
+  const placesNearby = usePlacesNearby(showsPlaces ? facts?.lat : undefined, showsPlaces ? facts?.lon : undefined);
 
   const { data: michelinData, isLoading: isLoadingMichelin } = useMichelinNearby(
     visibleSections.has('michelinRestaurants') ? facts?.lat : undefined,
@@ -358,7 +361,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('fairMarketRent') ? facts?.zipCode : undefined
   );
 
-  const { data: vacantBuildingsData, isLoading: isLoadingVacantBuildings } = useVacantBuildingsNearby(
+  const { data: vacantBuildingsData, isLoading: isLoadingVacantBuildings } = useVacantBuildings(
     visibleSections.has('vacantBuildings') ? facts?.lat : undefined,
     visibleSections.has('vacantBuildings') ? facts?.lon : undefined
   );
@@ -1843,32 +1846,14 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <Navigation className="w-3 h-3" />
                   Proximity Information
                 </h4>
-                {isLoadingProximity ? <Skeleton className="h-10 w-full" /> : (() => {
-                  const pData = (proximityResponse as any)?.found ? (proximityResponse as any).data : null;
-                  if (!pData) return <p className="text-xs text-muted-foreground">No proximity data</p>;
-                  return (
-                    <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                      {pData.park && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">{pData.park.name}</span><span className="font-medium shrink-0">{(pData.park.distanceFt / 5280).toFixed(2)} mi</span></div>
-                      )}
-                      {pData.schools && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground">Schools (0.5 mi)</span><span className="font-medium shrink-0">{pData.schools.countInHalfMile}</span></div>
-                      )}
-                      {pData.hospital && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">{pData.hospital.name}</span><span className="font-medium shrink-0">{(pData.hospital.distanceFt / 5280).toFixed(2)} mi</span></div>
-                      )}
-                      {pData.highway && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">{pData.highway.name}</span><span className="font-medium shrink-0">{(pData.highway.distanceFt / 5280).toFixed(2)} mi</span></div>
-                      )}
-                      {pData.foreclosures && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground">Foreclosures (0.5 mi, 5yr)</span><span className={`font-medium shrink-0 ${pData.foreclosures.countInHalfMilePast5Years > 20 ? 'text-muted-foreground' : pData.foreclosures.countInHalfMilePast5Years > 5 ? 'text-muted-foreground' : ''}`}>{pData.foreclosures.countInHalfMilePast5Years}</span></div>
-                      )}
-                      {pData.lakeMichigan && (
-                        <div className="flex justify-between gap-1"><span className="text-muted-foreground">Lake Michigan</span><span className="font-medium shrink-0">{(pData.lakeMichigan.distanceFt / 5280).toFixed(2)} mi</span></div>
-                      )}
-                    </div>
-                  );
-                })()}
+                {placesNearby.isLoading || surroundings.isLoading ? <Skeleton className="h-10 w-full" /> : !placesNearby.data && !surroundings.data ? <p className="text-xs text-muted-foreground">Could not be checked</p> : (
+                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
+                    {(placesNearby.data?.places ?? []).map((p) => <div key={p.kind} className="flex justify-between gap-1"><span className="text-muted-foreground truncate" title={PLACE_LABEL[p.kind]}>{p.name}</span><span className="font-medium shrink-0">{p.miles === 0 ? "Here" : milesText(p.miles)}</span></div>)}
+                    {surroundings.data?.highway && <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">{expresswayName(surroundings.data.highway.name)}</span><span className="font-medium shrink-0">{milesText(surroundings.data.highway.distanceFt / 5280)}</span></div>}
+                    {surroundings.data?.lakeMichigan && <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">Lake Michigan</span><span className="font-medium shrink-0">{milesText(surroundings.data.lakeMichigan.distanceFt / 5280)}</span></div>}
+                    {surroundings.data?.foreclosures && <div className="flex justify-between gap-1"><span className="text-muted-foreground truncate">Foreclosures (½ mi, 5 years)</span><span className="font-medium shrink-0">{surroundings.data.foreclosures.count}</span></div>}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1956,20 +1941,16 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 {isLoadingVacantBuildings ? <Skeleton className="h-10 w-full" /> : vacantBuildingsData ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Violations:</span>
-                      <span className="font-medium">{(vacantBuildingsData as any).totalViolations || 0}</span>
+                      <span className="text-muted-foreground">Reported or cited lately (½ mi):</span>
+                      <span className="font-medium">{vacantBuildingsData.current.length}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Addresses (¼ mi):</span>
-                      <span className="font-medium">{(vacantBuildingsData as any).uniqueAddressesQuarterMile || 0}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Addresses (½ mi):</span>
-                      <span className="font-medium">{(vacantBuildingsData as any).uniqueAddressesHalfMile || 0}</span>
+                      <span className="text-muted-foreground">Addresses reported in {vacantBuildingsData.years[0].year}:</span>
+                      <span className="font-medium">{vacantBuildingsData.years[0].addresses}</span>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No vacant building data</p>
+                  <p className="text-xs text-muted-foreground">Could not be checked</p>
                 )}
               </div>
             )}

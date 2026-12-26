@@ -1,3 +1,4 @@
+import type { ParcelSurroundings } from '../shared/whatsNearby';
 import { mergeExemptions } from '@shared/exemptions';
 import { billedExemptions } from './taxBillHistory';
 import { ASSESSOR_APPEALS_SINCE, readAssessorAppeals, type AssessorAppeal } from '@shared/assessorAppeals';
@@ -805,181 +806,30 @@ async function findParcelNow(
   return { pin: null, source: 'none', confidence: 'none', error: NO_PARCEL, noParcel };
 }
 
-export interface ProximityData {
-  dataYear: string;
-  numPinsInHalfMile: number;
-  foreclosures: {
-    countInHalfMilePast5Years: number;
-    per1000Pins: number;
-    dataYear: string;
+/** Null when the County has no record of the parcel. Throws when the County does not answer, so the two never look alike. */
+export async function fetchSurroundings(pin14: string): Promise<ParcelSurroundings | null> {
+  const pin10 = pin14.replace(/\D/g, '').substring(0, 10);
+  const response = await askCounty(`${PROXIMITY_API_BASE}?pin10=${pin10}&$order=year DESC&$limit=1`);
+  if (!response.ok) throw new Error('The County did not answer about the surroundings');
+  const [row] = await response.json();
+  if (!row) return null;
+  const feet = (value: unknown) => { const n = parseFloat(String(value)); return Number.isFinite(n) ? n : null; };
+  /** One item, with its distance and the year the County last updated it. */
+  const item = (key: string) => {
+    const distanceFt = feet(row[`${key}_dist_ft`]);
+    return distanceFt === null ? null : { distanceFt, dataYear: String(row[`${key}_data_year`] ?? row.year ?? '') };
   };
-  schools: {
-    countInHalfMile: number;
-    dataYear: string;
+  const named = (key: string) => { const found = item(key), name = row[`${key}_name`]; return found && name ? { name: String(name), ...found } : null; };
+  const highway = named('nearest_road_highway'), trail = item('nearest_bike_trail'), lot = item('nearest_vacant_land');
+  const foreclosures = feet(row.num_foreclosure_in_half_mile_past_5_years);
+  return {
+    dataYear: String(row.year ?? ''),
+    railroad: named('nearest_railroad'), stadium: named('nearest_stadium'),
+    highway: highway && { ...highway, dailyTraffic: feet(row.nearest_road_highway_daily_traffic) ?? 0 },
+    lakeMichigan: item('lake_michigan'),
+    bikeTrail: trail && { names: [row.nearest_bike_trail_id, row.nearest_bike_trail_name].filter(Boolean).map(String), ...trail },
+    vacantLand: lot && row.nearest_vacant_land_pin10 ? { nearestPin: String(row.nearest_vacant_land_pin10), ...lot } : null,
+    foreclosures: foreclosures === null ? null : { count: foreclosures, per1000Pins: feet(row.num_foreclosure_per_1000_pin_past_5_years), dataYear: String(row.num_foreclosure_data_year ?? row.year ?? '') },
+    airportNoise: feet(row.airport_dnl_total),
   };
-  park: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  hospital: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  university: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  stadium: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  highway: {
-    name: string;
-    distanceFt: number;
-    dailyTraffic: number;
-    dataYear: string;
-  } | null;
-  vacantLand: {
-    distanceFt: number;
-    nearestPin: string;
-    dataYear: string;
-  } | null;
-  ctaStop: {
-    name: string;
-    distanceFt: number;
-    routeName: string;
-    dataYear: string;
-  } | null;
-  metraStop: {
-    name: string;
-    distanceFt: number;
-    routeName: string;
-    dataYear: string;
-  } | null;
-  bikeTrail: {
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  water: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  lakeMichigan: {
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  airportNoise: number | null;
-  busStops: {
-    countInHalfMile: number;
-    dataYear: string;
-  };
-}
-
-export async function fetchProximityData(pin14: string): Promise<ProximityData | null> {
-  try {
-    const pin10 = pin14.replace(/-/g, '').substring(0, 10);
-    
-    console.log(`[PROXIMITY API] Querying for PIN10: ${pin10}`);
-    
-    const url = `${PROXIMITY_API_BASE}?pin10=${pin10}&$order=year DESC&$limit=5`;
-    const response = await askCounty(url);
-    
-    if (!response.ok) {
-      console.error(`[PROXIMITY API] Error: ${response.status}`);
-      return null;
-    }
-    
-    const data = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      console.log(`[PROXIMITY API] No data found for PIN10: ${pin10}`);
-      return null;
-    }
-    
-    const row = data[0];
-    console.log(`[PROXIMITY API] Found data for year: ${row.year}, total rows: ${data.length}`);
-    
-    return {
-      dataYear: row.year || '',
-      numPinsInHalfMile: parseInt(row.num_pin_in_half_mile) || 0,
-      foreclosures: {
-        countInHalfMilePast5Years: parseInt(row.num_foreclosure_in_half_mile_past_5_years) || 0,
-        per1000Pins: parseFloat(row.num_foreclosure_per_1000_pin_past_5_years) || 0,
-        dataYear: row.num_foreclosure_data_year || row.year || '',
-      },
-      schools: {
-        countInHalfMile: parseInt(row.num_school_in_half_mile) || 0,
-        dataYear: row.num_school_data_year || row.year || '',
-      },
-      park: row.nearest_park_name ? {
-        name: row.nearest_park_name,
-        distanceFt: parseFloat(row.nearest_park_dist_ft) || 0,
-        dataYear: row.nearest_park_data_year || row.year || '',
-      } : null,
-      hospital: row.nearest_hospital_name ? {
-        name: row.nearest_hospital_name,
-        distanceFt: parseFloat(row.nearest_hospital_dist_ft) || 0,
-        dataYear: row.nearest_hospital_data_year || row.year || '',
-      } : null,
-      university: row.nearest_university_name ? {
-        name: row.nearest_university_name,
-        distanceFt: parseFloat(row.nearest_university_dist_ft) || 0,
-        dataYear: row.nearest_university_data_year || row.year || '',
-      } : null,
-      stadium: row.nearest_stadium_name ? {
-        name: row.nearest_stadium_name,
-        distanceFt: parseFloat(row.nearest_stadium_dist_ft) || 0,
-        dataYear: row.nearest_stadium_data_year || row.year || '',
-      } : null,
-      highway: row.nearest_road_highway_name ? {
-        name: row.nearest_road_highway_name,
-        distanceFt: parseFloat(row.nearest_road_highway_dist_ft) || 0,
-        dailyTraffic: parseFloat(row.nearest_road_highway_daily_traffic) || 0,
-        dataYear: row.nearest_road_highway_data_year || row.year || '',
-      } : null,
-      vacantLand: row.nearest_vacant_land_pin10 ? {
-        distanceFt: parseFloat(row.nearest_vacant_land_dist_ft) || 0,
-        nearestPin: row.nearest_vacant_land_pin10,
-        dataYear: row.nearest_vacant_land_data_year || row.year || '',
-      } : null,
-      ctaStop: row.nearest_cta_stop_name ? {
-        name: row.nearest_cta_stop_name,
-        distanceFt: parseFloat(row.nearest_cta_stop_dist_ft) || 0,
-        routeName: row.nearest_cta_route_name || '',
-        dataYear: row.nearest_cta_stop_data_year || row.year || '',
-      } : null,
-      metraStop: row.nearest_metra_stop_name ? {
-        name: row.nearest_metra_stop_name,
-        distanceFt: parseFloat(row.nearest_metra_stop_dist_ft) || 0,
-        routeName: row.nearest_metra_route_name || '',
-        dataYear: row.nearest_metra_stop_data_year || row.year || '',
-      } : null,
-      bikeTrail: row.nearest_bike_trail_dist_ft ? {
-        distanceFt: parseFloat(row.nearest_bike_trail_dist_ft) || 0,
-        dataYear: row.nearest_bike_trail_data_year || row.year || '',
-      } : null,
-      water: row.nearest_water_name ? {
-        name: row.nearest_water_name,
-        distanceFt: parseFloat(row.nearest_water_dist_ft) || 0,
-        dataYear: row.nearest_water_data_year || row.year || '',
-      } : null,
-      lakeMichigan: row.lake_michigan_dist_ft ? {
-        distanceFt: parseFloat(row.lake_michigan_dist_ft) || 0,
-        dataYear: row.lake_michigan_data_year || row.year || '',
-      } : null,
-      airportNoise: row.airport_dnl_total ? parseFloat(row.airport_dnl_total) : null,
-      busStops: {
-        countInHalfMile: parseInt(row.num_bus_stop_in_half_mile) || 0,
-        dataYear: row.num_bus_stop_data_year || row.year || '',
-      },
-    };
-  } catch (error) {
-    console.error('[PROXIMITY API] Error:', error);
-    return null;
-  }
 }

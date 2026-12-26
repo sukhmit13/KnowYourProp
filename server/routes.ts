@@ -44,7 +44,7 @@ import {
 } from "./westTownTaxPilot";
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { NEIGHBORHOOD_NEWS_DAYS, hasCurrentNeighborhoodWindow } from "@shared/newsWindows";
-import { findPin, resolvePinFromAddress, fetchProximityData } from "./pinResolver";
+import { findPin, resolvePinFromAddress, fetchSurroundings } from "./pinResolver";
 import { getBuildingRecords, openReportAhead, startAhead } from "./startAhead";
 import { chicagoPin } from "./pinSearch";
 import { asPin } from "@shared/parcelSuggestion";
@@ -5528,33 +5528,37 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // === PROXIMITY DATA ===
-
-  app.post('/api/proximity', async (req, res) => {
+  // === WHAT'S NEARBY ===
+  app.post('/api/surroundings', async (req, res) => {
+    const pin = String(req.body?.pin ?? '').replace(/\D/g, '');
+    if (pin.length < 10) return res.status(400).json({ message: 'PIN is required' });
     try {
-      const { pin } = req.body;
-      
-      if (!pin || typeof pin !== 'string') {
-        return res.status(400).json({ 
-          error: 'PIN is required'
-        });
-      }
-
-      const proximityData = await fetchProximityData(pin);
-      
-      if (!proximityData) {
-        return res.json({ 
-          found: false,
-          message: 'No proximity data available for this PIN'
-        });
-      }
-      
-      res.json({ found: true, data: proximityData });
+      res.json({ data: await fetchSurroundings(pin) });
     } catch (err) {
-      console.error('Proximity data error:', err);
-      res.status(500).json({ 
-        error: 'Failed to fetch proximity data'
-      });
+      console.error('[surroundings]', err);
+      res.status(502).json({ message: 'The County could not be checked right now' });
+    }
+  });
+
+  const spotOf = (query: any) => {
+    const lat = Number(query.lat), lon = Number(query.lon);
+    return query.lat && query.lon && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  };
+  app.get('/api/places-nearby', async (req, res) => {
+    const at = spotOf(req.query);
+    if (!at) return res.status(400).json({ message: 'lat and lon are required' });
+    const { placesNearby } = await import('./placesNearby');
+    res.json(placesNearby(at.lat, at.lon));
+  });
+  app.get('/api/vacant-buildings', async (req, res) => {
+    const at = spotOf(req.query);
+    if (!at) return res.status(400).json({ message: 'lat and lon are required' });
+    try {
+      const { getVacantBuildings } = await import('./vacantBuildings');
+      res.json(await getVacantBuildings(at.lat, at.lon));
+    } catch (err) {
+      console.error('[vacant-buildings]', err);
+      res.status(502).json({ message: 'Vacant buildings could not be checked right now' });
     }
   });
 
@@ -6469,78 +6473,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         message: "Error looking up day care centers",
         locations: [],
         totalFound: 0
-      });
-    }
-  });
-
-  // Vacant and Abandoned Buildings - Violations from Chicago Data Portal
-  app.post('/api/vacant-buildings/nearby', async (req, res) => {
-    try {
-      const { lat, lon } = req.body;
-
-      if (typeof lat !== 'number' || typeof lon !== 'number') {
-        return res.status(400).json({ message: "lat and lon are required as numbers" });
-      }
-
-      const quarterMileMeters = 402.336;
-      const halfMileMeters = 804.672;
-
-      const fetchVacant = async (radiusMeters: number) => {
-        const url = `https://data.cityofchicago.org/resource/kc9i-wq85.json?$where=within_circle(location,${lat},${lon},${radiusMeters})&$limit=500&$order=issued_date DESC`;
-        const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
-        if (!resp.ok) throw new Error(`Socrata API error: ${resp.status}`);
-        return resp.json();
-      };
-
-      const [quarterMileResults, halfMileResults] = await Promise.all([
-        fetchVacant(quarterMileMeters),
-        fetchVacant(halfMileMeters),
-      ]);
-
-      const formatViolation = (v: any) => ({
-        address: (v.property_address || '').trim(),
-        issuedDate: v.issued_date || null,
-        lastHearingDate: v.last_hearing_date || null,
-        violationType: v.violation_type || '',
-        disposition: v.disposition_description || '',
-        entity: (v.entity_or_person_s_ || '').trim().replace(/,\s*$/, ''),
-        totalFines: parseFloat(v.total_fines || '0'),
-        currentAmountDue: parseFloat(v.current_amount_due || '0'),
-        docketNumber: v.docket_number || '',
-        latitude: parseFloat(v.latitude || '0'),
-        longitude: parseFloat(v.longitude || '0'),
-      });
-
-      const quarterMile = (quarterMileResults as any[]).map(formatViolation);
-      const halfMileOnly = (halfMileResults as any[])
-        .filter((v: any) => !quarterMileResults.some((q: any) => q.docket_number === v.docket_number))
-        .map(formatViolation);
-
-      const uniqueAddressesQuarter = new Set(quarterMile.map((v: any) => v.address)).size;
-      const uniqueAddressesHalf = new Set([...quarterMile, ...halfMileOnly].map((v: any) => v.address)).size;
-
-      res.json({
-        quarterMile: {
-          violations: quarterMile,
-          totalViolations: quarterMile.length,
-          uniqueAddresses: uniqueAddressesQuarter,
-        },
-        halfMile: {
-          violations: halfMileOnly,
-          totalViolations: halfMileOnly.length,
-          uniqueAddresses: uniqueAddressesHalf - uniqueAddressesQuarter,
-        },
-        totalViolations: quarterMile.length + halfMileOnly.length,
-        totalUniqueAddresses: uniqueAddressesHalf,
-      });
-    } catch (err) {
-      console.error('Vacant buildings lookup error:', err);
-      res.status(500).json({
-        message: "Error looking up vacant buildings",
-        quarterMile: { violations: [], totalViolations: 0, uniqueAddresses: 0 },
-        halfMile: { violations: [], totalViolations: 0, uniqueAddresses: 0 },
-        totalViolations: 0,
-        totalUniqueAddresses: 0,
       });
     }
   });

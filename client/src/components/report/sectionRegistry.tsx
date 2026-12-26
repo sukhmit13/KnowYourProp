@@ -6,6 +6,7 @@ type SectionMeta = Pick<ScanSection, "id" | "anchorId" | "title" | "summary" | "
 export const REPORT_SECTION_TITLES = {
   businessLicenses: "Business License History at This Address",
   newBusinessLicenses: "New Businesses Nearby",
+  proximity: "What's Nearby",
   zoning: "Zoning & Allowed Uses",
   zoningHistory: "Zoning History",
 } as const;
@@ -46,9 +47,9 @@ export const SECTION_META: Record<string, SectionMeta> = {
   crime: { id: "crime", anchorId: "section-crime", title: "Safety & Crime",
     summary: "Area crime levels, percentile vs the city, and trend.",
     info: ["Area crime statistics", "Tract percentile vs city", "Trend over time"] },
-  proximity: { id: "proximity", anchorId: "print-section-proximity-details", title: "Proximity",
-    summary: "Nearby parks, hospitals, landmarks of daily life, and vacant buildings.",
-    info: ["Nearest park, hospital, university and stadium", "Nearest highway, bike trail and lake", "Vacant buildings, land and foreclosures"] },
+  proximity: { id: "proximity", anchorId: "print-section-proximity-details", title: REPORT_SECTION_TITLES.proximity,
+    summary: "The closest everyday places, what surrounds the parcel, and vacant buildings.",
+    info: ["Closest supermarket, park, library, emergency room and more", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
   schools: { id: "schools", anchorId: "print-section-schools-daycare", title: "Schools & Childcare",
     summary: "Licensed childcare supply and CPS schools within the nearby search radius.",
     info: ["Childcare supply by ZIP or neighborhood", "Elementary, middle and high schools within 1.5 miles", "The neighborhood schools whose attendance areas hold this address"] },

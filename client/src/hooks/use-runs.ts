@@ -2003,106 +2003,35 @@ export function useReportCountyRecords(address: string | null | undefined, lat?:
 // PROXIMITY DATA HOOK
 // ============================================
 
-export interface ProximityData {
-  dataYear: string;
-  numPinsInHalfMile: number;
-  foreclosures: {
-    countInHalfMilePast5Years: number;
-    per1000Pins: number;
-    dataYear: string;
-  };
-  schools: {
-    countInHalfMile: number;
-    dataYear: string;
-  };
-  park: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  hospital: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  university: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  stadium: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  highway: {
-    name: string;
-    distanceFt: number;
-    dailyTraffic: number;
-    dataYear: string;
-  } | null;
-  vacantLand: {
-    distanceFt: number;
-    nearestPin: string;
-    dataYear: string;
-  } | null;
-  ctaStop: {
-    name: string;
-    distanceFt: number;
-    routeName: string;
-    dataYear: string;
-  } | null;
-  metraStop: {
-    name: string;
-    distanceFt: number;
-    routeName: string;
-    dataYear: string;
-  } | null;
-  bikeTrail: {
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  water: {
-    name: string;
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  lakeMichigan: {
-    distanceFt: number;
-    dataYear: string;
-  } | null;
-  airportNoise: number | null;
-  busStops: {
-    countInHalfMile: number;
-    dataYear: string;
-  };
-}
-
-export interface ProximityResponse {
-  found: boolean;
-  data?: ProximityData;
-  message?: string;
-}
-
-export function useProximityData(pin: string | null | undefined) {
-  return useQuery<ProximityResponse | null>({
-    queryKey: ['/api/proximity', pin],
+export function useSurroundings(pin: string | null | undefined) {
+  return useQuery<import("@shared/whatsNearby").ParcelSurroundings | null>({
+    queryKey: ['/api/surroundings', pin],
     enabled: !!pin && pin.length >= 10,
     queryFn: async () => {
-      if (!pin) return null;
-      const res = await fetch('/api/proximity', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin }),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error('Failed to fetch proximity data');
-      return await res.json();
+      const res = await fetch('/api/surroundings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ pin }) });
+      if (!res.ok) throw new Error('Failed to fetch surroundings');
+      return (await res.json()).data;
     },
-    staleTime: 1000 * 60 * 60 * 24, // 24 hours
+    staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
   });
 }
+
+function useNearSpot<T>(path: string, lat?: number | null, lon?: number | null) {
+  return useQuery<T>({
+    queryKey: [path, lat, lon],
+    enabled: lat != null && lon != null,
+    queryFn: async () => {
+      const res = await fetch(`${path}?lat=${lat}&lon=${lon}`, { credentials: 'include' });
+      if (!res.ok) throw new Error(`Failed to fetch ${path}`);
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+  });
+}
+export const usePlacesNearby = (lat?: number | null, lon?: number | null) => useNearSpot<import("@shared/whatsNearby").PlacesNearby>('/api/places-nearby', lat, lon);
+export const useVacantBuildings = (lat?: number | null, lon?: number | null) => useNearSpot<import("@shared/whatsNearby").VacantBuildings>('/api/vacant-buildings', lat, lon);
 
 // ============================================
 // MICHELIN RESTAURANTS HOOKS
@@ -3027,54 +2956,6 @@ export function useNeighborhoodNews(neighborhood: string | undefined) {
       });
       if (!res.ok) throw new Error('Failed to fetch neighborhood news');
       return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export interface VacantBuildingViolation {
-  address: string;
-  issuedDate: string | null;
-  lastHearingDate: string | null;
-  violationType: string;
-  disposition: string;
-  entity: string;
-  totalFines: number;
-  currentAmountDue: number;
-  docketNumber: string;
-  latitude: number;
-  longitude: number;
-}
-
-export interface VacantBuildingsData {
-  quarterMile: {
-    violations: VacantBuildingViolation[];
-    totalViolations: number;
-    uniqueAddresses: number;
-  };
-  halfMile: {
-    violations: VacantBuildingViolation[];
-    totalViolations: number;
-    uniqueAddresses: number;
-  };
-  totalViolations: number;
-  totalUniqueAddresses: number;
-}
-
-export function useVacantBuildingsNearby(lat: number | undefined, lng: number | undefined) {
-  return useQuery<VacantBuildingsData | null>({
-    queryKey: ['/api/vacant-buildings/nearby', lat, lng, CACHE_VERSION],
-    enabled: lat !== undefined && lng !== undefined,
-    queryFn: async () => {
-      if (lat === undefined || lng === undefined) return null;
-      const res = await fetch('/api/vacant-buildings/nearby', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lat, lon: lng }),
-      });
-      if (!res.ok) return null;
-      return res.json();
     },
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,

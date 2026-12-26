@@ -16,6 +16,7 @@ import { LODES } from "./lodes";
 import { CITY_MAPS } from "./cityMaps";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
+import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 import { ZIP_LANGUAGES } from "./zipLanguages";
@@ -345,6 +346,7 @@ export const CITY_LISTS: KeptList[] = [
   LODES,
   MAIN_STREETS,
   NEIGHBORHOOD_BUSINESSES,
+  NEARBY_PLACES,
   AREA_INDEX,
   CRIME_BY_AREA,
   CPS_SCHOOLS,

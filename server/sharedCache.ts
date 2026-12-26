@@ -24,8 +24,8 @@ export const MONTHLY_DAYS = 30;
 // Airbnb figures are saved by airbnbStats.ts itself, which looks for a new file every day.
 const AREA = ["/api/census-acs", "/api/crime-tract-ranking"];
 const PROPERTY = [
-  "/api/geocoding/lookup", "/api/pins/resolve", "/api/condo-units", "/api/related-parcels", "/api/proximity",
-  "/api/permits-violations-combined", "/api/vacant-buildings/nearby", "/api/zoning-history", "/api/landmark-status",
+  "/api/geocoding/lookup", "/api/pins/resolve", "/api/condo-units", "/api/related-parcels", "/api/surroundings",
+  "/api/permits-violations-combined", "/api/zoning-history", "/api/landmark-status",
   "/api/nmtc/check", "/api/hubzone/check", "/api/qct/check", "/api/location-incentives/check", "/api/mmrp/check",
   "/api/cha-opportunity/check", "/api/crime-stats", "/api/schools-nearby", "/api/traffic-count", "/api/comparable-sales",
   "/api/business-license-history", "/api/new-construction-nearby", "/api/sidewalk-cafe",

@@ -15,6 +15,7 @@ import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberCont
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
+import { WhatsNearbySection } from "@/components/report/WhatsNearbySection";
 import { DaytimeTrend, IndustryBars } from "@/components/report/DaytimeTrend";
 import { industryRows, PERCENT_FROM } from "@shared/tractJobs";
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
@@ -31,7 +32,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -635,13 +636,13 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'airbnb-market', label: 'Short-Term Rental', defaultChecked: true, level: 1, group: 'Rental Market' },
   { id: 'commercial-leases', label: 'Commercial Leases', defaultChecked: true, level: 1, group: 'Rental Market' },
 
-  // Proximity & Neighborhood
+  // Neighborhood
   { id: 'crime', label: 'Safety & Crime', defaultChecked: true, group: 'Safety & Crime' },
   { id: 'new-business-licenses', label: REPORT_SECTION_TITLES.newBusinessLicenses, defaultChecked: true, group: 'Safety & Crime' },
 
-  { id: 'proximity-details', label: 'Proximity & Neighborhood Intelligence', defaultChecked: true, group: 'Proximity & Neighborhood' },
-  { id: 'schools', label: 'Nearby CPS Schools', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
-  { id: 'upcoming-developments', label: 'Nearby Construction', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
+  { id: 'proximity-details', label: REPORT_SECTION_TITLES.proximity, defaultChecked: true, group: 'Neighborhood' },
+  { id: 'schools', label: 'Nearby CPS Schools', defaultChecked: true, level: 1, group: 'Neighborhood' },
+  { id: 'upcoming-developments', label: 'Nearby Construction', defaultChecked: true, level: 1, group: 'Neighborhood' },
 
   // Transit & Transportation
   { id: 'transit', label: 'Transit Access & Ridership', defaultChecked: true, group: 'Transit & Transportation' },
@@ -663,8 +664,6 @@ interface SectionStates {
   corridorNews: boolean;
   locationIncentives: boolean;
   propertyDetails: boolean;
-  vacantBuildings: boolean;
-  proximityDetails: boolean;
   transitAccess: boolean;
   dob: boolean;
   recentLicenses: boolean;
@@ -705,8 +704,7 @@ interface SectionStates {
 const DEFAULT_SECTION_STATES: SectionStates = {
   addressNews: false, neighborhoodNews: false, corridorNews: false,
   locationIncentives: false, propertyDetails: false,
-  vacantBuildings: false,
-  proximityDetails: false, transitAccess: false,
+  transitAccess: false,
   dob: false, recentLicenses: false,
   parcel: false, crime: false, proximity: false, entertainment: false,
   michelinSub: false, jbaSub: false, muralsSub: false, artGalleriesSub: false,
@@ -1397,10 +1395,6 @@ export default function RunDetail() {
   const setIsLocationIncentivesOpen = useCallback((v: boolean) => setSectionOpen('locationIncentives', v), [setSectionOpen]);
   const isPropertyDetailsOpen = sectionStates.propertyDetails;
   const setIsPropertyDetailsOpen = useCallback((v: boolean) => setSectionOpen('propertyDetails', v), [setSectionOpen]);
-  const isVacantBuildingsOpen = sectionStates.vacantBuildings;
-  const setIsVacantBuildingsOpen = useCallback((v: boolean) => setSectionOpen('vacantBuildings', v), [setSectionOpen]);
-  const isProximityDetailsOpen = sectionStates.proximityDetails;
-  const setIsProximityDetailsOpen = useCallback((v: boolean) => setSectionOpen('proximityDetails', v), [setSectionOpen]);
   const isTransitAccessOpen = sectionStates.transitAccess;
   const setIsTransitAccessOpen = useCallback((v: boolean) => setSectionOpen('transitAccess', v), [setSectionOpen]);
   const isRecentLicensesSectionOpen = sectionStates.recentLicenses;
@@ -2209,8 +2203,7 @@ export default function RunDetail() {
     else void countyRecords.pinLookup.refetch();
   };
 
-  const { data: proximityResponse, isLoading: isLoadingProximity } = useProximityData(pinLookupData?.pin);
-  const proximityData = proximityResponse?.found ? proximityResponse.data : null;
+  const surroundings = useSurroundings(pinLookupData?.pin);
 
 
   // Use the most recent arm's-length sale buyer name to trigger the lien/recorder search.
@@ -2878,11 +2871,8 @@ export default function RunDetail() {
 
   const { data: sidewalkCafeData, isLoading: isLoadingSidewalkCafe } = useSidewalkCafe(run?.address);
 
-  // Vacant and abandoned buildings nearby
-  const { data: vacantBuildingsData, isLoading: isLoadingVacantBuildings } = useVacantBuildingsNearby(
-    geocode.data?.lat,
-    geocode.data?.lon
-  );
+  const placesNearby = usePlacesNearby(facts?.lat, facts?.lon);
+  const vacantBuildings = useVacantBuildings(facts?.lat, facts?.lon);
 
   // Crime statistics hook - uses geocoded lat/lng from geocode.data
   const { data: crimeData, isLoading: isLoadingCrime } = useCrimeStats(
@@ -3002,7 +2992,7 @@ export default function RunDetail() {
     "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
-    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsData },
+    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsNearby: vacantBuildings.data },
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
@@ -3015,7 +3005,8 @@ export default function RunDetail() {
     "Grocery access": { groceryData, communityGroceryData },
     "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData },
     "EV charging, registrations and filling stations": { evStationsData, evRegistrationsData, gasStationsData },
-    "Culture, entertainment, murals and architecture": { proximityResponse, michelinData, jbaData, muralsData, artGalleriesData },
+    "Closest places and surroundings": { closestPlaces: placesNearby.data, surroundings: surroundings.data },
+    "Culture, entertainment, murals and architecture": { michelinData, jbaData, muralsData, artGalleriesData },
     "Development potential": { potential, mappedLot, companionMappedLot },
     "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData },
     "Comparable sales — all loaded sales": compsData,
@@ -3868,7 +3859,7 @@ export default function RunDetail() {
     analysis: { title: "Project Use Analysis", summary: "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
-    proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
+    proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, what surrounds the parcel, and vacant buildings.", info: ["Closest places", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
     schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["State daycare licenses, by area and within a mile", "Chicago Public Schools", "Attendance areas checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
     historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
@@ -4122,7 +4113,7 @@ export default function RunDetail() {
   const headerAnalysisData = isDaycare ? googlePlacesDaycareData : googlePlacesData;
   const headerAnalysisReady = placesConfirmed && headerAnalysisData?.status !== "pending"
     && Array.isArray(headerAnalysisData?.places);
-  const headerParkFt = headerBadgeNumber(proximityData?.park?.distanceFt);
+  const headerParkMiles = placesNearby.data?.places.find((p) => p.kind === "park")?.miles;
   const headerPopulation = censusACSData?.zip?.metrics?.find(metric => metric.label === "Population");
   const headerPopulationNumber = headerBadgeNumber(headerPopulation?.value);
   const headerMarketYear = hmdaData ? Object.keys(hmdaData).map(Number).filter(Number.isFinite).sort((a, b) => b - a)[0] : undefined;
@@ -4205,11 +4196,8 @@ export default function RunDetail() {
         : headerAreaLoans != null ? `${headerAreaLoans.toLocaleString()} area loans closed · ${headerMarketYear}` : undefined,
       emptyLabel: "Partial market data",
     },
-    proximity: {
-      loading: isLoadingProximity || isLoadingPinLookup, checked: !!pinLookupData?.pin || isLoadingPinLookup,
-      hasData: !!proximityResponse,
-      label: headerParkFt != null ? `Park ${(headerParkFt / 5280).toFixed(2)} mi` : undefined, emptyLabel: "Distance unavailable",
-    },
+    proximity: { loading: placesNearby.isLoading, error: placesNearby.isError, checked: headerHasCoordinates, hasData: !!placesNearby.data,
+      label: headerParkMiles != null ? `Park ${headerParkMiles.toFixed(2)} mi` : undefined, emptyLabel: "Distance unavailable" },
     schools: { loading: isLoadingSchools, error: isSchoolsError, checked: headerHasCoordinates, hasData: !!schoolsData,
       label: schoolsData ? `${headerSchoolIds.size} nearby schools` : undefined },
     entCulture: {
@@ -8437,353 +8425,8 @@ export default function RunDetail() {
             </div>
           </AccordionSection>
 
-          {/* Property Proximity Details Section - Contains Crime Statistics and Proximity Info */}
           <AccordionSection {...accProps("proximity")}>
-          <motion.div
-            id="print-section-proximity-details"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.187 }}
-          >
-                  <div className="step23-proximity">
-                      {isLoadingProximity && pinLookupData?.pin ? (
-                        <p className="text-sm text-muted-foreground">Loading...</p>
-                      ) : proximityData ? (
-                        <div>
-                          <div className="dir-facts pgrid">
-                            <div className="dir-fact" style={{ order: 12 }}>
-                              <div className="dir-fact-top"><span className="dir-fact-label">Data year</span></div>
-                              <p className="dir-fact-value">{proximityData.dataYear}</p>
-                            </div>
-                            {proximityData.park && (
-                              <div className="dir-fact" style={{ order: 1 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><TreePine className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Nearest Park</span>
-                                </div>
-                                <p className="dir-fact-value" title={proximityData.park.name}>{proximityData.park.name}</p>
-                                <p className="dir-fact-qualifier">{(proximityData.park.distanceFt / 5280).toFixed(2)} mi · {Math.round(proximityData.park.distanceFt).toLocaleString()} ft</p>
-                              </div>
-                            )}
-
-                            {proximityData.university && (
-                              <div className="dir-fact" style={{ order: 3 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Award className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Nearest University</span>
-                                </div>
-                                <p className="dir-fact-value" title={proximityData.university.name}>{proximityData.university.name}</p>
-                                <p className="dir-fact-qualifier">{(proximityData.university.distanceFt / 5280).toFixed(2)} mi</p>
-                              </div>
-                            )}
-
-                            {proximityData.hospital && (
-                              <div className="dir-fact" style={{ order: 2 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Plus className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Nearest Hospital</span>
-                                </div>
-                                <p className="dir-fact-value" title={proximityData.hospital.name}>{proximityData.hospital.name}</p>
-                                <p className="dir-fact-qualifier">{(proximityData.hospital.distanceFt / 5280).toFixed(2)} mi</p>
-                              </div>
-                            )}
-
-                            {proximityData.stadium && (
-                              <div className="dir-fact" style={{ order: 4 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Building className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Nearest Stadium</span>
-                                </div>
-                                <p className="dir-fact-value" title={proximityData.stadium.name}>{proximityData.stadium.name}</p>
-                                <p className="dir-fact-qualifier">{(proximityData.stadium.distanceFt / 5280).toFixed(2)} mi</p>
-                              </div>
-                            )}
-
-                            {proximityData.highway && (
-                              <div className="dir-fact" style={{ order: 5 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Ruler className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Nearest Highway</span>
-                                </div>
-                                <p className="dir-fact-value dir-fact-value-caps" title={proximityData.highway.name}>{proximityData.highway.name}</p>
-                                <p className="dir-fact-qualifier">{(proximityData.highway.distanceFt / 5280).toFixed(2)} mi</p>
-                              </div>
-                            )}
-
-                            {proximityData.foreclosures && (
-                              <div className="dir-fact" style={{ order: 10 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><AlertTriangle className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Foreclosures</span>
-                                </div>
-                                <p className="dir-fact-value">{proximityData.foreclosures.countInHalfMilePast5Years} in ½ mile</p>
-                                <p className="dir-fact-qualifier">Past 5 years · {proximityData.foreclosures.per1000Pins.toFixed(1)}/1000 PINs</p>
-                              </div>
-                            )}
-
-                            <div className="dir-fact" style={{ order: 11 }} data-testid="fact-vacant-abandoned">
-                              <div className="dir-fact-top">
-                                <span className="dir-fact-icon"><Building2 className="w-3 h-3" /></span>
-                                <span className="dir-fact-label">Vacant &amp; abandoned</span>
-                              </div>
-                              <p className="dir-fact-value">
-                                {isLoadingVacantBuildings ? 'Loading...' : vacantBuildingsData ? vacantBuildingsData.totalViolations > 0 ? `${vacantBuildingsData.totalUniqueAddresses} buildings · ${vacantBuildingsData.totalViolations} violations` : 'None within ½ mi' : pinLookupData?.pin ? 'Not Available' : 'PIN lookup required'}
-                              </p>
-                              <p className="dir-fact-qualifier">
-                                {isLoadingVacantBuildings ? 'Loading vacant building data...' : vacantBuildingsData?.totalViolations ? 'Expand for nearby records · Chicago Data Portal' : vacantBuildingsData ? 'Chicago Data Portal · Vacant and Abandoned Buildings Violations' : 'Unable to load vacant building data'}
-                              </p>
-                            </div>
-                            {vacantBuildingsData?.totalViolations > 0 && (
-                              <div style={{ gridColumn: '1 / -1', order: 13 }}>
-                              <Collapsible open={isVacantBuildingsOpen} onOpenChange={setIsVacantBuildingsOpen}>
-                                <CollapsibleTrigger asChild>
-                                  <div className="flex items-center justify-between cursor-pointer hover-elevate rounded-lg p-3 -mx-1">
-                                    <h3 className="chead chead-icon">
-                                      <Building2 className="w-4 h-4" />
-                                      Vacant &amp; Abandoned Buildings
-                                    </h3>
-                                    <div className="flex items-center gap-2">
-                                      {!isVacantBuildingsOpen && (
-                                        <div className="flex flex-wrap gap-1.5">
-                                          {isLoadingVacantBuildings ? (
-                                            <Badge variant="secondary" className="text-xs">Loading...</Badge>
-                                          ) : vacantBuildingsData ? (
-                                            vacantBuildingsData.totalViolations > 0 ? (
-                                              <>
-                                                <Badge variant="secondary" className="text-xs">
-                                                  {vacantBuildingsData.totalUniqueAddresses} Building{vacantBuildingsData.totalUniqueAddresses !== 1 ? 's' : ''}
-                                                </Badge>
-                                                <Badge variant="secondary" className="text-xs">
-                                                  {vacantBuildingsData.totalViolations} Violation{vacantBuildingsData.totalViolations !== 1 ? 's' : ''}
-                                                </Badge>
-                                                {vacantBuildingsData.quarterMile.totalViolations > 0 && (
-                                                  <Badge variant="default" className="text-xs">
-                                                    {vacantBuildingsData.quarterMile.uniqueAddresses} within &frac14; mi
-                                                  </Badge>
-                                                )}
-                                              </>
-                                            ) : (
-                                              <Badge variant="secondary" className="text-xs">None within &frac12; mi</Badge>
-                                            )
-                                          ) : (
-                                            <Badge variant="secondary" className="text-xs">Not Available</Badge>
-                                          )}
-                                        </div>
-                                      )}
-                                      <span className="text-muted-foreground text-sm">{isVacantBuildingsOpen ? '▼' : '▶'}</span>
-                                    </div>
-                                  </div>
-                                </CollapsibleTrigger>
-                                <CollapsibleContent>
-                                  <div className="px-4 pb-4 space-y-4">
-                                    {isLoadingVacantBuildings ? (
-                                      <p className="text-sm text-muted-foreground">Loading vacant building data...</p>
-                                    ) : vacantBuildingsData && vacantBuildingsData.totalViolations > 0 ? (
-                                      <>
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                          <div className="p-3 rounded-lg bg-secondary border border-orange-200 text-center" data-testid="metric-vacant-quarter-violations">
-                                            <p className="text-xs text-muted-foreground mb-1">&frac14; Mile Violations</p>
-                                            <p className="text-lg font-bold text-muted-foreground">{vacantBuildingsData.quarterMile.totalViolations}</p>
-                                          </div>
-                                          <div className="p-3 rounded-lg bg-secondary border border-orange-200 text-center" data-testid="metric-vacant-quarter-buildings">
-                                            <p className="text-xs text-muted-foreground mb-1">&frac14; Mile Buildings</p>
-                                            <p className="text-lg font-bold text-muted-foreground">{vacantBuildingsData.quarterMile.uniqueAddresses}</p>
-                                          </div>
-                                          <div className="p-3 rounded-lg bg-muted border border-border text-center" data-testid="metric-vacant-half-violations">
-                                            <p className="text-xs text-muted-foreground mb-1">&frac12; Mile Violations</p>
-                                            <p className="text-lg font-bold">{vacantBuildingsData.quarterMile.totalViolations + vacantBuildingsData.halfMile.totalViolations}</p>
-                                          </div>
-                                          <div className="p-3 rounded-lg bg-muted border border-border text-center" data-testid="metric-vacant-half-buildings">
-                                            <p className="text-xs text-muted-foreground mb-1">&frac12; Mile Buildings</p>
-                                            <p className="text-lg font-bold">{vacantBuildingsData.totalUniqueAddresses}</p>
-                                          </div>
-                                        </div>
-
-                                        {/* Quarter Mile Details */}
-                                        {vacantBuildingsData.quarterMile.violations.length > 0 && (
-                                          <div className="space-y-2">
-                                            <h4 className="chead">
-                                              <Badge variant="default" className="text-xs">Within &frac14; Mile</Badge>
-                                              <span className="text-muted-foreground font-normal">({vacantBuildingsData.quarterMile.totalViolations} violation{vacantBuildingsData.quarterMile.totalViolations !== 1 ? 's' : ''})</span>
-                                            </h4>
-                                            <div className="space-y-2">
-                                              {(() => {
-                                                const grouped = vacantBuildingsData.quarterMile.violations.reduce((acc: Record<string, typeof vacantBuildingsData.quarterMile.violations>, v) => {
-                                                  if (!acc[v.address]) acc[v.address] = [];
-                                                  acc[v.address].push(v);
-                                                  return acc;
-                                                }, {});
-                                                return Object.entries(grouped).map(([address, violations]) => (
-                                                  <div key={address} className="p-3 rounded-lg border bg-card text-card-foreground">
-                                                    <div className="flex items-start justify-between gap-2 flex-wrap">
-                                                      <div className="flex-1 min-w-0">
-                                                        <a
-                                                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address + ', Chicago, IL')}`}
-                                                          target="_blank"
-                                                          rel="noopener noreferrer"
-                                                          className="text-sm font-semibold text-primary hover:underline"
-                                                          data-testid={`link-vacant-address-${address.replace(/\s+/g, '-')}`}
-                                                        >
-                                                          {address}
-                                                        </a>
-                                                        <p className="text-xs text-muted-foreground mt-0.5">
-                                                          {violations.length} violation{violations.length !== 1 ? 's' : ''} • Owner: {violations[0].entity || 'Unknown'}
-                                                        </p>
-                                                      </div>
-                                                      {violations.some(v => v.currentAmountDue > 0) && (
-                                                        <Badge variant="destructive" className="text-xs">
-                                                          ${violations.reduce((sum, v) => sum + Math.max(0, v.currentAmountDue), 0).toLocaleString()} due
-                                                        </Badge>
-                                                      )}
-                                                    </div>
-                                                    <div className="mt-2 space-y-1">
-                                                      {violations.slice(0, 3).map((v, i) => (
-                                                        <div key={i} className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
-                                                          <span>{v.issuedDate ? new Date(v.issuedDate).toLocaleDateString() : 'No date'}</span>
-                                                          <span className="truncate max-w-[250px]">{v.violationType.split('|')[0].trim()}</span>
-                                                          <span className={v.disposition.toLowerCase().includes('liable') ? 'text-foreground font-medium' : ''}>
-                                                            {v.disposition}
-                                                          </span>
-                                                        </div>
-                                                      ))}
-                                                      {violations.length > 3 && (
-                                                        <p className="text-xs text-muted-foreground">+{violations.length - 3} more violation{violations.length - 3 !== 1 ? 's' : ''}</p>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                ));
-                                              })()}
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* Half Mile Details */}
-                                        {vacantBuildingsData.halfMile.violations.length > 0 && (
-                                          <div className="space-y-2">
-                                            <h4 className="chead">
-                                              <Badge variant="outline" className="text-xs">&frac14; - &frac12; Mile</Badge>
-                                              <span className="text-muted-foreground font-normal">({vacantBuildingsData.halfMile.totalViolations} violation{vacantBuildingsData.halfMile.totalViolations !== 1 ? 's' : ''})</span>
-                                            </h4>
-                                            <div className="space-y-2">
-                                              {(() => {
-                                                const grouped = vacantBuildingsData.halfMile.violations.reduce((acc: Record<string, typeof vacantBuildingsData.halfMile.violations>, v) => {
-                                                  if (!acc[v.address]) acc[v.address] = [];
-                                                  acc[v.address].push(v);
-                                                  return acc;
-                                                }, {});
-                                                return Object.entries(grouped).map(([address, violations]) => (
-                                                  <div key={address} className="p-3 rounded-lg border bg-card text-card-foreground">
-                                                    <div className="flex items-start justify-between gap-2 flex-wrap">
-                                                      <div className="flex-1 min-w-0">
-                                                        <a
-                                                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address + ', Chicago, IL')}`}
-                                                          target="_blank"
-                                                          rel="noopener noreferrer"
-                                                          className="text-sm font-semibold text-primary hover:underline"
-                                                          data-testid={`link-vacant-address-half-${address.replace(/\s+/g, '-')}`}
-                                                        >
-                                                          {address}
-                                                        </a>
-                                                        <p className="text-xs text-muted-foreground mt-0.5">
-                                                          {violations.length} violation{violations.length !== 1 ? 's' : ''} • Owner: {violations[0].entity || 'Unknown'}
-                                                        </p>
-                                                      </div>
-                                                      {violations.some(v => v.currentAmountDue > 0) && (
-                                                        <Badge variant="destructive" className="text-xs">
-                                                          ${violations.reduce((sum, v) => sum + Math.max(0, v.currentAmountDue), 0).toLocaleString()} due
-                                                        </Badge>
-                                                      )}
-                                                    </div>
-                                                    <div className="mt-2 space-y-1">
-                                                      {violations.slice(0, 3).map((v, i) => (
-                                                        <div key={i} className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
-                                                          <span>{v.issuedDate ? new Date(v.issuedDate).toLocaleDateString() : 'No date'}</span>
-                                                          <span className="truncate max-w-[250px]">{v.violationType.split('|')[0].trim()}</span>
-                                                          <span className={v.disposition.toLowerCase().includes('liable') ? 'text-foreground font-medium' : ''}>
-                                                            {v.disposition}
-                                                          </span>
-                                                        </div>
-                                                      ))}
-                                                      {violations.length > 3 && (
-                                                        <p className="text-xs text-muted-foreground">+{violations.length - 3} more violation{violations.length - 3 !== 1 ? 's' : ''}</p>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                ));
-                                              })()}
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        <p className="text-xs text-muted-foreground pt-2 border-t border-border">
-                                          Source: Chicago Data Portal - Vacant and Abandoned Buildings Violations (bank-owned properties since 2011)
-                                        </p>
-                                      </>
-                                    ) : vacantBuildingsData && vacantBuildingsData.totalViolations === 0 ? (
-                                      <p className="text-sm text-muted-foreground">No vacant or abandoned building violations found within &frac12; mile of this property.</p>
-                                    ) : (
-                                      <p className="text-sm text-muted-foreground">Unable to load vacant building data</p>
-                                    )}
-                                  </div>
-                                </CollapsibleContent>
-                              </Collapsible>
-                              </div>
-                            )}
-
-                            {proximityData.vacantLand && (
-                              <div className="dir-fact" style={{ order: 9 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><MapIcon className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Vacant Land</span>
-                                </div>
-                                <p className="dir-fact-value">{Math.round(proximityData.vacantLand.distanceFt).toLocaleString()} ft away</p>
-                                <p className="dir-fact-qualifier">{proximityData.vacantLand.distanceFt > 0 ? `${(proximityData.vacantLand.distanceFt / 5280).toFixed(2)} mi` : 'This property'}</p>
-                              </div>
-                            )}
-
-
-                            {proximityData.lakeMichigan && (
-                              <div className="dir-fact" style={{ order: 7 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Waves className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Lake Michigan</span>
-                                </div>
-                                <p className="dir-fact-value">{(proximityData.lakeMichigan.distanceFt / 5280).toFixed(2)} mi</p>
-                                <p className="dir-fact-qualifier">{Math.round(proximityData.lakeMichigan.distanceFt).toLocaleString()} ft</p>
-                              </div>
-                            )}
-
-                            {proximityData.bikeTrail && (
-                              <div className="dir-fact" style={{ order: 6 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Bike className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Bike Trail</span>
-                                </div>
-                                <p className="dir-fact-value">{(proximityData.bikeTrail.distanceFt / 5280).toFixed(2)} mi</p>
-                                <p className="dir-fact-qualifier">{Math.round(proximityData.bikeTrail.distanceFt).toLocaleString()} ft</p>
-                              </div>
-                            )}
-
-                            {proximityData.airportNoise !== undefined && proximityData.airportNoise !== null && (
-                              <div className="dir-fact" style={{ order: 8 }}>
-                                <div className="dir-fact-top">
-                                  <span className="dir-fact-icon"><Plane className="w-3 h-3" /></span>
-                                  <span className="dir-fact-label">Airport Noise</span>
-                                </div>
-                                <p className="dir-fact-value">{proximityData.airportNoise.toFixed(1)} dB</p>
-                                <p className="dir-fact-qualifier">{proximityData.airportNoise > 65 ? 'High noise area' : proximityData.airportNoise > 55 ? 'Moderate noise' : 'Low noise area'}</p>
-                              </div>
-                            )}
-                          </div>
-                          <div className="kyp-src">City of Chicago Data Portal, data year {proximityData.dataYear}. Distances are straight-line from the parcel centroid.</div>
-                        </div>
-                      ) : !pinLookupData?.pin ? (
-                        <p className="text-sm text-muted-foreground">PIN lookup required for proximity information</p>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Unable to load proximity information</p>
-                      )}
-                  </div>
-          </motion.div>
+            <WhatsNearbySection places={placesNearby} vacant={vacantBuildings} surroundings={surroundings} hasPin={!!pinLookupData?.pin} />
           </AccordionSection>
 
                     <AccordionSection {...accProps("schools")}>

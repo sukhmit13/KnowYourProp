@@ -57,3 +57,9 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - `server/cityMaps.ts`: community areas, neighborhoods and wards monthly, TIF districts weekly, from the City Data Portal's free API. The saved TIF copy had 8 districts the City no longer lists; it was only a fallback, the map itself was already read daily.
 - **User:** any data still saved as a file goes to automatic updates "through City Data Portal or County Data Portal APIs. Free API is obviously preferred, as long as it's accurate and fast."
 - Still saved by hand: `chicago_zcta.geojson` (Census, once a decade), `chicago_adu_zones.geojson` (nothing reads it), `chicago_zoning.geojson` (only used when the City's live zoning map does not answer), and `community_areas.geojson`, which is really an old grocery list read only by a script.
+
+## What's Nearby (was Proximity, rebuilt December 26, 2026)
+- `server/placesNearby.ts`: closest supermarket (USDA), park (Park District), library and bike route (City), hospital with its own emergency department (Medicare's quarterly certification file) and college (U.S. Department of Education). One citywide list, refreshed weekly, so a report makes no outside request for it.
+- Medicare's other hospital list refuses automated requests from the server and still shows closed hospitals as open. Do not use it.
+- `fetchSurroundings` in `server/pinResolver.ts`: the Assessor's yearly record. Only items with no better source are read from it, each shown with its own year. Its parks, hospitals and universities are from 2021 and are not used.
+- `server/vacantBuildings.ts`: 311 vacant building reports, inspectors' notices, and lender fines. The old lookup read only the lender fines. A 311 report is a complaint, never a confirmed vacancy.
