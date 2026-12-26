@@ -2189,7 +2189,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         [`Applications, ${year}:`, area.total.toLocaleString()],
                         ['Closed:', share('1') != null && `${share('1')}%`],
                         ['Denied:', share('3') != null && `${share('3')}%`],
-                        ['Average closed rate:', rate != null && `${rate.toFixed(2)}%`],
+                        ['Average first mortgage rate:', rate != null && `${rate.toFixed(2)}%`],
                       ] as const).filter(([, value]) => value).map(([label, value]) => (
                         <div key={label} className="flex justify-between">
                           <span className="text-muted-foreground">{label}</span>
