@@ -24,9 +24,9 @@ const PLACES = [
       own = await getOwnListings("60622", p.address, p.pins);
     }
     console.log(`\n${p.address} (expected: ${p.expect}), ${Math.round((Date.now() - from) / 1000)}s`);
-    console.log(`   Read for sale: ${own.sale.checkedAt ?? "NOT CHECKED"}. Read for lease: ${own.lease.checkedAt ?? "NOT CHECKED"}. ${own.status}`);
-    if (!own.listings.length && own.sale.checkedAt && own.lease.checkedAt) console.log("   Not on LoopNet in this ZIP.");
-    for (const l of own.listings) console.log(`   FOR ${l.kind.toUpperCase()}${l.condo ? " (condo in the building)" : ""} | ${l.address} | matched by ${l.matchedBy} | ${l.price ?? (l.rent ? `${l.rent.low} to ${l.rent.high}/sf/yr` : "no price")} | ${daysListed(l.onMarket, own[l.kind].checkedAt)} days, since ${l.onMarket}`);
+    console.log(`   Read for sale: ${own.sale.checkedAt ?? "NOT CHECKED"}. Read for lease: ${own.lease?.checkedAt ?? "NOT CHECKED"}. ${own.status}`);
+    if (!own.listings.length && own.sale.checkedAt && own.lease?.checkedAt) console.log("   Not on LoopNet in this ZIP.");
+    for (const l of own.listings) console.log(`   FOR ${l.kind.toUpperCase()}${l.condo ? " (condo in the building)" : ""} | ${l.address} | matched by ${l.matchedBy} | ${l.price ?? (l.rent ? `${l.rent.low} to ${l.rent.high}/sf/yr` : "no price")} | ${daysListed(l.onMarket, own[l.kind]?.checkedAt ?? null)} days, since ${l.onMarket}`);
   }
   await pool.end();
   console.log("\nDone. Copy everything above.");

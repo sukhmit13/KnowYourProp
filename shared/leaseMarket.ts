@@ -41,7 +41,8 @@ export interface OwnListing {
 export interface OwnListings {
   listings: OwnListing[]; zip: string;
   sale: { checkedAt: string | null; pending: boolean };
-  lease: { checkedAt: string | null; pending: boolean };
+  /** Null when leases do not apply: the property has no commercial space. */
+  lease: { checkedAt: string | null; pending: boolean } | null;
   status: "pending" | "complete";
 }
 /** Whole days from LoopNet's date on market to the day it was checked. */

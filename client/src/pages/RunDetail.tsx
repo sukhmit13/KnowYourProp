@@ -88,8 +88,8 @@ import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
-import { hasCommercialSpace } from "@shared/commercialSpace";
-import { OwnLoopNet } from "@/components/report/OwnLoopNet";
+import { hasCommercialSpace, loopNetSaleCheck } from "@shared/commercialSpace";
+import { AlsoOnLoopNet, OwnLoopNet } from "@/components/report/OwnLoopNet";
 import { RentalMarketSection } from "@/components/report/RentalMarketSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 import { useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
@@ -2755,10 +2755,13 @@ export default function RunDetail() {
   // LoopNet belongs only to a property with commercial space, and each lookup costs money, so wait for the county's class.
   const isResidentialZoning = !isLoadingZoning && !!facts?.zoning && zoningInfo?.category === 'residential';
   const countyClassKnown = !isLoadingPinLookup && (!!assessorClass || !isLoadingPropertyTax);
-  const showCommercialSpace = !!facts?.zipCode && !isLoadingZoning && countyClassKnown && hasCommercialSpace({
+  const spaceFacts = {
     tax: propertyTaxData, lookup: pinLookupData, companion: { tax: coParcelTaxData, lookup: coParcelLookupData },
-    commercialUse: isCommercialProjectType, residentialZoning: isResidentialZoning,
-  });
+    commercialUse: isCommercialProjectType, residentialZoning: isResidentialZoning, isCondo: isCondoUnit,
+  };
+  const canCheckLoopNet = !!facts?.zipCode && !isLoadingZoning && countyClassKnown;
+  const showCommercialSpace = canCheckLoopNet && hasCommercialSpace(spaceFacts);
+  const saleCheck = canCheckLoopNet ? loopNetSaleCheck(spaceFacts) : "none";
   const { data: loopnetData, isLoading: isLoadingLoopnet } = useLoopNet(
     geocode.data?.lat,
     geocode.data?.lon,
@@ -2768,7 +2771,7 @@ export default function RunDetail() {
   );
 
   const parcelPins = [pinLookupData?.pin, coParcelPin].filter((pin): pin is string => !!pin);
-  const { data: ownLoopNet, isError: ownLoopNetFailed } = useOwnLoopNet(facts?.zipCode ?? undefined, run?.address, parcelPins, showCommercialSpace);
+  const { data: ownLoopNet, isError: ownLoopNetFailed } = useOwnLoopNet(facts?.zipCode ?? undefined, run?.address, parcelPins, saleCheck, showCommercialSpace);
   const { data: rentalRules, isLoading: isLoadingRentalRules } = useShortTermRentalRules(
     geocode.data?.lat, geocode.data?.lon, run?.address, parcelPins, !isLoadingPinLookup);
 
@@ -4958,7 +4961,7 @@ export default function RunDetail() {
                         <span>Opens a Google search for this address. Redfin and Zillow show changes sooner than this report can.</span>
                       </div>
                     )}
-                    {showCommercialSpace && <OwnLoopNet own={ownLoopNet} failed={ownLoopNetFailed} />}
+                    {(saleCheck === "look" || (saleCheck === "saved" && !!ownLoopNet?.listings.length)) && <OwnLoopNet own={ownLoopNet} failed={ownLoopNetFailed} saleShownBelow={market?.state === "for_sale"} />}
                     {isListingSnapshotError && !listingSnapshot && !generateListingSnapshot.isPending && (
                       <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="listing-snapshot-load-error">
                         <p className="font-medium">We couldn’t load the saved listing check.</p>
@@ -5032,6 +5035,7 @@ export default function RunDetail() {
                             {market?.detail && <span>{market.detail}</span>}
                             <span>{listingSnapshot.status !== 'not_found' && <><b>Seller-side listing claims</b> · </>}{listingSnapshot.listedDate ? `listed ${listingSnapshot.listedDate} · ` : ''}status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
+                            {market?.state === "for_sale" && <AlsoOnLoopNet own={ownLoopNet} />}
                             <button type="button" className="rc no-print" disabled={listingChecking} onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">{listingChecking ? "Checking…" : "Re-check now"}</button>
                           </div>
 

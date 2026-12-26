@@ -3540,8 +3540,9 @@ export function useLoopNet(
 }
 
 /** Whether this property is itself listed on LoopNet, which Redfin and Zillow often do not show for commercial buildings. */
-export function useOwnLoopNet(zipCode: string | undefined, address: string | undefined, pins: string[], enabled: boolean) {
-  const params = new URLSearchParams({ zipCode: zipCode ?? '', address: address ?? '', pins: Array.from(new Set(pins.map((p) => p.replace(/\D/g, '')))).sort().join(',') }).toString();
+export function useOwnLoopNet(zipCode: string | undefined, address: string | undefined, pins: string[], check: "look" | "saved" | "none", lease: boolean) {
+  const enabled = check !== "none";
+  const params = new URLSearchParams({ lease: lease ? '1' : '0', saved: check === "saved" ? '1' : '0', zipCode: zipCode ?? '', address: address ?? '', pins: Array.from(new Set(pins.map((p) => p.replace(/\D/g, '')))).sort().join(',') }).toString();
   return useQuery<import("@shared/leaseMarket").OwnListings>({
     queryKey: ['/api/loopnet-property', params],
     enabled: enabled && !!zipCode && !!address,

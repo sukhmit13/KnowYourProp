@@ -1037,14 +1037,16 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     tax: await taxRequest?.catch(() => null), lookup: parcel,
     commercialUse: !!chosenCategory && chosenCategory !== 'Residential', residentialZoning: shownZoning?.category === 'residential',
   });
+  if (geo?.zipCode && parcel?.characteristicsData?.isCondo !== true) {
+    const own = await readOwnListings(geo.zipCode, run.address, pin ? [String(pin).replace(/\D/g, '')] : [], commercialSpace).catch(() => null);
+    for (const l of own?.listings ?? []) {
+      const seen = l.kind === 'sale' ? own!.sale.checkedAt : own!.lease?.checkedAt;
+      extraLines.push(`\nTHIS PROPERTY ON LOOPNET (listing claim, seen ${seen?.slice(0, 10)}, may have changed since): ${l.condo ? 'a condo in this building is ' : ''}for ${l.kind}${l.price ? `, asking $${l.price.toLocaleString('en-US')}` : l.kind === 'sale' ? ', price not listed' : ''}${l.onMarket ? `, on market since ${l.onMarket}` : ''}`);
+    }
+  }
   if (!commercialSpace) {
     extraLines.push('\nCOMMERCIAL LEASE MARKET: left out of this report, because the county records homes only here and no commercial use is chosen. Do not state or imply anything about commercial lease rates or availability.');
   } else if (geo?.zipCode) {
-    const own = await readOwnListings(geo.zipCode, run.address, run.confirmedPin ? [run.confirmedPin.replace(/\D/g, '')] : []).catch(() => null);
-    for (const l of own?.listings ?? []) {
-      const seen = l.kind === 'sale' ? own!.sale.checkedAt : own!.lease.checkedAt;
-      extraLines.push(`\nTHIS PROPERTY ON LOOPNET (listing claim, seen ${seen?.slice(0, 10)}, may have changed since): ${l.condo ? 'a condo in this building is ' : ''}for ${l.kind}${l.price ? `, asking $${l.price.toLocaleString('en-US')}` : l.kind === 'sale' ? ', price not listed' : ''}${l.onMarket ? `, on market since ${l.onMarket}` : ''}`);
-    }
     const lease = await leaseRequest;
     if (lease) {
       const money = (n: number) => `$${n.toLocaleString("en-US")}`, feet = (n: number) => n.toLocaleString("en-US");
@@ -7727,7 +7729,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     if (!/^\d{5}$/.test(zip) || !address) return res.status(400).json({ error: 'zipCode and address are required' });
     const pins = String(req.query.pins ?? '').split(',').map((p) => p.replace(/\D/g, '')).filter((p) => p.length === 14).slice(0, 10);
     try {
-      res.json(await getOwnListings(zip, address, pins));
+      // saved=1: a single house, answered only from listings other reports already paid for
+      const leases = req.query.lease === '1';
+      res.json(await (req.query.saved === '1' ? readOwnListings : getOwnListings)(zip, address, pins, leases));
     } catch (err: any) {
       console.error('[loopnet] Property lookup failed:', err?.message);
       res.status(500).json({ error: 'LoopNet could not be checked' });

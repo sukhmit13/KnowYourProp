@@ -134,6 +134,9 @@ test("a listed property is read again after a day, one that is not after a week"
     const own = await getOwnListings(zip, home, []);
     assert.deepEqual([own.listings.length, own.sale.pending, own.lease.pending, started], [1, true, false, 1]);
     assert.ok(own.sale.checkedAt);
+    started = 0;
+    const flats = await getOwnListings("60698", "100 N State St, Chicago", [], false);
+    assert.deepEqual([flats.lease, flats.sale.pending, started], [null, true, 1], "no commercial space, so only the sale lookup is paid for");
   } finally {
     globalThis.fetch = realFetch;
     if (token === undefined) delete process.env.APIFY_API_TOKEN; else process.env.APIFY_API_TOKEN = token;

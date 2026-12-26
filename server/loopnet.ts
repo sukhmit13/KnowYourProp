@@ -256,13 +256,13 @@ export function ownListings(address: string, pins: string[], sales: SavedSale[] 
   ];
 }
 
-const answer = (zip: string, listings: OwnListing[], sale: { saved?: Saved<any> | null; pending: boolean }, lease: { saved?: Saved | null; pending: boolean }): OwnListings => {
+const answer = (zip: string, listings: OwnListing[], sale: { saved?: Saved<any> | null; pending: boolean }, lease: { saved?: Saved | null; pending: boolean } | null): OwnListings => {
   const when = (one: { saved?: Saved<any> | null; pending: boolean }) => ({ checkedAt: one.saved?.items ? new Date(one.saved.ts).toISOString() : null, pending: one.pending });
-  return { zip, listings, sale: when(sale), lease: when(lease), status: sale.pending || lease.pending ? "pending" : "complete" };
+  return { zip, listings, sale: when(sale), lease: lease && when(lease), status: sale.pending || lease?.pending ? "pending" : "complete" };
 };
 
-/** Whether this property is itself on LoopNet. Reads its own ZIP only; everyone in that ZIP shares the answer. */
-export async function getOwnListings(zip: string, address: string, pins: string[]): Promise<OwnListings> {
+/** Whether this property is itself on LoopNet, for lease too when it has commercial space. Reads its own ZIP only; everyone in that ZIP shares the answer. */
+export async function getOwnListings(zip: string, address: string, pins: string[], leases = true): Promise<OwnListings> {
   const token = process.env.APIFY_API_TOKEN;
   const look = async <T extends { id: string; zip: string | null }>(kind: Kind, usual: number, here: (items: T[]) => boolean) => {
     const saved = (await readSaved<T>([zip], kind)).get(zip) ?? null;
@@ -272,13 +272,13 @@ export async function getOwnListings(zip: string, address: string, pins: string[
   };
   const [sale, lease] = await Promise.all([
     look<SavedSale>("sale", SALE_MS, (all) => all.some((s) => saleHere(s, address, pins))),
-    look<SavedLease>("lease", LEASE_MS, (all) => all.some((l) => sameStreet(l.address, address).here)),
+    leases ? look<SavedLease>("lease", LEASE_MS, (all) => all.some((l) => sameStreet(l.address, address).here)) : null,
   ]);
-  return answer(zip, ownListings(address, pins, sale.saved?.items, lease.saved?.items), sale, lease);
+  return answer(zip, ownListings(address, pins, sale.saved?.items, lease?.saved?.items), sale, lease);
 }
 
 /** The same from what is already saved. Never starts a paid lookup. */
-export async function readOwnListings(zip: string, address: string, pins: string[]): Promise<OwnListings> {
-  const [sale, lease] = await Promise.all([readSaved<SavedSale>([zip], "sale"), readSaved([zip])]);
-  return answer(zip, ownListings(address, pins, sale.get(zip)?.items, lease.get(zip)?.items), { saved: sale.get(zip), pending: false }, { saved: lease.get(zip), pending: false });
+export async function readOwnListings(zip: string, address: string, pins: string[], leases = true): Promise<OwnListings> {
+  const [sale, lease] = await Promise.all([readSaved<SavedSale>([zip], "sale"), leases ? readSaved([zip]) : null]);
+  return answer(zip, ownListings(address, pins, sale.get(zip)?.items, lease?.get(zip)?.items), { saved: sale.get(zip), pending: false }, lease && { saved: lease.get(zip), pending: false });
 }

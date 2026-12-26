@@ -31,3 +31,17 @@ export function hasCommercialSpace(p: { tax?: any; lookup?: any; companion?: { t
   }
   return !homesOnly && !p.residentialZoning;
 }
+
+/**
+ * How to check whether the property itself is for sale on LoopNet, beside the search of home listing sites. Flats,
+ * apartment buildings, mixed-use, commercial buildings and lots are often listed only there, so theirs is looked up.
+ * Single houses rarely are: they use listings already saved for the ZIP, at no cost. LoopNet lists buildings, so a
+ * condo unit is not checked: its building being for sale does not mean the unit is.
+ */
+export function loopNetSaleCheck(p: Parameters<typeof hasCommercialSpace>[0] & { isCondo?: boolean }): "look" | "saved" | "none" {
+  const cls = classCode(p.tax?.propertyClass || p.lookup?.characteristicsData?.propertyClass);
+  if (p.isCondo || cls === "299") return "none";
+  if (hasCommercialSpace({ ...p, commercialUse: false })) return "look";
+  const oneHome = !cls || /^2(0\d|10|34|40|78|88|9[05-9])$|^239$/.test(cls);
+  return oneHome && !((countyUnits(p.tax, p.lookup)?.dwellings ?? 0) > 1) ? "saved" : "look";
+}
