@@ -30,3 +30,10 @@ Do not rely on pagination concurrency alone to finish Councilmatic searches for 
 **Why:** Milwaukee Avenue searches repeatedly exhausted the deadline despite parallel fetching. Councilmatic's verified `title:` search removed the irrelevant body-only matches without dropping the supported title-address/range evidence.
 
 **How to apply:** Keep retrieval scope aligned with the evidence the matcher actually accepts. If future work adds body-text address matching, revisit title-only retrieval explicitly rather than assuming its coverage is sufficient. Preserve incomplete status on actual source failures.
+
+## What expires and what does not (checked December 26, 2026)
+
+- An ordinary rezoning has no end date found in the code. Say nothing about lapse for it.
+- A **Type 1** rezoning outside a downtown (D) district needs a building permit within 2 years of the ordinance's effective date (17-13-0311). Without one the Zoning Administrator must start a rezoning back. The district stays until the Council votes. No extension was found, so do not mention one.
+- A Zoning Board **variation** (17-13-1106) or **special use** (17-13-0909) is void after 12 months unless a permit is applied for or the use starts.
+- Code text was read through search results; the code site refuses this machine.

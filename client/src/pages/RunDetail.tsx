@@ -392,6 +392,7 @@ function buildZoningHistoryView(
   };
 }
 
+const TYPE1_RULE = 'https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-51534';
 /** Ordinance O2025-0014498: the Council reverses a Type 1 rezoning whose 2 years ran out. */
 const TYPE1_LAPSE_EXAMPLE = 'https://chicityclerkelms.chicago.gov/Matter/?matterId=CDC59299-5CBE-EF11-B8E9-001DD8306DF0';
 
@@ -5555,14 +5556,15 @@ export default function RunDetail() {
                   && !!permitsData && !permitsData.apiError && !permitsData.parseError
                   && Object.prototype.hasOwnProperty.call(permitsData.addressBreakdown || {}, coParcelAddress);
                 const permitDatesAvailable = permitRowsForTarget.every((permit: any) => !permit.issueDate || !Number.isNaN(new Date(permit.issueDate).getTime()));
-                // Only the rezoning behind today's district can still lapse.
+                // An ordinary rezoning has no end date. Only a Type 1, and never in a downtown (D) district, carries a permit deadline.
                 const lapseNote = (item: any) => {
                   if (item !== filing || !mapMatchesFiling || !/T-?1$/i.test(String(item.applicationNumber || '')) || !item.passedDate) return null;
+                  if (/^D[CRSX]/i.test(String(filing.toZone).trim())) return null;
                   const ends = new Date(`${String(item.passedDate).slice(0, 10)}T12:00:00`);
                   ends.setFullYear(ends.getFullYear() + 2);
                   const day = ends.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                   const over = ends.getTime() < Date.now();
-                  return <div className="zlapse" data-testid="zoning-history-type1"><b>Type 1 rezoning: it can lapse.</b> The City Council can change the district back when no building permit was obtained within 2 years (<a href={TYPE1_LAPSE_EXAMPLE} target="_blank" rel="noopener noreferrer">§17-13-0311, as applied in 2025 ↗</a>). The 2 years here {over ? 'ended' : 'end'} <b>{day}</b>. Ask the city whether a permit was obtained in time or an extension was granted.</div>;
+                  return <div className="zlapse" data-testid="zoning-history-type1"><b>Type 1 rezoning: permit deadline.</b> A building permit must be obtained within 2 years, a period that {over ? 'ended' : 'ends'} <b>{day}</b> counting from the Council vote. Without one, the city must start a rezoning back to the earlier district (<a href={TYPE1_RULE} target="_blank" rel="noopener noreferrer">§17-13-0311 ↗</a>, <a href={TYPE1_LAPSE_EXAMPLE} target="_blank" rel="noopener noreferrer">2025 example ↗</a>). Today's district stays in place unless the Council votes to change it.</div>;
                 };
                 const renderRecordRow = (item: any, index: number) => {
                   const date = item.passedDate || item.date;
@@ -5705,7 +5707,7 @@ export default function RunDetail() {
                                   const issued = new Date(permit.issueDate).getTime();
                                   return Number.isFinite(issued) && issued > expiry.getTime();
                                 });
-                                return <Fragment key={matter.key}>{(matter.rows.length > 1 || matter.label) && <div className="zgrp">{matter.label ? `For ${matter.label}` : 'Decided together'}<span className="ztrack">{matter.track}</span></div>}{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
+                                return <Fragment key={matter.key}>{(matter.rows.length > 1 || matter.label) && <div className="zgrp">{matter.label ? `For ${matter.label}` : 'Decided together'}<span className="ztrack">{matter.track}</span></div>}{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for, or the use starts, within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
                               }) : <>{view.rows.map(renderRecordRow)}</>}
                             </div>
                             </div>
@@ -5713,7 +5715,7 @@ export default function RunDetail() {
                         )}
 
                         {view.caseRows.some((item: any) => item.decision === 'Approved') && (
-                          <div className="kyp-caveat" data-testid="zoning-history-board-lapse"><b>A Zoning Board approval can lapse.</b> It covers one proposal, and it ends if the owner did not follow through with a permit in time. Check the permit record before relying on it.</div>
+                          <div className="kyp-caveat" data-testid="zoning-history-board-lapse"><b>A Zoning Board approval can lapse.</b> It covers one proposal, and it ends if the owner did not apply for a permit or start the use in time. Check the permit record before relying on it.</div>
                         )}
 
                         {contacts.length > 0 && (
