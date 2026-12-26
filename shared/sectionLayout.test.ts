@@ -15,3 +15,9 @@ test("only a usable layout is read, and unknown removed sections are dropped", (
   assert.deepEqual(readLayout({ order: ["b"], removed: ["c", "gone"] }, standard)?.removed, ["c"]);
   assert.equal(sectionLayoutSchema.safeParse({ order: ["<script>"], removed: [] }).success, false);
 });
+
+test("a section that became part of another stays removed where its owner took it out", () => {
+  const saved = { order: ["b", "part", "a"], removed: ["part"] };
+  assert.deepEqual(readLayout(saved, standard, ["part"]), { order: ["b", "c", "d", "a"], removed: ["part"] });
+  assert.deepEqual(readLayout(saved, standard)?.removed, []);
+});

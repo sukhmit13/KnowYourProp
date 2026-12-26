@@ -18,9 +18,9 @@ export function currentOrder(saved: readonly string[], standard: readonly string
   return out;
 }
 
-/** Reads what is stored, or null when nothing usable was saved. */
-export function readLayout(stored: unknown, standard: readonly string[]): SectionLayout | null {
+/** Reads what is stored, or null when nothing usable was saved. `parts` can be removed too, but have no place in the order. */
+export function readLayout(stored: unknown, standard: readonly string[], parts: readonly string[] = []): SectionLayout | null {
   const parsed = sectionLayoutSchema.safeParse(stored);
   if (!parsed.success) return null;
-  return { order: currentOrder(parsed.data.order, standard), removed: standard.filter((id) => parsed.data.removed.includes(id)) };
+  return { order: currentOrder(parsed.data.order, standard), removed: [...standard, ...parts].filter((id) => parsed.data.removed.includes(id)) };
 }

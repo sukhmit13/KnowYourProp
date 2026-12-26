@@ -20,7 +20,7 @@ import { isSettledHome, onCorridor, usesForHome } from "@shared/homeUse";
 import { isSiteOrder, SECTION_ORDERS_APPROVED, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
-import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
+import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway, isDesignated } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
 import { WhatsNearbySection } from "@/components/report/WhatsNearbySection";
 import { DaytimeTrend, IndustryBars } from "@/components/report/DaytimeTrend";
@@ -1209,7 +1209,9 @@ export default function RunDetail() {
   const ACC_BEFORE_HISTORIC_CORRECTION = ["ownership", "zoning", "zoningHistory", "historic", "propertyTax", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "newConstruction", "debt", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_COUNTY_REORDER = ["ownership", "propertyTax", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_RENTAL_SPLIT = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
-  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
+  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "corridor", "development", "people", "news", "professionals"];
+  // These were once sections of their own, now each a part of another. Someone who took one out of a report, or a shared link, keeps it out.
+  const REMOVABLE_PARTS = ["zoningHistory", "historic", "entCulture"];
   // Merge a saved order with the default list: drop unknown ids, and slot any
   // NEW default ids in at their default position (right after their default
   // predecessor) rather than dumping them at the end of the user's order.
@@ -1235,7 +1237,7 @@ export default function RunDetail() {
     }
     // Move this group once in saved reports; later manual drags still stick.
     if (!localStorage.getItem(`kyp-acc-order-tax-historic-zoning-v2-${id}`)) {
-      const group = ["propertyTax", "historic", "zoning", "zoningHistory"];
+      const group = ["propertyTax", "zoning"];
       const first = Math.min(...group.map((row) => out.indexOf(row)).filter((index) => index >= 0));
       const before = out.slice(0, first).filter((row) => !group.includes(row)).length;
       out = out.filter((row) => !group.includes(row));
@@ -1243,8 +1245,8 @@ export default function RunDetail() {
     }
     // Apply the requested third-position placement once to saved reports too.
     if (!localStorage.getItem(`kyp-acc-order-county-historic-v1-${id}`)) {
-      out = out.filter((row) => row !== "countyRecord" && row !== "historic");
-      out.splice(2, 0, "countyRecord", "historic");
+      out = out.filter((row) => row !== "countyRecord");
+      out.splice(2, 0, "countyRecord");
     }
     return out;
   };
@@ -1289,7 +1291,7 @@ export default function RunDetail() {
     localStorage.setItem(`kyp-acc-order-${id}`, JSON.stringify(accOrder));
     localStorage.setItem(`kyp-acc-order-incentives-transit-v1-${id}`, "1");
     localStorage.setItem(`kyp-acc-order-tax-historic-zoning-v2-${id}`, "1");
-    if (accOrder.indexOf("countyRecord") === 2 && accOrder.indexOf("historic") === 3 || isSiteOrder(accOrder, ACC_DEFAULT_ORDER)) {
+    if (accOrder.indexOf("countyRecord") === 2 || isSiteOrder(accOrder, ACC_DEFAULT_ORDER)) {
       localStorage.setItem(`kyp-acc-order-county-historic-v1-${id}`, "1");
     }
   } catch {} }, [accOrder, id]);
@@ -1477,11 +1479,11 @@ export default function RunDetail() {
   // The report's own order and removed sections. What a browser remembered from before they were saved moves over once.
   const layoutRef = useRef<{ runId: unknown; sent: string; removed: string[]; applying: string | null } | null>(null);
   const layoutSave = useRef<Promise<unknown>>(Promise.resolve());
-  const layoutOf = (order: string[], hidden: Record<string, boolean>) => ({ order, removed: ACC_DEFAULT_ORDER.filter((row) => hidden[row]) });
+  const layoutOf = (order: string[], hidden: Record<string, boolean>) => ({ order, removed: [...ACC_DEFAULT_ORDER, ...REMOVABLE_PARTS].filter((row) => hidden[row]) });
   const loadedRunId = run?.id;
   useLayoutEffect(() => {
     if (!run || accHydratedIdRef.current !== id || layoutRef.current?.runId === run.id) return;
-    const saved = readLayout(run.sectionLayout, ACC_DEFAULT_ORDER)
+    const saved = readLayout(run.sectionLayout, ACC_DEFAULT_ORDER, REMOVABLE_PARTS)
       ?? (isStandaloneReport ? { order: ACC_DEFAULT_ORDER, removed: [] } : null);
     layoutRef.current = { runId: run.id, sent: JSON.stringify(saved ?? layoutOf(ACC_DEFAULT_ORDER, {})), removed: saved?.removed ?? layoutOf(accOrder, accHidden).removed,
       applying: saved && JSON.stringify(saved) };
@@ -3383,7 +3385,7 @@ export default function RunDetail() {
         if (row instanceof HTMLElement) return row;
       }
       if (!anchor) return null;
-      if (['business-licenses', 'zoning-history', 'professional-record'].includes(sectionId)) {
+      if (['business-licenses', 'professional-record'].includes(sectionId)) {
         const row = anchor.closest('.kyp-accrow');
         return row instanceof HTMLElement ? row : anchor;
       }
@@ -3807,11 +3809,11 @@ export default function RunDetail() {
     analysis: { title: "Project Use Analysis", summary: useScan === "not_allowed" && !scanAnyway ? `${selectedProjectType} is not allowed in ${facts?.zoning}, so nearby competitors were not looked up.` : useScan === "home" ? "Your use is a home, so there are no competing businesses to look up." : "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
-    proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, what surrounds the parcel, and vacant buildings.", info: ["Closest places", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
+    proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, notable restaurants, murals and landmarks, and what surrounds the parcel.", info: ["Closest places", "Michelin Guide and James Beard restaurants", "Murals, landmarks and art galleries", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
     schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["State daycare licenses, by area and within a mile", "Chicago Public Schools", "Attendance areas checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
     historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
-    countyRecord: { title: "Parcel & Building Details", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
+    countyRecord: { title: "Parcel, Building & Historic Status", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
     propertyTax: { title: "Property Taxes", summary: "What this parcel is billed, assessed at, exempt from and has appealed.", info: ["Cook County Treasurer billing", "Assessor values and assessment history", "Board of Review appeals and outcomes"] },
     market: { title: "Mortgage & Lending Market", summary: "Who lends here, on what terms, and what has been changing hands.", info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
   };
@@ -4008,16 +4010,12 @@ export default function RunDetail() {
           ? "matches records"
           : undefined;
   const zoningHistorySearchStatus = zoningHistoryStatus(zoningHistoryData?.coverage, zoningHistoryView.actionCount, isZoningHistoryError);
-  const zoningHistoryTakeaway = isLoadingZoningHistory ? (
-    <Skeleton className="h-4 w-72" data-testid="zoning-history-takeaway-skeleton" />
-  ) : isZoningHistoryError ? zoningHistorySearchStatus.summary : zoningHistoryView.takeaway;
-  const zoningHistoryBadge = !isLoadingZoningHistory
-    ? zoningHistorySearchStatus.badge
-    : undefined;
-  const historicStatusTakeaway = isLoadingLandmark
-    ? <Skeleton className="h-4 w-72" data-testid="historic-status-takeaway-skeleton" />
-    : historic?.takeaway ?? "Unable to check historic status.";
-  const historicStatusBadge = isLoadingLandmark ? undefined : historic?.tag;
+  const zoningPast = isLoadingZoningHistory || accHidden.zoningHistory ? "" : zoningHistoryView.actionCount > 0 ? zoningHistoryView.takeaway
+    : zoningHistorySearchStatus.badge === "No actions found" ? "No past zoning cases found here." : "Past zoning cases could not be fully checked.";
+  // A lookup that found nothing still says so, and one that failed never reads as "none".
+  const historicShown = !accHidden.historic;
+  const historicLine = !historicShown || isLoadingLandmark ? "" : historic?.takeaway ?? "Historic status could not be checked.";
+  const historicStatusBadge = historicShown ? historic?.tag : undefined;
   const zoningPermission = selectedProjectType ? effectiveCompatibility?.permission : null;
   const zoningTakeaway = isPlannedDevelopment
     ? `${facts?.zoning} — use permissions depend on the adopted Planned Development ordinance.`
@@ -4037,8 +4035,6 @@ export default function RunDetail() {
     propertyTax: isLoadingPropertyTax && !propertyTaxData,
     listing: listingChecking && !listingSnapshot,
     businessLicenses: isLoadingBizLicenseHistory && !bizLicenseHistoryData,
-    zoningHistory: isLoadingZoningHistory && !zoningHistoryData,
-    historic: isLoadingLandmark && !landmarkData,
     permits: isLoadingPermitsViolations && !combinedPermitViolations,
     professionals: professionalsLoading && !professionalRecord,
     market: (isLoadingHmda || isLoadingComps) && !hmdaData && !compsData && !hmdaTakeaway?.headline,
@@ -4066,19 +4062,6 @@ export default function RunDetail() {
   const headerSchoolIds = new Set([
     ...(schoolsData?.elementary ?? []), ...(schoolsData?.middle ?? []), ...(schoolsData?.high ?? []),
   ].map((school, index) => school.schoolId != null ? `id-${school.schoolId}` : `record-${index}`));
-  const headerCultureSources = [michelinData, jbaData, muralsData, designatedLandmarksData, artGalleriesData];
-  const headerCultureEntries = [
-    ...(michelinData?.restaurants ?? []), ...(jbaData?.restaurants ?? []), ...(muralsData?.murals ?? []),
-    ...(designatedLandmarksData?.landmarks ?? []), ...(artGalleriesData?.galleries ?? []),
-  ];
-  const headerCultureCount = new Set(headerCultureEntries.map((entry, index) => {
-    const place = entry as { name?: string; title?: string };
-    return (place.name || place.title)?.trim().toLowerCase() || `record-${index}`;
-  })).size;
-  const headerCultureLoading = isLoadingMichelin || isLoadingJBA || isLoadingMurals
-    || isLoadingDesignatedLandmarks || isLoadingArtGalleries;
-  const headerCultureError = isMichelinError || isJBAError || isMuralsError
-    || isDesignatedLandmarksError || isArtGalleriesError;
   const headerAnalysisData = isDaycare ? googlePlacesDaycareData : googlePlacesData;
   const headerAnalysisReady = placesConfirmed && headerAnalysisData?.status !== "pending"
     && Array.isArray(headerAnalysisData?.places);
@@ -4094,9 +4077,6 @@ export default function RunDetail() {
   const headerSiteArticles = [...(addressNewsData?.articles ?? []), ...(coParcelAddressNewsData?.articles ?? [])];
   const headerPropertyArticleCount = new Set(headerSiteArticles.map(article => article.url)).size;
   const headerProjects = nearbyProjects ? projectCounts(nearbyProjects.projects) : null;
-  const headerZoningHistoryIncomplete = !!zoningHistoryData && (
-    zoningHistoryData.coverage?.cityCouncil?.complete !== true || zoningHistoryData.coverage?.zba?.checked !== true
-  );
   const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || hasEVRegistrationPanel || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
   const headerFallbackStates: Record<string, HeaderBadgeState> = {
     ownership: { loading: isCheckingTitle, hasData: !!lienData, error: !!lienData?.searchFailed, emptyLabel: "Status unknown" },
@@ -4106,17 +4086,7 @@ export default function RunDetail() {
       label: !propertyTaxData || propertyTaxData.error ? countyRecords.billState.label : undefined,
       emptyLabel: "Status unverified",
     },
-    historic: {
-      loading: isLoadingLandmark, checked: headerHasCoordinates, hasData: !!landmarkData,
-      label: historic?.label,
-      emptyLabel: "Status unverified",
-    },
     zoning: { loading: isLoadingZoning, hasData: !!zoningInfo, emptyLabel: "Status not verified" },
-    zoningHistory: {
-      loading: isLoadingZoningHistory, hasData: !!zoningHistoryData, incomplete: headerZoningHistoryIncomplete,
-      label: zoningHistoryView.actionCount > 0 ? `${zoningHistoryView.actionCount} recorded actions` : undefined,
-      emptyLabel: "No actions found",
-    },
     potential: {
       loading: isLoadingZoning || isLoadingPropertyTax, hasData: !!zoningInfo,
       label: isPlannedDevelopment ? "PD review needed"
@@ -4169,12 +4139,6 @@ export default function RunDetail() {
       label: headerParkMiles != null ? `Park ${headerParkMiles.toFixed(2)} mi` : undefined, emptyLabel: "Distance unavailable" },
     schools: { loading: isLoadingSchools, error: isSchoolsError, checked: headerHasCoordinates, hasData: !!schoolsData,
       label: schoolsData ? `${headerSchoolIds.size} nearby schools` : undefined },
-    entCulture: {
-      loading: headerCultureLoading, checked: headerHasCoordinates, error: headerCultureError,
-      hasData: headerCultureSources.some(Boolean),
-      incomplete: headerCultureSources.some(Boolean) && (!headerCultureSources.every(Boolean) || headerCultureError),
-      label: headerCultureSources.every(Boolean) ? `${headerCultureCount} nearby places` : undefined,
-    },
     corridor: {
       loading: isLoadingCorridorNews, checked: headerHasCoordinates, hasData: !!corridorNewsData,
       applicable: corridorNewsData ? corridorNewsData.is_near_corridor !== false : undefined,
@@ -4199,8 +4163,495 @@ export default function RunDetail() {
   };
   const sectionTitle = (rowId: string) => ACC_CUSTOM_META[rowId]?.title || accScanSections.find((s) => s.id === rowId)?.title || rowId;
   const shownRows = accOrder.filter((row) => !accHidden[row] && !(row === "analysis" && analysisLeftOut));
-  const removedRows = accOrder.filter((row) => accHidden[row] && !(row === "analysis" && analysisLeftOut));
+  const removedRows = [...accOrder, ...REMOVABLE_PARTS].filter((row) => accHidden[row] && !(row === "analysis" && analysisLeftOut));
   sectionTitleRef.current = sectionTitle;
+  // Zoning History is one numbered part of the Zoning section: past cases start closed, anything still pending stays open.
+  const zoningHistoryPart = accHidden.zoningHistory ? undefined : (subsection: number) => (
+            <div id="print-section-zoning-history" className="kyp-zhist" aria-label={REPORT_SECTION_TITLES.zoningHistory}>
+              <KypSubhead subsection={subsection} data-testid="zoning-history-heading"><span className="lbl">{REPORT_SECTION_TITLES.zoningHistory}</span><span className="ct">{isLoadingZoningHistory ? 'Loading' : zoningHistorySearchStatus.badge}</span><span className="rule" /></KypSubhead>
+              <div>
+              {isLoadingZoningHistory ? <Skeleton className="h-20 w-full" data-testid="zoning-history-loading" /> : (() => {
+                const view = zoningHistoryView;
+                const filing = view.rezoning;
+                const pendingDpd = zoningHistoryData?.pendingDpd || [];
+                const countyUnitCount = unitInputs.county?.dwellings ?? null;
+                const filingIsChecked = filing?.enriched === true;
+                // One card per person. Someone who changed firms is still one person.
+                const namedContacts = new Map<string, { role: 'ZONING COUNSEL' | 'ARCHITECT'; contact: any; rows: any[]; firms: string[] }>();
+                for (const row of view.rows) {
+                  for (const [role, contact] of [['ZONING COUNSEL', row.zoningAttorney], ['ARCHITECT', row.architect]] as const) {
+                    if (!contact?.name) continue;
+                    const key = `${role}|${String(contact.name).trim().toLowerCase()}`;
+                    const known = namedContacts.get(key) ?? { role, contact, rows: [], firms: [] };
+                    known.rows.push(row);
+                    if (contact.firm && !known.firms.includes(contact.firm)) known.firms.push(contact.firm);
+                    namedContacts.set(key, known);
+                  }
+                }
+                const contacts = Array.from(namedContacts.values());
+                const statement = filingIsChecked
+                  ? [['Property at the time', filing?.existingPropertyContext], ['Reason given', filing?.applicationReason], ['Proposed use', filing?.proposedUse]].filter(([, text]) => !!text)
+                  : [];
+                const hasNarrative = !!view.boardConfiguration || statement.length > 0;
+                const sameZone = (a: unknown, b: unknown) => String(a || '').replace(/\s+/g, '').toUpperCase() === String(b || '').replace(/\s+/g, '').toUpperCase();
+                const mapMatchesFiling = !!filing?.toZone && !!facts?.zoning && sameZone(filing.toZone, facts.zoning);
+                const hasPending = pendingDpd.length > 0;
+                const actionCountLabel = `${view.actionCount} action${view.actionCount === 1 ? '' : 's'}${view.actionCount > 1 ? ' · newest first' : ''}`;
+                const formatCountPhrase = (front?: number, rear?: number) => {
+                  if (front != null && rear != null) return `${front} front and ${rear} rear dwelling unit${front + rear === 1 ? '' : 's'}`;
+                  if (front != null) return `${front} front dwelling unit${front === 1 ? '' : 's'}`;
+                  if (rear != null) return `${rear} rear dwelling unit${rear === 1 ? '' : 's'}`;
+                  return null;
+                };
+                const boardYear = String(view.boardConfiguration?.date || '').slice(0, 4);
+                const boardFinding = view.boardConfiguration?.description
+                  ? `The ${boardYear || 'dated'} Board order addressed the existing front and rear buildings${view.boardUnitCount != null ? ` and kept ${formatCountPhrase(view.boardUnitBreakdown?.front, view.boardUnitBreakdown?.rear) || `${view.boardUnitCount} dwelling units`}` : ''}.`
+                  : null;
+                const reliefFor = (item: any) => {
+                  const base = item.description || item.title || 'Zoning action';
+                  const caseLabel = item.type !== 'zba' ? '' : item.ordinanceId ? ` · Case ${item.ordinanceId}` : ' · case number unclear in the scan';
+                  const appLabel = item.type === 'legistar' && item.applicationNumber ? ` · application ${item.applicationNumber}` : '';
+                  return `${base}${caseLabel}${appLabel}`;
+                };
+                const typeFor = (item: any) => item.type === 'legistar'
+                  ? 'REZONING'
+                  : /special\s*use/i.test(`${item.title || ''} ${item.description || ''}`)
+                    ? 'SPECIAL USE'
+                    : 'VARIATION';
+                const decisionFor = (item: any) => item.type === 'legistar'
+                  ? (item.passedDate ? 'Passed' : item.status || 'Filed')
+                  : item.decision || item.status || 'Recorded';
+                const decisionClass = (item: any) => item.type === 'legistar'
+                  ? ''
+                  : item.decision === 'Approved' ? 'ok' : item.decision === 'Denied' ? 'no' : '';
+                const targetPermitAddress = view.developmentElsewhere && view.developmentAddress
+                  ? view.developmentAddress
+                  : coParcelAddress || run?.address;
+                const permitRowsForTarget = (permitsData?.permits || []).filter((permit: any) =>
+                  !targetPermitAddress || normalizedZoningAddress(permit.sourceAddress || permit.address) === normalizedZoningAddress(targetPermitAddress),
+                );
+                const permitLookupResolved = !!coParcelAddress
+                  && !!combinedPermitViolations?.addresses?.some((address: string) => normalizedZoningAddress(address) === normalizedZoningAddress(coParcelAddress))
+                  && !!permitsData && !permitsData.apiError && !permitsData.parseError
+                  && Object.prototype.hasOwnProperty.call(permitsData.addressBreakdown || {}, coParcelAddress);
+                const permitDatesAvailable = permitRowsForTarget.every((permit: any) => !permit.issueDate || !Number.isNaN(new Date(permit.issueDate).getTime()));
+                // An ordinary rezoning has no end date. Only a Type 1, and never in a downtown (D) district, carries a permit deadline.
+                const lapseNote = (item: any) => {
+                  if (item !== filing || !mapMatchesFiling || !/T-?1$/i.test(String(item.applicationNumber || '')) || !item.passedDate) return null;
+                  if (/^D[CRSX]/i.test(String(filing.toZone).trim())) return null;
+                  const ends = new Date(`${String(item.passedDate).slice(0, 10)}T12:00:00`);
+                  ends.setFullYear(ends.getFullYear() + 2);
+                  const day = ends.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                  const over = ends.getTime() < Date.now();
+                  return <div className="zlapse" data-testid="zoning-history-type1"><b>Type 1 rezoning: permit deadline.</b> A building permit must be obtained within 2 years, a period that {over ? 'ended' : 'ends'} <b>{day}</b> counting from the Council vote. Without one, the city must start a rezoning back to the earlier district (<a href={TYPE1_RULE} target="_blank" rel="noopener noreferrer">§17-13-0311 ↗</a>, <a href={TYPE1_LAPSE_EXAMPLE} target="_blank" rel="noopener noreferrer">2025 example ↗</a>). Today's district stays in place unless the Council votes to change it.</div>;
+                };
+                const rezonings = view.rows.filter((item: any) => item.type === 'legistar').length;
+                const newest = String(view.rows[0]?.passedDate || view.rows[0]?.date || '').slice(0, 4);
+                const kindCounts = [rezonings && `${rezonings} rezoning filing${rezonings === 1 ? '' : 's'}`, view.caseRows.length && `${view.caseRows.length} Zoning Board case${view.caseRows.length === 1 ? '' : 's'}`,
+                  newest && `${view.rows.length > 1 ? 'newest ' : ''}${newest}`].filter(Boolean).join(' · ');
+                const renderRecordRow = (item: any, index: number) => {
+                  const date = item.passedDate || item.date;
+                  const continued = item.type === 'zba' && item.hearingDates?.length
+                    ? ` · continued from ${zoningHistoryDate(item.hearingDates[item.hearingDates.length - 1], true)}`
+                    : '';
+                  return (
+                    <div className="zr" key={`${item.type}-${item.ordinanceId || item.title}-${date}-${index}`} data-testid={`zoning-history-row-${index}`}>
+                      <div className="zr1">
+                        <span className={`zt ${item.type === 'zba' ? 'zba' : ''}`}>{typeFor(item)}</span>
+                        <span className={`zs ${decisionClass(item)}`}>{decisionFor(item)}</span>
+                        <span className="zd">{zoningHistoryDate(date, true)}</span>
+                      </div>
+                      <div className="z2">{reliefFor(item)}{continued && <span className="app">{continued}</span>}</div>
+                      {(item.filedBy || item.zoningAttorney) && <div className="z2">{item.filedBy ?? `Filed by ${[item.zoningAttorney.name, item.zoningAttorney.firm].filter(Boolean).join(', ')}`}</div>}
+                      {item.matchedBy === 'map' && <div className="z2">This lot sits inside the area the city drew for this case.</div>}
+                      <div className="z3">
+                        {item.attachmentUrl && <a className="inline-flex items-center gap-1" href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />{item.type === 'zba' ? 'Decision PDF' : 'Filed PDF'} ↗</a>}
+                        {item.recordUrl && <>{item.attachmentUrl && <span className="sep">·</span>}<a href={item.recordUrl} target="_blank" rel="noopener noreferrer">City Clerk record ↗</a></>}
+                        {!item.attachmentUrl && !item.recordUrl && <span>{item.source || 'Official public record'}</span>}
+                      </div>
+                    </div>
+                  );
+                };
+                const renderPendingRow = (application: any, index: number) => (
+                  <div className="zr" key={application.id || index} data-testid={`zoning-history-pending-row-${index}`}>
+                    <div className="zr1">
+                      <span className="zt">PENDING APPLICATION</span>
+                      <span className="zs">{application.status || 'Filed'}</span>
+                      <span className="zd">{zoningHistoryDate(application.hearingDate, true)}</span>
+                    </div>
+                    <div className="z2"><a href={application.applicationUrl || application.hearingUrl} target="_blank" rel="noopener noreferrer">{application.address}</a> · {application.applicationType}</div>
+                    {application.applicant && <div className="z2">Applicant: {application.applicant}</div>}
+                    <div className="z2">{application.proposal}</div>
+                    <div className="z3">
+                      {application.applicationUrl && <a href={application.applicationUrl} target="_blank" rel="noopener noreferrer">Application ↗</a>}
+                      {application.hearingUrl && <><span className="sep">·</span><a href={application.hearingUrl} target="_blank" rel="noopener noreferrer">Official hearing page ↗</a></>}
+                    </div>
+                  </div>
+                );
+                return (
+                  <div data-testid="zoning-history-content">
+                    {view.rows.length === 0 ? (
+                      <div className="kyp-empty" data-testid="zoning-history-empty">{zoningHistorySearchStatus.empty}</div>
+                    ) : (
+                      <>
+                        <p className="kyp-note">{zoningHistoryView.takeaway}</p>
+                        {filing?.toZone && facts?.zoning && !mapMatchesFiling && (
+                          <div className="kyp-caveat" data-testid="zoning-history-map-differs"><b>The city map shows {facts.zoning}, not {filing.toZone}.</b> The {String(filing.passedDate || filing.date || '').slice(0, 4)} rezoning was to {filing.toZone}. Confirm the current district with the city before relying on either.</div>
+                        )}
+                        {filing && lapseNote(filing)}
+                        <details className="kyp-disclose" data-print-open data-testid="zoning-history-records-list">
+                        <summary><span className="lbl">{kindCounts}</span><span className="chv" aria-hidden="true">▾</span></summary>
+                        {view.developmentElsewhere && view.developmentAddress && (
+                          <div className="kyp-caveat" data-testid="zoning-history-development-address">
+                            <b>Named development address:</b> {view.developmentAddress}. Permit activity on this parcel is not used as an outcome for that stated development.
+                          </div>
+                        )}
+                        <div className={`kyp-blocks hero ${(filing || view.hasUnenactedMapFiling) && view.caseRows.length > 0 ? 'two' : 'one'}`} data-testid="zoning-history-hero-facts">
+                          {(filing || view.hasUnenactedMapFiling) && (
+                            <div className="kyp-block ind">
+                              <div><div className="bv">{filing ? `${filing.fromZone ? `${filing.fromZone} → ` : ''}${filing.toZone || facts?.zoning || '—'}` : 'Filed'}</div><div className="bl">{filing ? `Rezoned in ${String(filing.passedDate || filing.date || '').slice(0, 4)}` : 'Rezoning filed — no passage recorded'}</div></div>
+                              <div className="bbreak">
+                                {filing ? (
+                                  <>
+                                    {filing.introducedDate && <div className="br"><b>Filed</b><span>{zoningHistoryDate(filing.introducedDate, true)}</span></div>}
+                                    <div className="br"><b>Passed</b><span>{zoningHistoryDate(filing.passedDate || filing.date, true)}</span></div>
+                                    {filing.applicant && <div className="br"><b>For</b><span>{filing.applicant}</span></div>}
+                                  </>
+                                ) : <div className="br"><b>Status</b><span>passage not recorded</span></div>}
+                              </div>
+                            </div>
+                          )}
+                          {view.caseRows.length > 0 && <div className="kyp-block ind">
+                            <div><div className="bv">{view.boardUnitCount ?? view.caseRows.length}</div><div className="bl">{view.boardUnitCount != null ? `Dwelling units the ${boardYear || 'dated'} order kept here` : `Zoning Board case${view.caseRows.length === 1 ? '' : 's'}`}</div></div>
+                            <div className="bbreak">
+                              {view.boardUnitBreakdown ? (
+                                <>
+                                  {view.boardUnitBreakdown.front != null && <div className="br"><b>Front</b><span>{view.boardUnitBreakdown.front} dwelling unit{view.boardUnitBreakdown.front === 1 ? '' : 's'}</span></div>}
+                                  {view.boardUnitBreakdown.rear != null && <div className="br"><b>Rear</b><span>{view.boardUnitBreakdown.rear} dwelling unit{view.boardUnitBreakdown.rear === 1 ? '' : 's'}</span></div>}
+                                </>
+                              ) : view.caseRows.map((item: any) => <div className="br" key={item.ordinanceId || item.title}><b>{item.decision || 'Record'}</b><span>{item.ordinanceId || 'number unclear in the scan'}</span></div>)}
+                            </div>
+                          </div>}
+                        </div>
+
+                        {hasNarrative && (
+                          <>
+                            <KypSubhead><span className="lbl">What the filings say</span><span className="ct">{statement.length > 0 ? `${String(filing?.passedDate || filing?.date || '').slice(0, 4)} rezoning, in the applicant’s words as scanned` : ''}{statement.length > 0 && view.boardConfiguration?.ordinanceId ? ' · ' : ''}{view.boardConfiguration?.ordinanceId ? `Board order ${view.boardConfiguration.ordinanceId}` : ''}</span><span className="rule" /></KypSubhead>
+                            <div>
+                            <div className="kyp-says lg" style={view.boardConfiguration ? undefined : { gridTemplateColumns: '1fr' }}>
+                              <div className="sc">
+                                {view.boardConfiguration && <div className="sh">Found in the record</div>}
+                                <ul>
+                                  {boardFinding && <li><b>{view.boardUnitCount != null ? `${view.boardUnitCount} dwelling units in the ${boardYear || 'dated'} order.` : 'The existing front and rear buildings are described here.'}</b> {boardFinding} <span className="gate">Board order, not a certificate of occupancy</span></li>}
+                                  {statement.map(([label, text]) => <li key={label}><b>{label}:</b> {text}</li>)}
+                                  {filing?.developmentAddress && !view.developmentElsewhere && <li><b>Named development address:</b> {filing.developmentAddress}</li>}
+                                </ul>
+                              </div>
+                              {view.boardConfiguration && <div className="sc">
+                                <div className="sh">Still to confirm</div>
+                                <ul>
+                                  {view.boardConfiguration && <li><b>Whether the rear unit is legally established.</b> A Board order is strong evidence, but it is not a certificate of occupancy.</li>}
+                                  {view.caseRows.some((item: any) => item.decision === 'Approved') && <li><b>Whether a permit application was filed but never issued.</b> The permit record is issuance-led, so a filed-and-stalled application would not appear.</li>}
+                                  {countyUnitCount != null && view.boardUnitCount != null && countyUnitCount !== view.boardUnitCount && <li><b>The recorded unit count.</b> Cook County lists {countyUnitCount}; the Board order states {view.boardUnitCount}.<span className="gate">county: {countyUnitCount} · Board order: {view.boardUnitCount}</span></li>}
+                                </ul>
+                              </div>}
+                            </div>
+                            </div>
+                          </>
+                        )}
+
+                        {view.rows.length > 0 && (
+                          <>
+                            <KypSubhead data-testid="zoning-history-records"><span className="lbl">Every action</span><span className="ct">{actionCountLabel}</span><span className="rule" /></KypSubhead>
+                            <div>
+                            <div className="kyp-zrec">
+                              {view.matters.length >= 2 ? view.matters.map((matter: any) => {
+                                const approved = matter.rows.filter((item: any) =>
+                                  item.type === 'zba'
+                                  && item.decision === 'Approved'
+                                  && !/special\s*use/i.test(`${item.title || ''} ${item.description || ''}`),
+                                );
+                                const decisionDate = approved.map((item: any) => item.date).filter((date: string) => date?.length === 10).sort().pop();
+                                const expiry = decisionDate ? new Date(`${decisionDate}T12:00:00`) : null;
+                                if (expiry) expiry.setFullYear(expiry.getFullYear() + 1);
+                                const hasPermitInWindow = expiry && permitRowsForTarget.some((permit: any) => {
+                                  const issued = new Date(permit.issueDate).getTime();
+                                  const start = new Date(`${decisionDate}T00:00:00`).getTime();
+                                  return Number.isFinite(issued) && issued >= start && issued <= expiry.getTime();
+                                });
+                                const hasLaterPermit = expiry && permitRowsForTarget.some((permit: any) => {
+                                  const issued = new Date(permit.issueDate).getTime();
+                                  return Number.isFinite(issued) && issued > expiry.getTime();
+                                });
+                                return <Fragment key={matter.key}>{(matter.rows.length > 1 || matter.label) && <div className="zgrp">{matter.label ? `For ${matter.label}` : 'Decided together'}<span className="ztrack">{matter.track}</span></div>}{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for, or the use starts, within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
+                              }) : <>{view.rows.map(renderRecordRow)}</>}
+                            </div>
+                            </div>
+                          </>
+                        )}
+
+                        {view.caseRows.some((item: any) => item.decision === 'Approved') && (
+                          <div className="kyp-caveat" data-testid="zoning-history-board-lapse"><b>A Zoning Board approval can lapse.</b> It covers one proposal, and it ends if the owner did not apply for a permit or start the use in time. Check the permit record before relying on it.</div>
+                        )}
+
+                        {contacts.length > 0 && (
+                          <>
+                            <KypSubhead data-testid="zoning-history-professionals"><span className="lbl">Who filed them</span><span className="ct">{contacts.length} named</span><span className="rule" /></KypSubhead>
+                            <div>
+                            {contacts.map(({ role, contact, rows: contactRows, firms }, index) => {
+                              const newestDocument = contactRows.find((row: any) => row.attachmentUrl)?.attachmentUrl;
+                              const kinds = contactRows.map((row: any) => `${typeFor(row).toLowerCase()} ${String(row.passedDate || row.date || '').slice(0, 4)}`.trim());
+                              const what = Array.from(new Set(kinds)).map((kind) => { const n = kinds.filter((k) => k === kind).length; return n > 1 ? `${kind} (${n})` : kind; }).join(', ');
+                              return <div className="kyp-procard" key={`${role}-${contact.name}`} data-testid={`zoning-history-professional-${index}`}>
+                                <div className="ptop"><span className="prole">{role}</span><span className="pnm">{contact.name}</span><span className="pera">Named in filing</span></div>
+                                {firms.length > 0 && <div className="pfirm">{firms[0]}{firms.length > 1 ? ` · earlier filings here: ${firms.slice(1).join(', ')}` : ''}</div>}
+                                <div className="phere"><b>Here</b> · <span className="n">{contactRows.length}</span> of {view.actionCount} action{view.actionCount === 1 ? '' : 's'} — {what}</div>
+                                <div className="pcity"><span>{contact.citywide ? `Named on ${contact.citywide} zoning filing${contact.citywide === 1 ? '' : 's'} citywide since January ${contact.citywideSince}.` : 'Showing this parcel’s filings only.'}</span>{newestDocument && <a className="pview" href={newestDocument} target="_blank" rel="noopener noreferrer">Newest filing ↗</a>}</div>
+                              </div>;
+                            })}
+                            </div>
+                          </>
+                        )}
+                        {contacts.length > 0 && <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>}
+                        <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions{view.caseRows.some((item: any) => item.decision === 'Approved') ? ' · variation time limit: Chicago Zoning Ordinance §17-13-1106' : ''} · today’s designation from the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
+                        </details>
+                      </>
+                    )}
+                    {hasPending && (
+                      <>
+                        <KypSubhead><span className="lbl">Pending applications</span><span className="ct">{pendingDpd.length}</span><span className="rule" /></KypSubhead>
+                        <div>
+                        <div className="kyp-zrec" data-testid="zoning-history-dpd-context">
+                          {pendingDpd.map(renderPendingRow)}
+                          {zoningHistoryData?.dpdCoverage?.note && <div className="zgnote">{zoningHistoryData.dpdCoverage.note}</div>}
+                        </div>
+                        <div className="kyp-caveat">This is a filed application signal, not an approval, permit, or proof of construction.</div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+              </div>
+            </div>
+  );
+
+  // Entertainment & Culture is part of Places, Culture & Surroundings, numbered after the closest places.
+  const culturePart = accHidden.entCulture ? undefined : (before: number) => (
+                      <div className="ecbox" id="print-section-entertainment-culture">
+                      {(isLoadingMichelin || isLoadingJBA || isLoadingMurals || isLoadingDesignatedLandmarks || isLoadingArtGalleries) ? (
+                        <p className="text-sm text-muted-foreground pt-2">Loading restaurants, murals, landmarks and galleries…</p>
+                      ) : (() => {
+                        const mich = michelinData?.restaurants ?? [];
+                        const jba: any[] = jbaData?.restaurants ?? [];
+                        const murals: any[] = muralsData?.murals ?? [];
+                        const lms: any[] = designatedLandmarksData?.landmarks ?? [];
+                        const gals: any[] = artGalleriesData?.galleries ?? [];
+                        const jbaNames = new Set(jba.map((j: any) => restaurantKey(j.name)));
+                        const muralRad = muralsData?.radiusMiles ?? 0.5;
+                        const lmRad = designatedLandmarksData?.radiusMiles ?? 1;
+                        const galRad = (artGalleriesData as any)?.radiusMiles ?? 1;
+                        const nearestGal = gals.length ? gals[0] : null;
+                        const oldestLandmark = lms.filter((landmark: any) => landmark.dateBuilt).sort((a: any, b: any) => Number(a.dateBuilt) - Number(b.dateBuilt))[0];
+                        const notableArchitects = [...new Set(lms.map((landmark: any) => landmark.architect).filter(Boolean))].slice(0, 3);
+                        const cultureSubsections = buildSubsectionNumbers([
+                          ['michelin', true], ['jamesBeard', true], ['murals', true], ['landmarks', true], ['galleries', true],
+                        ]);
+
+                        return (
+                          <>
+                            <div className="kyp-blocks hero three" data-testid="ent-culture-facts">
+                              <div className="kyp-block ind">
+                                <div className="bv">{isMichelinError ? "—" : mich.length}</div>
+                                <div><div className="bl">Michelin Guide · 1 mi</div><div className="bd">{isMichelinError ? "Could not be checked" : <>{mich.length} of Chicago's {michelinData?.citywideTotal ?? '—'} listed restaurants</>}</div></div>
+                              </div>
+                              <div className="kyp-block dark">
+                                <div className="bv">{isDesignatedLandmarksError ? "—" : lms.length}</div>
+                                <div><div className="bl">Landmarks · 1 mi</div><div className="bd">{isDesignatedLandmarksError ? "Could not be checked" : <>Oldest {oldestLandmark?.dateBuilt || 'year not reported'} · {notableArchitects.length ? notableArchitects.join(', ') : 'architects not reported'}</>}</div></div>
+                              </div>
+                              <div className="kyp-block dark">
+                                <div className="bv">{isArtGalleriesError ? "—" : gals.length}</div>
+                                <div><div className="bl">Art galleries · 1 mi</div><div className="bd">{isArtGalleriesError ? "Could not be checked" : <>Nearest {nearestGal ? `${nearestGal.distanceMiles} mi` : 'none'} · City licence records</>}</div></div>
+                              </div>
+                            </div>
+
+                            {/* Michelin Guide Restaurants */}
+                            <div className="ec-sub" id="ec-michelin" style={{ marginTop: mich.length + jba.length + murals.length + lms.length + gals.length > 0 ? undefined : 8 }}>
+                              <KypSubhead subsection={before + cultureSubsections.michelin} data-testid="trigger-michelin-sub"><span className="lbl">Michelin Guide</span><span className="ct">{isMichelinError ? "Could not be checked" : <>{mich.length} within 1 mi</>}</span></KypSubhead>
+                              <div>
+                              {mich.length > 0 ? (
+                                <div data-testid="list-michelin-restaurants">
+                                  {mich.map((r: any, idx: number) => (
+                                    <div key={idx} className={`row${!ecShowAll.michelin && idx >= 6 ? ' culture-overflow' : ''}`} data-testid={`michelin-restaurant-${idx}`}>
+                                      <div className="rtop">
+                                        <div className="rnm">
+                                          {r.googleUrl ? (
+                                            <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
+                                          ) : (
+                                            <span className="name">{r.name}</span>
+                                          )}
+                                          {r.rating?.includes('Star') ? (
+                                            <span className="aw bib">{'\u2605'.repeat(parseInt(r.rating) || 1)}</span>
+                                          ) : r.rating === 'Bib Gourmand' ? (
+                                            <span className="aw bib">Bib Gourmand</span>
+                                          ) : r.rating === 'Selected' ? (
+                                            <span className="aw sel">Selected</span>
+                                          ) : (
+                                            <span className="aw mich">{r.rating}</span>
+                                          )}
+                                          {jbaNames.has(restaurantKey(r.name)) && <span className="aw jb">James Beard</span>}
+                                        </div>
+                                        <span className="dist">{r.distanceMiles} mi</span>
+                                      </div>
+                                      <div className="meta">{r.cuisine} · {r.price} · {r.neighborhood}</div>
+                                      <div className="addr">{r.address}</div>
+                                    </div>
+                                  ))}
+                                  {mich.length > 6 && (
+                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, michelin: !s.michelin }))} data-testid="button-ec-michelin-more">
+                                      {ecShowAll.michelin ? 'Show fewer' : `Show all ${mich.length} within 1 mile →`}
+                                    </button>
+                                  )}
+                                  <div className="src">Source: Michelin Guide Chicago</div>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isMichelinError ? 'Unable to load Michelin Guide records.' : 'No Michelin Guide restaurants found within 1 mile'}</p>
+                              )}
+                              </div>
+                            </div>
+
+                            {/* James Beard Award Winners */}
+                            <div className="ec-sub" id="ec-jamesbeard">
+                              <KypSubhead subsection={before + cultureSubsections.jamesBeard} data-testid="trigger-jba-sub"><span className="lbl">James Beard</span><span className="ct">{isJBAError ? "Could not be checked" : <>{jba.length} of {jbaData?.citywideTotal ?? '—'} citywide</>}</span></KypSubhead>
+                              <div>
+                              {jba.length > 0 ? (
+                                <div data-testid="list-jba-restaurants">
+                                  <Long items={jba} noun="James Beard winners">{(r: any, idx: number) => (
+                                    <div key={idx} className="row" data-testid={`jba-restaurant-${idx}`}>
+                                      <div className="rtop">
+                                        <div className="rnm">
+                                          <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
+                                          {(r.awards ?? []).map((a: any) => <span key={`${a.year}${a.category}`} className="aw jb">{[a.category, a.year, a.to].filter(Boolean).join(' · ')}</span>)}
+                                        </div>
+                                        <span className="dist">{r.distanceMiles} mi</span>
+                                      </div>
+                                      <div className="meta">{[r.neighborhood, r.wonAs && `won as ${r.wonAs}`].filter(Boolean).join(' · ')}</div>
+                                      <div className="addr">{r.address}</div>
+                                    </div>
+                                  )}</Long>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isJBAError ? 'The James Beard list could not be checked.' : 'No open James Beard winners found within 1 mile.'}</p>
+                              )}
+                              </div>
+                            </div>
+
+                            {/* Registered Murals */}
+                            <div className="ec-sub" id="ec-murals">
+                              <KypSubhead subsection={before + cultureSubsections.murals} data-testid="trigger-murals-sub"><span className="lbl">Registered murals</span><span className="ct">{isMuralsError ? "Could not be checked" : <>{murals.length} within {muralRad} mi</>}</span></KypSubhead>
+                              <div>
+                              {murals.length > 0 ? (
+                                <div data-testid="list-murals">
+                                  {murals.map((m: any, idx: number) => (
+                                    <div key={idx} className={`row${!ecShowAll.murals && idx >= 6 ? ' culture-overflow' : ''}`} data-testid={`mural-item-${idx}`}>
+                                      <div className="rtop">
+                                        <div className="rnm">
+                                          <span className="name">{m.title}</span>
+                                          {m.yearInstalled && <span className="yr">{m.yearInstalled}</span>}
+                                        </div>
+                                        <span className="dist">{m.distanceMiles} mi</span>
+                                      </div>
+                                      <div className="meta">by {m.artist}{m.media ? ` · ${m.media}` : ''}</div>
+                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}`} target="_blank" rel="noopener noreferrer" data-testid={`link-mural-address-${idx}`}>{m.address}</a>
+                                    </div>
+                                  ))}
+                                  {murals.length > 6 && (
+                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, murals: !s.murals }))} data-testid="button-ec-murals-more">
+                                      {ecShowAll.murals ? 'Show fewer' : `Show all ${murals.length} within ${muralRad} mi →`}
+                                    </button>
+                                  )}
+                                  <div className="src">Source: Chicago Mural Registry (City of Chicago Data Portal)</div>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for mural data' : isMuralsError ? 'Unable to load Chicago Mural Registry records.' : `No registered murals found within ${muralRad} miles`}</p>
+                              )}
+                              </div>
+                            </div>
+
+                            {/* Architectural Landmarks */}
+                            <div className="ec-sub" id="ec-landmarks">
+                              <KypSubhead subsection={before + cultureSubsections.landmarks} data-testid="trigger-landmarks-designated-sub"><span className="lbl">Architectural landmarks</span><span className="ct">{isDesignatedLandmarksError ? "Could not be checked" : <>{lms.length} within {lmRad} mi</>}</span></KypSubhead>
+                              <div>
+                              {lms.length > 0 ? (
+                                <div data-testid="list-designated-landmarks">
+                                  {lms.map((l: any, idx: number) => (
+                                    <div key={idx} className={`row${!ecShowAll.landmarks && idx >= 4 ? ' culture-overflow' : ''}`} data-testid={`landmark-designated-item-${idx}`}>
+                                      <div className="rtop">
+                                        <div className="rnm">
+                                          <span className="name">{l.name}</span>
+                                          {l.dateBuilt && <span className="yr">Built {l.dateBuilt}</span>}
+                                        </div>
+                                        <span className="dist">{l.distanceMiles} mi</span>
+                                      </div>
+                                      {(l.architect || l.landmarkDate) && (
+                                        <div className="meta">{l.architect ? `Architect: ${l.architect}` : ''}{l.architect && l.landmarkDate ? ' · ' : ''}{l.landmarkDate ? `Designated ${l.landmarkDate}` : ''}</div>
+                                      )}
+                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${l.latitude},${l.longitude}`} target="_blank" rel="noopener noreferrer" data-testid={`link-landmark-designated-address-${idx}`}>{l.address}</a>
+                                    </div>
+                                  ))}
+                                  {lms.length > 4 && (
+                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, landmarks: !s.landmarks }))} data-testid="button-ec-landmarks-more">
+                                      {ecShowAll.landmarks ? 'Show fewer' : `Show all ${lms.length} within ${lmRad} mile →`}
+                                    </button>
+                                  )}
+                                  <div className="src">Source: Chicago Landmarks (City of Chicago Data Portal)</div>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for landmark data' : isDesignatedLandmarksError ? 'Unable to load Chicago Landmarks records.' : 'No designated landmarks found within 1 mile'}</p>
+                              )}
+                              </div>
+                            </div>
+
+                            {/* Art Galleries */}
+                            <div className="ec-sub" id="ec-galleries">
+                              <KypSubhead subsection={before + cultureSubsections.galleries} data-testid="trigger-art-galleries-sub"><span className="lbl">Art galleries</span><span className="ct">{isArtGalleriesError ? "Could not be checked" : <>{gals.length} within {galRad} mi</>}</span></KypSubhead>
+                              <div>
+                              {gals.length > 0 ? (
+                                <div data-testid="list-art-galleries">
+                                  {gals.map((g: any, idx: number) => (
+                                    <div key={idx} className={`row${!ecShowAll.galleries && idx >= 2 ? ' culture-overflow' : ''}`} data-testid={`art-gallery-item-${idx}`}>
+                                      <div className="rtop">
+                                        <div className="rnm">
+                                          <span className="name">{g.businessName}</span>
+                                          <span className="aw mich">License · {g.applicationType === 'ISSUE' ? 'New' : g.applicationType === 'C_LOC' ? 'Relocated' : 'Renewal'}</span>
+                                        </div>
+                                        <span className="dist">{g.distanceMiles} mi</span>
+                                      </div>
+                                      {g.startDate && (
+                                        <div className="meta">Licensed {new Date(g.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                                      )}
+                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(g.businessName + ', ' + g.address + ', Chicago, IL')}`} target="_blank" rel="noopener noreferrer" data-testid={`link-art-gallery-address-${idx}`}>{g.address}</a>
+                                    </div>
+                                  ))}
+                                  {gals.length > 2 && (
+                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, galleries: !s.galleries }))} data-testid="button-ec-galleries-more">
+                                      {ecShowAll.galleries ? 'Show fewer' : `Show all ${gals.length} within ${galRad} mi →`}
+                                    </button>
+                                  )}
+                                  <div className="src">Source: City of Chicago Business Licenses (Sale of Art)</div>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for gallery data' : isArtGalleriesError ? 'Unable to load City of Chicago Business License records.' : 'No art galleries found within 1 mile'}</p>
+                              )}
+                              </div>
+                            </div>
+                            <div className="kyp-src">Michelin Guide Chicago · Chicago Mural Registry · Chicago Landmarks · City of Chicago Business Licenses (Sale of Art).{jbaData?.latestAward && <> James Beard: restaurant and chef awards through {jbaData.latestAward}, for places with a current City license. Winners from <a href="https://en.wikipedia.org/wiki/James_Beard_Foundation_Award" target="_blank" rel="noopener noreferrer">Wikipedia</a>; addresses from <a href="https://data.cityofchicago.org/Community-Economic-Development/Business-Licenses-Current-Active/uupf-x98q" target="_blank" rel="noopener noreferrer">City of Chicago business licenses</a>. Checked {new Date(jbaData.checked).toLocaleDateString('en-US')}. <a href="https://www.jamesbeard.org/awards/search-past-awards" target="_blank" rel="noopener noreferrer">Search the foundation's own list</a>.</>}</div>
+                          </>
+                        );
+                      })()}
+                      </div>
+  );
+
   const accProps = (rowId: string) => {
     const scan = accScanSections.find((s) => s.id === rowId);
     const custom = ACC_CUSTOM_META[rowId];
@@ -4209,7 +4660,7 @@ export default function RunDetail() {
     const verdict: "good" | "watch" | "context" =
       scan?.verdict?.tone === "good" ? "good" : scan?.verdict?.tone === "attention" ? "watch" : "context";
     const checking = checkingHeaders[rowId] === true;
-    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'NOT ALLOWED' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
+    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'NOT ALLOWED' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "countyRecord" ? historicStatusBadge : scan?.verdict?.label;
     const fallbackBadge = fallbackSummaryBadge(headerFallbackStates[rowId]);
     const pos = accOrder.indexOf(rowId);
     return {
@@ -4217,11 +4668,13 @@ export default function RunDetail() {
       index: Math.max(0, shownRows.indexOf(rowId)) + 1,
       order: (pos < 0 ? accOrder.length : pos) + 1,
       eyebrow: title,
-      takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? zoningTakeaway : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "zoningHistory" ? zoningHistoryTakeaway : rowId === "historic" ? historicStatusTakeaway : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
+      takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? <>{zoningTakeaway}{zoningPast && ` ${zoningPast}`}</> : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "countyRecord" ? <>{historicStatusBadge && `${historicLine} `}{summary}{!historicStatusBadge && historicLine && ` ${historicLine}`}</> : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
       verdict: checking || rowId === "businessLicenses" ? "context" as const : (rowId === "zoning" && zoningPermission === "not_allowed") || (rowId === "analysis" && useScan === "not_allowed" && !scanAnyway) ? "stop" as const : verdict,
       badge: rowId === "ownership" ? (currentBadge || undefined) : (currentBadge || fallbackBadge.label),
       badgeTone: rowId === "analysis" && useScan === "not_allowed" && !scanAnyway ? "r" as const : !currentBadge ? fallbackBadge.tone : checking ? "indigo" as const : rowId === "zoning"
         ? zoningPermission === 'permitted' ? "g" as const : zoningPermission === 'not_allowed' ? "r" as const : zoningPermission ? "o" as const : "indigo" as const
+        : rowId === "countyRecord"
+        ? "indigo" as const
         : rowId === "listing"
         ? listingSnapshot?.status === "not_found"
           ? "indigo" as const
@@ -4779,6 +5232,7 @@ export default function RunDetail() {
                     filings={wardFilings}
                     filingsError={isWardFilingsError}
                     similar={similarCases}
+                    history={zoningHistoryPart}
                     searchBy={submittedPin ? submittedPin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, '$1-$2-$3-$4-$5') : run?.address}
                   />
                 </div>
@@ -4888,6 +5342,7 @@ export default function RunDetail() {
               )}
             </motion.div>
             )}
+            {!facts?.zoning && zoningHistoryPart?.(1)}
           </AccordionSection>
 
           {/* Active Listing Snapshot — automatic initial check, cached results, manual re-check.
@@ -5057,287 +5512,6 @@ export default function RunDetail() {
             </motion.div>
           </AccordionSection>
 
-          {/* Zoning History — first-class evidence section. */}
-          <AccordionSection {...accProps("zoningHistory")}>
-            <motion.div id="print-section-zoning-history" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.145 }}>
-              {isLoadingZoningHistory ? (
-                <div className="seccard space-y-3" data-testid="zoning-history-loading" aria-label={REPORT_SECTION_TITLES.zoningHistory}>
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-20 w-full" />
-                  <Skeleton className="h-28 w-full" />
-                </div>
-              ) : (() => {
-                const view = zoningHistoryView;
-                const filing = view.rezoning;
-                const pendingDpd = zoningHistoryData?.pendingDpd || [];
-                const countyUnitCount = unitInputs.county?.dwellings ?? null;
-                const filingIsChecked = filing?.enriched === true;
-                // One card per person. Someone who changed firms is still one person.
-                const namedContacts = new Map<string, { role: 'ZONING COUNSEL' | 'ARCHITECT'; contact: any; rows: any[]; firms: string[] }>();
-                for (const row of view.rows) {
-                  for (const [role, contact] of [['ZONING COUNSEL', row.zoningAttorney], ['ARCHITECT', row.architect]] as const) {
-                    if (!contact?.name) continue;
-                    const key = `${role}|${String(contact.name).trim().toLowerCase()}`;
-                    const known = namedContacts.get(key) ?? { role, contact, rows: [], firms: [] };
-                    known.rows.push(row);
-                    if (contact.firm && !known.firms.includes(contact.firm)) known.firms.push(contact.firm);
-                    namedContacts.set(key, known);
-                  }
-                }
-                const contacts = Array.from(namedContacts.values());
-                const statement = filingIsChecked
-                  ? [['Property at the time', filing?.existingPropertyContext], ['Reason given', filing?.applicationReason], ['Proposed use', filing?.proposedUse]].filter(([, text]) => !!text)
-                  : [];
-                const hasNarrative = !!view.boardConfiguration || statement.length > 0;
-                const sameZone = (a: unknown, b: unknown) => String(a || '').replace(/\s+/g, '').toUpperCase() === String(b || '').replace(/\s+/g, '').toUpperCase();
-                const mapMatchesFiling = !!filing?.toZone && !!facts?.zoning && sameZone(filing.toZone, facts.zoning);
-                const hasPending = pendingDpd.length > 0;
-                const subsection = buildSubsectionNumbers([
-                  ['establishes', hasNarrative],
-                  ['record', view.rows.length > 0],
-                  ['filed', contacts.length > 0],
-                  ['pending', hasPending],
-                ]);
-                const actionCountLabel = `${view.actionCount} action${view.actionCount === 1 ? '' : 's'}${view.actionCount > 1 ? ' · newest first' : ''}`;
-                const formatCountPhrase = (front?: number, rear?: number) => {
-                  if (front != null && rear != null) return `${front} front and ${rear} rear dwelling unit${front + rear === 1 ? '' : 's'}`;
-                  if (front != null) return `${front} front dwelling unit${front === 1 ? '' : 's'}`;
-                  if (rear != null) return `${rear} rear dwelling unit${rear === 1 ? '' : 's'}`;
-                  return null;
-                };
-                const boardYear = String(view.boardConfiguration?.date || '').slice(0, 4);
-                const boardFinding = view.boardConfiguration?.description
-                  ? `The ${boardYear || 'dated'} Board order addressed the existing front and rear buildings${view.boardUnitCount != null ? ` and kept ${formatCountPhrase(view.boardUnitBreakdown?.front, view.boardUnitBreakdown?.rear) || `${view.boardUnitCount} dwelling units`}` : ''}.`
-                  : null;
-                const reliefFor = (item: any) => {
-                  const base = item.description || item.title || 'Zoning action';
-                  const caseLabel = item.type !== 'zba' ? '' : item.ordinanceId ? ` · Case ${item.ordinanceId}` : ' · case number unclear in the scan';
-                  const appLabel = item.type === 'legistar' && item.applicationNumber ? ` · application ${item.applicationNumber}` : '';
-                  return `${base}${caseLabel}${appLabel}`;
-                };
-                const typeFor = (item: any) => item.type === 'legistar'
-                  ? 'REZONING'
-                  : /special\s*use/i.test(`${item.title || ''} ${item.description || ''}`)
-                    ? 'SPECIAL USE'
-                    : 'VARIATION';
-                const decisionFor = (item: any) => item.type === 'legistar'
-                  ? (item.passedDate ? 'Passed' : item.status || 'Filed')
-                  : item.decision || item.status || 'Recorded';
-                const decisionClass = (item: any) => item.type === 'legistar'
-                  ? ''
-                  : item.decision === 'Approved' ? 'ok' : item.decision === 'Denied' ? 'no' : '';
-                const targetPermitAddress = view.developmentElsewhere && view.developmentAddress
-                  ? view.developmentAddress
-                  : coParcelAddress || run?.address;
-                const permitRowsForTarget = (permitsData?.permits || []).filter((permit: any) =>
-                  !targetPermitAddress || normalizedZoningAddress(permit.sourceAddress || permit.address) === normalizedZoningAddress(targetPermitAddress),
-                );
-                const permitLookupResolved = !!coParcelAddress
-                  && !!combinedPermitViolations?.addresses?.some((address: string) => normalizedZoningAddress(address) === normalizedZoningAddress(coParcelAddress))
-                  && !!permitsData && !permitsData.apiError && !permitsData.parseError
-                  && Object.prototype.hasOwnProperty.call(permitsData.addressBreakdown || {}, coParcelAddress);
-                const permitDatesAvailable = permitRowsForTarget.every((permit: any) => !permit.issueDate || !Number.isNaN(new Date(permit.issueDate).getTime()));
-                // An ordinary rezoning has no end date. Only a Type 1, and never in a downtown (D) district, carries a permit deadline.
-                const lapseNote = (item: any) => {
-                  if (item !== filing || !mapMatchesFiling || !/T-?1$/i.test(String(item.applicationNumber || '')) || !item.passedDate) return null;
-                  if (/^D[CRSX]/i.test(String(filing.toZone).trim())) return null;
-                  const ends = new Date(`${String(item.passedDate).slice(0, 10)}T12:00:00`);
-                  ends.setFullYear(ends.getFullYear() + 2);
-                  const day = ends.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                  const over = ends.getTime() < Date.now();
-                  return <div className="zlapse" data-testid="zoning-history-type1"><b>Type 1 rezoning: permit deadline.</b> A building permit must be obtained within 2 years, a period that {over ? 'ended' : 'ends'} <b>{day}</b> counting from the Council vote. Without one, the city must start a rezoning back to the earlier district (<a href={TYPE1_RULE} target="_blank" rel="noopener noreferrer">§17-13-0311 ↗</a>, <a href={TYPE1_LAPSE_EXAMPLE} target="_blank" rel="noopener noreferrer">2025 example ↗</a>). Today's district stays in place unless the Council votes to change it.</div>;
-                };
-                const renderRecordRow = (item: any, index: number) => {
-                  const date = item.passedDate || item.date;
-                  const continued = item.type === 'zba' && item.hearingDates?.length
-                    ? ` · continued from ${zoningHistoryDate(item.hearingDates[item.hearingDates.length - 1], true)}`
-                    : '';
-                  return (
-                    <div className="zr" key={`${item.type}-${item.ordinanceId || item.title}-${date}-${index}`} data-testid={`zoning-history-row-${index}`}>
-                      <div className="zr1">
-                        <span className={`zt ${item.type === 'zba' ? 'zba' : ''}`}>{typeFor(item)}</span>
-                        <span className={`zs ${decisionClass(item)}`}>{decisionFor(item)}</span>
-                        <span className="zd">{zoningHistoryDate(date, true)}</span>
-                      </div>
-                      <div className="z2">{reliefFor(item)}{continued && <span className="app">{continued}</span>}</div>
-                      {lapseNote(item)}
-                      {(item.filedBy || item.zoningAttorney) && <div className="z2">{item.filedBy ?? `Filed by ${[item.zoningAttorney.name, item.zoningAttorney.firm].filter(Boolean).join(', ')}`}</div>}
-                      {item.matchedBy === 'map' && <div className="z2">This lot sits inside the area the city drew for this case.</div>}
-                      <div className="z3">
-                        {item.attachmentUrl && <a className="inline-flex items-center gap-1" href={item.attachmentUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-3 w-3" />{item.type === 'zba' ? 'Decision PDF' : 'Filed PDF'} ↗</a>}
-                        {item.recordUrl && <>{item.attachmentUrl && <span className="sep">·</span>}<a href={item.recordUrl} target="_blank" rel="noopener noreferrer">City Clerk record ↗</a></>}
-                        {!item.attachmentUrl && !item.recordUrl && <span>{item.source || 'Official public record'}</span>}
-                      </div>
-                    </div>
-                  );
-                };
-                const renderPendingRow = (application: any, index: number) => (
-                  <div className="zr" key={application.id || index} data-testid={`zoning-history-pending-row-${index}`}>
-                    <div className="zr1">
-                      <span className="zt">PENDING APPLICATION</span>
-                      <span className="zs">{application.status || 'Filed'}</span>
-                      <span className="zd">{zoningHistoryDate(application.hearingDate, true)}</span>
-                    </div>
-                    <div className="z2"><a href={application.applicationUrl || application.hearingUrl} target="_blank" rel="noopener noreferrer">{application.address}</a> · {application.applicationType}</div>
-                    {application.applicant && <div className="z2">Applicant: {application.applicant}</div>}
-                    <div className="z2">{application.proposal}</div>
-                    <div className="z3">
-                      {application.applicationUrl && <a href={application.applicationUrl} target="_blank" rel="noopener noreferrer">Application ↗</a>}
-                      {application.hearingUrl && <><span className="sep">·</span><a href={application.hearingUrl} target="_blank" rel="noopener noreferrer">Official hearing page ↗</a></>}
-                    </div>
-                  </div>
-                );
-                return (
-                  <div className="seccard" data-testid="zoning-history-content">
-                    {view.actionCount === 0 ? (
-                      <div className="kyp-empty" data-testid="zoning-history-empty">
-                        {zoningHistorySearchStatus.empty}
-                      </div>
-                    ) : (
-                      <>
-                        {view.developmentElsewhere && view.developmentAddress && (
-                          <div className="kyp-caveat" data-testid="zoning-history-development-address">
-                            <b>Named development address:</b> {view.developmentAddress}. Permit activity on this parcel is not used as an outcome for that stated development.
-                          </div>
-                        )}
-                        <div className={`kyp-blocks hero ${(filing || view.hasUnenactedMapFiling) && view.caseRows.length > 0 ? '' : 'two'}`} data-testid="zoning-history-hero-facts">
-                          <div className="kyp-block ind">
-                            <div><div className="bv">{facts?.zoning || 'Not in the record'}</div><div className="bl">Today’s designation</div></div>
-                            <div className="bbreak">
-                              {mapMatchesFiling && <div className="br"><b>Set by</b><span>the {String(filing.passedDate || filing.date || '').slice(0, 4)} rezoning</span></div>}
-                              <div className="br"><b>Allows</b><span>{zoningInfo?.description || zoningInfo?.category || 'the district’s listed use classes'}</span></div>
-                            </div>
-                          </div>
-                          {(filing || view.hasUnenactedMapFiling) && (
-                            <div className="kyp-block ind">
-                              <div><div className="bv">{filing ? `${filing.fromZone ? `${filing.fromZone} → ` : ''}${filing.toZone || facts?.zoning || '—'}` : 'Filed'}</div><div className="bl">{filing ? `Rezoned in ${String(filing.passedDate || filing.date || '').slice(0, 4)}` : 'Rezoning filed — no passage recorded'}</div></div>
-                              <div className="bbreak">
-                                {filing ? (
-                                  <>
-                                    {filing.introducedDate && <div className="br"><b>Filed</b><span>{zoningHistoryDate(filing.introducedDate, true)}</span></div>}
-                                    <div className="br"><b>Passed</b><span>{zoningHistoryDate(filing.passedDate || filing.date, true)}</span></div>
-                                    {filing.applicant && <div className="br"><b>For</b><span>{filing.applicant}</span></div>}
-                                  </>
-                                ) : <div className="br"><b>Status</b><span>passage not recorded</span></div>}
-                              </div>
-                            </div>
-                          )}
-                          {view.caseRows.length > 0 && <div className="kyp-block ind">
-                            <div><div className="bv">{view.boardUnitCount ?? view.caseRows.length}</div><div className="bl">{view.boardUnitCount != null ? `Dwelling units the ${boardYear || 'dated'} order kept here` : `Zoning Board case${view.caseRows.length === 1 ? '' : 's'}`}</div></div>
-                            <div className="bbreak">
-                              {view.boardUnitBreakdown ? (
-                                <>
-                                  {view.boardUnitBreakdown.front != null && <div className="br"><b>Front</b><span>{view.boardUnitBreakdown.front} dwelling unit{view.boardUnitBreakdown.front === 1 ? '' : 's'}</span></div>}
-                                  {view.boardUnitBreakdown.rear != null && <div className="br"><b>Rear</b><span>{view.boardUnitBreakdown.rear} dwelling unit{view.boardUnitBreakdown.rear === 1 ? '' : 's'}</span></div>}
-                                </>
-                              ) : view.caseRows.map((item: any) => <div className="br" key={item.ordinanceId || item.title}><b>{item.decision || 'Record'}</b><span>{item.ordinanceId || 'number unclear in the scan'}</span></div>)}
-                            </div>
-                          </div>}
-                        </div>
-
-                        {filing?.toZone && facts?.zoning && !mapMatchesFiling && (
-                          <div className="kyp-caveat" data-testid="zoning-history-map-differs"><b>The city map shows {facts.zoning}, not {filing.toZone}.</b> The {String(filing.passedDate || filing.date || '').slice(0, 4)} rezoning was to {filing.toZone}. Confirm the current district with the city before relying on either.</div>
-                        )}
-
-                        {hasNarrative && (
-                          <>
-                            <KypSubhead subsection={subsection.establishes}><span className="lbl">What the filings say</span><span className="ct">{statement.length > 0 ? `${String(filing?.passedDate || filing?.date || '').slice(0, 4)} rezoning, in the applicant’s words as scanned` : ''}{statement.length > 0 && view.boardConfiguration?.ordinanceId ? ' · ' : ''}{view.boardConfiguration?.ordinanceId ? `Board order ${view.boardConfiguration.ordinanceId}` : ''}</span><span className="rule" /></KypSubhead>
-                            <div>
-                            <div className="kyp-says lg" style={view.boardConfiguration ? undefined : { gridTemplateColumns: '1fr' }}>
-                              <div className="sc">
-                                {view.boardConfiguration && <div className="sh">Found in the record</div>}
-                                <ul>
-                                  {boardFinding && <li><b>{view.boardUnitCount != null ? `${view.boardUnitCount} dwelling units in the ${boardYear || 'dated'} order.` : 'The existing front and rear buildings are described here.'}</b> {boardFinding} <span className="gate">Board order, not a certificate of occupancy</span></li>}
-                                  {statement.map(([label, text]) => <li key={label}><b>{label}:</b> {text}</li>)}
-                                  {filing?.developmentAddress && !view.developmentElsewhere && <li><b>Named development address:</b> {filing.developmentAddress}</li>}
-                                </ul>
-                              </div>
-                              {view.boardConfiguration && <div className="sc">
-                                <div className="sh">Still to confirm</div>
-                                <ul>
-                                  {view.boardConfiguration && <li><b>Whether the rear unit is legally established.</b> A Board order is strong evidence, but it is not a certificate of occupancy.</li>}
-                                  {view.caseRows.some((item: any) => item.decision === 'Approved') && <li><b>Whether a permit application was filed but never issued.</b> The permit record is issuance-led, so a filed-and-stalled application would not appear.</li>}
-                                  {countyUnitCount != null && view.boardUnitCount != null && countyUnitCount !== view.boardUnitCount && <li><b>The recorded unit count.</b> Cook County lists {countyUnitCount}; the Board order states {view.boardUnitCount}.<span className="gate">county: {countyUnitCount} · Board order: {view.boardUnitCount}</span></li>}
-                                </ul>
-                              </div>}
-                            </div>
-                            </div>
-                          </>
-                        )}
-
-                        {view.rows.length > 0 && (
-                          <>
-                            <KypSubhead subsection={subsection.record} data-testid="zoning-history-records"><span className="lbl">Every action</span><span className="ct">{actionCountLabel}</span><span className="rule" /></KypSubhead>
-                            <div>
-                            <div className="kyp-zrec">
-                              {view.matters.length >= 2 ? view.matters.map((matter: any) => {
-                                const approved = matter.rows.filter((item: any) =>
-                                  item.type === 'zba'
-                                  && item.decision === 'Approved'
-                                  && !/special\s*use/i.test(`${item.title || ''} ${item.description || ''}`),
-                                );
-                                const decisionDate = approved.map((item: any) => item.date).filter((date: string) => date?.length === 10).sort().pop();
-                                const expiry = decisionDate ? new Date(`${decisionDate}T12:00:00`) : null;
-                                if (expiry) expiry.setFullYear(expiry.getFullYear() + 1);
-                                const hasPermitInWindow = expiry && permitRowsForTarget.some((permit: any) => {
-                                  const issued = new Date(permit.issueDate).getTime();
-                                  const start = new Date(`${decisionDate}T00:00:00`).getTime();
-                                  return Number.isFinite(issued) && issued >= start && issued <= expiry.getTime();
-                                });
-                                const hasLaterPermit = expiry && permitRowsForTarget.some((permit: any) => {
-                                  const issued = new Date(permit.issueDate).getTime();
-                                  return Number.isFinite(issued) && issued > expiry.getTime();
-                                });
-                                return <Fragment key={matter.key}>{(matter.rows.length > 1 || matter.label) && <div className="zgrp">{matter.label ? `For ${matter.label}` : 'Decided together'}<span className="ztrack">{matter.track}</span></div>}{matter.rows.map(renderRecordRow)}{approved.length > 0 && permitLookupResolved && permitDatesAvailable && expiry && <div className="zgnote"><b>{hasPermitInWindow ? 'Issued permit activity was found in the 12-month window.' : 'No issued permit was found in the checked 12-month window.'}</b> Under §17-13-1106, a variation is void unless a building permit is applied for, or the use starts, within 12 months; this window ended <b>{expiry.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>. {hasPermitInWindow ? 'The public permit record supports timely activity, but confirm the application date with the City.' : hasLaterPermit ? <>Later issued-permit activity exists at <b>{targetPermitAddress}</b>, but it does not establish that this variation was exercised on time.</> : <>The issuance-led permit record does not establish timely exercise; a filed but unissued application would not appear.</>}</div>}</Fragment>;
-                              }) : <>{view.rows.map(renderRecordRow)}</>}
-                            </div>
-                            </div>
-                          </>
-                        )}
-
-                        {view.caseRows.some((item: any) => item.decision === 'Approved') && (
-                          <div className="kyp-caveat" data-testid="zoning-history-board-lapse"><b>A Zoning Board approval can lapse.</b> It covers one proposal, and it ends if the owner did not apply for a permit or start the use in time. Check the permit record before relying on it.</div>
-                        )}
-
-                        {contacts.length > 0 && (
-                          <>
-                            <KypSubhead subsection={subsection.filed} data-testid="zoning-history-professionals"><span className="lbl">Who filed them</span><span className="ct">{contacts.length} named</span><span className="rule" /></KypSubhead>
-                            <div>
-                            {contacts.map(({ role, contact, rows: contactRows, firms }, index) => {
-                              const newestDocument = contactRows.find((row: any) => row.attachmentUrl)?.attachmentUrl;
-                              const kinds = contactRows.map((row: any) => `${typeFor(row).toLowerCase()} ${String(row.passedDate || row.date || '').slice(0, 4)}`.trim());
-                              const what = Array.from(new Set(kinds)).map((kind) => { const n = kinds.filter((k) => k === kind).length; return n > 1 ? `${kind} (${n})` : kind; }).join(', ');
-                              return <div className="kyp-procard" key={`${role}-${contact.name}`} data-testid={`zoning-history-professional-${index}`}>
-                                <div className="ptop"><span className="prole">{role}</span><span className="pnm">{contact.name}</span><span className="pera">Named in filing</span></div>
-                                {firms.length > 0 && <div className="pfirm">{firms[0]}{firms.length > 1 ? ` · earlier filings here: ${firms.slice(1).join(', ')}` : ''}</div>}
-                                <div className="phere"><b>Here</b> · <span className="n">{contactRows.length}</span> of {view.actionCount} action{view.actionCount === 1 ? '' : 's'} — {what}</div>
-                                <div className="pcity"><span>{contact.citywide ? `Named on ${contact.citywide} zoning filing${contact.citywide === 1 ? '' : 's'} citywide since January ${contact.citywideSince}.` : 'Showing this parcel’s filings only.'}</span>{newestDocument && <a className="pview" href={newestDocument} target="_blank" rel="noopener noreferrer">Newest filing ↗</a>}</div>
-                              </div>;
-                            })}
-                            </div>
-                          </>
-                        )}
-                        {contacts.length > 0 && <div className="kyp-footnote">Every professional named in a zoning filing is listed — a starting point, not a recommendation. Some records name no one, so a missing name is not evidence that no one was involved.</div>}
-                        <div className="kyp-src">Source: Office of the City Clerk for rezoning records and applications · City of Chicago Zoning Board docket and signed decisions{view.caseRows.some((item: any) => item.decision === 'Approved') ? ' · variation time limit: Chicago Zoning Ordinance §17-13-1106' : ''} · today’s designation from the City of Chicago zoning map{zoningHistoryCoverage ? ` · ${zoningHistoryCoverage}` : ''}</div>
-                      </>
-                    )}
-                    {hasPending && (
-                      <>
-                        <KypSubhead subsection={subsection.pending}><span className="lbl">Pending applications</span><span className="ct">{pendingDpd.length}</span><span className="rule" /></KypSubhead>
-                        <div>
-                        <div className="kyp-zrec" data-testid="zoning-history-dpd-context">
-                          {pendingDpd.map(renderPendingRow)}
-                          {zoningHistoryData?.dpdCoverage?.note && <div className="zgnote">{zoningHistoryData.dpdCoverage.note}</div>}
-                        </div>
-                        <div className="kyp-caveat">This is a filed application signal, not an approval, permit, or proof of construction.</div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-            </motion.div>
-          </AccordionSection>
           {/* Project Use Specific Analysis - Collapsible Section */}
           <AccordionSection {...accProps("analysis")}>
           {projectAnalysisApplicable ? (
@@ -7942,29 +8116,23 @@ export default function RunDetail() {
               handleSaveManualProperty={handleSaveManualProperty}
               updateManualProperty={updateManualProperty}
               homes={propertyUnits({ ...unitInputs, board: { count: zoningHistoryView.boardUnitCount, date: zoningHistoryView.caseRows.find((item: any) => item.decision === "Approved")?.date ?? null } })}
+              historic={!historicShown ? undefined : (subsection) => (
+                <div id="print-section-historic-status">
+                  <KypSubhead subsection={subsection}><span className="lbl">Historic Status</span><span className="ct">{isLoadingLandmark ? "Loading" : historic?.label ?? "Could not be checked"}</span><span className="rule" /></KypSubhead>
+                  <div>{isLoadingLandmark ? <Skeleton className="h-16 w-full" />
+                    : !landmarkData ? <div className="kyp-empty" data-testid="historic-status-empty">Historic status could not be checked. This does not mean the property is unlisted.</div>
+                    : <HistoricStatusPanel status={landmarkData} countyYear={propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt} />}</div>
+                </div>
+              )}
               onSaveUnits={(units) => id && updateManualProperty.mutate({ id, data: { manualUnits: units } })}
             />
-          </AccordionSection>
-
-          {/* Historic Status is a permanent top-level row, including for unrated parcels. */}
-          <AccordionSection {...accProps("historic")}>
-            <div id="print-section-historic-status">
-              {isLoadingLandmark ? (
-                <div className="seccard space-y-2">
-                  <Skeleton className="h-4 w-3/4" />
-                  <Skeleton className="h-4 w-1/2" />
-                </div>
-              ) : !landmarkData ? (
-                <div className="kyp-empty" data-testid="historic-status-empty">Unable to check landmark status</div>
-              ) : (
-                <HistoricStatusPanel status={landmarkData} countyYear={propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt} />
-              )}
-            </div>
           </AccordionSection>
 
           {/* Development Potential Section */}
           <AccordionSection {...accProps("potential")}>
             <div id="print-section-development-potential">
+              {historicShown && landmarkData && (isDesignated(landmarkData) || historic?.delay) && <div className="kyp-caveat" data-testid="potential-historic">
+                <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
               {facts && <DevelopmentPotentialSection
                 facts={facts} potential={potential} isCondo={isCondoUnit}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
@@ -7986,7 +8154,7 @@ export default function RunDetail() {
           </AccordionSection>
 
           <AccordionSection {...accProps("proximity")}>
-            <WhatsNearbySection places={placesNearby} vacant={vacantBuildings} surroundings={surroundings} hasPin={!!pinLookupData?.pin} />
+            <WhatsNearbySection culture={culturePart} places={placesNearby} vacant={vacantBuildings} surroundings={surroundings} hasPin={!!pinLookupData?.pin} />
           </AccordionSection>
 
                     <AccordionSection {...accProps("schools")}>
@@ -8103,221 +8271,6 @@ export default function RunDetail() {
                         </div>
                     </AccordionSection>
 
-                    <AccordionSection {...accProps("entCulture")}>
-                    {/* Entertainment & Culture */}
-                      <div className="ecbox seccard" id="print-section-entertainment-culture">
-                      {(isLoadingMichelin || isLoadingJBA || isLoadingMurals || isLoadingDesignatedLandmarks || isLoadingArtGalleries) ? (
-                        <p className="text-sm text-muted-foreground pt-2">Loading...</p>
-                      ) : (() => {
-                        const mich = michelinData?.restaurants ?? [];
-                        const jba: any[] = jbaData?.restaurants ?? [];
-                        const murals: any[] = muralsData?.murals ?? [];
-                        const lms: any[] = designatedLandmarksData?.landmarks ?? [];
-                        const gals: any[] = artGalleriesData?.galleries ?? [];
-                        const jbaNames = new Set(jba.map((j: any) => restaurantKey(j.name)));
-                        const muralRad = muralsData?.radiusMiles ?? 0.5;
-                        const lmRad = designatedLandmarksData?.radiusMiles ?? 1;
-                        const galRad = (artGalleriesData as any)?.radiusMiles ?? 1;
-                        const nearestGal = gals.length ? gals[0] : null;
-                        const oldestLandmark = lms.filter((landmark: any) => landmark.dateBuilt).sort((a: any, b: any) => Number(a.dateBuilt) - Number(b.dateBuilt))[0];
-                        const notableArchitects = [...new Set(lms.map((landmark: any) => landmark.architect).filter(Boolean))].slice(0, 3);
-                        const cultureSubsections = buildSubsectionNumbers([
-                          ['michelin', true], ['jamesBeard', true], ['murals', true], ['landmarks', true], ['galleries', true],
-                        ]);
-
-                        return (
-                          <>
-                            <div className="kyp-blocks hero three" data-testid="ent-culture-facts">
-                              <div className="kyp-block ind">
-                                <div className="bv">{mich.length}</div>
-                                <div><div className="bl">Michelin Guide · 1 mi</div><div className="bd">{mich.length} of Chicago's {michelinData?.citywideTotal ?? '—'} listed restaurants</div></div>
-                              </div>
-                              <div className="kyp-block dark">
-                                <div className="bv">{lms.length}</div>
-                                <div><div className="bl">Landmarks · 1 mi</div><div className="bd">Oldest {oldestLandmark?.dateBuilt || 'year not reported'} · {notableArchitects.length ? notableArchitects.join(', ') : 'architects not reported'}</div></div>
-                              </div>
-                              <div className="kyp-block dark">
-                                <div className="bv">{gals.length}</div>
-                                <div><div className="bl">Art galleries · 1 mi</div><div className="bd">Nearest {nearestGal ? `${nearestGal.distanceMiles} mi` : 'none'} · City licence records</div></div>
-                              </div>
-                            </div>
-
-                            {/* Michelin Guide Restaurants */}
-                            <div className="ec-sub" id="ec-michelin" style={{ marginTop: mich.length + jba.length + murals.length + lms.length + gals.length > 0 ? undefined : 8 }}>
-                              <KypSubhead subsection={cultureSubsections.michelin} data-testid="trigger-michelin-sub"><span className="lbl">Michelin Guide</span><span className="ct">{mich.length} within 1 mi</span></KypSubhead>
-                              <div>
-                              {mich.length > 0 ? (
-                                <div data-testid="list-michelin-restaurants">
-                                  {mich.map((r: any, idx: number) => (
-                                    <div key={idx} className={`row${!ecShowAll.michelin && idx >= 6 ? ' culture-overflow' : ''}`} data-testid={`michelin-restaurant-${idx}`}>
-                                      <div className="rtop">
-                                        <div className="rnm">
-                                          {r.googleUrl ? (
-                                            <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
-                                          ) : (
-                                            <span className="name">{r.name}</span>
-                                          )}
-                                          {r.rating?.includes('Star') ? (
-                                            <span className="aw bib">{'\u2605'.repeat(parseInt(r.rating) || 1)}</span>
-                                          ) : r.rating === 'Bib Gourmand' ? (
-                                            <span className="aw bib">Bib Gourmand</span>
-                                          ) : r.rating === 'Selected' ? (
-                                            <span className="aw sel">Selected</span>
-                                          ) : (
-                                            <span className="aw mich">{r.rating}</span>
-                                          )}
-                                          {jbaNames.has(restaurantKey(r.name)) && <span className="aw jb">James Beard</span>}
-                                        </div>
-                                        <span className="dist">{r.distanceMiles} mi</span>
-                                      </div>
-                                      <div className="meta">{r.cuisine} · {r.price} · {r.neighborhood}</div>
-                                      <div className="addr">{r.address}</div>
-                                    </div>
-                                  ))}
-                                  {mich.length > 6 && (
-                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, michelin: !s.michelin }))} data-testid="button-ec-michelin-more">
-                                      {ecShowAll.michelin ? 'Show fewer' : `Show all ${mich.length} within 1 mile →`}
-                                    </button>
-                                  )}
-                                  <div className="src">Source: Michelin Guide Chicago</div>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isMichelinError ? 'Unable to load Michelin Guide records.' : 'No Michelin Guide restaurants found within 1 mile'}</p>
-                              )}
-                              </div>
-                            </div>
-
-                            {/* James Beard Award Winners */}
-                            <div className="ec-sub" id="ec-jamesbeard">
-                              <KypSubhead subsection={cultureSubsections.jamesBeard} data-testid="trigger-jba-sub"><span className="lbl">James Beard</span><span className="ct">{jba.length} of {jbaData?.citywideTotal ?? '—'} citywide</span></KypSubhead>
-                              <div>
-                              {jba.length > 0 ? (
-                                <div data-testid="list-jba-restaurants">
-                                  <Long items={jba} noun="James Beard winners">{(r: any, idx: number) => (
-                                    <div key={idx} className="row" data-testid={`jba-restaurant-${idx}`}>
-                                      <div className="rtop">
-                                        <div className="rnm">
-                                          <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
-                                          {(r.awards ?? []).map((a: any) => <span key={`${a.year}${a.category}`} className="aw jb">{[a.category, a.year, a.to].filter(Boolean).join(' · ')}</span>)}
-                                        </div>
-                                        <span className="dist">{r.distanceMiles} mi</span>
-                                      </div>
-                                      <div className="meta">{[r.neighborhood, r.wonAs && `won as ${r.wonAs}`].filter(Boolean).join(' · ')}</div>
-                                      <div className="addr">{r.address}</div>
-                                    </div>
-                                  )}</Long>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isJBAError ? 'The James Beard list could not be checked.' : 'No open James Beard winners found within 1 mile.'}</p>
-                              )}
-                              </div>
-                            </div>
-
-                            {/* Registered Murals */}
-                            <div className="ec-sub" id="ec-murals">
-                              <KypSubhead subsection={cultureSubsections.murals} data-testid="trigger-murals-sub"><span className="lbl">Registered murals</span><span className="ct">{murals.length} within {muralRad} mi</span></KypSubhead>
-                              <div>
-                              {murals.length > 0 ? (
-                                <div data-testid="list-murals">
-                                  {murals.map((m: any, idx: number) => (
-                                    <div key={idx} className={`row${!ecShowAll.murals && idx >= 6 ? ' culture-overflow' : ''}`} data-testid={`mural-item-${idx}`}>
-                                      <div className="rtop">
-                                        <div className="rnm">
-                                          <span className="name">{m.title}</span>
-                                          {m.yearInstalled && <span className="yr">{m.yearInstalled}</span>}
-                                        </div>
-                                        <span className="dist">{m.distanceMiles} mi</span>
-                                      </div>
-                                      <div className="meta">by {m.artist}{m.media ? ` · ${m.media}` : ''}</div>
-                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}`} target="_blank" rel="noopener noreferrer" data-testid={`link-mural-address-${idx}`}>{m.address}</a>
-                                    </div>
-                                  ))}
-                                  {murals.length > 6 && (
-                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, murals: !s.murals }))} data-testid="button-ec-murals-more">
-                                      {ecShowAll.murals ? 'Show fewer' : `Show all ${murals.length} within ${muralRad} mi →`}
-                                    </button>
-                                  )}
-                                  <div className="src">Source: Chicago Mural Registry (City of Chicago Data Portal)</div>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for mural data' : isMuralsError ? 'Unable to load Chicago Mural Registry records.' : `No registered murals found within ${muralRad} miles`}</p>
-                              )}
-                              </div>
-                            </div>
-
-                            {/* Architectural Landmarks */}
-                            <div className="ec-sub" id="ec-landmarks">
-                              <KypSubhead subsection={cultureSubsections.landmarks} data-testid="trigger-landmarks-designated-sub"><span className="lbl">Architectural landmarks</span><span className="ct">{lms.length} within {lmRad} mi</span></KypSubhead>
-                              <div>
-                              {lms.length > 0 ? (
-                                <div data-testid="list-designated-landmarks">
-                                  {lms.map((l: any, idx: number) => (
-                                    <div key={idx} className={`row${!ecShowAll.landmarks && idx >= 4 ? ' culture-overflow' : ''}`} data-testid={`landmark-designated-item-${idx}`}>
-                                      <div className="rtop">
-                                        <div className="rnm">
-                                          <span className="name">{l.name}</span>
-                                          {l.dateBuilt && <span className="yr">Built {l.dateBuilt}</span>}
-                                        </div>
-                                        <span className="dist">{l.distanceMiles} mi</span>
-                                      </div>
-                                      {(l.architect || l.landmarkDate) && (
-                                        <div className="meta">{l.architect ? `Architect: ${l.architect}` : ''}{l.architect && l.landmarkDate ? ' · ' : ''}{l.landmarkDate ? `Designated ${l.landmarkDate}` : ''}</div>
-                                      )}
-                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${l.latitude},${l.longitude}`} target="_blank" rel="noopener noreferrer" data-testid={`link-landmark-designated-address-${idx}`}>{l.address}</a>
-                                    </div>
-                                  ))}
-                                  {lms.length > 4 && (
-                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, landmarks: !s.landmarks }))} data-testid="button-ec-landmarks-more">
-                                      {ecShowAll.landmarks ? 'Show fewer' : `Show all ${lms.length} within ${lmRad} mile →`}
-                                    </button>
-                                  )}
-                                  <div className="src">Source: Chicago Landmarks (City of Chicago Data Portal)</div>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for landmark data' : isDesignatedLandmarksError ? 'Unable to load Chicago Landmarks records.' : 'No designated landmarks found within 1 mile'}</p>
-                              )}
-                              </div>
-                            </div>
-
-                            {/* Art Galleries */}
-                            <div className="ec-sub" id="ec-galleries">
-                              <KypSubhead subsection={cultureSubsections.galleries} data-testid="trigger-art-galleries-sub"><span className="lbl">Art galleries</span><span className="ct">{gals.length} within {galRad} mi</span></KypSubhead>
-                              <div>
-                              {gals.length > 0 ? (
-                                <div data-testid="list-art-galleries">
-                                  {gals.map((g: any, idx: number) => (
-                                    <div key={idx} className={`row${!ecShowAll.galleries && idx >= 2 ? ' culture-overflow' : ''}`} data-testid={`art-gallery-item-${idx}`}>
-                                      <div className="rtop">
-                                        <div className="rnm">
-                                          <span className="name">{g.businessName}</span>
-                                          <span className="aw mich">License · {g.applicationType === 'ISSUE' ? 'New' : g.applicationType === 'C_LOC' ? 'Relocated' : 'Renewal'}</span>
-                                        </div>
-                                        <span className="dist">{g.distanceMiles} mi</span>
-                                      </div>
-                                      {g.startDate && (
-                                        <div className="meta">Licensed {new Date(g.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-                                      )}
-                                      <a className="addr" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(g.businessName + ', ' + g.address + ', Chicago, IL')}`} target="_blank" rel="noopener noreferrer" data-testid={`link-art-gallery-address-${idx}`}>{g.address}</a>
-                                    </div>
-                                  ))}
-                                  {gals.length > 2 && (
-                                    <button type="button" className="more" onClick={() => setEcShowAll(s => ({ ...s, galleries: !s.galleries }))} data-testid="button-ec-galleries-more">
-                                      {ecShowAll.galleries ? 'Show fewer' : `Show all ${gals.length} within ${galRad} mi →`}
-                                    </button>
-                                  )}
-                                  <div className="src">Source: City of Chicago Business Licenses (Sale of Art)</div>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for gallery data' : isArtGalleriesError ? 'Unable to load City of Chicago Business License records.' : 'No art galleries found within 1 mile'}</p>
-                              )}
-                              </div>
-                            </div>
-                            <div className="kyp-src">Michelin Guide Chicago · Chicago Mural Registry · Chicago Landmarks · City of Chicago Business Licenses (Sale of Art).{jbaData?.latestAward && <> James Beard: restaurant and chef awards through {jbaData.latestAward}, for places with a current City license. Winners from <a href="https://en.wikipedia.org/wiki/James_Beard_Foundation_Award" target="_blank" rel="noopener noreferrer">Wikipedia</a>; addresses from <a href="https://data.cityofchicago.org/Community-Economic-Development/Business-Licenses-Current-Active/uupf-x98q" target="_blank" rel="noopener noreferrer">City of Chicago business licenses</a>. Checked {new Date(jbaData.checked).toLocaleDateString('en-US')}. <a href="https://www.jamesbeard.org/awards/search-past-awards" target="_blank" rel="noopener noreferrer">Search the foundation's own list</a>.</>}</div>
-                          </>
-                        );
-                      })()}
-                      </div>
-                    </AccordionSection>
 
           {/* Transit Proximity Section */}
 
@@ -10157,7 +10110,7 @@ export default function RunDetail() {
               realEstateDown: sbaRealEstateDownPercent, realEstateTerm: sbaRealEstateTermYears, realEstateRate: sbaRealEstateInterestRate,
             }}
             initialUnitCount={homes.count ?? 1}
-            unitCountSource={homes.count === null ? "not recorded by any source, so 1 is assumed; set it in Parcel & Building Details" : `${homes.count}, from ${homes.source === "chosen" ? "your number" : `the ${homes.label}`}${homes.disagree ? ". Sources disagree; see Parcel & Building Details" : ""}`}
+            unitCountSource={homes.count === null ? "not recorded by any source, so 1 is assumed; set it in Parcel, Building & Historic Status" : `${homes.count}, from ${homes.source === "chosen" ? "your number" : `the ${homes.label}`}${homes.disagree ? ". Sources disagree; see Parcel, Building & Historic Status" : ""}`}
             dscrLoanEligible={
               !String(propertyTaxData?.propertyClass ?? "").startsWith("5")
               && String(propertyTaxData?.propertyClass ?? "") !== "212"

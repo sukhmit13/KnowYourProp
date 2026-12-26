@@ -14,10 +14,8 @@ export interface SearchEntry {
 const SECTION_WORDS: Record<string, string> = {
   ownership: "owner who owns deed sale history sold liens mortgage debt foreclosure lis pendens lawsuit court judgment title loan llc",
   propertyTax: "taxes tax bill treasurer assessment assessed value exemption homeowner senior appeal reassessment unpaid",
-  countyRecord: "building size square feet square footage sq ft lot size land year built age bedrooms bathrooms units basement garage pin assessor",
-  historic: "landmark demolition delay historic district register",
-  zoning: "allowed uses permitted what can i open special use parking height far floor area setback",
-  zoningHistory: "rezoning upzoning downzoning variance variation zoning board zba ordinance alderman council",
+  countyRecord: "building size square feet square footage sq ft lot size land year built age bedrooms bathrooms units basement garage pin assessor landmark demolition delay historic district register",
+  zoning: "allowed uses permitted what can i open special use parking height far floor area setback rezoning upzoning downzoning variance variation zoning board zba ordinance alderman council",
   potential: "build add units density coach house adu addition far floor area new construction feasibility",
   incentives: "grants grant tax credit tif sbif opportunity zone funding money rebates free money solar loan program",
   transit: "train l bus metra subway commute walk station parking traffic ridership cta",
@@ -30,9 +28,8 @@ const SECTION_WORDS: Record<string, string> = {
   analysis: "my project competition competitors demand customers",
   newBusinessLicenses: "openings opened new restaurant new store competitors retail",
   market: "mortgage lender bank interest rate loan approval financing sba heloc refinance",
-  proximity: "grocery hospital pharmacy park library amenities walkable vacant buildings railroad expressway noise lake airport",
+  proximity: "grocery hospital pharmacy park library amenities walkable vacant buildings railroad expressway noise lake airport restaurants restaurant michelin james beard food mural art gallery landmarks nightlife",
   schools: "school elementary high school daycare day care childcare preschool cps kids children education",
-  entCulture: "restaurants restaurant michelin james beard food mural art gallery landmarks nightlife",
   corridor: "main street retail corridor storefront foot traffic",
   development: "new construction developers building permits nearby condos going up proposed projects",
   people: "demographics population income age race language households voting election politics residents who lives here jobs",
@@ -41,7 +38,7 @@ const SECTION_WORDS: Record<string, string> = {
 };
 /** Everyday words for a part of a section, matched on the part's own heading. */
 const PART_WORDS: Array<[RegExp, string]> = [
-  [/title claims|liens|court/i, "liens foreclosure lis pendens lawsuit judgment"], [/debt on title/i, "mortgage loan lien owed"],
+  [/historic status/i, "landmark demolition delay historic district register"], [/zoning history/i, "rezoning upzoning downzoning variance variation zoning board zba ordinance alderman council"], [/title claims|liens|court/i, "liens foreclosure lis pendens lawsuit judgment"], [/debt on title/i, "mortgage loan lien owed"],
   [/rents? nearby|rental history/i, "rent rental asking rent apartment"], [/short-term/i, "airbnb vrbo vacation rental rent"],
   [/commercial leases/i, "rent storefront office space loopnet"], [/exemption/i, "homeowner senior freeze"],
   [/market position|lenders|borrowing|funded/i, "mortgage bank lender interest rate"], [/childcare/i, "daycare day care preschool"],

@@ -8,7 +8,7 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.deepEqual(REPORT_SECTION_TITLES, {
     businessLicenses: "Business License History at This Address",
     newBusinessLicenses: "New Businesses Nearby",
-    proximity: "What's Nearby",
+    proximity: "Places, Culture & Surroundings",
     zoning: "Zoning & Allowed Uses",
     zoningHistory: "Zoning History",
   });
@@ -36,6 +36,9 @@ test("approved report titles are bound consistently to section, print, and jump 
 
   assert.match(runDetail, /id="print-section-business-licenses"/);
   assert.match(runDetail, /id="print-section-zoning-history"/);
+  // Zoning History is a part of Zoning, never a row of its own again.
+  assert.doesNotMatch(runDetail, /accProps\("zoningHistory"\)/);
+  assert.match(runDetail, /history=\{zoningHistoryPart\}/);
   assert.match(runDetail, /id="print-section-project-type"/);
   assert.match(runDetail, /id="print-section-zoning-details"/);
   assert.match(nearbyLicenses, /id="print-section-new-business-licenses"/);
@@ -44,7 +47,7 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.match(runDetail, /aria-label=\{REPORT_SECTION_TITLES\.zoningHistory\}/);
   assert.match(nearbyLicenses, /aria-label=\{REPORT_SECTION_TITLES\.newBusinessLicenses\}/);
   assert.match(runDetail, /if \(sectionId === 'project-type'\) \{\s*const row = document\.getElementById\('section-zoning'\);\s*if \(row instanceof HTMLElement\) return row;/);
-  assert.match(runDetail, /\['business-licenses', 'zoning-history', 'professional-record'\]\.includes\(sectionId\)[\s\S]*?anchor\.closest\('\.kyp-accrow'\)/);
+  assert.match(runDetail, /\['business-licenses', 'professional-record'\]\.includes\(sectionId\)[\s\S]*?anchor\.closest\('\.kyp-accrow'\)/);
   assert.match(runDetail, /if \(sectionId === 'new-business-licenses'\) \{\s*const row = document\.getElementById\('section-newBusinessLicenses'\);\s*if \(row instanceof HTMLElement\) return row;/);
   const printTargetHelper = runDetail.match(/const getPrintTarget = \([\s\S]*?\n    \};/)?.[0];
   assert.ok(printTargetHelper, "print target helper stays available to the selection/cleanup passes");
@@ -67,8 +70,8 @@ test("canonical title updates preserve the established report section order", ()
   const defaultOrder = runDetail.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/);
   assert.ok(defaultOrder, "accordion default order remains declared");
   assert.deepEqual([...defaultOrder[1].matchAll(/"([^"]+)"/g)].map(([, id]) => id), [
-    "ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing",
-    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals",
+    "ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing",
+    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "corridor", "development", "people", "news", "professionals",
   ]);
 });
 
@@ -96,9 +99,9 @@ test("county section moves to third in saved reports once, preserving other orde
   assert.deepEqual(mergeAccOrder(ACC_BEFORE_COUNTY_REORDER, ACC_DEFAULT_ORDER), ACC_DEFAULT_ORDER);
   const custom = ["news", ...ACC_DEFAULT_ORDER.filter((id: string) => id !== "news")];
   const reordered = mergeAccOrder(custom, ACC_DEFAULT_ORDER);
-  assert.deepEqual(reordered.slice(2, 4), ["countyRecord", "historic"]);
-  assert.deepEqual(reordered.filter((id: string) => !["countyRecord", "historic"].includes(id)),
-    custom.filter((id: string) => !["countyRecord", "historic"].includes(id)));
+  assert.deepEqual(reordered.slice(2, 3), ["countyRecord"]);
+  assert.deepEqual(reordered.filter((id: string) => id !== "countyRecord"),
+    custom.filter((id: string) => id !== "countyRecord"));
   assert.equal(new Set(reordered).size, ACC_DEFAULT_ORDER.length);
   const laterDrag = [...ACC_DEFAULT_ORDER].reverse();
   assert.deepEqual(load(true).mergeAccOrder(laterDrag, ACC_DEFAULT_ORDER), laterDrag);
@@ -109,7 +112,7 @@ test("proximity, schools, and culture are independent report sections", () => {
   const proximity = SECTION_ORDER.indexOf("proximity");
   assert.ok(proximity >= 0);
   assert.deepEqual(SECTION_ORDER.slice(proximity, proximity + 3), ["proximity", "schools", "entCulture"]);
-  assert.equal(SECTION_META.proximity.title, "What's Nearby");
+  assert.equal(SECTION_META.proximity.title, "Places, Culture & Surroundings");
   assert.equal(SECTION_META.schools.anchorId, "print-section-schools-daycare");
   assert.equal(SECTION_META.entCulture.anchorId, "print-section-entertainment-culture");
   assert.ok(!SECTION_META.proximity.info.join(" ").match(/school|dining|culture|transit|traffic/i));

@@ -7,20 +7,20 @@ import { classHasSpace } from "./commercialSpace";
  */
 export const SECTION_ORDERS = {
   home: ["ownership", "propertyTax", "countyRecord", "permits", "listing", "schools", "crime", "transit", "proximity", "market",
-    "professionals", "rentalMarket", "zoning", "zoningHistory", "potential", "incentives", "historic", "valuation", "development", "people",
-    "entCulture", "news", "corridor", "newBusinessLicenses", "businessLicenses", "analysis"],
+    "professionals", "rentalMarket", "zoning", "potential", "incentives", "valuation", "development", "people",
+    "news", "corridor", "newBusinessLicenses", "businessLicenses", "analysis"],
   investor: ["ownership", "propertyTax", "countyRecord", "permits", "rentalMarket", "valuation", "zoning", "potential", "listing", "incentives",
-    "zoningHistory", "historic", "professionals", "market", "crime", "transit", "development", "people", "proximity", "schools",
-    "corridor", "newBusinessLicenses", "businessLicenses", "entCulture", "news", "analysis"],
-  renter: ["rentalMarket", "permits", "crime", "transit", "proximity", "schools", "entCulture", "ownership", "people", "development",
-    "listing", "countyRecord", "news", "corridor", "newBusinessLicenses", "propertyTax", "historic", "zoning", "zoningHistory", "potential",
+    "professionals", "market", "crime", "transit", "development", "people", "proximity", "schools",
+    "corridor", "newBusinessLicenses", "businessLicenses", "news", "analysis"],
+  renter: ["rentalMarket", "permits", "crime", "transit", "proximity", "schools", "ownership", "people", "development",
+    "listing", "countyRecord", "news", "corridor", "newBusinessLicenses", "propertyTax", "zoning", "potential",
     "incentives", "professionals", "market", "valuation", "businessLicenses", "analysis"],
   business: ["zoning", "analysis", "permits", "businessLicenses", "countyRecord", "incentives", "ownership", "propertyTax", "transit", "newBusinessLicenses",
-    "crime", "rentalMarket", "listing", "corridor", "people", "valuation", "market", "zoningHistory", "historic", "potential",
-    "development", "proximity", "professionals", "news", "entCulture", "schools"],
+    "crime", "rentalMarket", "listing", "corridor", "people", "valuation", "market", "potential",
+    "development", "proximity", "professionals", "news", "schools"],
   commercial: ["ownership", "propertyTax", "countyRecord", "permits", "zoning", "rentalMarket", "valuation", "businessLicenses", "incentives", "potential",
-    "listing", "zoningHistory", "historic", "analysis", "newBusinessLicenses", "corridor", "development", "transit", "professionals", "market",
-    "crime", "people", "proximity", "news", "entCulture", "schools"],
+    "listing", "analysis", "newBusinessLicenses", "corridor", "development", "transit", "professionals", "market",
+    "crime", "people", "proximity", "news", "schools"],
 } satisfies Record<string, string[]>;
 
 /** A home owner who will rent units out: rents move up to fifth. */

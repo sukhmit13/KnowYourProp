@@ -38,6 +38,8 @@ interface CountyRecordSectionProps {
   updateManualProperty: { isPending: boolean };
   homes: ReturnType<typeof propertyUnits>;
   onSaveUnits?: (units: number | null) => void;
+  /** Historic status, as the last numbered part. It has its own source, so it shows even when the county record fails. */
+  historic?: (subsection: number) => React.ReactNode;
 }
 
 function numberValue(value: unknown): number | null {
@@ -216,6 +218,7 @@ export function CountyRecordSection({
   updateManualProperty,
   homes,
   onSaveUnits,
+  historic,
 }: CountyRecordSectionProps) {
   const [forcePinEntry, setForcePinEntry] = useState(false);
   const cd = pinLookupData?.characteristicsData || {};
@@ -265,7 +268,7 @@ export function CountyRecordSection({
   ) : null;
 
   if (isLoadingPinLookup && !hasPin) {
-    return <div className="kyp-empty" data-testid="county-record-loading"><RefreshCw className="inline mr-2 animate-spin" />Looking up Cook County record…</div>;
+    return <><div className="kyp-empty" data-testid="county-record-loading"><RefreshCw className="inline mr-2 animate-spin" />Looking up Cook County record…</div>{historic?.(1)}</>;
   }
 
   if (noPin) {
@@ -276,6 +279,7 @@ export function CountyRecordSection({
           : <div className="kyp-caveat" data-testid="county-record-no-pin"><b>PIN needed.</b> {forcePinEntry ? "Enter the correct 14-digit PIN to read that parcel's county record." : "We could not resolve a Cook County Property Index Number for this address. Enter the 14-digit PIN to read the county record."}</div>}
         {onConfirmPin && !(lookupState?.label === "No parcel found" && !forcePinEntry) && <PinEntry saving={updateManualProperty.isPending} onConfirm={pin => { onConfirmPin(pin); setForcePinEntry(false); }} />}
         {forcePinEntry && <button type="button" className="kyp-morelink no-print" onClick={() => setForcePinEntry(false)}>Cancel</button>}
+        {historic?.(1)}
       </div>
     );
   }
@@ -313,7 +317,7 @@ export function CountyRecordSection({
   );
 
   if (taxError) {
-    return <div id="print-section-county-record">{caveats}{provenance}</div>;
+    return <div id="print-section-county-record">{caveats}{provenance}{historic?.(1)}</div>;
   }
 
   const fields: Fact[] = [
@@ -397,7 +401,7 @@ export function CountyRecordSection({
   return (
     <div id="print-section-county-record" data-testid="county-record-section">
       {caveats}
-      <KypSubhead className="kyp-parcel-heading" subsection={isCommercial ? 1 : undefined}>
+      <KypSubhead className="kyp-parcel-heading" subsection={1}>
         <span className="lbl">What the county records</span>
         {taxYear && <span className="ct">assessment year {taxYear}</span>}
         {submittedPin && <button type="button" className="kyp-morelink no-print kyp-parcel-refresh" data-testid="button-refresh-parcel-record" onClick={() => refreshPropertyTax.mutate(submittedPin)} disabled={refreshPropertyTax.isPending}><RefreshCw className={refreshPropertyTax.isPending ? "animate-spin" : ""} /> Refresh</button>}
@@ -423,6 +427,7 @@ export function CountyRecordSection({
       </div>
       {modelled}
       {provenance}
+      {historic?.(modelled ? 3 : 2)}
     </div>
   );
 }

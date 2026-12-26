@@ -6,7 +6,7 @@ type SectionMeta = Pick<ScanSection, "id" | "anchorId" | "title" | "summary" | "
 export const REPORT_SECTION_TITLES = {
   businessLicenses: "Business License History at This Address",
   newBusinessLicenses: "New Businesses Nearby",
-  proximity: "What's Nearby",
+  proximity: "Places, Culture & Surroundings",
   zoning: "Zoning & Allowed Uses",
   zoningHistory: "Zoning History",
 } as const;
@@ -20,7 +20,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
   historic: { id: "historic", anchorId: "print-section-historic-status", title: "Historic Status",
     summary: "City landmark, landmark district, National Register and historic survey status.",
     info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
-  countyRecord: { id: "countyRecord", anchorId: "print-section-county-record", title: "Parcel & Building Details",
+  countyRecord: { id: "countyRecord", anchorId: "print-section-county-record", title: "Parcel, Building & Historic Status",
     summary: "Cook County Assessor and Treasurer record for the subject parcel.",
     info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
   permits: { id: "permits", anchorId: "section-permits", title: "Permits & Violations",
@@ -48,7 +48,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     summary: "Area crime levels, percentile vs the city, and trend.",
     info: ["Area crime statistics", "Tract percentile vs city", "Trend over time"] },
   proximity: { id: "proximity", anchorId: "print-section-proximity-details", title: REPORT_SECTION_TITLES.proximity,
-    summary: "The closest everyday places, what surrounds the parcel, and vacant buildings.",
+    summary: "The closest everyday places, notable restaurants, murals and landmarks, and what surrounds the parcel.",
     info: ["Closest supermarket, park, library, emergency room and more", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
   schools: { id: "schools", anchorId: "print-section-schools-daycare", title: "Schools & Childcare",
     summary: "Licensed childcare supply and CPS schools within the nearby search radius.",

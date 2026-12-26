@@ -5,7 +5,9 @@ import { Long } from "@/components/report/Long";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
 
 interface Lookup<T> { data?: T | null; isLoading: boolean; isError: boolean }
-type Props = { places: Lookup<PlacesNearby>; vacant: Lookup<VacantBuildings>; surroundings: Lookup<ParcelSurroundings>; hasPin: boolean };
+type Props = { places: Lookup<PlacesNearby>; vacant: Lookup<VacantBuildings>; surroundings: Lookup<ParcelSurroundings>; hasPin: boolean;
+  /** Restaurants, murals, landmarks and galleries: five numbered parts, given how many come before them. */
+  culture?: (before: number) => React.ReactNode };
 
 const n = (value: number) => value.toLocaleString("en-US");
 const day = (date: string) => new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -73,21 +75,23 @@ function Vacant({ d }: { d: VacantBuildings }) {
   </>;
 }
 
-export function WhatsNearbySection({ places, vacant, surroundings, hasPin }: Props) {
+export function WhatsNearbySection({ places, vacant, surroundings, hasPin, culture }: Props) {
+  const after = culture ? 6 : 1;
   const v = vacant.data, p = places.data;
   return <div id="print-section-proximity-details" aria-label={REPORT_SECTION_TITLES.proximity}>
     <section aria-label="Closest places">
       <KypSubhead subsection={1}><span className="lbl">Closest Places</span><span className="ct">the nearest of each</span></KypSubhead>
       {places.isLoading ? <Loading /> : p ? <Places data={p} /> : <p className="kyp-status-empty unknown">Nearby places could not be checked.</p>}
     </section>
+    {culture?.(1)}
     <section aria-label="Surroundings">
-      <KypSubhead subsection={2}><span className="lbl">Surroundings</span><span className="ct">measured from the parcel</span></KypSubhead>
+      <KypSubhead subsection={after + 1}><span className="lbl">Surroundings</span><span className="ct">measured from the parcel</span></KypSubhead>
       {surroundings.isLoading ? <Loading /> : surroundings.data ? <Surroundings d={surroundings.data} />
         : surroundings.isError ? <p className="kyp-status-empty unknown">The County's record could not be checked.</p>
         : <p className="kyp-emptypanel">{hasPin ? "The County has no record of this parcel's surroundings." : "Shown once the property's PIN is confirmed."}</p>}
     </section>
     <section aria-label="Vacant buildings">
-      <KypSubhead subsection={3}><span className="lbl">Vacant Buildings</span><span className="ct">{v ? `${n(v.current.length)} reported or cited lately · ` : ""}½ mile</span></KypSubhead>
+      <KypSubhead subsection={after + 2}><span className="lbl">Vacant Buildings</span><span className="ct">{v ? `${n(v.current.length)} reported or cited lately · ` : ""}½ mile</span></KypSubhead>
       {vacant.isLoading ? <Loading /> : v ? <Vacant d={v} /> : <p className="kyp-status-empty unknown">Vacant building reports could not be checked.</p>}
     </section>
     <div className="kyp-src">

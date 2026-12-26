@@ -1,5 +1,5 @@
 import {
-  HISTORIC_SOURCES, anyUnchecked, demolitionDelay, historicFacts, isDesignated, surveyColor,
+  HISTORIC_SOURCES, anyListed, anyUnchecked, demolitionDelay, historicFacts, isDesignated, surveyColor,
   type HistoricStatus, type Listed,
 } from "@shared/historicStatus";
 
@@ -22,6 +22,13 @@ const Source = ({ of }: { of: { label: string; url: string } }) => <a href={of.u
 /** The City's four historic lists for this property: data only, with each list kept separate. */
 export function HistoricStatusPanel({ status, countyYear }: { status: HistoricStatus; countyYear?: number | string | null }) {
   const { landmark, district, register, survey } = status;
+  // Every list was checked and none has it: one line is enough, and it says what was checked.
+  if (!anyListed(status) && !anyUnchecked(status) && !survey.items.length && !status.otherParcels?.length) return (
+    <div data-testid="historic-none">
+      <p className="kyp-note"><b>Checked, not listed.</b> Not a Chicago Landmark, not in a Chicago Landmark district, not on the National Register, and no rating in the City's historic survey.</p>
+      <div className="kyp-src">Sources: <Source of={HISTORIC_SOURCES.landmark} /> · <Source of={HISTORIC_SOURCES.register} /> · <Source of={HISTORIC_SOURCES.survey} /></div>
+    </div>
+  );
   const color = surveyColor(status);
   const delay = demolitionDelay(status);
   const listed = register.items.find((r) => !r.district) ?? register.items[0];

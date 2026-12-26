@@ -212,3 +212,4 @@ The owner wants one consistent card system. They named this as a problem across 
 - Proposed: everyday name first with the City name beside it, searchable by either; homes grouped at the top; a home version of the section in place of the competitor panels.
 
 - **User on design consistency (December 26, 2026):** "We can fix all of the design stuff, I guess, afterwards. We can create our rules. There are so many inconsistencies." Done early at their request: a use that is not allowed is red in the header and inside (row edge, number, title, badge); orange stays for special use and conditions.
+- Places, Culture & Surroundings: the three culture number cards sit mid-section after Closest Places and repeat the headings' counts. Empty culture parts (no murals, no galleries) each take a full heading; consider one "none within a mile" line.

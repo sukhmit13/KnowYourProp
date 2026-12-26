@@ -30,3 +30,11 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - Nearest cases first, then the ward. Never citywide. Always show the count.
 - No "likely to be accepted" score: since 2021, 798 of 847 setback cases were granted and 19 denied; of rezonings 2,071 passed, 3 failed, 1 was withdrawn and 272 are pending. Cases dropped before filing leave no record.
 - The Zoning Board file gives almost no amounts: 3 of 1,010 setback, floor area and height cases since 2021 mention any number. Rezonings give the from and to district (RS-3 to RT-4 is the most common, 97), so the size of the ask can be worked out there.
+
+## Combined sections (approved and built December 27, 2026)
+- **Zoning History is the last numbered part of Zoning.** Past cases start closed behind their count. A pending application, a map that disagrees with the last rezoning, and a Type 1 permit deadline stay in the open. The row's one-liner says the finding, "No past zoning cases found here", or that the check did not finish.
+- **Historic Status is the last numbered part of "Parcel, Building & Historic Status".** Nothing listed is one line that says what was checked, never left out: the user worried it "might just look like it's omitted from the search". The badge is the normal parcel one unless the property is on a historic list, then the historic status takes it.
+- **Entertainment & Culture is inside "Places, Culture & Surroundings"** (was What's Nearby): closest places first, then restaurants, murals, landmarks and galleries, then surroundings and vacant buildings.
+- A landmark, landmark district or demolition hold also shows at the top of Development Potential.
+- Someone who removed either old section from a report or a shared link keeps it out (`REMOVABLE_PARTS` in RunDetail.tsx).
+- Recommended, not built: retire Corridor Intelligence after In the News; hide Development Potential for condo units, SBA loans for homes; a Developer order led by Zoning; Neighborhood & People about 9th for investors, businesses and commercial.

@@ -100,7 +100,7 @@ export function AccordionSection({
           <span className="eb">{eyebrow}</span>
           <span className="tk">{takeaway}</span>
         </div>
-        <span className={`badge ${badge?.trim() ? badgeTone ?? (id === "zoningHistory" ? "indigo" : v) : "c"}`}>
+        <span className={`badge ${badge?.trim() ? badgeTone ?? v : "c"}`}>
           {badge?.trim() ? badge : "Not checked"}
         </span>
         {onToggleOff && (

@@ -24,6 +24,8 @@ export interface ZoningSectionProps {
   filingsError?: boolean;
   similar?: SimilarCases | null;
   searchBy?: string | null;
+  /** Past cases at this property, as the section's last numbered part. Left out when the owner removed it. */
+  history?: (subsection: number) => React.ReactNode;
 }
 
 export function ZoningSection(p: ZoningSectionProps) {
@@ -42,6 +44,7 @@ export function ZoningSection(p: ZoningSectionProps) {
         {use && <> This report cannot say whether {use} is permitted without it.</>}
       </div></div>
       <ZoningLotRules subsection={++n} zoning={zoning} areas={areas} />
+      {p.history?.(++n)}
       <ZoningSource zoning={zoning} areas={areas} searchBy={p.searchBy} />
     </>
   );
@@ -53,7 +56,8 @@ export function ZoningSection(p: ZoningSectionProps) {
   const ruled = !!use && !!answer && !!permission;
   const similar = kind === "zba" ? p.similar : null;
   const at = {
-    ruling: ruled ? ++n : 0, similar: similar ? ++n : 0, limits: info ? ++n : 0, lot: ++n, uses: groupUses(zoning, areas?.lot) ? ++n : 0, filers: ++n,
+    ruling: ruled ? ++n : 0, similar: similar ? ++n : 0, limits: info ? ++n : 0, lot: ++n, uses: groupUses(zoning, areas?.lot) ? ++n : 0,
+    history: p.history ? ++n : 0, filers: ++n,
   };
   const flagged = areas?.lot?.status === "yes" && (areas.lot.pedestrianStreet || areas.lot.specialDistricts.length > 0);
 
@@ -146,6 +150,8 @@ export function ZoningSection(p: ZoningSectionProps) {
       {info && <ZoningLimits subsection={at.limits} zoning={zoning} info={info} areas={areas} />}
       <ZoningLotRules subsection={at.lot} zoning={zoning} areas={areas} />
       <ZoningUses subsection={at.uses} zoning={zoning} areas={areas} />
+      {info?.description && <p className="kyp-note"><b>{zoning}:</b> {info.description}</p>}
+      {p.history?.(at.history)}
       {kind && p.ward && (
         <div id="print-section-zba"><WardFilers subsection={at.filers} kind={kind} data={p.filings} isError={p.filingsError} /></div>
       )}

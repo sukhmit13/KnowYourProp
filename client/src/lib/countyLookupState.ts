@@ -22,8 +22,8 @@ export function countyLookupState(input: {
     return { label: "Parcel details unavailable", detail: "PIN resolved, but substantive parcel characteristics were not returned. This does not establish that the county has no building record.", retry: "tax" };
   }
   if (input.pinLoading) return { label: "Resolving PIN", detail: "Finding the parcel PIN before checking county tax records…", retry: null };
-  if (input.pinError) return { label: "PIN lookup failed", detail: "The automatic PIN lookup failed, so tax records have not been checked. Retry the lookup or enter a PIN in Parcel & Building Details.", retry: "pin" };
+  if (input.pinError) return { label: "PIN lookup failed", detail: "The automatic PIN lookup failed, so tax records have not been checked. Retry the lookup or enter a PIN in Parcel, Building & Historic Status.", retry: "pin" };
   if (input.noParcel) return { label: "No parcel found", detail: "No parcel found at this address, so no county record is shown. Confirm the likely parcel or enter a PIN near the top of the report.", retry: null };
-  if (input.hasAddress) return { label: "PIN not resolved", detail: "The automatic lookup did not resolve a parcel PIN. Retry the lookup or enter a PIN in Parcel & Building Details.", retry: "pin" };
+  if (input.hasAddress) return { label: "PIN not resolved", detail: "The automatic lookup did not resolve a parcel PIN. Retry the lookup or enter a PIN in Parcel, Building & Historic Status.", retry: "pin" };
   return { label: "Awaiting address", detail: "An address or parcel PIN is needed to check county tax records.", retry: null };
 }
