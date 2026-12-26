@@ -57,3 +57,8 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - **User:** after they answer "owner, single family", a pop-up lists every section: "Here are the sections that we recommend. You can check others if you feel like they're important information for you." The picks feed the Insight Report, "75, 80% of the way there".
 - This replaces hiding sections on our own guess. The per-reader orders decide what is recommended.
 - Proposed, not approved: about ten checked, the rest behind one "Add more" line; one tap accepts; the choice can be changed on the report; a warning in an unchecked section always shows; paid lookups for unchecked sections wait until opened.
+
+## New funnel (user's direction, December 26, 2026; not built)
+- **User:** likes the priority order of the mismatch list, "especially the vacant land one". If the address is a vacant lot, ask up front what they would build: "owner, single-family, like a 5,000-square-foot home".
+- **User:** no skipping who they are: "They have to tell us what they are": owner, investor, developer, renter for commercial, renter for residential. Today all five questions can be skipped.
+- Proposed, not approved: look the parcel up while they answer; one required question, with "Just looking" as an honest answer; a second question that depends on the property (vacant: what would you build and how big; home: planning to build or add on; commercial: what use), which can be "Not sure"; then the section picker. Ask people to confirm that a lot is vacant, since the county record can lag. Drop the professionals and "anything to add" steps. Never ask someone opening a shared report.
