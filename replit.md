@@ -89,7 +89,7 @@ Development uses `tsx` for TypeScript execution with hot reloading. Production b
 - **U.S. Census Geocoder**: For address geocoding.
 - **Chicago GIS ArcGIS REST API**: For zoning lookups.
 - **Cook County Assessor's Improvement Characteristics API**: For property building characteristics.
-- **Apify (topapi~loopnet-scraper)**: LoopNet space for lease, read from LoopNet's own ZIP page (`server/loopnet.ts`). Requires `APIFY_API_TOKEN`. Each ZIP is saved and shared for 30 days; a report reads every ZIP within 0.75 mi, closest listings first. Route: `/api/loopnet`. Without an answer the report says "could not be checked", never "none nearby". Only facts are stored: no photos, descriptions or brokers.
+- **Apify (topapi~loopnet-scraper)**: LoopNet space for lease, read from LoopNet's own ZIP page (`server/loopnet.ts`). Requires `APIFY_API_TOKEN`. Each ZIP is saved and shared for 30 days; a report reads every ZIP within 0.75 mi, closest listings first. Route: `/api/loopnet`. LoopNet runs only when the property has commercial space (`shared/commercialSpace.ts`: county class first, zoning only for vacant or unknown). Without an answer the report says "could not be checked", never "none nearby". Only facts are stored: no photos, descriptions or brokers.
 
 ### Key NPM Packages
 - **@turf/turf**: Geospatial analysis.

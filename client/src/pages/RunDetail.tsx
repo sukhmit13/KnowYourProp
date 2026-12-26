@@ -88,6 +88,7 @@ import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
+import { hasCommercialSpace } from "@shared/commercialSpace";
 import { OwnLoopNet } from "@/components/report/OwnLoopNet";
 import { RentalMarketSection } from "@/components/report/RentalMarketSection";
 import { developmentPotential } from "@/lib/developmentPotential";
@@ -2751,21 +2752,23 @@ export default function RunDetail() {
     geocode.data?.lon,
     pinLookupData?.pin,
   );
-  // Only fetch Crexi commercial lease data when property is NOT purely residential zoning,
-  // OR when user has selected a commercial project use.
+  // LoopNet belongs only to a property with commercial space, and each lookup costs money, so wait for the county's class.
   const isResidentialZoning = !isLoadingZoning && !!facts?.zoning && zoningInfo?.category === 'residential';
-  // Wait for the zoning answer: asking before it arrives paid for a lookup that homes never show.
-  const shouldFetchCrexi = !isLoadingZoning && (!isResidentialZoning || isCommercialProjectType) && !!facts?.zipCode;
+  const countyClassKnown = !isLoadingPinLookup && (!!assessorClass || !isLoadingPropertyTax);
+  const showCommercialSpace = !!facts?.zipCode && !isLoadingZoning && countyClassKnown && hasCommercialSpace({
+    tax: propertyTaxData, lookup: pinLookupData, companion: { tax: coParcelTaxData, lookup: coParcelLookupData },
+    commercialUse: isCommercialProjectType, residentialZoning: isResidentialZoning,
+  });
   const { data: loopnetData, isLoading: isLoadingLoopnet } = useLoopNet(
     geocode.data?.lat,
     geocode.data?.lon,
     facts?.zipCode,
     run?.address,
-    shouldFetchCrexi,
+    showCommercialSpace,
   );
 
   const parcelPins = [pinLookupData?.pin, coParcelPin].filter((pin): pin is string => !!pin);
-  const { data: ownLoopNet, isError: ownLoopNetFailed } = useOwnLoopNet(facts?.zipCode ?? undefined, run?.address, parcelPins, shouldFetchCrexi && !isLoadingPinLookup);
+  const { data: ownLoopNet, isError: ownLoopNetFailed } = useOwnLoopNet(facts?.zipCode ?? undefined, run?.address, parcelPins, showCommercialSpace);
   const { data: rentalRules, isLoading: isLoadingRentalRules } = useShortTermRentalRules(
     geocode.data?.lat, geocode.data?.lon, run?.address, parcelPins, !isLoadingPinLookup);
 
@@ -4955,7 +4958,7 @@ export default function RunDetail() {
                         <span>Opens a Google search for this address. Redfin and Zillow show changes sooner than this report can.</span>
                       </div>
                     )}
-                    {shouldFetchCrexi && <OwnLoopNet own={ownLoopNet} failed={ownLoopNetFailed} />}
+                    {showCommercialSpace && <OwnLoopNet own={ownLoopNet} failed={ownLoopNetFailed} />}
                     {isListingSnapshotError && !listingSnapshot && !generateListingSnapshot.isPending && (
                       <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="listing-snapshot-load-error">
                         <p className="font-medium">We couldn’t load the saved listing check.</p>
@@ -8124,7 +8127,7 @@ export default function RunDetail() {
                 facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory}
                 zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
                 fmr={fmrData} fmrLoading={isLoadingFmr} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
-                showCommercial={shouldFetchCrexi} commercial={loopnetData} commercialLoading={isLoadingLoopnet}
+                showCommercial={showCommercialSpace} commercial={loopnetData} commercialLoading={isLoadingLoopnet}
               />}
             </div>
           </AccordionSection>

@@ -72,7 +72,8 @@ import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
 import { listingAsShown, headerListing, marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
-import { savedUse } from "@shared/projectUses";
+import { savedUse, useCategory } from "@shared/projectUses";
+import { hasCommercialSpace } from "@shared/commercialSpace";
 import { isEntityType } from "@shared/incentiveRules";
 import { getSeniorsData } from "./localDemographics";
 import { tractJobs } from "./lodes";
@@ -1031,7 +1032,14 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   }
 
   // Commercial space for lease (LoopNet), only what is already saved: a lookup costs money.
-  if (geo?.zipCode) {
+  const shownZoning = geo?.zoning ? getZoningInfo(geo.zoning) : null, chosenCategory = useCategory(run.lastProjectType);
+  const commercialSpace = hasCommercialSpace({
+    tax: await taxRequest?.catch(() => null), lookup: parcel,
+    commercialUse: !!chosenCategory && chosenCategory !== 'Residential', residentialZoning: shownZoning?.category === 'residential',
+  });
+  if (!commercialSpace) {
+    extraLines.push('\nCOMMERCIAL LEASE MARKET: left out of this report, because the county records homes only here and no commercial use is chosen. Do not state or imply anything about commercial lease rates or availability.');
+  } else if (geo?.zipCode) {
     const own = await readOwnListings(geo.zipCode, run.address, run.confirmedPin ? [run.confirmedPin.replace(/\D/g, '')] : []).catch(() => null);
     for (const l of own?.listings ?? []) {
       const seen = l.kind === 'sale' ? own!.sale.checkedAt : own!.lease.checkedAt;

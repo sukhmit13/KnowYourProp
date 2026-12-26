@@ -31,6 +31,8 @@ import { propertyTaxCache, lienCache } from "@shared/schema";
 import { storage } from "./storage";
 import { loadReportRecord } from "./reportRecord";
 import { readLeaseMarket } from "./loopnet";
+import { hasCommercialSpace } from "@shared/commercialSpace";
+import { useCategory } from "@shared/projectUses";
 import { medianRent, priced, type LeaseMarket } from "../shared/leaseMarket";
 import { savedHistoricStatus } from "./historicStatus";
 import { surveyColor, type HistoricStatus } from "../shared/historicStatus";
@@ -139,7 +141,12 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
   }
 
   let lease: LeaseMarket | null = null;
-  if (geo?.zipCode) {
+  const category = useCategory(run.lastProjectType);
+  const commercialSpace = hasCommercialSpace({
+    tax: taxRow, commercialUse: !!category && category !== "Residential",
+    residentialZoning: !!geo?.zoning && getZoningInfo(geo.zoning)?.category === "residential",
+  });
+  if (geo?.zipCode && commercialSpace) {
     try {
       lease = await readLeaseMarket(Number(geo.lat), Number(geo.lon), geo.zipCode);
     } catch (e: any) {
