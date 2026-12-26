@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { DATA_DIR, onListChange } from "../keptLists";
 import { findCityAddress } from "../cityAddress";
 import { parseAddresses, pointInRings } from "./address";
 import type { ApplicantStatement, ApplicationFacts } from "./application";
@@ -52,8 +53,9 @@ async function json(url: string): Promise<any> {
 }
 
 let wards: { ward: number; rings: number[][][] }[] | null = null;
+onListChange("chicago_wards.geojson", () => { wards = null; });
 export function wardAt(lon: number, lat: number): number | null {
-  wards ??= JSON.parse(fs.readFileSync(path.join(process.cwd(), "server/data/chicago_wards.geojson"), "utf8")).features.flatMap((f: any) =>
+  wards ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, "chicago_wards.geojson"), "utf8")).features.flatMap((f: any) =>
     (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates]).map((rings: number[][][]) => ({ ward: Number(f.properties.ward), rings })));
   return wards!.find((w) => pointInRings([lon, lat], w.rings))?.ward ?? null;
 }

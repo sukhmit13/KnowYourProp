@@ -13,6 +13,7 @@ import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { ELECTIONS } from "./elections";
 import { JAMES_BEARD } from "./jamesBeard";
 import { LODES } from "./lodes";
+import { CITY_MAPS } from "./cityMaps";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { CPS_SCHOOLS } from "./schoolsNearby";
@@ -320,6 +321,7 @@ export function sbaLinks(html: string): { csv7a: string; csv504: string } {
 }
 
 export const CITY_LISTS: KeptList[] = [
+  ...CITY_MAPS,
   { key: "businesses-v1", files: Object.keys(BUSINESS_LISTS), days: 14, build: buildBusinesses },
   { key: "groceries-v1", files: ["grocery_stores.json", "grocery_by_zip.json", "grocery_by_community_area.json"], days: 14, build: buildGroceries },
   { key: "dispensaries-v1", files: ["cannabis_dispensaries.json"], days: 14, build: buildDispensaries },

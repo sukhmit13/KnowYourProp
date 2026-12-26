@@ -62,7 +62,7 @@ export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) 
   const thisYear = Number(data.to.slice(0, 4));
   const most = Math.max(1, ...years.map((y) => y.newLocation));
   const streets = radius === 1 ? data.streets.mile : data.streets.half;
-  const hoods = (data.neighborhoods?.areas ?? []).filter((a) => a.here || radius === 1 || a.half);
+  const hoods = data.neighborhoods, nearby = (hoods?.nearby ?? []).filter((a) => radius === 1 || a.half);
   const arriving = typesArriving(years);
   const last = near.length > 0 ? 3 : 2;
 
@@ -120,10 +120,10 @@ export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) 
 
     <section aria-label="Neighborhood and main streets">
       <KypSubhead subsection={last + 1}><span className="lbl">Neighborhood and Main Streets</span><span className="ct">2019 to {thisYear} · new = new locations</span></KypSubhead>
-      <div className="kyp-charttitle">Neighborhood</div>
-      {!data.neighborhoods ? <p className="kyp-status-empty unknown">Neighborhood counts could not be loaded.</p> : hoods.length === 0 ? <p className="kyp-emptypanel">No neighborhood on the City's map here.</p> : <>
-        <Areas areas={hoods[0].here ? hoods.slice(0, 1) : hoods} thisYear={thisYear} />
-        {hoods[0].here && hoods.length > 1 && <details className="kyp-disclose"><summary><span className="lbl">Other neighborhoods within {scope} ({n(hoods.length - 1)})</span><span className="chv" aria-hidden="true">▾</span></summary><Areas areas={hoods.slice(1)} thisYear={thisYear} /></details>}
+      {!hoods ? <><div className="kyp-charttitle">Neighborhood</div><p className="kyp-status-empty unknown">Neighborhood counts could not be loaded.</p></> : <>
+        <div className="kyp-charttitle">{hoods.community.name}{hoods.parts.length > 0 ? " and the neighborhoods in it" : ""}</div>
+        <Areas areas={[{ name: hoods.parts.length > 0 ? `All of ${hoods.community.name}` : hoods.community.name, years: hoods.community.years }, ...hoods.parts.map((a) => ({ name: a.here ? `${a.name} · this address` : a.name, years: a.years }))]} thisYear={thisYear} />
+        {nearby.length > 0 && <details className="kyp-disclose"><summary><span className="lbl">Outside {hoods.community.name}, within {scope} ({n(nearby.length)})</span><span className="chv" aria-hidden="true">▾</span></summary><Areas areas={nearby} thisYear={thisYear} /></details>}
       </>}
       <div className="kyp-charttitle">Main streets, the part within {scope}</div>
       {streets.length === 0 ? <p className="kyp-emptypanel">No main street with 10 or more licensed businesses within {scope}.</p> : <>
@@ -135,9 +135,9 @@ export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) 
     <div className="kyp-src">
       <p>Describes businesses within {scope}, not this address. A business is new on the day its first City license at that address starts, which is not always the day it opens. Renewals, and a business changing its license account, never count as new. {thisYear} runs through {day(data.to)}.</p>
       <p>A replacement is one that took over the same suite, followed a business whose license had ended, or is the same type as the only other business there, which has taken out no license since. Renewals are often late, so endings are counted once a license is six months past due; — means that year is not settled yet.</p>
-      <p>Neighborhood rows cover the whole neighborhood as the City's map draws it, which can differ from everyday use.{data.neighborhoods ? ` They are recounted weekly, last on ${day(data.neighborhoods.checkedAt.slice(0, 10))}.` : ""} Licensed counts are at the end of the year. Types count every newly licensed business, replacements included.</p>
+      <p>Neighborhoods and community areas follow the City's two maps and are counted whole, not only the part within {scope}. The City calls its neighborhood lines approximate and the names unofficial. "Rest of" is what is left of a community area outside its named neighborhoods.{data.neighborhoods ? ` They are recounted weekly, last on ${day(data.neighborhoods.checkedAt.slice(0, 10))}.` : ""} Licensed counts are at the end of the year. Types count every newly licensed business, replacements included.</p>
       <p>Left out: home businesses, pop-ups, event and street vendors, vehicle licenses and shared-kitchen users. Businesses that need no City license do not appear. Google and BBB links are searches, not verified matches.</p>
-      <p>Sources: City of Chicago Business Licenses, neighborhood map and street map, checked {day(data.checkedAt.slice(0, 10))}.</p>
+      <p>Sources: City of Chicago Business Licenses, neighborhood, community area and street maps, checked {day(data.checkedAt.slice(0, 10))}.</p>
     </div>
   </div>;
 }

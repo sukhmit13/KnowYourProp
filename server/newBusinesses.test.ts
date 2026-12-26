@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { businessType, openingCounts } from "../shared/newBusinesses";
-import { buildNewBusinesses, spot, type LicenseRow, type SiteRow } from "./newBusinesses";
+import { buildNewBusinesses, byCommunity, spot, type LicenseRow, type SiteRow } from "./newBusinesses";
 
 const NOW = new Date("2026-12-26T12:00:00Z");
 let account = 0;
@@ -71,4 +71,10 @@ test("each year says what kinds arrived, and a main street needs ten businesses 
   assert.deepEqual(years.mile[0].types, { "Salons & personal care": 10 });
   assert.deepEqual(streets.mile.map((s) => [s.name, s.years[0].licensed]), [["Chicago Ave", 10]]);
   assert.equal(run(spread.slice(1), []).streets.mile.length, 0);
+});
+
+test("a neighborhood split between two community areas is counted in each, a grazing edge is not", () => {
+  const of = (community: string, count: number) => Array.from({ length: count }, (_, i) => ({ item: i, neighborhood: "Humboldt Park", community }));
+  const split = byCommunity([...of("HUMBOLDT PARK", 80), ...of("WEST TOWN", 19), ...of("LOGAN SQUARE", 1)]);
+  assert.deepEqual(Array.from(split, ([name, parts]) => [name, parts.get("Humboldt Park")!.length]), [["HUMBOLDT PARK", 81], ["WEST TOWN", 19]]);
 });

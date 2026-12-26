@@ -291,6 +291,8 @@ export function initGIS() {
   aldermenData = loadAldermenData();
 }
 
+onListChange('chicago_community_areas.geojson', () => { geoData.communityAreas = loadGeoJSON('chicago_community_areas.geojson'); });
+onListChange('chicago_wards.geojson', () => { geoData.wards = loadGeoJSON('chicago_wards.geojson'); });
 onListChange('aldermen.json', () => { aldermenData = loadAldermenData(); });
 onListChange('alderperson_record.json', () => { aldermenStatsData = loadAldermenStatsData(); });
 

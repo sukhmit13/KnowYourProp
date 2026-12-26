@@ -26,8 +26,8 @@ export interface NewBusinesses {
   years: { half: YearOfBusinesses[]; mile: YearOfBusinesses[] };
   /** The part of each main street inside the radius, busiest first. */
   streets: { half: AreaOfBusinesses[]; mile: AreaOfBusinesses[] };
-  /** Whole neighborhoods on the City's map: the one the property is in first, then the others the radius reaches. Null when the list is not there. */
-  neighborhoods: { checkedAt: string; areas: (AreaOfBusinesses & { here: boolean; half: boolean })[] } | null;
+  /** The City's community area the property is in, the neighborhoods that make it up (the property's own first), and the others the radius reaches. Null when the list is not there. */
+  neighborhoods: { checkedAt: string; community: AreaOfBusinesses; parts: (AreaOfBusinesses & { here: boolean })[]; nearby: (AreaOfBusinesses & { half: boolean })[] } | null;
 }
 
 /** 2019 against the last year whose endings are settled. */

@@ -49,5 +49,11 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - `/api/new-businesses` (`server/newBusinesses.ts`, shapes in `shared/newBusinesses.ts`). Two City license queries per address, kept a day for everyone. Unlike the old section it reads renewals, so an older business is never called new.
 - New = first license of that account or name at that address. Then: **new location** (nobody else licensed there in the two years before), **replaced** (same suite, or the earlier license ended, or the only other business there is the same type and took out nothing since; offices and workshops excepted), **shared address** (others still licensed, so it cannot be told).
 - A license counts as ended six months after it runs out: 6.6% of renewals come later than that, 12.8% come over 90 days late.
-- `neighborhood_businesses.json`: the whole city once a week, by the City's 98-neighborhood map. 522 N Claremont is in West Town on that map; Ukrainian Village starts farther north.
+- `neighborhood_businesses.json`: the whole city once a week, by community area (77, official) and by the neighborhoods inside each (98-neighborhood City map, "approximate and names are not official"). The two maps line up; parts add up to the whole. A name on both maps covers different ground, so the leftover part is "Rest of West Town", never "West Town".
+- **User:** "we can say, 'Okay, West Town is growing,' but if it's mainly Wicker that's growing within West Town versus Ukrainian Village, we need to have those numbers for reference". Other sections still show only one level.
 - Corridor Intelligence still uses the old nine-type license lookup until it is retired in the News step, so its license numbers differ.
+
+## City boundary maps (automatic since December 26, 2026)
+- `server/cityMaps.ts`: community areas, neighborhoods and wards monthly, TIF districts weekly, from the City Data Portal's free API. The saved TIF copy had 8 districts the City no longer lists; it was only a fallback, the map itself was already read daily.
+- **User:** any data still saved as a file goes to automatic updates "through City Data Portal or County Data Portal APIs. Free API is obviously preferred, as long as it's accurate and fast."
+- Still saved by hand: `chicago_zcta.geojson` (Census, once a decade), `chicago_adu_zones.geojson` (nothing reads it), `chicago_zoning.geojson` (only used when the City's live zoning map does not answer), and `community_areas.geojson`, which is really an old grocery list read only by a script.

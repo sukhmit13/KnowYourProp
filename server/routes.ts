@@ -1,3 +1,5 @@
+import { CITY_MAP_FILES } from "./cityMaps";
+import { onListChange } from "./keptLists";
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
 import { getOfficialACS, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM, childcareFromIECAM, normalizeCommunity } from "./iecamRefresh";
@@ -1352,6 +1354,8 @@ export async function registerRoutes(
   initGIS();
   initGroceryData();
   loadPolygonData();
+  // A refreshed City map is used right away.
+  for (const file of CITY_MAP_FILES) onListChange(file, loadPolygonData);
   initTransit().catch(err => console.error('Transit init error:', err));
   void initIncentivesChecker().catch(err => console.error('Incentives checker init error:', err));
   warmDemographicsCache();
@@ -3985,7 +3989,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   const { clearSBACache } = await import('./sbaLoans.js');
-  const { onListChange, DATA_DIR } = await import('./keptLists.js');
+  const { DATA_DIR } = await import('./keptLists.js');
   onListChange('sba_config.json', clearSBACache);
   onListChange('metra_system_ridership.json', () => { metraSystem = undefined; });
 

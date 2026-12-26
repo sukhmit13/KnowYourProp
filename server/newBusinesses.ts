@@ -180,43 +180,87 @@ const ISSUED = { $select: "account_number,site_number,address,doing_business_as_
 const FIRST_TIME = `application_type in('ISSUE','C_LOC') AND license_start_date>='${FIRST_YEAR}-01-01'`;
 
 const FILE = "neighborhood_businesses.json";
-interface Neighborhoods { generatedAt: string; areas: AreaOfBusinesses[] }
-const shapes = (): any[] => JSON.parse(fs.readFileSync(path.join(DATA_DIR, "chicago_neighborhoods.geojson"), "utf8")).features;
-/** The whole city once a week, for everyone: the same count for each neighborhood on the City's map. */
+interface Part extends AreaOfBusinesses { community: string }
+interface Neighborhoods { generatedAt: string; communities: AreaOfBusinesses[]; parts: Part[] }
+const features = (file: string): any[] => JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), "utf8")).features;
+/** The two City maps: 98 neighborhoods, such as Wicker Park, and the 77 official community areas they sit in, such as West Town. */
+const maps = () => ({
+  neighborhoods: features("chicago_neighborhoods.geojson").map((shape) => ({ id: shape.properties.pri_neigh as string, shape })),
+  communities: features("chicago_community_areas.geojson").map((shape) => ({ id: shape.properties.community as string, shape })),
+});
+
+/** Splits places by neighborhood within each community area. A neighborhood that only grazes another area along a shared street is counted whole in its own. */
+export function byCommunity<T>(places: { item: T; neighborhood: string; community: string }[]): Map<string, Map<string, T[]>> {
+  const held = new Map<string, Map<string, number>>();
+  for (const p of places) {
+    const own = held.get(p.neighborhood) ?? new Map<string, number>();
+    held.set(p.neighborhood, own.set(p.community, (own.get(p.community) ?? 0) + 1));
+  }
+  const found = new Map<string, Map<string, T[]>>();
+  for (const p of places) {
+    const counts = Array.from(held.get(p.neighborhood)!).sort((a, b) => b[1] - a[1]), all = counts.reduce((sum, [, n]) => sum + n, 0);
+    const community = held.get(p.neighborhood)!.get(p.community)! >= all * 0.05 ? p.community : counts[0][0];
+    const parts = found.get(community) ?? new Map<string, T[]>();
+    found.set(community, parts);
+    const own = parts.get(p.neighborhood);
+    if (own) own.push(p.item); else parts.set(p.neighborhood, [p.item]);
+  }
+  return found;
+}
+
+/** The whole city once a week, for everyone. */
 export const NEIGHBORHOOD_BUSINESSES: KeptList = {
-  key: "neighborhood-businesses-v2", files: [FILE], days: 7,
+  key: "neighborhood-businesses-v3", files: [FILE], days: 7,
   build: async () => {
     const inCity = `latitude is not null AND ${AT_A_PLACE}`;
     const [rows, recent] = await Promise.all([licenses<SiteRow>({ ...SITES, $where: inCity }, 400_000), licenses<LicenseRow>({ ...ISSUED, $where: `${inCity} AND ${FIRST_TIME}` }, 200_000)]);
     if (rows.length < 60_000) throw new Error("The City license file came back short");
-    const at = finder(shapes().map((shape) => ({ id: shape.properties.pri_neigh as string, shape })));
-    const areas = new Map<string, Place[]>(), places = placesFrom(rows, 41.88, -87.63, 100);
+    const map = maps(), neighborhoodAt = finder(map.neighborhoods), communityAt = finder(map.communities), places = placesFrom(rows, 41.88, -87.63, 100);
     withIssued(places, recent);
-    for (const place of places) {
-      const name = at(place.lon, place.lat);
-      if (name) areas.set(name, [...(areas.get(name) ?? []), place]);
-    }
-    const now = new Date().toISOString();
-    return { [FILE]: { generatedAt: now, source: "City of Chicago Business Licenses, Boundaries - Neighborhoods", areas: Array.from(areas, ([name, own]) => ({ name, years: yearly(own, now.slice(0, 10)) })) } };
+    const split = byCommunity(places.flatMap((item) => {
+      const neighborhood = neighborhoodAt(item.lon, item.lat), community = communityAt(item.lon, item.lat);
+      return neighborhood && community ? [{ item, neighborhood, community }] : [];
+    }));
+    const now = new Date().toISOString(), today = now.slice(0, 10);
+    const communities = Array.from(split, ([name, parts]) => ({ name, years: yearly(Array.from(parts.values()).flat(), today) }));
+    const parts = Array.from(split).flatMap(([community, own]) => Array.from(own, ([name, list]) => ({ community, name, years: yearly(list, today) })));
+    return { [FILE]: { generatedAt: now, source: "City of Chicago Business Licenses, Boundaries - Neighborhoods, Boundaries - Community Areas", communities, parts } };
   },
 };
-let kept: { counts: Neighborhoods; shapes: any[] } | null = null;
-onListChange(FILE, () => { kept = null; });
+let kept: { counts: Neighborhoods; maps: ReturnType<typeof maps> } | null = null;
+for (const file of [FILE, "chicago_neighborhoods.geojson", "chicago_community_areas.geojson"]) onListChange(file, () => { kept = null; });
+
+const said = (name: string) => name === "Millenium Park" ? "Millennium Park" : name;
+const areaName = (name: string) => name === "OHARE" ? "O'Hare" : name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
 function neighborhoodsNear(lat: number, lon: number, radiusMi: number): NewBusinesses["neighborhoods"] {
-  try { kept ??= { counts: JSON.parse(fs.readFileSync(path.join(DATA_DIR, FILE), "utf8")), shapes: shapes() }; } catch { return null; }
-  const mile = turf.circle([lon, lat], radiusMi, { units: "miles" }), half = turf.circle([lon, lat], 0.5, { units: "miles" });
-  const areas = kept.shapes.filter((s) => turf.booleanIntersects(s, mile)).flatMap((s) => {
-    const own = kept!.counts.areas.find((a) => a.name === s.properties.pri_neigh);
-    return own ? [{ ...own, here: turf.booleanPointInPolygon([lon, lat], s), half: turf.booleanIntersects(s, half) }] : [];
-  });
-  return { checkedAt: kept.counts.generatedAt, areas: areas.sort((a, b) => Number(b.here) - Number(a.here) || Number(b.half) - Number(a.half) || a.name.localeCompare(b.name)) };
+  try { kept ??= { counts: JSON.parse(fs.readFileSync(path.join(DATA_DIR, FILE), "utf8")), maps: maps() }; } catch { return null; }
+  const { counts, maps: map } = kept, at = [lon, lat];
+  const here = map.communities.find((c) => turf.booleanPointInPolygon(at, c.shape))?.id, whole = counts.communities.find((c) => c.name === here);
+  const own = map.neighborhoods.find((n) => turf.booleanPointInPolygon(at, n.shape))?.id;
+  if (!whole) return null;
+  // On the neighborhood map "West Town" is only what is left once Wicker Park and the others are taken out, so it is never given the whole area's name.
+  const label = (part: Part) => {
+    const alone = counts.parts.filter((p) => p.community === part.community).length === 1, split = counts.parts.filter((p) => p.name === part.name).length > 1;
+    return part.name.toUpperCase() === part.community && !alone ? `Rest of ${areaName(part.community)}` : split && !alone ? `${said(part.name)} (part)` : said(part.name);
+  };
+  const latest = (a: AreaOfBusinesses) => a.years.filter((y) => y.licensed !== null).pop()?.licensed ?? 0;
+  const parts = counts.parts.filter((p) => p.community === here).map((p) => ({ name: label(p), years: p.years, here: p.name === own }));
+  const mile = turf.circle(at, radiusMi, { units: "miles" }), half = turf.circle(at, 0.5, { units: "miles" });
+  const nearby = map.neighborhoods.filter((n) => turf.booleanIntersects(n.shape, mile)).flatMap((n) => counts.parts.filter((p) => p.name === n.id && p.community !== here).flatMap((p) => {
+    const split = counts.parts.filter((o) => o.name === p.name).length > 1;
+    const shape = split ? turf.intersect(turf.featureCollection([n.shape, map.communities.find((c) => c.id === p.community)!.shape])) : n.shape;
+    if (!shape || !turf.booleanIntersects(shape, mile)) return [];
+    const name = label(p), area = areaName(p.community);
+    return [{ name: name.toUpperCase().includes(p.community) ? name : `${name}, ${area}`, years: p.years, half: turf.booleanIntersects(shape, half) }];
+  }));
+  return { checkedAt: counts.generatedAt, community: { name: areaName(whole.name), years: whole.years }, parts: parts.length > 1 ? parts.sort((a, b) => Number(b.here) - Number(a.here) || latest(b) - latest(a)) : [], nearby: nearby.sort((a, b) => latest(b) - latest(a)) };
 }
 
 const running = new Map<string, Promise<NewBusinesses>>();
 /** One lookup a day per spot, shared by everyone. */
 export async function getNewBusinesses(lat: number, lon: number, radiusMi = 1): Promise<NewBusinesses> {
-  const key = `v7:${lat.toFixed(4)},${lon.toFixed(4)},${radiusMi}`;
+  const key = `v8:${lat.toFixed(4)},${lon.toFixed(4)},${radiusMi}`;
   const kept = await getShared("new-businesses", key, 1).catch(() => null);
   if (kept) return kept.body as NewBusinesses;
   const active = running.get(key);

@@ -14,7 +14,7 @@ const data: NewBusinesses = { radiusMi: 1, checkedAt: "2026-12-26T00:00:00.000Z"
   businesses: [one({}), one({ name: "New Bar", kind: "replaced", before: { name: "Old Bar", ended: "2026-01-15" } }), one({ name: "Suite Co", kind: "unclear", sharedWith: 3 })],
   existing: [], years: { half: [year(2019), year(2026)], mile: [year(2019), year(2026)] },
   streets: { half: [], mile: [{ name: "Chicago Ave", years: [year(2019), year(2025), year(2026)] }] },
-  neighborhoods: { checkedAt: "2026-12-20T00:00:00.000Z", areas: [{ name: "West Town", here: true, half: true, years: [year(2019), year(2025), year(2026)] }, { name: "East Village", here: false, half: false, years: [year(2019), year(2025), year(2026)] }] } };
+neighborhoods: { checkedAt: "2026-12-20T00:00:00.000Z", community: { name: "West Town", years: [year(2019), year(2025), year(2026)] }, parts: [{ name: "Rest of West Town", here: true, years: [year(2019), year(2025), year(2026)] }, { name: "Wicker Park", here: false, years: [year(2019), year(2025), year(2026)] }], nearby: [{ name: "West Loop, Near West Side", half: false, years: [year(2019), year(2025), year(2026)] }] } };
 const render = (props: Partial<React.ComponentProps<typeof NewBusinessLicensesSection>>) => renderToStaticMarkup(<NewBusinessLicensesSection isLoading={false} isError={false} {...props} />);
 
 test("new locations, replacements and shared addresses are three separate counts", () => {
@@ -35,8 +35,9 @@ test("the name links to Google once and an unsettled year shows a dash, not a ze
 
 test("the neighborhood and main streets show 2019 against the last settled year, recent years and types", () => {
   const html = render({ data });
-  assert.match(html, /West Town<\/td><td>50<\/td><td>40<\/td><td>-20%<\/td>.*?Shops 6, Auto 2/);
-  assert.match(html, /Other neighborhoods within 1 mile \(1\)/);
+  assert.match(html, /All of West Town<\/td><td>50<\/td><td>40<\/td><td>-20%<\/td>.*?Shops 6, Auto 2/);
+  assert.match(html, /Rest of West Town · this address<.*Wicker Park</);
+  assert.match(html, /Outside West Town, within 1 mile \(1\)/);
   assert.match(html, /Chicago Ave<\/td><td>50/);
   assert.match(render({ data: { ...data, neighborhoods: null } }), /Neighborhood counts could not be loaded/);
 });

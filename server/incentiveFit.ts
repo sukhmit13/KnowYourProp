@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import * as turf from "@turf/turf";
+import { onListChange } from "./keptLists";
 import { features, fetchJson, pointQuery, type Fetcher } from "./officialAreas";
 import { INCENTIVE_RULES, propertyKind, type HistoricRecord, type IncentiveContext } from "../shared/incentiveRules";
 import type { ApplicationAvailability } from "../shared/incentiveLifecycle";
@@ -93,6 +94,7 @@ export async function findCorridor(lat: number, lon: number, get: Fetcher): Prom
 }
 
 let areas: any;
+onListChange("chicago_community_areas.geojson", () => { areas = undefined; });
 export function communityAreaAt(lat: number, lon: number): { number: number; name: string } | null {
   areas ??= JSON.parse(fs.readFileSync(path.join(here, "data/chicago_community_areas.geojson"), "utf-8"));
   const hit = areas.features.find((f: any) => turf.booleanPointInPolygon([lon, lat], f));
