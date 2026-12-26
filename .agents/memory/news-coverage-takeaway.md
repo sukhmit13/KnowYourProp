@@ -36,3 +36,10 @@ Every publisher's property-news result must contain the subject's normalized str
 - Wrong facts to guard against: 903 N Winchester dated a year late (permit is 2025-09-16); 2652 W Chicago reported as 46 and as 40 homes; passed closing dates still called planned.
 - City address lookups must handle ranges: 2109 W Chicago is licensed as 2109-2111.
 - Proposed, not yet approved: City records give the nearby list, news is searched by those addresses and names, neighborhood search only fills in closings and street work.
+
+## Reversed order (user approved December 26, 2026; second test built, nothing on the site yet)
+- **User:** "Reverse order, that makes sense"; use the established radius, and "we're going by the major corridors nearby as well."
+- Radius: 1 mile, the same as Nearby Construction and New Businesses Nearby. A main street (City street classes 2 and 3 plus named corridors, `server/mainStreets.ts`) or a building of 5 or more homes counts for the whole mile; anything else only for the closest half mile.
+- `server/nearbyNews.ts`: `pickLeads` takes at most 6 projects and 6 public-facing businesses from City records, `searchLead` searches each by address or name and keeps only stories about that address, `againstRecord` lets the City's home count and permit year win, `arrange` measures distance, `writeNearbyTakeaway` refuses filler, unknown numbers and "nearby" past half a mile.
+- A search is shared between properties, so its distance must be set again for each one.
+- `scripts/news_search_test.ts` runs the same four addresses and scores against the same 15 known stories (first test: 6). Only after it holds up: shared cache, the section itself, then retire the Google News feed, momentum score and corridor articles.
