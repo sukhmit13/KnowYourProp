@@ -2401,10 +2401,9 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-hd-address.wraps{flex:1 1 auto;min-width:0;white-space:normal}
 .kyp-hd-address i{width:.4em;height:.4em;min-width:7px;min-height:7px;border-radius:50%;background:var(--ref-blue);box-shadow:0 0 0 3px rgba(43,58,158,.14);flex:none}
 .kyp-hd-acts,.kyp-hd-bar{display:inline-flex;align-items:center;gap:4px}
-.kyp-hd-act{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;border-radius:6px;font-size:13px;font-weight:500;color:var(--kyp-ink2);white-space:nowrap}
+.kyp-hd-act{display:inline-flex;align-items:center;padding:6px 8px;border-radius:6px;color:var(--ref-blue)}
 .kyp-hd-act svg{width:17px;height:17px}
-.kyp-hd-act:hover{background:#f1efe9;color:var(--kyp-ink)}
-.kyp-hd-act.on{color:var(--ref-blue)}
+.kyp-hd-act:hover{background:#ecedf9}
 .kyp-hd-act.on svg{fill:currentColor}
 .kyp-hd-search{display:inline-flex;padding:9px;border-radius:8px;background:#ecedf9;color:var(--ref-blue)}
 .kyp-hd-search svg{width:20px;height:20px}
