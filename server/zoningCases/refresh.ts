@@ -88,6 +88,18 @@ async function documentText(url: string, pages: number): Promise<string | null> 
   return answer.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
 }
 
+/** New rezoning requests, once a day. The full lists above take longer and change slowly. */
+async function refreshFilings(): Promise<void> {
+  const year = new Date().getFullYear();
+  const [current, saved] = await Promise.all([fetchClerkYear(year), casesWhere(sql`kind = 'rezoning' AND year >= ${year - 1}`, true)]);
+  const byRecord = new Map(saved.map((c) => [c.record, c]));
+  const fresh = current.map(clerkCase).filter((c): c is ZoningCase => !!c).map((c) => keepWhatWasRead(c, byRecord.get(c.record)));
+  const changed = fresh.filter((c) => { const was = byRecord.get(c.record); return !was || was.outcome !== c.outcome || was.lat == null; });
+  await placeByAddress(changed);
+  await saveCases(changed, new Date().toISOString());
+  console.log(`[zoning-cases] Filings checked: ${fresh.length} this year, ${changed.length} new or changed`);
+}
+
 /** Reads who filed the newest applications. The words are copied by the reader; the name rules are the same as for every other record. */
 async function readNewFilings(): Promise<void> {
   const year = new Date().getFullYear();
@@ -125,6 +137,11 @@ export async function refreshZoningCases(): Promise<void> {
       if (!(await getShared("zoning-lists", "checked", DEFAULT_DAYS))) {
         await refreshLists();
         await putShared("zoning-lists", "checked", { at: new Date().toISOString() });
+        await putShared("zoning-filings", "checked", { at: new Date().toISOString() });
+      }
+      if (!(await getShared("zoning-filings", "checked", 1))) {
+        await refreshFilings();
+        await putShared("zoning-filings", "checked", { at: new Date().toISOString() });
       }
       await readNewFilings();
     } finally { await client.query("SELECT pg_advisory_unlock($1)", [LOCK]); }

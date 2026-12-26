@@ -13,6 +13,7 @@ import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { ELECTIONS } from "./elections";
 import { JAMES_BEARD } from "./jamesBeard";
 import { LODES } from "./lodes";
+import { MAIN_STREETS } from "./mainStreets";
 import { CPS_SCHOOLS } from "./schoolsNearby";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 import { ZIP_LANGUAGES } from "./zipLanguages";
@@ -339,6 +340,7 @@ export const CITY_LISTS: KeptList[] = [
   COMMUNITY_PROFILE,
   ZIP_LANGUAGES,
   LODES,
+  MAIN_STREETS,
   AREA_INDEX,
   CRIME_BY_AREA,
   CPS_SCHOOLS,

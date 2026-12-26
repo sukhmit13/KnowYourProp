@@ -75,6 +75,7 @@ const SECTIONS: Record<string, string> = {
   "/api/sba-rates": "SBA rates",
   "/api/mortgage-rate": "Mortgage rate",
   "/api/upcoming-developments": "Development pipeline",
+  "/api/nearby-projects": "Nearby construction",
   "/api/new-construction-nearby": "New construction nearby",
   "/api/census-acs": "Demographics",
   "/api/languages": "Languages",

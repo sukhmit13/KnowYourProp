@@ -7968,6 +7968,21 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  app.get('/api/nearby-projects', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    if (!req.query.lat || !req.query.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'lat and lon are required' });
+    try {
+      const { getNearbyProjects } = await import('./nearbyProjects');
+      const body = await getNearbyProjects(lat, lon);
+      if (Object.values(body.sources).every((state) => state === 'failed')) return res.status(502).json({ message: 'The City records could not be checked right now' });
+      res.json(body);
+      refreshZoningCasesSoon();
+    } catch (err) {
+      console.error('[nearby-projects]', err);
+      res.status(500).json({ message: 'Nearby construction is not available right now' });
+    }
+  });
+
   app.get('/api/upcoming-developments', async (req, res) => {
     try {
       const neighborhood = (req.query.neighborhood as string) || '';

@@ -262,7 +262,7 @@ export default function CorridorIntelligenceView({
               <div>
                 <div className="kyp-corrcolh">
                   New construction
-                  <ReportAnchor href="#development-permits">all {countLabel(permitsCount)} →</ReportAnchor>
+                  <ReportAnchor href="#print-section-upcoming-developments">all {countLabel(permitsCount)} →</ReportAnchor>
                 </div>
                 {corridor.construction.length > 0 ? corridor.construction.map((permit, itemIndex) => {
                   const permitFacts = [
@@ -275,7 +275,7 @@ export default function CorridorIntelligenceView({
                   ].filter(Boolean);
                   return (
                     <div className={rowClass} key={itemId("permit", itemIndex)} data-testid={itemId("permit", itemIndex)}>
-                      <span className="m"><ReportAnchor href="#development-permits">{permit.address}</ReportAnchor></span>
+                      <span className="m"><ReportAnchor href="#print-section-upcoming-developments">{permit.address}</ReportAnchor></span>
                       <span className="r">{permit.date ?? ""}</span>
                       {permitFacts.length > 0 && <span className="x">{permitFacts.join(" · ")}</span>}
                       {(permit.architect || permit.gc) && (
@@ -355,11 +355,11 @@ export default function CorridorIntelligenceView({
               <div className="kyp-corrsec">
                 <div className="kyp-corrcolh">
                   Zoning activity
-                  <ReportAnchor href="#development-zba">all {countLabel(zoningCount)} →</ReportAnchor>
+                  <ReportAnchor href="#development-proposed">all {countLabel(zoningCount)} →</ReportAnchor>
                 </div>
                 {corridor.zoning.map((zoning, itemIndex) => (
                   <div className={rowClass} key={itemId("zoning", itemIndex)} data-testid={itemId("zoning", itemIndex)}>
-                    <span className="m"><ReportAnchor href="#development-zba">{zoning.address}</ReportAnchor></span>
+                    <span className="m"><ReportAnchor href="#development-proposed">{zoning.address}</ReportAnchor></span>
                     <span className="r">{zoning.date ?? ""}</span>
                     <span className="x">{[zoning.kind, zoning.zone, zoning.status].filter(Boolean).join(" · ")}</span>
                   </div>

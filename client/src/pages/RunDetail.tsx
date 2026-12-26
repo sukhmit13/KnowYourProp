@@ -31,7 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -68,6 +68,7 @@ import { comparedWithAreas } from "@shared/crime";
 import { NearbyCenters } from "@/components/NearbyCenters";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
+import { buildingByYear, isProposed, isUnderWay, projectCounts } from "@shared/nearbyProjects";
 import CorridorIntelligenceView, { type CorridorCardData } from "@/components/CorridorIntelligenceView";
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -637,10 +638,10 @@ const PRINT_SECTIONS: PrintSection[] = [
   // Proximity & Neighborhood
   { id: 'crime', label: 'Safety & Crime', defaultChecked: true, group: 'Safety & Crime' },
   { id: 'new-business-licenses', label: REPORT_SECTION_TITLES.newBusinessLicenses, defaultChecked: true, group: 'Safety & Crime' },
-  { id: 'new-construction', label: 'New Construction', defaultChecked: true, group: 'Proximity & Neighborhood' },
+
   { id: 'proximity-details', label: 'Proximity & Neighborhood Intelligence', defaultChecked: true, group: 'Proximity & Neighborhood' },
   { id: 'schools', label: 'Nearby CPS Schools', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
-  { id: 'upcoming-developments', label: 'Upcoming Real Estate Developments', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
+  { id: 'upcoming-developments', label: 'Nearby Construction', defaultChecked: true, level: 1, group: 'Proximity & Neighborhood' },
 
   // Transit & Transportation
   { id: 'transit', label: 'Transit Access & Ridership', defaultChecked: true, group: 'Transit & Transportation' },
@@ -2829,8 +2830,8 @@ export default function RunDetail() {
   // Fair Market Rent hook
   const { data: fmrData, isLoading: isLoadingFmr } = useFairMarketRent(facts?.zipCode);
 
-  const { data: newConstructionData, isLoading: isLoadingNewConstruction, isError: isErrorNewConstruction } = useNewConstruction(facts?.lat, facts?.lon, facts?.communityArea);
-  const [upcomingRadiusMi, setUpcomingRadiusMi] = useState<0.5 | 1>(0.5);
+
+
   const { data: addressNewsData, isLoading: isLoadingAddressNews } = useAddressNews(run?.address);
   const { data: coParcelAddressNewsData, isLoading: isLoadingCoParcelAddressNews } = useAddressNews(coParcelAddress);
   const { data: neighborhoodNewsData, isLoading: isLoadingNeighborhoodNews } = useNeighborhoodNews(facts?.communityArea);
@@ -2854,7 +2855,8 @@ export default function RunDetail() {
     [zoningHistoryData?.coverage],
   );
   const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory } = useBusinessLicenseHistory(run?.address);
-  const { data: upcomingDevsData, isLoading: isLoadingUpcomingDevs, isError: isErrorUpcomingDevs } = useUpcomingDevelopments((facts as any)?.neighborhood ?? undefined, facts?.communityArea ?? undefined, facts?.lat, facts?.lon ?? undefined, upcomingRadiusMi);
+  const { data: upcomingDevsData, isLoading: isLoadingUpcomingDevs, isError: isErrorUpcomingDevs } = useUpcomingDevelopments((facts as any)?.neighborhood ?? undefined, facts?.communityArea ?? undefined, facts?.lat, facts?.lon ?? undefined);
+  const { data: nearbyProjects, isLoading: isLoadingNearbyProjects, isError: isErrorNearbyProjects } = useNearbyProjects(facts?.lat, facts?.lon);
   const { data: hmdaData, isLoading: isLoadingHmda } = useHmdaStats(facts?.tractGeoid, facts?.communityArea);
   const { data: transactionTrendsData, isLoading: isLoadingTransactionTrends, isError: isTransactionTrendsError, refetch: refetchTransactionTrends } = useTransactionTrends(facts?.zipCode);
   const { data: schoolsData, isLoading: isLoadingSchools, isError: isSchoolsError } = useSchoolsNearby(facts?.lat, facts?.lon);
@@ -2872,7 +2874,7 @@ export default function RunDetail() {
   );
 
   const { data: nearbyLicensesData, isLoading: isLoadingNearbyLicenses, isError: isErrorNearbyLicenses } = useNearbyBusinessLicenses(facts?.lat, facts?.lon);
-  const { data: nearbyConstructionData, isLoading: isLoadingNearbyConstruction } = useNearbyNewConstruction(facts?.lat, facts?.lon, facts?.communityArea);
+
 
   const { data: sidewalkCafeData, isLoading: isLoadingSidewalkCafe } = useSidewalkCafe(run?.address);
 
@@ -3020,9 +3022,15 @@ export default function RunDetail() {
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Transactions and market trends": transactionTrendsData,
     "SBA loans, lenders and rates": { sbaLoansData, sbaRatesData },
-    "Development pipeline and construction": { upcomingDevsData, newConstructionData, nearbyConstructionData },
+    "Development pipeline and construction": nearbyProjects ? {
+      radiusMiles: nearbyProjects.radiusMi, sources: nearbyProjects.sources, counts: projectCounts(nearbyProjects.projects),
+      byYear: buildingByYear(nearbyProjects.projects, new Date(nearbyProjects.checkedAt).getFullYear()),
+      proposed: nearbyProjects.projects.filter(isProposed).slice(0, 40).map(({ records, ...p }) => ({ ...p, filing: records[0]?.text ?? null })),
+      largestUnderWay: nearbyProjects.projects.filter(isUnderWay).sort((a, b) => (b.units ?? 0) - (a.units ?? 0) || (b.cost ?? 0) - (a.cost ?? 0)).slice(0, 25).map(({ records, ...p }) => p),
+    } : null,
     "Business licenses, recent issuances and sidewalk cafes": { bizLicenseHistoryData, nearbyLicensesData, sidewalkCafeData },
     "Property news": { addressNewsData, coParcelAddressNewsData, newsTakeaway },
+    "Development news coverage": { upcomingDevsData: upcomingDevsData ? { developments: upcomingDevsData.developments } : null },
     "Neighborhood and corridor news": { neighborhoodNewsData, nnTakeaway, corridorNewsData },
     "Calculator — current inputs and calculated results": (() => {
       const current = valuationSnapshotRef.current;
@@ -3190,14 +3198,11 @@ export default function RunDetail() {
         lines.push(`  - ${dt}${dt ? ': ' : ''}${desc}`);
       }
     }
-    if (newConstructionData?.subject) {
-      const construction = newConstructionData.subject;
-      lines.push(`\nNEW CONSTRUCTION (within 1 mile):`);
-      lines.push(`  Qualifying permits: ${construction.totalPermits} (source period begins ${newConstructionData.periodStart})`);
-      lines.push(`  Likely still building (issued within 18 months): ${newConstructionData.activePermitCount}`);
-      if (construction.medianReportedCost != null) lines.push(`  Median reported cost: $${Number(construction.medianReportedCost).toLocaleString()}`);
-      if (construction.permittedUnits) lines.push(`  Units identified in nearby permits: ${construction.permittedUnits}`);
-      if (!newConstructionData.trend?.suppressed && newConstructionData.trend?.changePct != null) lines.push(`  12-month permit trend: ${newConstructionData.trend.changePct > 0 ? '+' : ''}${newConstructionData.trend.changePct}%`);
+    if (nearbyProjects && nearbyProjects.sources.permits === "ok") {
+      const near = projectCounts(nearbyProjects.projects);
+      lines.push(`\nNEARBY CONSTRUCTION (within 1 mile, one count per address):`);
+      lines.push(`  Projects with an active permit: ${near.underWay} (${near.homesUnderWay} homes; ${near.commercialUnderWay} commercial projects)`);
+      lines.push(`  Proposals with no permit yet: ${near.proposed} (${near.homesProposed} homes stated)`);
     }
     if (violationsKnown && violationRows.length > 0) {
       const count = countReadings(violationRows);
@@ -3294,7 +3299,7 @@ export default function RunDetail() {
     lienData, transitData, compPropertyClass, selectedProjectType,
     todData, sbifData, nmtcData, mmrpData, locationIncentivesData,
     rentcastData, fmrData, compsData, censusACSData, crimeData, crimeTractData,
-    combinedPermitViolations, newConstructionData, childcareData, sbaLoansData,
+    combinedPermitViolations, nearbyProjects, childcareData, sbaLoansData,
     valuationPurchasePrice, valuationLoanType, valuationInterestRate, mortgageRateData, loanTypePresets,
     zbaApprovalsData, wardNumber,
   ]);
@@ -3324,10 +3329,6 @@ export default function RunDetail() {
     printInFlightRef.current = true;
     const allSectionIds = PRINT_SECTIONS.map(s => s.id);
     const getPrintTarget = (sectionId: string): HTMLElement | null => {
-      if (sectionId === 'new-construction') {
-        const permits = document.getElementById('development-permits');
-        return permits instanceof HTMLElement ? permits : null;
-      }
       const anchor = document.getElementById(`print-section-${sectionId}`);
       if (sectionId === 'project-type') {
         const row = document.getElementById('section-zoning');
@@ -3372,7 +3373,7 @@ export default function RunDetail() {
       const selectedMarketChild = ['hmda-stats', 'transaction-trends', 'comparable-sales', 'sba-loans']
         .some(sectionId => selectedSections.includes(sectionId));
       allSectionIds.forEach(sectionId => {
-        if (sectionId === 'new-construction' || sectionId === 'upcoming-developments') return;
+        if (sectionId === 'upcoming-developments') return;
         const el = getPrintTarget(sectionId);
         if (el) {
           const includeSection = selectedSections.includes(sectionId)
@@ -3385,15 +3386,12 @@ export default function RunDetail() {
         }
       });
       const developmentRoot = document.getElementById('print-section-upcoming-developments');
-      const permitPanel = document.getElementById('development-permits');
+
       const developmentSelected = selectedSections.includes('upcoming-developments');
-      const permitsSelected = selectedSections.includes('new-construction');
-      const otherDevelopmentPanels = ['development-pipeline', 'development-proposed', 'development-zba', 'development-news']
-        .map(panelId => document.getElementById(panelId))
-        .filter((el): el is HTMLElement => el instanceof HTMLElement);
-      if (developmentRoot) developmentRoot.classList.toggle('print-exclude', !developmentSelected && !permitsSelected);
-      if (permitPanel) permitPanel.classList.toggle('print-exclude', !permitsSelected);
-      otherDevelopmentPanels.forEach(panel => panel.classList.toggle('print-exclude', !developmentSelected));
+
+      if (developmentRoot) developmentRoot.classList.toggle('print-exclude', !developmentSelected);
+
+
 
       // Exclude incentive sub-sections that are not eligible (they'd just add blank/not-eligible pages)
       const eligibility = incentiveEligibilityRef.current;
@@ -3414,7 +3412,7 @@ export default function RunDetail() {
           const el = getPrintTarget(sectionId);
           if (el) el.classList.remove('print-exclude');
         });
-        ['print-section-upcoming-developments', 'development-permits', 'development-pipeline', 'development-proposed', 'development-zba', 'development-news']
+        ['print-section-upcoming-developments']
           .forEach(id => document.getElementById(id)?.classList.remove('print-exclude'));
         INCENTIVE_SUBSECTION_IDS.forEach(subId => {
           const el = document.getElementById(`print-section-${subId}`);
@@ -3858,7 +3856,7 @@ export default function RunDetail() {
     lienData,
     isLoadingLiens: isCheckingTitle,
     businessLicenses: nearbyLicensesData,
-    development: upcomingDevsData,
+    development: nearbyProjects,
     professionalCount: knownProfessionalCount,
     professionGroups: professionalRecord?.groupCount,
   });
@@ -4135,10 +4133,7 @@ export default function RunDetail() {
   const headerSiteNewsLoaded = !!addressNewsData && (!coParcelAddress || !!coParcelAddressNewsData);
   const headerSiteArticles = [...(addressNewsData?.articles ?? []), ...(coParcelAddressNewsData?.articles ?? [])];
   const headerPropertyArticleCount = new Set(headerSiteArticles.map(article => article.url)).size;
-  const headerNearbyPermitCount = nearbyConstructionData && Array.isArray(nearbyConstructionData.permits)
-    ? nearbyConstructionData.permits.length : null;
-  const headerDevelopmentApplicationCount = upcomingDevsData && Array.isArray(upcomingDevsData.dpdApplications)
-    ? upcomingDevsData.dpdApplications.length : null;
+  const headerProjects = nearbyProjects ? projectCounts(nearbyProjects.projects) : null;
   const headerZoningHistoryIncomplete = !!zoningHistoryData && (
     zoningHistoryData.coverage?.cityCouncil?.complete !== true || zoningHistoryData.coverage?.zba?.checked !== true
   );
@@ -4229,12 +4224,8 @@ export default function RunDetail() {
       emptyLabel: "Activity not verified",
     },
     development: {
-      loading: isLoadingUpcomingDevs || isLoadingNearbyConstruction, checked: headerHasCoordinates,
-      hasData: !!upcomingDevsData || !!nearbyConstructionData,
-      label: headerNearbyPermitCount != null && headerDevelopmentApplicationCount != null
-        ? `${headerNearbyPermitCount} permits · ${headerDevelopmentApplicationCount} applications`
-        : headerNearbyPermitCount != null ? `${headerNearbyPermitCount} nearby permits`
-        : headerDevelopmentApplicationCount != null ? `${headerDevelopmentApplicationCount} applications` : undefined,
+      loading: isLoadingNearbyProjects, checked: headerHasCoordinates, error: isErrorNearbyProjects, hasData: !!headerProjects,
+      label: headerProjects ? `${nearbyProjects!.sources.permits === "ok" ? `${headerProjects.underWay} under way · ` : ""}${headerProjects.proposed} proposed` : undefined,
       emptyLabel: "Project count unavailable",
     },
     people: {
@@ -4376,9 +4367,9 @@ export default function RunDetail() {
           ] : []),
           { label: 'Short-Term Rentals (Airbnb)', icon: Home, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-airbnb'; } },
           { label: 'Market Rent Estimates', icon: DollarSign, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-rentcast'; } },
-          { label: 'Upcoming Real Estate Developments', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-proposed'; } },
-          { label: 'ZBA Activity', icon: Gavel, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-zba'; } },
-            { label: 'New Construction', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'print-section-new-construction'; } },
+          { label: 'Nearby Construction', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'print-section-upcoming-developments'; } },
+          { label: 'Proposed Projects & Rezonings Nearby', icon: Gavel, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-proposed'; } },
+
           { label: 'Neighborhood Amenities', icon: Star, action: () => { setSectionOpen('entertainment', true); setAccOpen((m) => ({ ...m, entCulture: true })); return 'print-section-entertainment-culture'; } },
           { label: 'Michelin Star Restaurants', icon: Star, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-michelin'; } },
           { label: 'Public Art & Murals', icon: Palette, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-murals'; } },
@@ -10558,24 +10549,12 @@ export default function RunDetail() {
               transition={{ delay: 0.205 }}
             >
               <DevelopmentSection
-                pipelineData={upcomingDevsData}
-                pipelineLoading={isLoadingUpcomingDevs}
-                pipelineError={isErrorUpcomingDevs}
-                permitData={upcomingDevsData?.newConstruction || (newConstructionData ? { ...newConstructionData, permits: upcomingDevsData?.pipelinePermits || newConstructionData.permits } : newConstructionData)}
-                permitLoading={!upcomingDevsData?.newConstruction && isLoadingNewConstruction}
-                permitError={!upcomingDevsData?.newConstruction && isErrorNewConstruction}
-                dpdData={upcomingDevsData ? { ...upcomingDevsData, sourceCoverage: upcomingDevsData.pipeline?.sourceCoverage } : undefined}
-                dpdLoading={isLoadingUpcomingDevs}
-                dpdError={isErrorUpcomingDevs}
-                zbaData={upcomingDevsData ? { ...upcomingDevsData, sourceCoverage: upcomingDevsData.pipeline?.sourceCoverage } : undefined}
-                zbaLoading={isLoadingUpcomingDevs}
-                zbaError={isErrorUpcomingDevs}
-                radiusMi={upcomingRadiusMi}
-                onRadiusChange={setUpcomingRadiusMi}
-                ward={wardNumber}
-                lat={facts?.lat}
-                lon={facts?.lon}
-                subjectUnits={(propertyTaxData as any)?.units ?? (pinLookupData as any)?.characteristicsData?.units ?? null}
+                data={nearbyProjects}
+                loading={isLoadingNearbyProjects}
+                error={isErrorNearbyProjects}
+                newsData={upcomingDevsData}
+                newsLoading={isLoadingUpcomingDevs}
+                newsError={isErrorUpcomingDevs}
                 renderLogo={(item) => <LogoTile url={item.url} source={item.publisher || item.sourceName || (item.source === "blockclub" ? "Block Club Chicago" : item.source === "yimby" ? "Chicago YIMBY" : item.source) || "Development news"} date={newsFmtD(item.publishDate || item.date)} />}
               />
             </motion.div>

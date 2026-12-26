@@ -68,7 +68,7 @@ export async function getNearbyNewConstruction(lat: number, lng: number, communi
   const rows = all.flatMap((permit) => {
     if (permit.latitude == null || permit.longitude == null) return [];
     const distanceMiles = milesBetween(lat, lng, permit.latitude, permit.longitude);
-    return distanceMiles <= radiusMiles ? [{ ...permit, distanceMiles: Math.round(distanceMiles * 100) / 100, likelyStillBuilding: Date.parse(permit.issueDate) >= now - 18 * 30.4375 * 24 * 60 * 60 * 1000 }] : [];
+    return distanceMiles <= radiusMiles ? [{ ...permit, distanceMiles: Math.round(distanceMiles * 100) / 100, likelyStillBuilding: permit.state === "active" }] : [];
   }).sort((a, b) => a.distanceMiles - b.distanceMiles);
   const current12Months = rows.filter((permit) => Date.parse(permit.issueDate) >= now - month).length;
   const prior12Months = rows.filter((permit) => {

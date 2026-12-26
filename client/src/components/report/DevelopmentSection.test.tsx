@@ -3,242 +3,49 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DevelopmentSection } from "./DevelopmentSection";
+import { describeProject, DevelopmentSection } from "./DevelopmentSection";
 import { SectionNumberContext } from "./AccordionSection";
 
-const props = (overrides: Record<string, unknown> = {}) => ({
-  pipelineData: {
-    pipeline: {
-      unitsUnderConstruction: 48,
-      activePermitCount: 11,
-      permitUnitsSource: "description",
-      potentialUnits: 187,
-      potentialAmbiguous: true,
-      commercialProposals: 3,
-    },
-  },
-  permitData: undefined,
-  permitLoading: false,
-  permitError: false,
-  dpdData: { dpdApplications: [], developments: [] },
-  dpdLoading: false,
-  dpdError: false,
-  zbaData: { approvals: [], upcoming: [] },
-  zbaLoading: false,
-  zbaError: false,
-  radiusMi: 0.5 as const,
-  onRadiusChange: () => undefined,
-  renderLogo: () => null,
-  ...overrides,
+const project = (over: object = {}) => ({ id: "1", address: "100 N Main St", distanceMi: 0.2, mainStreet: null, work: "new", kind: "residential", singleHome: false, units: 3, unitsAmbiguous: false, stories: 3, stage: "permit", permitState: "active",
+  status: "Permit active, in inspections", date: "2026-05-01", homes: null, firstPermit: "2026-05-01", teardown: null, turnedDown: false, sponsored: false, zoning: null, applicant: null, cost: 400000, contractor: "ACME", architect: null,
+  records: [{ source: "Building permit", status: "Permit active, in inspections", date: "2026-05-01", id: "101", url: null, text: "ERECT 3 DU" }], ...over }) as any;
+const render = (projects: any[] | null, over: object = {}) => renderToStaticMarkup(<SectionNumberContext.Provider value={23}>
+  <DevelopmentSection data={projects ? { radiusMi: 1, checkedAt: "2026-12-26T00:00:00Z", councilCheckedAt: null, projects, sources: { permits: "ok", council: "ok", plan: "ok", board: "ok" } } : undefined}
+    loading={false} error={false} newsData={{ developments: [] }} newsLoading={false} newsError={false} renderLogo={() => null} {...over} /></SectionNumberContext.Provider>);
+const part = (html: string, id: string) => html.split(`id="development-${id}"`)[1].split("</section>")[0];
+
+test("each project lands in one list, with its main street and records", () => {
+  const html = render([project({ mainStreet: "Damen Ave" }), project({ id: "2", address: "200 N Main St", kind: "commercial", units: null }),
+    project({ id: "3", address: "300 N Main St", work: "plan", stage: "requested", permitState: null, status: "Zoning change requested", zoning: "RS-3 to RT-4" })]);
+  assert.match(part(html, "residential"), /100 N Main St[\s\S]*New building · 3 homes · 3 stories[\s\S]*On Damen Ave[\s\S]*1 City record/);
+  assert.match(part(html, "commercial"), /200 N Main St/);
+  assert.match(part(html, "proposed"), /300 N Main St[\s\S]*Zoning change requested[\s\S]*RS-3 to RT-4/);
+  assert.equal((html.match(/data-testid="nearby-project"/g) || []).length, 3);
+  assert.deepEqual(Array.from(html.matchAll(/class="n">([^<]+)</g), (m) => m[1]), ["23.1", "23.2", "23.3", "23.4", "23.5"]);
 });
-
-test("development report renders separate pipeline evidence and estimate provenance", () => {
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props()));
-  assert.match(html, /~48/);
-  assert.match(html, /~187/);
-  assert.match(html, /estimated from permit descriptions/);
-  // The permitted figure and the proposed figure must never share a block row.
-  const rows = html.split('class="kyp-blocks');
-  assert.equal(rows.filter((r) => /Units under construction/.test(r) && /Potential future units/.test(r)).length, 0);
-  assert.match(html, /Permitted — issued in the last 18 months/);
-  assert.match(html, /Proposed — no permit issued/);
-  assert.match(html, /11 permits/);
-  assert.match(html, /proposed or seeking zoning relief/);
-  assert.match(html, /an 18-month issued permit is a proxy, not verified construction/);
-  assert.match(html, /at least one application here reports more than one possible unit count/);
-  const pipeline = html.match(/<section id="development-pipeline">([\s\S]*?)<\/section>/)?.[1] || "";
-  assert.equal((pipeline.match(/class="kyp-src"/g) || []).length, 1);
-  assert.doesNotMatch(pipeline, /pipefoot/);
-  assert.doesNotMatch(html, /235 units|total pipeline units/i);
+test("finished and suspended projects start closed, with their count", () => {
+  const html = part(render([project({ permitState: "complete" }), project({ id: "2", permitState: "stalled" })]), "residential");
+  assert.match(html, /None with an active permit/);
+  assert.match(html, /Permit suspended or expired \(1\)/);
+  assert.match(html, /Finished \(1\)/);
 });
-
-test("unknown upstream coverage renders unknown values rather than zeros", () => {
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-    pipelineData: {
-      pipeline: {
-        unitsUnderConstruction: 0,
-        activePermitCount: 0,
-        potentialUnits: 0,
-        commercialProposals: 0,
-        sourceCoverage: {
-          permits: { status: "unavailable" },
-          dpdApplications: { status: "unavailable" },
-        },
-      },
-      sourceCoverage: {
-        dpdApplications: { status: "unavailable" },
-        zbaActivity: { status: "unavailable" },
-        news: { status: "unavailable" },
-      },
-    },
-    dpdData: { dpdApplications: null, developments: null, sourceCoverage: { dpdApplications: { status: "unavailable" }, news: { status: "unavailable" } } },
-    zbaData: { zbaActivity: { recentApprovals: null, upcomingCases: null }, sourceCoverage: { zbaActivity: { status: "unavailable" } } },
-    dpdError: true,
-    zbaError: true,
-  })));
-  assert.match(html, /Permit source coverage is unknown/);
-  assert.match(html, /Plan Commission applications could not be loaded/);
-  assert.match(html, /Zoning Board records could not be loaded/);
-  assert.doesNotMatch(html, />0</);
+test("none, could not be checked and loading are different messages", () => {
+  assert.match(render([]), /None found within 1 mile/);
+  const failed = render(null, { error: true });
+  assert.match(failed, /Building permits could not be checked/);
+  assert.match(failed, /Zoning filings and hearings could not be checked/);
+  assert.doesNotMatch(failed, /class="bv">0</);
+  assert.doesNotMatch(render(null, { loading: true }), /could not be checked|None found/);
 });
-
-test("available zero pipeline values remain distinct from unavailable coverage", () => {
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-    pipelineData: {
-      pipeline: {
-        unitsUnderConstruction: 0,
-        activePermitCount: 0,
-        potentialUnits: 0,
-        commercialProposals: 0,
-        sourceCoverage: {
-          permits: { status: "available" },
-          dpdApplications: { status: "available" },
-          zbaActivity: { status: "available" },
-        },
-      },
-    },
-  })));
-  assert.match(html, /class="bv">0<\/div>/);
-  assert.match(html, /0 permits/);
-  assert.equal((html.match(/None in the record/g) || []).length, 2);
-  assert.doesNotMatch(html, /Permit source coverage is unknown/);
+test("conversions say what changed", () => {
+  assert.equal(describeProject(project({ work: "renovation", units: null, stories: null, homes: { before: 2, after: 1, change: -1 } })), "Conversion · 2 homes to 1");
+  assert.equal(describeProject(project({ work: "renovation", units: 2, stories: null, homes: { before: null, after: null, change: 2 } })), "Conversion · 2 homes added");
+  assert.equal(describeProject(project({ singleHome: true, units: 1, stories: 2 })), "New single-family home · 2 stories");
 });
-
-test("report integration removes the standalone new-construction accordion and fixes jump targets", () => {
-  const runDetail = readFileSync(new URL("../../pages/RunDetail.tsx", import.meta.url), "utf8");
-  const developmentSection = readFileSync(new URL("./DevelopmentSection.tsx", import.meta.url), "utf8");
-  const defaultOrder = runDetail.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/)?.[1] || "";
-  assert.doesNotMatch(defaultOrder, /newConstruction/);
-  assert.doesNotMatch(runDetail, /<AccordionSection \{\.\.\.accProps\("newConstruction"\)\}>/);
-  assert.match(runDetail, /<AccordionSection \{\.\.\.accProps\("development"\)\}>[\s\S]{0,500}<DevelopmentSection/);
-  assert.match(runDetail, /<DevelopmentSection/);
-  assert.match(runDetail, /development:\s*upcomingDevsData,/);
-  assert.match(runDetail, /pipelineData=\{upcomingDevsData\}/);
-  assert.match(runDetail, /sourceCoverage: upcomingDevsData\.pipeline\?\.sourceCoverage/);
-  assert.doesNotMatch(runDetail, /upcomingDevsData\?\.development/);
-  assert.doesNotMatch(runDetail, /<div hidden aria-hidden="true">|Section Summary|upcoming-dev-summary|badge-upcoming-dev-stage|badge-upcoming-dev-zba|badge-dev-status-|trigger-dev-news-sub|trigger-new-construction-sub|trigger-zba-activity-sub/);
-  assert.equal((runDetail.match(/id="print-section-upcoming-developments"/g) || []).length, 0);
-  assert.equal((developmentSection.match(/id="print-section-upcoming-developments"/g) || []).length, 1);
-  assert.match(runDetail, /setAccOpen\(\(m\) => \(\{ \.\.\.m, development: true \}\)\); return 'development-proposed'/);
-  assert.match(runDetail, /return 'development-zba'/);
-  assert.match(runDetail, /return 'print-section-new-construction'/);
-});
-
-test("merged section has four dynamic subsection numbers and five source footers in every data state", () => {
-  for (const sectionNumber of [23, 31]) {
-    for (const state of [{}, { permitLoading: true, dpdLoading: true, zbaLoading: true }, { permitError: true, dpdError: true, zbaError: true, permitData: undefined }]) {
-      const html = renderToStaticMarkup(
-        React.createElement(SectionNumberContext.Provider, { value: sectionNumber },
-          React.createElement(DevelopmentSection, props(state))),
-      );
-      assert.deepEqual(Array.from(html.matchAll(/class="n">([^<]+)<\/span>/g), (match) => match[1]),
-        [1, 2, 3, 4].map((subsection) => `${sectionNumber}.${subsection}`));
-      assert.equal((html.match(/class="kyp-src(?:\s|")/g) || []).length, 5);
-      assert.match(html, /id="print-section-new-construction"/);
-      assert.doesNotMatch(html, /first is a field on the permit record/);
-    }
-  }
-});
-
-test("partial zoning coverage suppresses proposal totals and news match tags identify the right source", () => {
-  const html = renderToStaticMarkup(React.createElement(SectionNumberContext.Provider, { value: 31 },
-    React.createElement(DevelopmentSection, props({
-      pipelineData: { pipeline: { unitsUnderConstruction: 48, activePermitCount: 3, potentialUnits: 20, commercialProposals: 2, permitUnitsSource: "description",
-        sourceCoverage: { permits: { status: "available" }, dpdApplications: { status: "available" }, zbaActivity: { status: "partial" } } } },
-      dpdData: { dpdApplications: [], developments: [
-        { id: "permit-news", stage: 2, title: "Permit coverage", status: "Approved", pipelineStage: "permitted" },
-        { id: "application-news", stage: 2, title: "Application coverage", status: "Proposed", pipelineStage: "proposed" },
-        { id: "case-news", stage: 2, title: "Case coverage", pipelineStage: "zoning" },
-      ] },
-    }))));
-  assert.match(html, /Application-source coverage is unknown/);
-  assert.match(html, /also a permit in 31\.1/);
-  assert.match(html, /also an application in 31\.2/);
-  assert.match(html, /also a zoning case in 31\.3/);
-  assert.match(html, /class="kyp-pill ind">Approved/);
-});
-
-test("observed partial proposals stay visible without claiming complete counts or zero activity", () => {
-  for (const observed of [187, 0]) {
-    const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-      pipelineData: { pipeline: { unitsUnderConstruction: null, observedUnitsUnderConstruction: 12, activePermitCount: 4, permitUnitsUnknownAddressCount: 2, permitUnitsSource: "description",
-        potentialUnits: null, commercialProposals: null, observedPotentialUnits: observed, observedCommercialProposals: observed > 0 ? 3 : 0,
-        sourceCoverage: { permits: { status: "available" }, dpdApplications: { status: "partial" }, zbaActivity: { status: "partial" } } } },
-    })));
-    assert.match(html, /~12/);
-    assert.match(html, /4 permits · 2 with no unit count/);
-    assert.match(html, /source coverage is incomplete/);
-    if (observed > 0) assert.match(html, /~187/);
-    else {
-      assert.match(html, /None in the record/);
-      assert.doesNotMatch(html, /class="bv">~?0</);
-    }
-  }
-});
-
-test("news failures use the backend's developmentNews coverage instead of asserting an empty feed", () => {
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-    dpdData: { dpdApplications: [], developments: [], sourceCoverage: { developmentNews: { status: "unavailable" } } },
-  })));
-  assert.match(html, /Development news could not be loaded/);
-  assert.doesNotMatch(html, /No nearby development coverage found/);
-});
-
-test("ZBA cases use the shared report row, status-first metadata, linked addresses, and styled disclosure", () => {
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-    dpdData: {
-      dpdApplications: [
-        { id: "dpd-address", address: "1056 N. Ashland Avenue", applicationType: "Plan Commission application" },
-        { id: "dpd-no-address", applicationType: "Plan Commission application" },
-      ],
-      developments: [],
-    },
-    zbaData: {
-      approvals: [
-        {
-          caseNumber: "168-26-Z",
-          address: "2346 N. Western Avenue",
-          decision: "APPROVED",
-          meetingMonth: "May 2026",
-          zoningDistrict: "RS-3",
-          corridor: { name: "ASHLAND AVENUE" },
-          subject: "Application for a variation to reduce the rear setback.",
-        },
-        { caseNumber: "169-26-Z", decision: "DENIED", subject: "Application for a variation." },
-      ],
-      upcoming: [
-        { caseNumber: "170-26-Z", address: "1500 W. Fullerton Avenue", hearingDate: "2099-06-01", subject: "Application for a special use." },
-      ],
-    },
-  })));
-
-  assert.equal((html.match(/class="kyp-biz-card zba"/g) || []).length, 3);
-  assert.match(html, /class="kyp-biz-cardmeta"><span class="kyp-pill ind">APPROVED<\/span><span>Variation<\/span>/);
-  assert.match(html, /class="kyp-disclose"/);
-  assert.match(html, /<summary><span class="lbl">Full application text<\/span><span class="chv"/);
-  assert.match(html, /class="kyp-corridor">ASHLAND AVENUE/);
-  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=2346%20N\.%20Western%20Avenue%2C%20Chicago%2C%20IL"/);
-  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=1056%20N\.%20Ashland%20Avenue%2C%20Chicago%2C%20IL"/);
-  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=1500%20W\.%20Fullerton%20Avenue%2C%20Chicago%2C%20IL"/);
-  assert.match(html, /<b>Address unavailable<\/b>/);
-});
-
-test("ZBA proposed-description parsing preserves decimals and truncates only at a word boundary", () => {
-  const longProse = `to reduce the rear setback from the required 30 ft to 27.5 ft for ${Array(45).fill("a proposed rear porch configuration").join(" ")}.`;
-  const html = renderToStaticMarkup(React.createElement(DevelopmentSection, props({
-    zbaData: {
-      approvals: [{
-        caseNumber: "decimal-case",
-        address: "1056 N. Ashland Avenue",
-        decision: "APPROVED",
-        subject: `Application for a variation ${longProse}`,
-      }],
-      upcoming: [],
-    },
-  })));
-  const zbaRow = html.match(/class="kyp-biz-card zba"[\s\S]*?<\/article>/)?.[0] || "";
-  const subline = zbaRow.match(/class="kyp-biz-cardmeta sub">([\s\S]*?)<\/div>/)?.[1] || "";
-  assert.match(subline, /required 30 ft to 27\.5 ft/);
-  assert.match(subline, /configuration…<\/span>/);
-  assert.doesNotMatch(subline, /configuratio…/);
+test("the report uses the one list, and every link into the section has a target", () => {
+  const report = readFileSync(new URL("../../pages/RunDetail.tsx", import.meta.url), "utf8"), section = readFileSync(new URL("./DevelopmentSection.tsx", import.meta.url), "utf8");
+  assert.match(report, /<AccordionSection \{\.\.\.accProps\("development"\)\}>[\s\S]{0,500}<DevelopmentSection/);
+  assert.equal((section.match(/id="print-section-upcoming-developments"/g) || []).length, 1);
+  for (const [, id] of Array.from(report.matchAll(/return '(development-[a-z]+)'/g))) assert.ok(section.includes(`id="${id}"`), id);
+  assert.doesNotMatch(report, /development-permits|development-zba|print-section-new-construction/);
 });

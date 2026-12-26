@@ -108,36 +108,13 @@ test("Professional Record scan kicker is dynamic and uses neutral context langua
   assert.equal(buildScanSections({}).find(({ id }) => id === "professionals")?.hero, undefined);
 });
 
-test("merged development scan leads with recent-permit units, not permit counts or combined units", () => {
-  const sections = buildScanSections({
-    newConstruction: { subject: { totalPermits: 55 }, trend: { changePct: 12, suppressed: false } },
-    development: { pipeline: { unitsUnderConstruction: 48, potentialUnits: 187, permitUnitsSource: "description" } },
-  });
-  assert.ok(!sections.some(({ id }) => id === "newConstruction"));
-  const development = sections.find(({ id }) => id === "development");
-  assert.deepEqual(development?.hero, { value: "~48", label: "units" });
-  assert.equal(development?.verdict?.tone, "context");
-  const text = renderToStaticMarkup(React.createElement(React.Fragment, null, development?.takeaway));
-  assert.match(text, /~48 known units<\/em> permitted in the past 18 months\./);
-  assert.doesNotMatch(text, /235|187|55 new-construction/);
-});
-
-test("unknown development unit count does not create a zero unit hero", () => {
-  const development = buildScanSections({ development: { pipeline: { unitsUnderConstruction: null } } })
-    .find(({ id }) => id === "development");
-  assert.equal(development?.hero, undefined);
-});
-
-test("unknown permit descriptions never create a zero hero; readable counts are identified as partial", () => {
-  const unknown = buildScanSections({ development: { pipeline: { unitsUnderConstruction: null, observedUnitsUnderConstruction: 0, permitUnitsUnknownAddressCount: 1, permitUnitsSource: "description" } } })
-    .find(({ id }) => id === "development");
-  assert.equal(unknown?.hero, undefined);
-  const partial = buildScanSections({ development: { pipeline: { unitsUnderConstruction: null, observedUnitsUnderConstruction: 12, permitUnitsUnknownAddressCount: 1, permitUnitsSource: "description" } } })
-    .find(({ id }) => id === "development");
-  assert.deepEqual(partial?.hero, { value: "~12", label: "units" });
-  const text = renderToStaticMarkup(React.createElement(React.Fragment, null, partial?.takeaway));
-  assert.match(text, /~12 known units<\/em> permitted in the past 18 months\./);
-  assert.doesNotMatch(text, /Readable counts only|some permitted addresses/);
+test("nearby construction scan counts homes under way once per project and stays silent when permits failed", () => {
+  const project = (over: object) => ({ stage: "permit", permitState: "active", work: "new", kind: "residential", units: 3, homes: null, turnedDown: false, sponsored: false, ...over }) as any;
+  const data = { sources: { permits: "ok" }, projects: [project({}), project({ units: 45 }), project({ permitState: "complete", units: 99 }), project({ stage: "requested", permitState: null, work: "plan", units: 187 })] } as any;
+  const development = buildScanSections({ development: data }).find(({ id }) => id === "development");
+  assert.deepEqual(development?.hero, { value: "48", label: "homes under way" });
+  assert.deepEqual(development?.verdict, { tone: "context", label: "2 under way · 1 proposed" });
+  assert.equal(buildScanSections({ development: { ...data, sources: { permits: "failed" } } }).find(({ id }) => id === "development")?.hero, undefined);
 });
 
 const ownership = (ctx: Parameters<typeof buildScanSections>[0]) =>

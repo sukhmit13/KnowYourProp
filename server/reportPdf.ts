@@ -500,13 +500,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${NC ? `
       <div class="grid3">
         ${fact('Nearby qualifying permits', fmtNum(NC.subject.totalPermits), 'Within one mile · three-year source period')}
-        ${fact('Likely still building', fmtNum(NC.activePermitCount), 'Issued within 18 months; proxy only')}
+        ${fact('Permit still active', fmtNum(NC.activePermitCount), 'Status set by the City')}
         ${fact('Median reported cost', fmtMoney(NC.subject.medianReportedCost))}
       </div>
       <p class="body-p">${esc(`By type: single family ${NC.subject.byCategory.singleFamily} • multifamily ${NC.subject.byCategory.multifamily} • commercial ${NC.subject.byCategory.commercial}`)}</p>
       <p class="body-p">${NC.trend.suppressed ? esc(`12-month trend not shown: only ${NC.trend.current12Months + NC.trend.prior12Months} permits across both comparison windows.`) : esc(`Trailing 12 months: ${NC.trend.current12Months}; prior 12 months: ${NC.trend.prior12Months} (${NC.trend.changePct! > 0 ? '+' : ''}${NC.trend.changePct}%).`)}</p>
       ${NC.permits.length ? `<table class="dt"><thead><tr><th>Address</th><th>Type</th><th>Issued</th><th>Distance</th><th>Units</th></tr></thead><tbody>${NC.permits.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.category)}</td><td>${esc(p.issueDate || '—')}</td><td>${p.distanceMiles.toFixed(2)} mi</td><td>${p.units ?? '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="unavail">No qualifying new-construction permits were found within one mile.</p>'}
-      <p class="fn">Source: Chicago Building Permits. Accessory and temporary structures are excluded. “Likely still building” is not a verified construction-status claim.</p>
+      <p class="fn">Source: Chicago Building Permits. Accessory and temporary structures are excluded. “Permit still active” is the City’s own permit status.</p>
     ` : '<p class="unavail">New construction permit data unavailable.</p>'}
   </section>` });
 

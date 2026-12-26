@@ -180,3 +180,14 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - Proposed, not approved: ask one question first, "What is your connection to this property?" (I own it / I'm thinking of buying it / I'm selling it / I'm renting or leasing it / I'm working on it for a client), and keep it separate from what they plan to do there.
 - What could come first: an owner sees taxes, appeals and exemptions, open violations and permits, liens and what they could add; a buyer sees title, debt, violations and price evidence; a seller sees what a buyer will find.
 - Their answer is a claim, not proof of ownership. Never change ownership facts from it or show anything private because of it.
+
+## 16. Unit counts and building trends (from Nearby Construction)
+- **User:** the home-count change on a permit is another way to check how many units a property has, next to the zoning certificate and the county record. It gives a before-and-after only when the wording states both; otherwise it is a net change.
+- **User:** also use it for development trends: two-flats becoming single-family homes, multifamily versus single-family, large apartment complexes.
+- Measured citywide by first permit, 2023 to 2026, canceled permits left out: new single-family 287, 332, 375, 367; new 2 to 4 homes 145, 172, 261, 366; new 20+ homes 39, 26, 35, 37; conversions to single-family 76, 115, 78, 73. So small multifamily caught up with single-family, and conversions are steady, not rising. State a trend per area from its own counts (`buildingByYear`), never from this paragraph.
+- Later idea (**user:** "we don't need to know right away"): construction type. Of 1,925 permits for new 1 to 4 home buildings since 2023, 67% say basement, 69% give the construction type, 5% say no basement and 4% say slab. Report it only as "of permits that say".
+
+## 17. Sale comps (for when Valuation resumes; not built)
+- **User:** "I wonder if there's an easier way of pulling up sale comps or nearby sales."
+- Why it falls short: `server/comparableSales.ts` asks the county for the newest 500 sales of a class in the whole county, then keeps the nearby ones. Class 211 had 8,072 such sales in 18 months, so most nearby sales are never seen. Building details and locations come from a file that ends in tax year 2019.
+- Easier: find nearby PINs of the same class first (county `nj4t-kc8j`, has coordinates), then ask for sales of those PINs (`wvhk-k5uv`). Tested around 522 N Claremont: 130 sales in 0.6 seconds, against 9 today. Still needs multi-parcel sales left out and current building size.

@@ -1,3 +1,4 @@
+import { projectCounts, type NearbyProjects } from "@shared/nearbyProjects";
 import { comparedWithAreas } from "@shared/crime";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { type ReactNode } from "react";
@@ -73,8 +74,8 @@ export interface ScanCtx {
   } | null;
   isLoadingLiens?: boolean;
   businessLicenses?: { totalCount: number; priorPeriodCount: number; changePct: number | null; issuanceComparison?: CorridorLicenseComparison } | null;
-  newConstruction?: { subject?: { totalPermits?: number }; activePermitCount?: number; trend?: { changePct?: number | null; suppressed?: boolean } } | null;
-  development?: { pipeline?: { unitsUnderConstruction?: number | null; observedUnitsUnderConstruction?: number | null; permitUnitsUnknownAddressCount?: number; permitUnitsSource?: string; potentialUnits?: number | null } | null } | null;
+
+  development?: NearbyProjects | null;
   professionalCount?: number | null;
   professionGroups?: number | null;
 }
@@ -213,16 +214,12 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     };
   }
 
-  const fullConstructionUnits = num(ctx.development?.pipeline?.unitsUnderConstruction);
-  const observedConstructionUnits = num(ctx.development?.pipeline?.observedUnitsUnderConstruction);
-  const constructionUnits = fullConstructionUnits ?? (observedConstructionUnits != null && observedConstructionUnits > 0 ? observedConstructionUnits : null);
-  if (constructionUnits != null) {
-    const trend = ctx.newConstruction?.trend;
-    const estimated = ctx.development?.pipeline?.permitUnitsSource === "description";
+  if (ctx.development && ctx.development.sources.permits !== "failed") {
+    const near = projectCounts(ctx.development.projects);
     dyn.development = {
-      takeaway: <><em>{estimated ? "~" : ""}{constructionUnits} known units</em> permitted in the past 18 months.</>,
-      verdict: trend?.suppressed || trend?.changePct == null ? { tone: "context", label: "Trend limited" } : { tone: "context", label: `${trend.changePct > 0 ? "+" : ""}${trend.changePct}% activity` },
-      hero: { value: `${estimated ? "~" : ""}${constructionUnits}`, label: "units" },
+      takeaway: <><em>{near.homesUnderWay} home{near.homesUnderWay === 1 ? "" : "s"}</em> under way in {near.underWay} project{near.underWay === 1 ? "" : "s"} within a mile.</>,
+      verdict: { tone: "context", label: `${near.underWay} under way · ${near.proposed} proposed` },
+      hero: { value: String(near.homesUnderWay), label: "homes under way" },
     };
   }
 

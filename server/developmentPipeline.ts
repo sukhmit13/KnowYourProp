@@ -35,6 +35,7 @@ interface AddressedRecord {
 export interface PipelinePermit extends AddressedRecord {
   permitNumber?: string;
   issueDate?: string;
+  state?: string;
 }
 
 export interface PipelineDpdApplication extends AddressedRecord {
@@ -374,7 +375,8 @@ export function buildDevelopmentPipeline(input: DevelopmentPipelineInput): Devel
       invalidDatePermitCount++;
       continue;
     }
-    if (issued < cutoff) continue;
+    // The City's status decides. Age is only used for records that carry none.
+    if (permit.state && permit.state !== "unknown" ? permit.state !== "active" : issued < cutoff) continue;
     const key = resolveAddress(permit.address);
     if (!key) continue;
     const addressPermits = activePermitsByAddress.get(key) || [];

@@ -140,3 +140,11 @@ The owner wants one consistent card system. They named this as a problem across 
 - Done (user approved): the eye is now "Remove from my report". It takes the section off the page, numbers close up, and "Removed sections" at the bottom adds it back. Order and removed sections are saved with the report (`runs.section_layout`), so other devices and shared links follow them. A shared link names what was left out and cannot change it. "Reset order" no longer brings removed sections back.
 - Not done: the print window's own checklist still lists removed sections (they do not print). See `print-layout-direction.md`.
 - For the design pass: shared-link readers still see the drag handle and "Reset order"; their changes last only on their own screen.
+
+## Nearby Construction
+- The distance switch has ½ and 1 mile here; other sections use different distances and switch styles.
+- On a phone the section one-liner is squeezed into a narrow column by the badge beside it (shared header, every section).
+- Project type and distance text are larger than the status line under them; other lists do the reverse.
+- "Show all" uses an arrow, closed lists use a down mark.
+- Contractor and architect names show last name first, as the City files them; Professional Record tidies them.
+- The 1-mile summary line and badge do not follow the ½-mile switch.

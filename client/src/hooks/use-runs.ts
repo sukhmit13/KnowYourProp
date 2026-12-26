@@ -3379,6 +3379,18 @@ export function getUpcomingDevelopmentsRefetchInterval(data: unknown, elapsedMs:
     : false;
 }
 
+export function useNearbyProjects(lat?: number | null, lon?: number | null) {
+  return useQuery<import("@shared/nearbyProjects").NearbyProjects>({
+    queryKey: ['/api/nearby-projects', lat, lon],
+    enabled: lat != null && lon != null,
+    queryFn: async () => {
+      const res = await fetch(`/api/nearby-projects?lat=${lat}&lon=${lon}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch nearby construction');
+      return res.json();
+    },
+  });
+}
+
 export function useUpcomingDevelopments(
   neighborhood: string | undefined,
   communityArea: string | undefined,

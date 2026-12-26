@@ -152,8 +152,8 @@ test("renders the five-block rollup and every compact corridor record with ownin
   assert.match(html, /architect-rankings&amp;search=Studio\+North/);
   assert.match(html, /gc-rankings&amp;search=Lake\+Builders/);
   assert.match(html, /href="#section-new-business-licenses"/);
-  assert.match(html, /href="#development-permits"/);
-  assert.match(html, /href="#development-zba"/);
+  assert.match(html, /href="#print-section-upcoming-developments"/);
+  assert.match(html, /href="#development-proposed"/);
   assert.match(html, /href="#development-proposed"/);
   assert.match(html, /data-testid="corridor-coverage-broadway-0"/);
   assert.match(html, /Permit costs are reported estimates/);

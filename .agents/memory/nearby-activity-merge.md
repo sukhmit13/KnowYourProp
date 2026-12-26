@@ -34,3 +34,12 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - The Clerk listed 370 zoning reclassification records for 2026. Its newest was introduced December 22 and was already in the list on December 26.
 - The kept list is only rechecked every 14 days (`DEFAULT_DAYS` in `zoningCases/refresh.ts`). A daily check of the current year is 4 pages.
 - "Pending" includes old filings that never got a vote. Show the filing date and do not present them as active.
+
+## Nearby Construction (built December 26, 2026)
+- **User:** "Then we just have commercial, residential, and proposed subsections." Main Streets is a tag on a project, not a section.
+- `/api/nearby-projects` (`server/nearbyProjects.ts`, shapes and counts in `shared/nearbyProjects.ts`): one entry per address, at its furthest stage. Sources: City permits (new, wrecking, home-count changes, renovations of $1M+), Clerk rezonings (current year checked daily), Plan Commission, Zoning Board.
+- A plan joins a permit only if the permit came later. The City's permit status decides active, finished or stalled; age never does.
+- The City's `residential_unit_change` beats wording. It is a net change, filled from 2024, and blank for the newest months. "2 homes to 1" shows only when the wording states both and agrees with the City.
+- Main streets come from the City's street classes (`server/mainStreets.ts`), not the hand-typed list, which is only a fallback.
+- Alderperson-filed map changes, denied or withdrawn cases and teardowns with no plan sit in closed lists.
+- Development News stays here, and Corridor Intelligence stays as a section, only until In the News is rebuilt. Next: New Businesses Nearby, What's Nearby (Proximity), In the News, then Project Use Analysis.

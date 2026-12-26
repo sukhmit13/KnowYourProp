@@ -17,7 +17,6 @@ const numberedSubsectionConsumers = [
   "client/src/components/report/ProfessionalRecordSection.tsx",
   "client/src/components/report/DaycareAnalysis.tsx",
   "client/src/components/report/ProjectUseDomainPanels.tsx",
-  "client/src/components/report/NewConstructionSection.tsx",
 ];
 
 test("numbered subsection body wrappers across report consumers have no extra horizontal inset", () => {

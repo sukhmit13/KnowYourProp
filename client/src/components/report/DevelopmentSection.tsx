@@ -1,237 +1,173 @@
-import React, { useContext, useMemo } from "react";
-import { KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
-import { NewConstructionSection } from "@/components/report/NewConstructionSection";
+import React, { useState } from "react";
+import { KypSubhead } from "@/components/report/AccordionSection";
+import { Long } from "@/components/report/Long";
+import { buildingByYear, isProposed, isResidential, isUnderWay, projectCounts, type NearbyProject, type NearbyProjects, type YearOfBuilding } from "@shared/nearbyProjects";
 
 type Props = {
-  pipelineData?: any;
-  pipelineLoading?: boolean;
-  pipelineError?: boolean;
-  permitData?: any;
-  permitLoading: boolean;
-  permitError: boolean;
-  dpdData?: any;
-  dpdLoading?: boolean;
-  dpdError?: boolean;
-  zbaData?: any;
-  zbaLoading: boolean;
-  zbaError?: boolean;
-  radiusMi: 0.5 | 1;
-  onRadiusChange: (radius: 0.5 | 1) => void;
+  data?: NearbyProjects;
+  loading: boolean;
+  error: boolean;
+  newsData?: any;
+  newsLoading: boolean;
+  newsError: boolean;
   renderLogo: (item: any) => React.ReactNode;
-  ward?: number | null;
-  lat?: number | null;
-  lon?: number | null;
-  subjectUnits?: number | null;
 };
 
-const dateLabel = (date?: string) => {
+const day = (date?: string | null) => {
   if (!date) return "";
-  const parsed = new Date(date);
+  const parsed = new Date(date.length === 10 ? `${date}T12:00:00` : date);
   return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 };
-const fmtCount = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n.toLocaleString() : "—";
+const n = (value: number) => value.toLocaleString("en-US");
+const some = (count: number, one: string, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 const gmaps = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Chicago, IL`)}`;
-const statusFor = (item: any) => item.status || item.pipelineStage || "Coverage";
 const titleCase = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (s) => s.toUpperCase());
-const safeExternalUrl = (value?: string) => {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? value : undefined;
-  } catch {
-    return undefined;
-  }
+const safeUrl = (value?: string | null) => {
+  try { return value && /^https?:$/.test(new URL(value).protocol) ? value : undefined; } catch { return undefined; }
 };
+const Loading = () => <div className="kyp-biz-loading" aria-live="polite"><span /><span /><span /></div>;
 
-function PermitPipeline({ data, loading, error }: { data?: any; loading?: boolean; error?: boolean }) {
-  const pipeline = data?.pipeline;
-  const permitsCoverage = pipeline?.sourceCoverage?.permits || data?.sourceCoverage?.permits;
-  const applicationCoverage = pipeline?.sourceCoverage?.dpdApplications || data?.sourceCoverage?.dpdApplications;
-  const zoningCoverage = pipeline?.sourceCoverage?.zbaActivity || data?.sourceCoverage?.zbaActivity;
-  const permitsUnknown = !pipeline || permitsCoverage?.status === "unavailable"
-    || (permitsCoverage?.status !== "available" && permitsCoverage?.status !== "partial"
-      && typeof pipeline.unitsUnderConstruction !== "number");
-  const observedApplications = typeof pipeline?.potentialUnits !== "number" && typeof pipeline?.observedPotentialUnits === "number";
-  const observedCommercial = typeof pipeline?.commercialProposals !== "number" && typeof pipeline?.observedCommercialProposals === "number";
-  const potential = observedApplications ? pipeline.observedPotentialUnits : pipeline?.potentialUnits;
-  const commercial = observedCommercial ? pipeline.observedCommercialProposals : pipeline?.commercialProposals;
-  const applicationSourcesIncomplete = [permitsCoverage, applicationCoverage, zoningCoverage].some((coverage) => coverage?.status === "unavailable" || coverage?.status === "partial");
-  const applicationsUnknown = !pipeline || permitsUnknown || typeof potential !== "number"
-    || (!observedApplications && applicationSourcesIncomplete);
-  const units = typeof pipeline?.unitsUnderConstruction === "number" ? pipeline.unitsUnderConstruction
-    : pipeline?.observedUnitsUnderConstruction > 0 ? pipeline.observedUnitsUnderConstruction : null;
-  const unknownPermitUnits = pipeline?.permitUnitsUnknownAddressCount || 0;
-  const estimated = pipeline?.permitUnitsSource === "description";
-  return <section id="development-pipeline">
-    <div className="kyp-charttitle first">Permitted — issued in the last 18 months</div>
-    <div className="kyp-blocks one" data-testid="development-pipeline" aria-live="polite">
-      <div className="kyp-block ind count">
-        <div className="bv">{loading ? "…" : !permitsUnknown && typeof units === "number" ? `${estimated ? "~" : ""}${fmtCount(units)}` : "—"}</div>
-        <div>
-          <div className="bl">Units under construction</div>
-          <div className="bd">{loading ? "Loading nearby permit evidence"
-            : error || permitsUnknown ? "Permit source coverage is unknown"
-            : typeof pipeline.activePermitCount === "number"
-              ? `${fmtCount(pipeline.activePermitCount)} permits${unknownPermitUnits ? ` · ${unknownPermitUnits} with no unit count` : ""}`
-              : "None in the record"}</div>
-        </div>
-      </div>
-    </div>
-
-    <div className="kyp-charttitle">Proposed — no permit issued</div>
-    <div className="kyp-blocks two" data-testid="development-proposals" aria-live="polite">
-      <div className="kyp-block slate">
-        <div className="bv">{loading ? "…" : !applicationsUnknown && (!observedApplications || potential > 0) ? `~${fmtCount(potential)}` : "—"}</div>
-        <div className="bl">Potential future units</div>
-        <div className="bd">{applicationsUnknown ? "Application-source coverage is unknown" : potential === 0 ? "None in the record" : "proposed or seeking zoning relief"}</div>
-      </div>
-      <div className="kyp-block slate">
-        <div className="bv">{loading ? "…" : !permitsUnknown && typeof commercial === "number" && (observedCommercial || !applicationSourcesIncomplete) && (!observedCommercial || commercial > 0) ? fmtCount(commercial) : "—"}</div>
-        <div className="bl">Commercial proposals</div>
-        <div className="bd">{typeof commercial !== "number" || permitsUnknown ? "Proposal-source coverage is unknown" : commercial === 0 ? "None in the record" : "special-use and map-amendment cases"}</div>
-      </div>
-    </div>
-
-    <div className="kyp-src">
-      <p>Describes records within 1 mile, not this address. Each address is counted once, at its furthest stage; news coverage is never counted.{applicationSourcesIncomplete ? " Application-source coverage is incomplete; proposals may be missing or at an earlier stage." : ""}</p>
-      <p>Permitted units are {estimated ? "estimated from permit descriptions" : "read from permit records"}; an 18-month issued permit is a proxy, not verified construction. Proposed units are read from application text{pipeline?.potentialAmbiguous ? ", and at least one application here reports more than one possible unit count" : ""}.</p>
-    </div>
-  </section>;
+/** What it is, in the City's own numbers: "New building · 3 homes · 3 stories". */
+export function describeProject(p: NearbyProject): string {
+  const homes = p.homes
+    ? p.homes.before != null && p.homes.after != null ? `${some(p.homes.before, "home")} to ${n(p.homes.after)}`
+      : `${some(Math.abs(p.homes.change), "home")} ${p.homes.change > 0 ? "added" : "removed"}`
+    : p.units ? `${p.unitsAmbiguous ? "up to " : ""}${some(p.units, "home")}` : null;
+  return [
+    p.kind === "mixed" && "Mixed use",
+    p.work === "new" ? p.singleHome ? "New single-family home" : "New building" : p.work === "renovation" ? p.homes ? "Conversion" : "Major renovation" : p.work === "demolition" ? "Teardown" : null,
+    p.singleHome ? null : homes,
+    p.stories ? some(p.stories, "story", "stories") : null,
+  ].filter(Boolean).join(" · ") || "Project details not stated";
 }
 
-function DpdPanel({ dpdData: data, dpdLoading: loading, dpdError: error, radiusMi, onRadiusChange }: Pick<Props, "dpdData" | "dpdLoading" | "dpdError" | "radiusMi" | "onRadiusChange">) {
-  const applications = data?.dpdApplications || [];
-  const coverage = data?.sourceCoverage?.dpdApplications || data?.pipeline?.sourceCoverage?.dpdApplications;
-  const unknown = coverage?.status === "unavailable" || (!Array.isArray(data?.dpdApplications) && !loading);
-  return <section id="development-proposed" aria-label="Proposed projects">
-    <KypSubhead subsection={2}><span className="lbl">Proposed Projects</span><span className="ct">Plan Commission · {radiusMi === 1 ? "1 mile" : "½ mile"}</span></KypSubhead>
-    <div>
-    <div className="kyp-segrow"><div className="kyp-seg" role="group" aria-label="DPD search radius">
-      <button type="button" className={radiusMi === 0.5 ? "on" : ""} aria-pressed={radiusMi === 0.5} onClick={() => onRadiusChange(0.5)}>½ mile</button>
-      <button type="button" className={radiusMi === 1 ? "on" : ""} aria-pressed={radiusMi === 1} onClick={() => onRadiusChange(1)}>1 mile</button>
-    </div></div>
-    {loading ? <div className="kyp-biz-loading" aria-live="polite"><span/><span/><span/></div> : error || unknown ? <p className="kyp-status-empty unknown" role="alert">Plan Commission applications could not be loaded. Nearby proposals are unknown rather than zero.</p> : applications.length === 0 ? <p className="kyp-emptypanel">No nearby Plan Commission applications were found in this search radius.</p> : applications.map((app: any) => <article className="kyp-biz-card" key={app.id || `${app.address}-${app.applicationType}`}>
-      <div>{app.address ? <a className="nm" href={gmaps(app.address)} target="_blank" rel="noopener noreferrer"><b>{app.address}</b><span className="ext" aria-hidden="true">↗</span></a> : <b>Address unavailable</b>}<span>{app.applicationType || "Plan Commission application"}</span></div>
-      {typeof app.distanceMi === "number" && <span className="kyp-biz-distance">{app.distanceMi.toFixed(2)} mi</span>}
-      <div className="kyp-biz-cardmeta">{app.corridor?.name && <span className="kyp-corridor">{app.corridor.name}</span>}<span className="kyp-pill ind">{app.status || "Filed"}</span>{app.applicant && <span>{app.applicant}</span>}</div>
-      {app.proposal && <div className="kyp-biz-cardmeta"><span>{app.proposal}</span></div>}
-      <div className="kyp-biz-cardmeta">{app.hearingDate && <span>Hearing {dateLabel(app.hearingDate)}</span>}{(app.hearingUrl || app.applicationUrl) && <a className="kyp-morelink" style={{ margin: 0 }} href={app.hearingUrl || app.applicationUrl} target="_blank" rel="noopener noreferrer">Official hearing page →</a>}</div>
-    </article>)}
-    {coverage?.status === "partial" && <p className="kyp-status-empty unknown">Application coverage is incomplete. The records shown may omit pages or addresses that could not be located.</p>}
-    <div className="kyp-src">
-      <p>Describes applications within {radiusMi === 1 ? "1 mile" : "½ mile"}, not this address. <b>Applications are not approvals, permits, or proof of construction.</b></p>
-      <p>Source: Chicago Department of Planning and Development, Plan Commission hearing-page records. Unit counts are as stated in the application text.</p>
+function Project({ p }: { p: NearbyProject }) {
+  return <article className="kyp-biz-card" data-testid="nearby-project">
+    <div><a className="nm" href={gmaps(p.address)} target="_blank" rel="noopener noreferrer"><b>{p.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{describeProject(p)}</span></div>
+    <span className="kyp-biz-distance">{p.distanceMi.toFixed(2)} mi</span>
+    <div className="kyp-biz-cardmeta">
+      <span className="kyp-pill ind">{p.status}</span>{p.date && <span>{day(p.date)}</span>}
+      {p.mainStreet && <span className="kyp-corridor">On {p.mainStreet}</span>}
+      {p.zoning && <span>{p.zoning}</span>}{p.applicant && <span>{p.applicant}</span>}{p.cost ? <span>${n(Math.round(p.cost))}</span> : null}
     </div>
-    </div>
-  </section>;
-}
-
-function ZbaPanel({ zbaData: data, zbaLoading: loading, zbaError: error, ward, lat, lon }: Pick<Props, "zbaData" | "zbaLoading" | "zbaError" | "ward" | "lat" | "lon">) {
-  const coverage = data?.sourceCoverage?.zbaActivity || data?.pipeline?.sourceCoverage?.zbaActivity;
-  const unavailable = coverage?.status === "unavailable"
-    || (!Array.isArray(data?.zbaActivity?.recentApprovals) && !Array.isArray(data?.approvals) && !loading);
-  const approvals = data?.zbaActivity?.recentApprovals || data?.approvals || [];
-  const allUpcoming = data?.zbaActivity?.upcomingCases || data?.upcoming || [];
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const upcoming = allUpcoming.filter((item: any) => !item.hearingDate || new Date(`${item.hearingDate}T12:00:00`) >= today);
-  const parseSubject = (subject = "") => {
-    const appType = /special use/i.test(subject) ? "Special Use" : /variation/i.test(subject) ? "Variation" : /appeal/i.test(subject) ? "Appeal" : /amendment/i.test(subject) ? "Amendment" : "";
-    const unit = subject.match(/(\d[\d,]*)\s*(?:-|–)?\s*(?:dwelling\s+)?unit/i);
-    const story = subject.match(/(\d[\d,]*(?:\s*-\s*story|\s+stor(?:y|ies)))/i);
-    const proposedMatch = subject.match(/to\s+(?:establish|reduce|increase|allow|permit|change|modify|convert|expand|demolish)\s+([\s\S]+?)(?:\.(?!\d)|$)/i);
-    const truncateWords = (value: string, max: number) =>
-      value.length <= max ? value : `${value.slice(0, max).replace(/\s+\S*$/, "")}…`;
-    return { appType, building: [unit && `${unit[1]} units`, story?.[1]].filter(Boolean).join(" · "), proposed: proposedMatch?.[1] ? truncateWords(proposedMatch[1].trim(), 200) : undefined };
-  };
-  const caseColumn = (items: any[], decision: boolean) => items.length ? items.map((item, index) => {
-    const parsed = parseSubject(item.subject || "");
-    return <article className="kyp-biz-card zba" key={item.caseNumber || `${item.address}-${index}`}>
-      <div>
-        {item.address ? <a className="nm" href={gmaps(item.address)} target="_blank" rel="noopener noreferrer"><b>{item.address}</b><span className="ext" aria-hidden="true">↗</span></a> : <b>Address unavailable</b>}
-      </div>
-      {typeof item._distance === "number" && <span className="kyp-biz-distance">{item._distance.toFixed(2)} mi</span>}
-      <div className="kyp-biz-cardmeta">
-        <span className="kyp-pill ind">{decision ? item.decision : "Upcoming"}</span>
-        {parsed.appType && <span>{parsed.appType}</span>}
-        {item.zoningDistrict && <span>{item.zoningDistrict}</span>}
-        {item.caseNumber && <span>#{item.caseNumber}</span>}
-        {item.applicant && <span>{item.applicant}</span>}
-        <span>{decision ? item.meetingMonth || dateLabel(item.meetingDate) : item.hearingMonth || dateLabel(item.hearingDate)}</span>
-        {item.corridor?.name && <span className="kyp-corridor">{item.corridor.name}</span>}
-      </div>
-      {(parsed.proposed || parsed.building) && <div className="kyp-biz-cardmeta sub">
-        {parsed.proposed && <span>{parsed.proposed}</span>}
-        {parsed.building && <span>{parsed.building}</span>}
-      </div>}
-      {item.subject && <details className="kyp-disclose">
-        <summary><span className="lbl">Full application text</span><span className="chv" aria-hidden="true">▾</span></summary>
-        <p>{item.subject}</p>
-      </details>}
-    </article>;
-  }) : <p className="kyp-emptypanel">{decision ? "None found in the last four months." : "No upcoming hearings for this ward."}</p>;
-  const items = useMemo(() => {
-    const dist = (item: any) => {
-      if (typeof lat !== "number" || typeof lon !== "number" || typeof item.lat !== "number" || typeof item.lon !== "number") return undefined;
-      const rad = Math.PI / 180, dLat = (item.lat - lat) * rad, dLon = (item.lon - lon) * rad;
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * rad) * Math.cos(item.lat * rad) * Math.sin(dLon / 2) ** 2;
-      return 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    };
-    return [...approvals.map((item: any) => ({ ...item, _decision: true })), ...upcoming.map((item: any) => ({ ...item, _decision: false }))]
-      .map((item: any) => ({ ...item, _distance: dist(item) })).sort((a: any, b: any) => (a._distance ?? 99) - (b._distance ?? 99));
-  }, [data, approvals, upcoming, lat, lon]);
-  return <section id="development-zba" aria-label="Zoning Board activity">
-    <KypSubhead subsection={3}><span className="lbl">Zoning Board Activity</span><span className="ct">Ward {ward ?? "unavailable"}</span></KypSubhead>
-    <div>
-    {loading ? <div className="kyp-biz-loading" aria-live="polite"><span/><span/><span/></div> : error || unavailable ? <p className="kyp-status-empty unknown" role="alert">Zoning Board records could not be loaded. Ward activity is unknown rather than empty.</p> : <div className="kyp-twocol">
-      <div><div className="kyp-charttitle">Recent Decisions</div>{caseColumn(items.filter((item: any) => item._decision), true)}</div>
-      <div><div className="kyp-charttitle">Upcoming Appearances</div>{caseColumn(items.filter((item: any) => !item._decision), false)}</div>
+    {(p.contractor || p.architect) && <div className="kyp-biz-cardmeta">
+      {p.contractor && <span className="kyp-pro"><i>GC</i><a href={`/discovery?view=gc-rankings&search=${encodeURIComponent(p.contractor)}`}>{p.contractor}</a></span>}
+      {p.architect && <span className="kyp-pro"><i>Architect</i><a href={`/discovery?view=architect-rankings&search=${encodeURIComponent(p.architect)}`}>{p.architect}</a></span>}
     </div>}
-    {coverage?.status === "partial" && <p className="kyp-status-empty unknown">Zoning Board coverage is incomplete; an empty list does not confirm no ward activity.</p>}
-    <div className="kyp-src">
-      <p>Describes Ward {ward ?? "activity"}, not this address. Decisions cover the last four months.</p>
-      <p>Source: Chicago Zoning Board of Appeals. Unit and floor-area figures are read from the application subject text and are not independently verified.</p>
-    </div>
-    </div>
-  </section>;
+    <details className="kyp-disclose">
+      <summary><span className="lbl">{some(p.records.length, "City record")}</span><span className="chv" aria-hidden="true">▾</span></summary>
+      {p.records.map((r, i) => <p key={`${r.id}-${i}`}>
+        <b>{r.source}</b> · {r.status}{r.date ? ` · ${day(r.date)}` : ""}{r.id ? <> · {safeUrl(r.url) ? <a href={safeUrl(r.url)} target="_blank" rel="noopener noreferrer">{r.id}</a> : r.id}</> : safeUrl(r.url) && <> · <a href={safeUrl(r.url)} target="_blank" rel="noopener noreferrer">City page</a></>}
+        {r.text && <><br />{r.text}</>}
+      </p>)}
+    </details>
+  </article>;
 }
 
-export function DevelopmentSection(props: Props) {
-  const sectionNumber = useContext(SectionNumberContext);
-  const allArticles = props.dpdData?.developments || [];
-  const news = allArticles.filter((item: any) => item.stage === 2 || item.source === "blockclub" || item.source === "yimby");
-  const newsCoverage = props.dpdData?.sourceCoverage?.developmentNews || props.dpdData?.sourceCoverage?.news
-    || props.dpdData?.pipeline?.sourceCoverage?.developmentNews || props.dpdData?.pipeline?.sourceCoverage?.news;
-  const newsUnavailable = newsCoverage?.status === "unavailable"
-    || (!Array.isArray(props.dpdData?.developments) && !props.dpdLoading);
-   const sectionPrefix = sectionNumber == null ? "—" : String(sectionNumber).padStart(2, "0");
-  const sourceNames = Array.from(new Set(news.map((item: any) => item.publisher || item.sourceName || item.source).filter(Boolean))).join(", ");
+const List = ({ items, noun }: { items: NearbyProject[]; noun: string }) => <div className="kyp-biz-list"><Long items={items} noun={noun}>{(p, i) => <Project p={p} key={`${p.id}-${i}`} />}</Long></div>;
+const Closed = ({ items, label }: { items: NearbyProject[]; label: string }) => items.length === 0 ? null :
+  <details className="kyp-disclose"><summary><span className="lbl">{label} ({n(items.length)})</span><span className="chv" aria-hidden="true">▾</span></summary><List items={items} noun="projects" /></details>;
+
+const ROWS: [keyof YearOfBuilding, string][] = [
+  ["one", "New single-family homes"], ["small", "New buildings, 2 to 4 homes"], ["mid", "New buildings, 5 to 19 homes"], ["large", "New buildings, 20 or more homes"],
+  ["commercial", "New commercial and other buildings"], ["toSingle", "Converted to a single-family home"], ["added", "Homes added inside standing buildings"], ["removed", "Homes removed by conversion"], ["teardowns", "Teardowns"],
+];
+
+export function DevelopmentSection({ data, loading, error, newsData, newsLoading, newsError, renderLogo }: Props) {
+  const [radius, setRadius] = useState<0.5 | 1>(1);
+  const near = (data?.projects ?? []).filter((p) => p.distanceMi <= radius);
+  const counts = projectCounts(near);
+  const permitted = near.filter((p) => p.stage === "permit" && p.work !== "demolition");
+  const scope = radius === 1 ? "1 mile" : "½ mile";
+  const s = data?.sources;
+  const unknown = error || !data;
+  const permitsUnknown = unknown || s?.permits === "failed";
+  const plansUnknown = unknown || (s?.council === "failed" && s?.plan === "failed" && s?.board === "failed");
+  const missing = s ? [["the City Clerk's zoning filings", s.council], ["Plan Commission agendas", s.plan], ["Zoning Board records", s.board]].filter(([, state]) => state !== "ok") : [];
+  const failed = missing.filter(([, state]) => state === "failed").map(([name]) => name), partial = missing.filter(([, state]) => state === "partial").map(([name]) => name);
+  const years = data ? buildingByYear(near, new Date(data.checkedAt).getFullYear()) : [];
+  const built = (y: YearOfBuilding) => y.one + y.small + y.mid + y.large + y.commercial;
+  const most = Math.max(1, ...years.map(built));
+  const block = (value: number, bad: boolean) => loading ? "…" : bad ? "—" : n(value);
+
+  const permitList = (residential: boolean) => {
+    const items = permitted.filter((p) => isResidential(p) === residential);
+    const open = items.filter(isUnderWay);
+    if (loading) return <Loading />;
+    if (permitsUnknown) return <p className="kyp-status-empty unknown" role="alert">Building permits could not be checked.</p>;
+    return <>
+      {open.length ? <List items={open} noun="projects" /> : <p className="kyp-emptypanel">None with an active permit within {scope}.</p>}
+      <Closed items={items.filter((p) => p.permitState === "stalled")} label="Permit suspended or expired" />
+      <Closed items={items.filter((p) => p.permitState === "complete")} label="Finished" />
+    </>;
+  };
+  const count = (residential: boolean) => loading || permitsUnknown ? scope : `${n(permitted.filter((p) => isUnderWay(p) && isResidential(p) === residential).length)} under way · ${scope}`;
+  const proposed = near.filter(isProposed);
+
+  const news = (newsData?.developments || []).filter((item: any) => item.stage === 2 || item.source === "blockclub" || item.source === "yimby");
+  const newsCoverage = newsData?.pipeline?.sourceCoverage?.developmentNews;
+  const newsUnavailable = newsError || newsCoverage?.status === "unavailable" || (!Array.isArray(newsData?.developments) && !newsLoading);
+  const publishers = Array.from(new Set(news.map((item: any) => item.publisher || item.sourceName || item.source).filter(Boolean))).join(", ");
+
   return <div id="print-section-upcoming-developments">
-    <PermitPipeline data={props.pipelineData} loading={props.pipelineLoading} error={props.pipelineError} />
-    <section id="development-permits">
-      <KypSubhead subsection={1}><span className="lbl">Permits</span><span className="ct">1 mile · issued records</span></KypSubhead>
-      <div>
-        <NewConstructionSection data={props.permitData} isLoading={props.permitLoading} isError={props.permitError} subjectUnits={props.subjectUnits} />
-      </div>
+    <div className="kyp-segrow"><div className="kyp-seg" role="group" aria-label="Distance from this property">
+      {([0.5, 1] as const).map((r) => <button key={r} type="button" className={radius === r ? "on" : ""} aria-pressed={radius === r} onClick={() => setRadius(r)}>{r === 1 ? "1 mile" : "½ mile"}</button>)}
+    </div></div>
+    <div className="kyp-blocks" data-testid="nearby-construction-counts" aria-live="polite">
+      <div className="kyp-block ind"><div className="bv">{block(counts.homesUnderWay, permitsUnknown)}</div><div><div className="bl">Homes under way</div><div className="bd">{permitsUnknown && !loading ? "Permits could not be checked" : `${some(counts.residentialUnderWay, "residential project")} with an active permit${counts.homesNotStated ? ` · ${n(counts.homesNotStated)} with no home count` : ""}`}</div></div></div>
+      <div className="kyp-block slate"><div className="bv">{block(counts.commercialUnderWay, permitsUnknown)}</div><div><div className="bl">Commercial projects under way</div><div className="bd">with an active permit</div></div></div>
+      <div className="kyp-block slate"><div className="bv">{block(counts.homesProposed, plansUnknown || (counts.proposed > 0 && counts.proposalsWithHomes === 0))}</div><div><div className="bl">Homes in proposals</div><div className="bd">{plansUnknown && !loading ? "Filings could not be checked" : counts.proposed ? `${some(counts.proposed, "proposal")} with no permit yet · ${counts.proposalsWithHomes === 0 ? "none states" : `${n(counts.proposalsWithHomes)} ${counts.proposalsWithHomes === 1 ? "states" : "state"}`} a home count` : "No proposals found"}</div></div></div>
+    </div>
+
+    <section id="development-residential" aria-label="Residential">
+      <KypSubhead subsection={1}><span className="lbl">Residential</span><span className="ct">{count(true)}</span></KypSubhead>
+      {permitList(true)}
     </section>
-    <DpdPanel dpdData={props.dpdData} dpdLoading={props.dpdLoading} dpdError={props.dpdError} radiusMi={props.radiusMi} onRadiusChange={props.onRadiusChange} />
-    <ZbaPanel zbaData={props.zbaData} zbaLoading={props.zbaLoading} zbaError={props.zbaError} ward={props.ward} lat={props.lat} lon={props.lon} />
+    <section id="development-commercial" aria-label="Commercial">
+      <KypSubhead subsection={2}><span className="lbl">Commercial</span><span className="ct">{count(false)}</span></KypSubhead>
+      {permitList(false)}
+    </section>
+    <section id="development-proposed" aria-label="Proposed">
+      <KypSubhead subsection={3}><span className="lbl">Proposed</span><span className="ct">{loading || plansUnknown ? scope : `${n(proposed.length)} with no permit yet · ${scope}`}</span></KypSubhead>
+      {loading ? <Loading /> : plansUnknown ? <p className="kyp-status-empty unknown" role="alert">Zoning filings and hearings could not be checked.</p> : <>
+        {proposed.length ? <List items={proposed} noun="proposals" /> : <p className="kyp-emptypanel">None found within {scope}.</p>}
+        <Closed items={near.filter((p) => p.work === "plan" && p.turnedDown)} label="Denied or withdrawn" />
+        <Closed items={near.filter((p) => p.work === "plan" && p.sponsored && !p.turnedDown)} label="Zoning changes filed by an alderperson" />
+        {failed.length > 0 && <p className="kyp-status-empty unknown">Could not be checked: {failed.join(", ")}.</p>}
+        {partial.length > 0 && <p className="kyp-status-empty unknown">Some records may be missing from {partial.join(" and ")}.</p>}
+      </>}
+    </section>
+    <section id="development-years" aria-label="Building by year">
+      <KypSubhead subsection={4}><span className="lbl">Building by Year</span><span className="ct">{years.length ? `${years[0].year} to ${years[3].year} · ` : ""}{scope}</span></KypSubhead>
+      {loading ? <Loading /> : permitsUnknown ? <p className="kyp-status-empty unknown" role="alert">Building permits could not be checked.</p> : <>
+        <div className="kyp-charttitle">New buildings permitted</div>
+        <div className="kyp-biz-mix">{years.map((y) => <div className="kyp-hbar yr" key={y.year}><span className="hl">{y.year}</span><span className="htrack"><i className="ind" style={{ width: `${built(y) / most * 100}%` }}><b className="hbar-count">{n(built(y))}</b></i></span></div>)}</div>
+        <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="building-by-year">
+          <thead><tr><th>What</th>{years.map((y) => <th key={y.year} style={{ paddingLeft: 10 }}>{y.year}</th>)}</tr></thead>
+          <tbody>{ROWS.map(([key, label]) => <tr key={key}><td>{label}</td>{years.map((y) => <td key={y.year}>{n(y[key])}</td>)}</tr>)}</tbody>
+        </table></div>
+        <Closed items={near.filter((p) => p.work === "demolition")} label="Teardowns with no new plan on record" />
+      </>}
+    </section>
+    <div className="kyp-src">
+      <p>Describes records within {scope}, not this address. Each address is listed once, at its furthest stage. Major renovations are jobs with a reported cost of $1 million or more. A permit's status is the City's own.{data?.councilCheckedAt ? ` Clerk filings last checked ${day(data.councilCheckedAt)}.` : ""}</p>
+      <p>Homes are the City's own count where it has entered one, otherwise read from the permit or filing. The City started that count in 2024 and fills in the newest months late, so conversions in 2023 and the latest months can be low.</p>
+      <p>Sources: Chicago Building Permits, City Clerk (rezoning applications), Plan Commission, Zoning Board of Appeals, and the City's street map for main streets.</p>
+    </div>
+
     <section id="development-news" aria-label="Development news">
-      <KypSubhead subsection={4}><span className="lbl">Development News</span><span className="ct">coverage, not records</span></KypSubhead>
-      <div>
-      {props.dpdLoading ? <div className="kyp-biz-loading" aria-live="polite"><span/><span/><span/></div> : props.dpdError || newsUnavailable ? <p className="kyp-status-empty unknown" role="alert">Development news could not be loaded.</p> : news.length === 0 ? <p className="kyp-emptypanel">No nearby development coverage found.</p> : news.map((item: any) => <article className="kyp-archrow" key={item.id || item.url || item.title}>
-        {props.renderLogo(item)}
-        <div className="kyp-archbody">
-          <div className="kyp-archkick">{item.corridor?.name && <span className="kyp-corridor">{item.corridor.name}</span>}<span className="kyp-pill ind">{titleCase(statusFor(item))}</span>{(item.pipelineStage === "permitted" || item.matchedSource === "permit") ? <span className="kyp-alsoin">• also a permit in {sectionPrefix}.1</span> : item.pipelineStage === "proposed" ? <span className="kyp-alsoin">• also an application in {sectionPrefix}.2</span> : item.pipelineStage === "zoning" ? <span className="kyp-alsoin">• also a zoning case in {sectionPrefix}.3</span> : null}</div>
-          {safeExternalUrl(item.url) ? <a className="kyp-archtitle" href={safeExternalUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.title}</a> : <span className="kyp-archtitle">{item.title}</span>}
-          <div className="kyp-biz-cardmeta">{item.address && <span>{item.address}</span>}{item.units && <span>{item.units} units</span>}{item.stories && <span>{item.stories} stories</span>}{item.developer && <span>{item.developer}</span>}{item.publishDate && <span>{dateLabel(item.publishDate)}</span>}</div>
-        </div>
-      </article>)}
-      {newsCoverage?.status === "partial" && <p className="kyp-status-empty unknown">News-feed coverage may be incomplete; an empty list does not confirm no development coverage.</p>}
-       <div className="kyp-src">
-         <p>Describes news coverage of nearby projects — not this address, and not city records.</p>
-         <p>Sources: {sourceNames || "development news publishers"}. Units, stories and developer are read from the article text and are not comparable with the counts in .1–.3. Rows marked <i>also a permit</i> share an address with a record above and are likely the same project.</p>
-       </div>
-      </div>
+      <KypSubhead subsection={5}><span className="lbl">Development News</span><span className="ct">coverage, not records</span></KypSubhead>
+      {newsLoading ? <Loading /> : newsUnavailable ? <p className="kyp-status-empty unknown" role="alert">Development news could not be loaded.</p> : news.length === 0 ? <p className="kyp-emptypanel">No nearby development coverage found.</p> :
+        <Long items={news} noun="articles">{(item: any) => <article className="kyp-archrow" key={item.id || item.url || item.title}>
+          {renderLogo(item)}
+          <div className="kyp-archbody">
+            <div className="kyp-archkick"><span className="kyp-pill ind">{titleCase(item.status || "Coverage")}</span></div>
+            {safeUrl(item.url) ? <a className="kyp-archtitle" href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.title}</a> : <span className="kyp-archtitle">{item.title}</span>}
+            <div className="kyp-biz-cardmeta">{item.address && <span>{item.address}</span>}{item.units && <span>{item.units} units</span>}{item.stories && <span>{item.stories} stories</span>}{item.developer && <span>{item.developer}</span>}{item.publishDate && <span>{day(item.publishDate)}</span>}</div>
+          </div>
+        </article>}</Long>}
+      {newsCoverage?.status === "partial" && <p className="kyp-status-empty unknown">News coverage may be incomplete.</p>}
+      <div className="kyp-src"><p>Sources: {publishers || "development news publishers"}. Units, stories and developer are read from the article.</p></div>
     </section>
   </div>;
 }
