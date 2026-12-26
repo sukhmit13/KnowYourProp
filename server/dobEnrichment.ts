@@ -1,11 +1,10 @@
-// DOB professional enrichment — citywide track record + MBE/WBE certification lookup.
+// DOB professional enrichment — citywide track record.
 // Match rule (spec §5): the permit API returns only name strings (no license numbers),
 // so we use normalized-name matching with a strict confidence rule: the normalized name
 // must match EXACTLY ONE entry in the dataset. Anything weaker = NO match — we suppress
-// both the citywide stats and the certification chips rather than risk mis-attribution.
+// the citywide stats rather than risk mis-attribution.
 
 import { getArchitectRankings, getGeneralContractorRankings } from './architectRankings';
-import { getMinorityContractorRankings } from './minorityContractors';
 
 export interface FirmEnrichmentRequest {
   name: string;
@@ -22,7 +21,6 @@ export interface FirmEnrichment {
     lastActiveYear: number | null;
     mix: string; // e.g. "mostly renovations"
   } | null;
-  certs: string[]; // e.g. ["MBE", "WBE"] — empty when no confident directory match
 }
 
 const SUFFIXES = new Set([
@@ -82,25 +80,21 @@ function isDesignRole(role: string): boolean {
 export async function enrichFirms(firms: FirmEnrichmentRequest[]): Promise<FirmEnrichment[]> {
   // Fetch datasets in parallel; each source failing independently degrades to no-match
   // for that source rather than failing the whole request.
-  const [archRes, gcRes, mbeRes] = await Promise.allSettled([
+  const [archRes, gcRes] = await Promise.allSettled([
     getArchitectRankings(),
     getGeneralContractorRankings(),
-    getMinorityContractorRankings(),
   ]);
   const archIdx = archRes.status === 'fulfilled' ? buildIndex(archRes.value) : new Map();
   const gcIdx = gcRes.status === 'fulfilled' ? buildIndex(gcRes.value) : new Map();
-  const mbeIdx = mbeRes.status === 'fulfilled' ? buildIndex(mbeRes.value) : new Map();
 
   return firms.map((f) => {
     const key = normalizeFirmName(f.name);
     let citywide: FirmEnrichment['citywide'] = null;
-    let rankingAmbiguous = false;
     if (key) {
       // Look in the role-appropriate leaderboard first; a design professional should not
       // pick up a same-named contractor's stats and vice versa.
       const primary = isDesignRole(f.role) ? archIdx : gcIdx;
       const hit = primary.get(key);
-      if (hit === 'AMBIGUOUS') rankingAmbiguous = true;
       if (hit && hit !== 'AMBIGUOUS') {
         const e: any = hit;
         citywide = {
@@ -111,18 +105,6 @@ export async function enrichFirms(firms: FirmEnrichmentRequest[]): Promise<FirmE
         };
       }
     }
-    // One identity decision governs both stats and certs: if the name is ambiguous in the
-    // role-gated ranking index, we can't be confident WHICH firm this is — suppress certs too.
-    let certs: string[] = [];
-    if (key && !rankingAmbiguous) {
-      const hit = mbeIdx.get(key);
-      if (hit && hit !== 'AMBIGUOUS') {
-        const types = (hit as any).certTypes;
-        if (Array.isArray(types)) {
-          certs = Array.from(new Set(types.map((t: string) => String(t).toUpperCase()).filter((t: string) => ['MBE', 'WBE', 'DBE', 'VBE', 'BEPD'].includes(t))));
-        }
-      }
-    }
-    return { name: f.name, matched: !!citywide, citywide, certs };
+    return { name: f.name, matched: !!citywide, citywide };
   });
 }

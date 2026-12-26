@@ -5617,9 +5617,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === JAMES BEARD AWARD RESTAURANTS ===
 
-  const jbaRestaurants = JSON.parse(
-    fs.readFileSync(path.join(__dirname, 'data', 'chicago_jba_restaurants.json'), 'utf-8')
-  );
+  let jamesBeard: { generatedAt: string; latestAward: number; restaurants: any[] } | undefined;
+  onListChange('james_beard.json', () => { jamesBeard = undefined; });
+  const loadJamesBeard = () => jamesBeard ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'james_beard.json'), 'utf-8'))!;
 
   app.post('/api/jba/nearby', async (req, res) => {
     try {
@@ -5628,7 +5628,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.status(400).json({ error: 'lat and lon are required as numbers' });
       }
       const propertyPoint = turf.point([lon, lat]);
-      const nearby = jbaRestaurants
+      const list = loadJamesBeard()!;
+      const nearby = list.restaurants
         .map((r: any) => {
           const pt = turf.point([r.lon, r.lat]);
           const distance = turf.distance(propertyPoint, pt, { units: 'miles' });
@@ -5636,7 +5637,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         })
         .filter((r: any) => r.distanceMiles <= radiusMiles)
         .sort((a: any, b: any) => a.distanceMiles - b.distanceMiles);
-      res.json({ total: nearby.length, citywideTotal: jbaRestaurants.length, radiusMiles, restaurants: nearby });
+      res.json({ total: nearby.length, citywideTotal: list.restaurants.length, latestAward: list.latestAward, checked: list.generatedAt, radiusMiles, restaurants: nearby });
     } catch (err) {
       console.error('JBA restaurants error:', err);
       res.status(500).json({ error: 'Failed to fetch JBA restaurant data' });
@@ -8485,52 +8486,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('[DOB ENRICHMENT] Error:', err);
       res.status(500).json({ error: 'Failed to enrich professionals' });
-    }
-  });
-
-  app.get('/api/discovery/minority-contractors', async (req, res) => {
-    try {
-      const { getMinorityContractorRankings } = await import('./minorityContractors');
-      const all = await getMinorityContractorRankings();
-      const sortBy = (req.query.sortBy as string) || 'permit_count';
-      const certFilter = (req.query.certType as string) || '';
-      const ethnicityFilter = (req.query.ethnicity as string) || '';
-      const search = (req.query.search as string || '').toLowerCase().trim();
-      const limit = Math.min(parseInt(req.query.limit as string || '100'), 500);
-      const offset = parseInt(req.query.offset as string || '0');
-
-      let filtered = all;
-      if (certFilter) filtered = filtered.filter(e => e.certTypes.includes(certFilter));
-      if (ethnicityFilter) filtered = filtered.filter(e => e.ethnicity === ethnicityFilter);
-      if (search) filtered = filtered.filter(e =>
-        e.name.toLowerCase().includes(search) ||
-        e.capability.toLowerCase().includes(search) ||
-        e.communityArea.toLowerCase().includes(search)
-      );
-
-      const sorted = [...filtered].sort((a, b) => {
-        switch (sortBy) {
-          case 'permit_value': return b.permitValue - a.permitValue;
-          case 'new_construction': return b.newConstructionCount - a.newConstructionCount;
-          case 'renovation': return b.renovationCount - a.renovationCount;
-          case 'name': return a.name.localeCompare(b.name);
-          default: return b.permitCount - a.permitCount;
-        }
-      });
-
-      const ethnicities = [...new Set(all.map(e => e.ethnicity).filter(Boolean))].sort();
-
-      res.json({
-        total: sorted.length,
-        contractors: sorted.slice(offset, offset + limit),
-        sortBy,
-        ethnicities,
-        dataWindow: 'Last 5 years',
-        source: 'City of Chicago MBE/WBE/VBE/BEPD Certified Directory (March 2026)',
-      });
-    } catch (err) {
-      console.error('[MINORITY CONTRACTORS] Error:', err);
-      res.status(500).json({ error: 'Failed to fetch minority contractor directory' });
     }
   });
 

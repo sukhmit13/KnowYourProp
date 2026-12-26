@@ -844,7 +844,7 @@ function RankingsView({ type }: { type: string }) {
 }
 
 const validViewTypes: ViewType[] = ['childcare', 'attorneys', 'evs', 'ev-stations', 'hotels', 'grocery', 'coffee', 'gas-stations', 'sbif', 'nmtc', 'ethnic-mortgage', 'tax-appeal-attorneys', 'lender-rankings', 'commercial-lender-rankings', 'architect-rankings', 'expeditor-rankings', 'gc-rankings', 'minority-contractors', 'cta-rankings', 'west-town-tax-delinquency'];
-const professionalViewTypes: ViewType[] = ['attorneys', 'tax-appeal-attorneys', 'architect-rankings', 'expeditor-rankings', 'gc-rankings', 'minority-contractors'];
+const professionalViewTypes: ViewType[] = ['attorneys', 'tax-appeal-attorneys', 'architect-rankings', 'expeditor-rankings', 'gc-rankings'];
 
 const professionalSearchLabels: Partial<Record<ViewType, string>> = {
   attorneys: 'Search zoning attorneys by name',
@@ -852,7 +852,6 @@ const professionalSearchLabels: Partial<Record<ViewType, string>> = {
   'architect-rankings': 'Search architects by name or firm',
   'expeditor-rankings': 'Search permit expeditors by name or firm',
   'gc-rankings': 'Search contractors by name or project work',
-  'minority-contractors': 'Search contractors by name or capability',
 };
 
 export default function Discovery() {
@@ -1053,7 +1052,7 @@ export default function Discovery() {
                 <SelectItem value="minority-contractors" data-testid="select-item-minority-contractors">
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4" />
-                    Minority Contractor Directory
+                    Certified Contractor Directory
                   </div>
                 </SelectItem>
                 <SelectItem value="cta-rankings" data-testid="select-item-cta-rankings">
@@ -1115,7 +1114,7 @@ export default function Discovery() {
         {viewType === 'architect-rankings' && <ArchitectRankingsView key={`architect-rankings-${urlSearch}`} />}
         {viewType === 'expeditor-rankings' && <ExpeditorRankingsView key={`expeditor-rankings-${urlSearch}`} />}
         {viewType === 'gc-rankings' && <GeneralContractorRankingsView key={`gc-rankings-${urlSearch}`} />}
-        {viewType === 'minority-contractors' && <MinorityContractorDirectoryView key={`minority-contractors-${urlSearch}`} />}
+        {viewType === 'minority-contractors' && <MinorityContractorDirectoryView />}
         {viewType === 'west-town-tax-delinquency' && <WestTownTaxDelinquencyView />}
         {viewType === 'cta-rankings' && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>

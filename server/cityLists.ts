@@ -11,6 +11,7 @@ import { CHILDCARE_CHILDREN } from "./childcareSupply";
 import { COMMUNITY_PROFILE } from "./communityProfile";
 import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { ELECTIONS } from "./elections";
+import { JAMES_BEARD } from "./jamesBeard";
 import { LODES } from "./lodes";
 import { CPS_SCHOOLS } from "./schoolsNearby";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
@@ -344,4 +345,5 @@ export const CITY_LISTS: KeptList[] = [
   CHILDCARE_CHILDREN, CHILDCARE_PROVIDERS,
   ELECTIONS,
   { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },
+  JAMES_BEARD,
 ];

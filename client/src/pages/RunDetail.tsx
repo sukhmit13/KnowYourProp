@@ -104,6 +104,7 @@ import InsightReportSection from "@/components/InsightReportSection";
 import { CountyRecordSection } from "@/components/report/CountyRecordSection";
 import { CountyLookupStatus } from "@/components/report/CountyLookupStatus";
 import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
+import { restaurantKey } from "@shared/restaurantName";
 import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
 import { listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
@@ -3549,7 +3550,7 @@ export default function RunDetail() {
     ['hearings', !isLoadingViolations],
   ]);
   const dobFirmList = dobDerived?.professionals.map(p => ({ name: p.name, role: p.role })) || [];
-  const { data: dobEnrichment, isLoading: isLoadingDobEnrichment } = useQuery<{ results: Array<{ name: string; matched: boolean; citywide: { permits: number; totalValue: number; lastActiveYear: number | null; mix: string } | null; certs: string[] }>; asOf: string } | null>({
+  const { data: dobEnrichment, isLoading: isLoadingDobEnrichment } = useQuery<{ results: Array<{ name: string; matched: boolean; citywide: { permits: number; totalValue: number; lastActiveYear: number | null; mix: string } | null }>; asOf: string } | null>({
     queryKey: ['/api/dob/professional-enrichment', dobFirmList.map(f => f.name).join('|')],
     enabled: dobFirmList.length > 0,
     queryFn: async () => {
@@ -8938,7 +8939,7 @@ export default function RunDetail() {
                         const murals: any[] = muralsData?.murals ?? [];
                         const lms: any[] = designatedLandmarksData?.landmarks ?? [];
                         const gals: any[] = artGalleriesData?.galleries ?? [];
-                        const jbaNames = new Set(jba.map((j: any) => j.name));
+                        const jbaNames = new Set(jba.map((j: any) => restaurantKey(j.name)));
                         const muralRad = muralsData?.radiusMiles ?? 0.5;
                         const lmRad = designatedLandmarksData?.radiusMiles ?? 1;
                         const galRad = (artGalleriesData as any)?.radiusMiles ?? 1;
@@ -8990,7 +8991,7 @@ export default function RunDetail() {
                                           ) : (
                                             <span className="aw mich">{r.rating}</span>
                                           )}
-                                          {jbaNames.has(r.name) && <span className="aw jb">James Beard</span>}
+                                          {jbaNames.has(restaurantKey(r.name)) && <span className="aw jb">James Beard</span>}
                                         </div>
                                         <span className="dist">{r.distanceMiles} mi</span>
                                       </div>
@@ -9017,27 +9018,22 @@ export default function RunDetail() {
                               <div>
                               {jba.length > 0 ? (
                                 <div data-testid="list-jba-restaurants">
-                                  {jba.map((r: any, idx: number) => (
+                                  <Long items={jba} noun="James Beard winners">{(r: any, idx: number) => (
                                     <div key={idx} className="row" data-testid={`jba-restaurant-${idx}`}>
                                       <div className="rtop">
                                         <div className="rnm">
-                                          {r.googleUrl ? (
-                                            <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
-                                          ) : (
-                                            <span className="name">{r.name}</span>
-                                          )}
-                                          <span className="aw jb">{r.category}{r.year ? ` · ${r.year}` : ''}</span>
+                                          <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
+                                          {(r.awards ?? []).map((a: any) => <span key={`${a.year}${a.category}`} className="aw jb">{[a.category, a.year, a.to].filter(Boolean).join(' · ')}</span>)}
                                         </div>
                                         <span className="dist">{r.distanceMiles} mi</span>
                                       </div>
-                                      <div className="meta">{r.cuisine} · {r.price} · {r.neighborhood}</div>
+                                      <div className="meta">{[r.neighborhood, r.wonAs && `won as ${r.wonAs}`].filter(Boolean).join(' · ')}</div>
                                       <div className="addr">{r.address}</div>
                                     </div>
-                                  ))}
-                                  <div className="src">Source: James Beard Foundation</div>
+                                  )}</Long>
                                 </div>
                               ) : (
-                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isJBAError ? 'Unable to load James Beard Foundation records.' : 'No James Beard Award winners within 1 mile.'}</p>
+                                <p className="text-sm text-muted-foreground py-2">{!geocode.data?.lat ? 'Geocoding required for restaurant data' : isJBAError ? 'The James Beard list could not be checked.' : 'No open James Beard winners found within 1 mile.'}</p>
                               )}
                               </div>
                             </div>
@@ -9141,7 +9137,7 @@ export default function RunDetail() {
                               )}
                               </div>
                             </div>
-                            <div className="kyp-src">Michelin Guide Chicago · James Beard Foundation · Chicago Mural Registry · Chicago Landmarks · City of Chicago Business Licenses (Sale of Art).</div>
+                            <div className="kyp-src">Michelin Guide Chicago · Chicago Mural Registry · Chicago Landmarks · City of Chicago Business Licenses (Sale of Art).{jbaData?.latestAward && <> James Beard: restaurant and chef awards through {jbaData.latestAward}, for places with a current City license. Winners from <a href="https://en.wikipedia.org/wiki/James_Beard_Foundation_Award" target="_blank" rel="noopener noreferrer">Wikipedia</a>; addresses from <a href="https://data.cityofchicago.org/Community-Economic-Development/Business-Licenses-Current-Active/uupf-x98q" target="_blank" rel="noopener noreferrer">City of Chicago business licenses</a>. Checked {new Date(jbaData.checked).toLocaleDateString('en-US')}. <a href="https://www.jamesbeard.org/awards/search-past-awards" target="_blank" rel="noopener noreferrer">Search the foundation's own list</a>.</>}</div>
                           </>
                         );
                       })()}
@@ -9317,11 +9313,6 @@ export default function RunDetail() {
                             {pro.value > 0 && <> — <span className="n">{fmt$(pro.value)}</span></>}
                             {' '}· latest {pro.latestYear}
                           </div>
-                          {enr?.matched && (enr.certs?.length || 0) > 0 && (
-                            <div className="kyp-pcerts">
-                              {enr.certs.map((c) => <span key={c} className="kyp-cert" data-testid={`cert-${c.toLowerCase()}`}>{c}</span>)}
-                            </div>
-                          )}
                           <div className="pcity">
                             {isLoadingDobEnrichment ? (
                               <span>Checking citywide records…</span>

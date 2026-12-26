@@ -24,7 +24,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
   permits: { id: "permits", anchorId: "section-permits", title: "Permits & Violations",
     summary: "Building permits, professionals on record, and code violations.",
-    info: ["Permit history — current vs prior owner", "Professionals who worked on the building", "Building violations", "Sidewalk cafe permits", "MBE/WBE/DBE/VBE/BEPD are City of Chicago vendor certifications (minority-, women-, disadvantaged-, veteran-owned, and business enterprises owned by people with disabilities). We show them as reported by the city directory; we do not verify current standing."] },
+    info: ["Permit history — current vs prior owner", "Professionals who worked on the building", "Building violations", "Sidewalk cafe permits"] },
   zoning: { id: "zoning", anchorId: "section-zoning", title: REPORT_SECTION_TITLES.zoning,
     summary: "What the zoning lets you build, by-right or with approvals.",
     info: ["Zoning district & meaning", "Allowed uses — as-of-right", "Your project-use verdict", "Limits: FAR, height, parking", "Zoning & ZBA history"] },
