@@ -4,6 +4,7 @@ import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { FairMarketRentData } from "@/hooks/use-runs";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
 import { Out } from "./ZoningBlocks";
+import { CommercialLeases, readableLeases } from "./CommercialLeases";
 
 const money = (value: unknown) => {
   const n = value == null || value === "" ? NaN : Number(value);
@@ -15,12 +16,6 @@ const date = (value: string | number | null | undefined, options: Intl.DateTimeF
   value ? new Date(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value).toLocaleDateString("en-US", options) : "—";
 const beds = (n: number) => (n === 0 ? "Studio" : `${n} bedroom${n === 1 ? "" : "s"}`);
 const count = (n: number | null | undefined, noun: string) => (n == null ? null : `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`);
-
-export function middleOf(values: number[]): number | null {
-  if (!values.length) return null;
-  const s = [...values].sort((a, b) => a - b), mid = s.length >> 1;
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
 
 const listedOn = (item: any) => item.listedDate || item.removedDate || null;
 
@@ -116,9 +111,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
   const barred = rules?.building.status === "yes" || rules?.precinct.status === "yes";
   const estimates = !barred && !rulesLoading && roomRows.some((row: any) => row.medianIncome != null || row.medianNights != null);
   const gap = rentsLoading ? null : rentGap(zip, nearby);
-  const listings: any[] = commercial?.listings ?? [];
-  const leaseMedian = middleOf(listings.map((l) => Number(l.pricePerSqFtYear)).filter((rate) => rate > 0));
-  const nearest = listings.filter((l) => l.distanceMiles != null).sort((a, b) => a.distanceMiles - b.distanceMiles)[0];
+  const leases = readableLeases(commercial);
   const lateHud = fmr?.currentFiscalYear && fmr.fiscalYear < fmr.currentFiscalYear;
   const stale = zip?.refreshError || nearby?.refreshError || history?.refreshError;
 
@@ -224,26 +217,8 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
 
       {showCommercial && <section id="section-loopnet" data-testid="rental-commercial">
         <div id="print-section-commercial-leases">
-          <KypSubhead subsection={sub.commercial}><span className="lbl">Commercial leases</span><span className="ct">{commercial?.count ? `${count(commercial.count, "space")} within ${commercial.radiusMilesUsed ?? "—"} mi` : "spaces for lease nearby"}</span><span className="rule" /></KypSubhead>
-          <div>
-            {!commercial?.count && (commercialLoading || commercial?.status === "pending") ? <div className="kyp-status-empty unknown">Commercial listings are loading.</div>
-              : !commercial || (commercial.error && !commercial.count) ? <div className="kyp-status-empty unknown">Commercial listings could not be checked.</div>
-              : !commercial.count ? <div className="kyp-status-empty">No priced spaces for lease found nearby.</div>
-              : <>
-                <div className="kyp-blocks">
-                  <div className="kyp-block ind"><div className="bv">{leaseMedian == null ? "—" : rate(leaseMedian)}<u>/sf/yr</u></div><div><div className="bl">Median asking rent</div><div className="bd">All space types below</div></div></div>
-                  <div className="kyp-block dark"><div className="bv">{commercial.count}</div><div><div className="bl">Spaces for lease</div><div className="bd">Within {commercial.radiusMilesUsed ?? "—"} mi</div></div></div>
-                  <div className="kyp-block slate"><div className="bv">{nearest?.distanceMiles ?? "—"}<u>mi</u></div><div><div className="bl">Nearest space</div><div className="bd">{nearest?.address || "Distance not reported"}</div></div></div>
-                </div>
-                <div className="kyp-tscroll"><table className="kyp-dtab">
-                  <thead><tr><th>Space</th><th>Use</th><th>Size</th><th>Asking</th><th>Lease type</th><th>Distance</th></tr></thead>
-                  <tbody>{listings.map((l, i) => <tr key={i}>
-                    <td>{l.address || "Address not listed"}</td><td>{l.propertyType || "—"}</td><td>{l.sizeSqFt ? `${l.sizeSqFt.toLocaleString("en-US")} sf` : "—"}</td>
-                    <td>{l.pricePerSqFtYear ? `${rate(l.pricePerSqFtYear)}/sf/yr` : "—"}</td><td>{l.leaseType || "—"}</td><td>{l.distanceMiles != null ? `${l.distanceMiles} mi` : "—"}</td>
-                  </tr>)}</tbody>
-                </table></div>
-              </>}
-          </div>
+          <KypSubhead subsection={sub.commercial}><span className="lbl">Commercial leases</span><span className="ct">for lease within {leases?.radiusMiles ?? 0.75} mi</span><span className="rule" /></KypSubhead>
+          <CommercialLeases market={leases} loading={commercialLoading} />
         </div>
       </section>}
 
@@ -253,7 +228,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
         {fmr && <>HUD rents: <Out href="https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html">Small Area Fair Market Rents, FY{fmr.fiscalYear}</Out>; they include utilities.{lateHud && ` HUD's FY${fmr.currentFiscalYear} rents took effect October 1, ${fmr.currentFiscalYear! - 1} and are not in its public data feed yet.`} </>}
         {rules && <>City lists: <Out href={rules.building.sourceUrl}>prohibited buildings</Out> and <Out href={rules.precinct.sourceUrl}>restricted precincts</Out>. Other City licensing rules also apply. </>}
         {airbnb && <>Airbnb: <Out href={airbnb.sourceUrl ?? "https://insideairbnb.com/chicago/"}>Inside Airbnb</Out>, collected {date(airbnb.dataDate)}{airbnb.checkedAt && `, the newest release as of ${date(airbnb.checkedAt)}`}. Rates are what hosts ask. {estimates && <>Nights and income are <Out href="https://insideairbnb.com/data-assumptions/">its estimates</Out> from guest reviews: half of guests leave one, a stay is 3 nights or the listing's minimum if longer, and occupancy tops out at 70%. </>}</>}
-        {commercial?.count > 0 && <>Commercial: LoopNet{commercial.fetchedAt && ` as of ${date(commercial.fetchedAt)}`}; some may have leased since.</>}
+{leases?.fetchedAt && <>Commercial: LoopNet, ZIP {leases.zips.join(", ")}, as of {date(leases.fetchedAt)}. Asking rents, not signed leases, and some may have leased since. Other spaces may be listed only elsewhere.</>}
       </p>
     </div>
   );

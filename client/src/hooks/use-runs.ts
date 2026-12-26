@@ -3534,7 +3534,7 @@ export function useLoopNet(
     },
     staleTime: 0,
     refetchInterval: (query: any) =>
-      (!query.state.data || query.state.data.status === 'pending' || query.state.data.refreshPending) ? 10000 : false,
+      (!query.state.data || query.state.data.status === 'pending') ? 5000 : false,
     refetchOnWindowFocus: false,
   });
 }

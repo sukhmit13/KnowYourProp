@@ -61,7 +61,8 @@ import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
 import { getSBALoans, getCookCountyCommercialLenders } from "./sbaLoans";
-import { readCachedCrexi } from "./crexi";
+import { getLeaseMarket, readLeaseMarket } from "./loopnet";
+import { medianRent, middleOf, priced, spanText } from "../shared/leaseMarket";
 import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
 import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
 import { captureReportData, loadReportRecord } from "./reportRecord";
@@ -645,7 +646,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       return start(shown ? Promise.resolve(shown) : record.use('/api/google-places', { ...at, searchTerm: t }, () => fetchGooglePlacesData(glat, glon, t)));
     }),
   } : null;
-  const crexiRequest = geo?.zipCode ? start(readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon))) : null;
+  const leaseRequest = geo?.zipCode ? start(readLeaseMarket(Number(geo.lat), Number(geo.lon), geo.zipCode, run.address)) : null;
 
   // Verify the unit identity using the website's current parcel resolver.
   const parcelRequest = record.use('/api/pins/resolve', { address: run.address, pin: run.confirmedPin ?? null }, () => resolvePinFromAddress(run.address, hasCoords ? glat : undefined, hasCoords ? glon : undefined, run.confirmedPin)).catch((e): any => {
@@ -1029,26 +1030,24 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     extraLines.push(`\nNEARBY COMPETITORS (Google Places): [EXTRACTION FAILED — ${!hasCoords ? 'no coordinates resolved for this address' : 'no project use selected for this run'}, so no competitor search was performed. Do not state or imply anything about nearby competitors.]`);
   }
 
-  // Commercial for-lease market (LoopNet/Crexi via Apify) — cache-read ONLY.
-  // fetchCrexiData starts a paid actor run on cache miss; never call it here.
+  // Commercial space for lease (LoopNet), only what is already saved: a lookup costs money.
   if (geo?.zipCode) {
-    const crexi = await crexiRequest;
-    if (crexi) {
-      extraLines.push(`\nCOMMERCIAL LEASE MARKET (LoopNet, ZIP ${geo.zipCode}, data fetched ${String(crexi.fetchedAt).slice(0, 10)}):`);
-      if (crexi.count === 0) {
-        extraLines.push('  No priced listings with verified coordinates matched the cached nearby sample. This is not proof that no commercial space is available.');
+    const lease = await leaseRequest;
+    if (lease) {
+      const money = (n: number) => `$${n.toLocaleString("en-US")}`, feet = (n: number) => n.toLocaleString("en-US");
+      const missing = [...lease.missingZips, ...lease.pendingZips];
+      extraLines.push(`\nCOMMERCIAL LEASE MARKET (LoopNet, within ${lease.radiusMiles} mi, checked ${lease.fetchedAt?.slice(0, 10)}):`);
+      if (missing.length) extraLines.push(`  ZIP ${missing.join(", ")} also comes within ${lease.radiusMiles} mi and could not be checked, so this is not the full count.`);
+      if (!lease.listings.length) {
+        extraLines.push('  LoopNet showed no space for lease within that distance on that date. This is not proof that no commercial space is available.');
       } else {
-        extraLines.push(`  For-Lease Listings in the ${crexi.radiusMilesUsed}-mile cached sample as of the retrieval date (not live availability or a complete ZIP count): ${crexi.count}`);
-        if (crexi.avgPricePerSqFtYear != null) extraLines.push(`  Average Asking Rent: $${crexi.avgPricePerSqFtYear}/SF/year`);
-        if (crexi.medianSqFt != null) extraLines.push(`  Median Size: ${Number(crexi.medianSqFt).toLocaleString()} SF${crexi.minSqFt != null && crexi.maxSqFt != null ? ` (range ${Number(crexi.minSqFt).toLocaleString()}–${Number(crexi.maxSqFt).toLocaleString()} SF)` : ''}`);
-        const top = [...crexi.listings].sort((a, b) => Number(b.onCorridor) - Number(a.onCorridor) || (a.distanceMiles ?? 99) - (b.distanceMiles ?? 99)).slice(0, 3);
-        if (top.length) {
-          extraLines.push('  Sample Listings:');
-          for (const l of top) {
-            const size = l.sizeSqFt != null ? `${Number(l.sizeSqFt).toLocaleString()} SF` : 'size unknown';
-            const price = l.pricePerSqFtYear != null ? `$${l.pricePerSqFtYear}/SF/yr` : (l.totalMonthly != null ? `$${Number(l.totalMonthly).toLocaleString()}/mo` : 'price unknown');
-            extraLines.push(`    - ${l.address || 'address not listed'} — ${size} — ${price}${l.leaseType ? ` — ${l.leaseType}` : ''}${l.onCorridor ? ' — same corridor' : ''}`);
-          }
+        const rent = medianRent(lease.listings), size = middleOf(lease.listings.flatMap((l) => (l.size ? [l.size.high] : [])));
+        extraLines.push(`  Listings for lease on LoopNet on that date (not every space on the market): ${lease.listings.length}`);
+        if (rent != null) extraLines.push(`  Median asking rent: ${money(rent)}/SF/year, from the ${priced(lease.listings)} listings that state one`);
+        if (size != null) extraLines.push(`  Median space available: ${feet(size)} SF`);
+        extraLines.push('  Closest listings:');
+        for (const l of lease.listings.slice(0, 5)) {
+          extraLines.push(`    - ${l.address} (${l.distanceMiles} mi) — ${l.size ? `${spanText(l.size, feet)} SF` : 'size not given'} — ${l.rent ? `${spanText(l.rent, money)}/SF/yr` : 'price not listed'}${l.use ? ` — ${l.use}` : ''}${l.onMarket ? ` — on market since ${l.onMarket}` : ''}${l.here ? ' — this property' : l.sameStreet ? ' — same street' : ''}`);
         }
       }
     } else {
@@ -7688,7 +7687,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // Crexi commercial lease market (expanding radius search, corridor-first)
+  // Commercial space for lease nearby, from LoopNet
   app.get('/api/loopnet', async (req, res) => {
     try {
       const lat = parseFloat(req.query.lat as string);
@@ -7699,16 +7698,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       if (isNaN(lat) || isNaN(lon)) {
         return res.status(400).json({ error: 'Valid lat and lon required' });
       }
-      if (!zipCode) {
+      if (!/^\d{5}$/.test(zipCode)) {
         return res.status(400).json({ error: 'zipCode is required' });
       }
-      const { fetchCrexiData } = await import('./crexi');
-      const result = await fetchCrexiData(lat, lon, zipCode, address || zipCode);
-      if (!result) return res.status(404).json({ error: 'No Crexi data available' });
-      res.json(result);
+      res.json(await getLeaseMarket(lat, lon, zipCode, address));
     } catch (err) {
-      console.error('[CREXI] Route error:', err);
-      res.status(500).json({ error: 'Error fetching Crexi data' });
+      console.error('[loopnet] Route error:', err);
+      res.status(500).json({ error: 'Commercial listings could not be checked' });
     }
   });
 

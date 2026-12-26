@@ -3,7 +3,9 @@ import test from "node:test";
 import { load } from "cheerio";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-import { hudRent, lastByUnit, middleOf, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
+import { hudRent, lastByUnit, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
+import { middleOf } from "@shared/leaseMarket";
+import { daysListed } from "./CommercialLeases";
 import { aduAnswer, DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 
@@ -36,7 +38,7 @@ test("the rental section says when HUD's newer rents are missing and hides comme
   assert.match($(".kyp-src").text(), /FY2027 rents took effect October 1, 2026/);
   assert.equal($("[data-testid=rental-commercial]").length, 0);
   assert.doesNotMatch($.text(), /occupancy|luxury|dated/i);
-  assert.equal(page({ showCommercial: true, commercial: { count: 0, listings: [] } })("[data-testid=rental-commercial]").length, 1);
+  assert.equal(page({ showCommercial: true, commercial: null })("[data-testid=rental-commercial]").length, 1);
 });
 
 test("the ADU answer separates no from not checked", () => {
@@ -56,10 +58,30 @@ test("no building size on record is said plainly, with no unused floor area", ()
   assert.match(show({ ...facts, zoning: "M1-1" }, { landSf: 3000 })("[data-testid=development-potential-blocks]").text(), /not an allowed use in M1-1/);
 });
 
-test("the commercial median is the middle asking rent, not a rounded one", () => {
-  const listings = [23, 23.02, 40].map((pricePerSqFtYear) => ({ pricePerSqFtYear }));
-  const $ = page({ showCommercial: true, commercial: { count: 3, listings } });
-  assert.match($("[data-testid=rental-commercial] .kyp-block").first().text(), /\$23\.02/);
+const lease = (id: number, over: any = {}) => ({ id: String(id), address: `${id} W Division St`, zip: "60622", url: `https://www.loopnet.com/Listing/${id}/`, use: "Retail", rent: { low: 23, high: 23 }, rentText: null, size: { low: 1000, high: 1000 }, spaces: [], onMarket: "2026-12-10", distanceMiles: id / 100, sameStreet: false, here: false, ...over });
+const market = (over: any = {}) => ({ version: 2, listings: [], radiusMiles: 0.75, unplaced: 0, zips: ["60622"], pendingZips: [], missingZips: [], notReturned: 0, fetchedAt: "2026-12-26T12:00:00Z", isStale: false, status: "complete", ...over });
+const leases = (commercial: any) => page({ showCommercial: true, commercial })("[data-testid=rental-commercial]");
+
+test("commercial leases show five, print all, link to LoopNet and keep unpriced spaces", () => {
+  const box = leases(market({ listings: [lease(1, { rent: null, rentText: "Price Upon Request" }), lease(2, { rent: { low: 20, high: 26 } }), lease(3, { rent: { low: 23.02, high: 23.02 } }), lease(4, { rent: { low: 40, high: 40 } }), lease(5), lease(6)] }));
+  assert.match(box.find(".kyp-block").first().text(), /\$23\/sf\/yr.*From 5 of 6/);
+  assert.equal(box.find("tbody tr").length, 6);
+  assert.equal(box.find("tbody tr.hidden").length, 1);
+  assert.match(box.text(), /Price not listed/);
+  assert.match(box.text(), /\$20 to \$26\/sf\/yr/);
+  assert.match(box.text(), /16 dayssince Dec 10, 2026/);
+  assert.match(box.text(), /Show all 6 listings/);
+  assert.equal(box.find("tbody a").first().attr("href"), "https://www.loopnet.com/Listing/1/");
+  assert.equal(daysListed("2027-01-01", "2026-12-26T12:00:00Z"), null);
+});
+
+test("none for lease, not checked and still loading are three different messages", () => {
+  assert.match(leases(market()).text(), /No space for lease on LoopNet within 0\.75 mi/);
+  assert.match(leases(market({ zips: [], missingZips: ["60622"], fetchedAt: null })).text(), /could not be checked/);
+  assert.match(leases(market({ zips: [], pendingZips: ["60622"], fetchedAt: null, status: "pending" })).text(), /loading/);
+  assert.match(leases(market({ missingZips: ["60642"] })).text(), /60642 also comes within 0\.75 mi and could not be checked/);
+  assert.match(leases({ count: 3, listings: [{ address: "far away" }] }).text(), /could not be checked/);
+  assert.doesNotMatch(leases(market({ pendingZips: ["60622"], status: "pending" })).text(), /Still checking/);
 });
 
 test("RentCast not answering never reads as no listings", () => {

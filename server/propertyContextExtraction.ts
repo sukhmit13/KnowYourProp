@@ -30,7 +30,8 @@ import { sql as sqlTag } from "drizzle-orm";
 import { propertyTaxCache, lienCache } from "@shared/schema";
 import { storage } from "./storage";
 import { loadReportRecord } from "./reportRecord";
-import { readCachedCrexi } from "./crexi";
+import { readLeaseMarket } from "./loopnet";
+import { medianRent, priced, type LeaseMarket } from "../shared/leaseMarket";
 import { savedHistoricStatus } from "./historicStatus";
 import { surveyColor, type HistoricStatus } from "../shared/historicStatus";
 import { getZoningInfo, heightText } from "@shared/zoningData";
@@ -137,11 +138,10 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
     }
   }
 
-  let crexi: any = null;
+  let lease: LeaseMarket | null = null;
   if (geo?.zipCode) {
     try {
-      const c = await readCachedCrexi(geo.zipCode, Number(geo.lat), Number(geo.lon));
-      if (c && c.status === "complete") crexi = c;
+      lease = await readLeaseMarket(Number(geo.lat), Number(geo.lon), geo.zipCode);
     } catch (e: any) {
       failures.push(`loopnet_cache: ${e?.message || e}`);
     }
@@ -221,10 +221,10 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         })
       : null;
 
-    const srcLoopnet = crexi
+    const srcLoopnet = lease
       ? ops.addSourceReference({
           source_document: "loopnet_cache",
-          source_section: `LoopNet commercial for-lease listings, ZIP ${geo?.zipCode} (cached scrape)`,
+          source_section: `LoopNet listings for lease, ZIP ${lease.zips.join(", ")} (saved ${lease.fetchedAt?.slice(0, 10)})`,
           source_type: "cached_scrape",
         })
       : null;
@@ -591,16 +591,13 @@ export async function extractPropertyContext(runId: number): Promise<ExtractionR
         });
       }
     }
-    if (srcLoopnet && crexi) {
+    if (srcLoopnet && lease) {
+      const rent = medianRent(lease.listings), missing = lease.missingZips.length + lease.pendingZips.length;
       ops.addSectionFact("market_demand", {
         field: "commercial_lease_market",
-        value: {
-          listingCount: crexi.count,
-          avgPricePerSqFtYear: crexi.avgPricePerSqFtYear,
-          medianSqFt: crexi.medianSqFt,
-        },
-        display_value: `${crexi.count} priced commercial listing(s) in the cached ${crexi.radiusMilesUsed}-mile sample for ZIP ${geo?.zipCode} as of ${String(crexi.fetchedAt).slice(0, 10)}; not live availability or a complete count${
-          crexi.avgPricePerSqFtYear ? `, avg $${crexi.avgPricePerSqFtYear}/SF/yr` : ""
+        value: { listingCount: lease.listings.length, medianRentPerSqFtYear: rent, radiusMiles: lease.radiusMiles },
+        display_value: `${lease.listings.length} listing(s) for lease on LoopNet within ${lease.radiusMiles} mi as of ${lease.fetchedAt?.slice(0, 10)}${missing ? ", with part of that area not checked" : ""}; not every space on the market${
+          rent != null ? `; median asking rent $${rent}/SF/yr from ${priced(lease.listings)} with a price` : ""
         }`,
         fact_type: "confirmed_fact",
         verified: true,
