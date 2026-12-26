@@ -27,3 +27,12 @@ Every publisher's property-news result must contain the subject's normalized str
 - Anti-fabrication rule: extracted addresses/unit counts must literally occur in the article text or get dropped in code (never trust extraction output alone); one output per input id.
 - Cached in runs.neighborhood_news_takeaway (+_generated_at). **Prod needs the same psql ALTER at republish** alongside hmda/news columns.
 - Takeaway null = fail closed; client falls back to the old plain layout.
+
+## News test result (2026-12-26, 3 runs, 4 addresses)
+- $3.30, 85 s, 0 of 30 searches failed. One neighborhood about $0.15 and 7-28 s; one address $0.04-$0.07 and 2-5 s.
+- Asking by neighborhood found 6 of 15 known stories within 0.6 mile in the last year; only 9 of 31 nearby stories came back in all three runs.
+- Seven of the nine misses were already in Nearby Construction and New Businesses Nearby. One other (433 E 79th) was licensed over 12 months ago, and one was a closing.
+- Asking by name works: the Flo closing at 1434 W Chicago came back 3 of 3 because its licensed business name was in the question.
+- Wrong facts to guard against: 903 N Winchester dated a year late (permit is 2025-09-16); 2652 W Chicago reported as 46 and as 40 homes; passed closing dates still called planned.
+- City address lookups must handle ranges: 2109 W Chicago is licensed as 2109-2111.
+- Proposed, not yet approved: City records give the nearby list, news is searched by those addresses and names, neighborhood search only fills in closings and street work.
