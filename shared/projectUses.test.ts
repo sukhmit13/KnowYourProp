@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { BUSINESS_USES } from "./businessUses";
-import { hasUsePanel, officialUse, savedUse, useCategory, USE_PANELS, type UsePanel } from "./projectUses";
+import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
+import { hasUsePanel, officialUse, savedUse, useCategory, useScanDecision, USE_PANELS, type UsePanel } from "./projectUses";
 import { propertyKind } from "./incentiveRules";
 
 const modal = fs.readFileSync(new URL("../client/src/components/FunnelModal.tsx", import.meta.url), "utf8");
@@ -50,4 +50,23 @@ test("the intake's everyday names open the same panels as the City's names", () 
   }
   assert.equal(hasUsePanel("Law Office", "grocery", "bar", "hotel"), false);
   assert.equal(hasUsePanel(null, "grocery"), false);
+});
+
+test("competitors are looked up only for a business the zoning could allow", () => {
+  const at = (use: string, zoning: string) => useScanDecision(use, checkZoningCompatibility(use, zoning));
+  assert.equal(at("Shelter (Animal)", "RS-3"), "not_allowed");
+  assert.equal(at("Coffee Shop / Cafe", "B3-2"), "run");
+  for (const permission of ["special_use", "conditional", "permitted"]) assert.equal(useScanDecision("Coffee Shop / Cafe", { permission }), "run");
+  assert.equal(useScanDecision("Shelter (Animal)", null), "run", "unknown zoning is not a no");
+  assert.equal(at("Detached House", "RS-3"), "home");
+  assert.equal(at("Single-Family Residential", "RS-3"), "home");
+  assert.equal(useScanDecision("Elderly Housing", null), "run");
+  assert.equal(useScanDecision(null, null), "none");
+});
+
+test("every lookup tied to the use asks the zoning rule first", () => {
+  const page = fs.readFileSync(new URL("../client/src/pages/RunDetail.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /const (is|has)[A-Za-z]+ = hasUsePanel\(selectedProjectType/);
+  assert.match(page, /const googlePlacesSearchTerm = scanUse &&/);
+  assert.match(page, /const isDaycare = scanUse ===/);
 });

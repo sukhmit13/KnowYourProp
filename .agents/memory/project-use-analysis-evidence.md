@@ -44,3 +44,10 @@ Gas Station Project Use Analysis must include historical EV registration trends,
 **Why:** The user confirmed that gas-station research should pair nearby charging infrastructure with EV adoption history, rather than show charging locations alone.
 
 **How to apply:** Preserve that project-use scope when revising the panel layout. Registration counts describe vehicles, not the number of households that own EVs.
+
+## Zoning decides before anything is looked up (built December 26, 2026)
+**User:** "If the zoning use is not allowed, and there are levels to this, obviously, why are we pulling competitors right away". Example: Shelter (Animal) on an RS-3 lot.
+
+- One rule, `useScanDecision` in `shared/projectUses.ts`, used by the page and the Insight Report evidence. Not allowed: no lookup. Home use: no lookup (it was searching Google for "Detached House"). By right, special use, or conditions: runs. Zoning unknown: runs, because unknown is not a no.
+- "Run It Anyway" covers a business already operating there legally and a planned rezoning. It is not offered on shared reports, or when a special district bans the use.
+- Never compare `selectedProjectType` to open a use panel; use `scanUse`.

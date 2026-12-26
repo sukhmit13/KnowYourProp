@@ -72,7 +72,7 @@ import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
 import { listingAsShown, headerListing, marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
-import { savedUse, useCategory } from "@shared/projectUses";
+import { savedUse, useCategory, useScanDecision } from "@shared/projectUses";
 import { hasCommercialSpace } from "@shared/commercialSpace";
 import { isEntityType } from "@shared/incentiveRules";
 import { getSeniorsData } from "./localDemographics";
@@ -630,7 +630,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const glon = geo?.lon != null ? parseFloat(String(geo.lon)) : NaN;
   const hasCoords = !isNaN(glat) && !isNaN(glon);
   const at = { lat: glat, lon: glon };
-  const placesTerm = run.lastProjectType ? derivePlacesSearchTerm(run.lastProjectType, run.lastFreeformDescription) : null;
+  // Same rule as the page: no paid competitor search for a home or for a use the zoning does not allow.
+  const useScan = useScanDecision(run.lastProjectType, run.lastProjectType && geo?.zoning ? zoningAnswer(run.lastProjectType, geo.zoning, geo.officialAreas?.lot) : null);
+  const placesTerm = useScan === 'run' ? derivePlacesSearchTerm(run.lastProjectType, run.lastFreeformDescription) : null;
   const placesTerms = (placesTerm || '').split(',').map((t: string) => t.trim()).filter(Boolean).slice(0, 3);
 
   // Needs only the address or coordinates.
@@ -987,7 +989,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   }
 
   // Nearby competitors via Google Places (needs a project use to derive the search)
-  if (run.lastProjectType && hasCoords) {
+  if (useScan === 'not_allowed' || useScan === 'home') {
+    extraLines.push(`\nNEARBY COMPETITORS (Google Places): Not searched. ${useScan === 'home' ? `The planned use, ${run.lastProjectType}, is a home, not a business` : `${run.lastProjectType} is not an allowed use in ${geo.zoning}`}. Do not state or imply anything about nearby competitors.`);
+  } else if (run.lastProjectType && hasCoords) {
     try {
       const terms = placesTerms;
       if (terms.length) {

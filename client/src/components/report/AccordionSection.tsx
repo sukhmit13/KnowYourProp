@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, type ReactNode, type HTMLAttributes } from "react";
 import { X } from "lucide-react";
 
-export type AccVerdict = "good" | "watch" | "context";
-const VCLASS: Record<AccVerdict, string> = { good: "g", watch: "o", context: "c" };
+export type AccVerdict = "good" | "watch" | "stop" | "context";
+const VCLASS: Record<AccVerdict, string> = { good: "g", watch: "o", stop: "r", context: "c" };
 
 export const SectionNumberContext = createContext<number | null>(null);
 

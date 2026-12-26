@@ -139,3 +139,22 @@ export function hasUsePanel(name: string | null | undefined, ...panels: UsePanel
   const use = officialUse(name);
   return !!use && panels.some((panel) => (USE_PANELS[panel] as readonly string[]).includes(use));
 }
+
+/** Homes people live in. Senior housing is left out: it is run as a business and has its own panel. */
+const HOME_USES = new Set([
+  "Detached House", "Two-Flat", "Townhouse", "Multi-Unit Residential", "Single-Room Occupancy (SRO)", "Artist Live/Work Space",
+  "Accessory Dwelling Unit (ADU)", "Additional Dwelling Unit",
+]);
+
+export type UseScan = "none" | "run" | "home" | "not_allowed";
+
+/**
+ * Whether to look up competitors for a use. The page and the Insight Report both ask here, because
+ * each search costs money. Special uses and conditions can still be approved, so they run. A null
+ * ruling means zoning is unknown, never "not allowed".
+ */
+export function useScanDecision(name: string | null | undefined, ruling: { permission: string } | null | undefined): UseScan {
+  if (!name) return "none";
+  if (ruling?.permission === "not_allowed") return "not_allowed";
+  return HOME_USES.has(officialUse(name) ?? "") ? "home" : "run";
+}

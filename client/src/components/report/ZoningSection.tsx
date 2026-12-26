@@ -64,7 +64,7 @@ export function ZoningSection(p: ZoningSectionProps) {
     conditional: { tone: "orange", value: "Check conditions", note: "The answer depends on the details" },
     not_allowed: answer?.prohibitedBy
       ? { tone: "red", value: "Not allowed", note: "Prohibited by the special district" }
-      : { tone: "red", value: "Rezoning", note: "City Council, not the Zoning Board" },
+      : { tone: "red", value: "Not allowed", note: "Needs a rezoning by City Council" },
   };
 
   return (

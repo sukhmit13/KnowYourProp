@@ -86,6 +86,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
+import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
 import { hasCommercialSpace, loopNetSaleCheck } from "@shared/commercialSpace";
@@ -103,7 +104,7 @@ import { savedReportAddress } from "@shared/addressUnit";
 import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
-import { hasUsePanel, officialUse, savedUse, useCategory } from "@shared/projectUses";
+import { hasUsePanel, officialUse, savedUse, useCategory, useScanDecision } from "@shared/projectUses";
 import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { ratioText } from "@shared/childcareDesert";
@@ -122,6 +123,7 @@ import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
 import { headerListing, listingAsShown, listingNeedsRecheck, marketStatus, needsSecondSource, isOnMarket } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
+import { ProjectUseStopped } from "@/components/report/ProjectUseStopped";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
 import { trackEvent } from "@/lib/analytics";
 import { setReportScope } from "@/lib/reportScope";
@@ -1102,6 +1104,8 @@ export default function RunDetail() {
   const [drillDownText, setDrillDownText] = useState("");
   // Gates the Google Places search — only fires after explicit Save/Skip, resets on type change
   const [placesConfirmed, setPlacesConfirmed] = useState(false);
+  // Set only by the button that runs competitors for a use this zoning does not allow. Tied to one report and one use.
+  const [scanAnywayFor, setScanAnywayFor] = useState<string | null>(null);
   const [confirmedFreeform, setConfirmedFreeform] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pinSubmission, setPinSubmission] = useState<{ runKey: string; pin: string | null } | null>(null);
@@ -1859,7 +1863,7 @@ export default function RunDetail() {
     setPlacesConfirmed(true);
     // Keep drillDownOpen so the input stays visible and editable after Save/Skip
     // Open the Nearby Competitors section immediately so the user sees it fetching
-    setAccOpen((current) => ({ ...current, analysis: true }));
+    if (scanUse) setAccOpen((current) => ({ ...current, analysis: true }));
   };
 
   // Save asking price for valuation calculator
@@ -1987,9 +1991,49 @@ export default function RunDetail() {
   const { data: zoningInfo, isLoading: isLoadingZoning } = useZoningInfo(facts?.zoning);
   const { data: compatibility } = useZoningCompatibility(selectedProjectType, facts?.zoning || null);
 
+  const isAduProjectType =
+    selectedProjectType === 'Accessory Dwelling Unit (ADU)' ||
+    selectedProjectType === 'Additional Dwelling Unit';
+  const isPlannedDevelopment = /^PD(?:\d|\b|-)/i.test(facts?.zoning?.trim() || '');
+
+  // Worked out here from the same table the server uses, so lookups below never start before the answer is known.
+  const checked = compatibility ?? (selectedProjectType && facts?.zoning ? checkZoningCompatibility(selectedProjectType, facts.zoning) : null);
+
+  // For ADU types on RS zoning, override the compatibility result using the
+  // pre-computed aduZone polygon lookup — RS is only permitted inside ADU-Allowed areas.
+  const baseCompatibility = (() => {
+    // PD permissions depend on the adopted ordinance; the generic use matrix
+    // returns "special_use" for every PD use and is not a ZBA determination.
+    if (isPlannedDevelopment) return null;
+    if (!isAduProjectType || !checked) return checked;
+    const zoning = facts?.zoning?.toUpperCase() || '';
+    if (zoning.startsWith('RS')) {
+      if (facts?.aduZone) {
+        return {
+          permission: 'permitted' as const,
+          message: `ADU is permitted in the ${facts.aduZone} ADU-Allowed RS Area.`,
+        };
+      }
+      if (facts?.aduCheck?.status === "unknown") return null;
+      return {
+        permission: 'not_allowed' as const,
+        message: `Accessory Dwelling Unit (ADU) is not permitted for RS zoning outside of a designated ADU-Allowed RS Area. A zoning change would be required.`,
+      };
+    }
+    return checked;
+  })();
+  const effectiveCompatibility = baseCompatibility && selectedProjectType
+    ? applySpecialDistricts(selectedProjectType, baseCompatibility, facts?.officialAreas?.lot) : null;
+
+  // Competitors and use panels wait for zoning: a use that is not allowed here has no market to size up.
+  const useScan = useScanDecision(selectedProjectType, effectiveCompatibility);
+  const scanAnyway = useScan === "not_allowed" && !!selectedProjectType && scanAnywayFor === `${id}|${selectedProjectType}`;
+  const scanUse = useScan === "run" || scanAnyway ? selectedProjectType : null;
+
+
   // Childcare hooks - fetch when Day Care or School project use is selected
-  const isDaycare = selectedProjectType === 'Day Care Center';
-  const isDaycareOrSchool = hasUsePanel(selectedProjectType, 'childcare');
+  const isDaycare = scanUse === 'Day Care Center';
+  const isDaycareOrSchool = hasUsePanel(scanUse, 'childcare');
   // Childcare access fetches for EVERY search (also shown under Schools → Day Care for primary-residence buyers)
   const { data: childcareData, isLoading: isLoadingChildcare, isError: isChildcareError, refetch: refetchChildcare } = useChildcareAccess(facts?.zipCode);
   const { data: communityChildcareData, isLoading: isLoadingCommunityChildcare, isError: isCommunityChildcareError, refetch: refetchCommunityChildcare } = useCommunityAreaChildcareAccess(facts?.communityArea);
@@ -1999,7 +2043,7 @@ export default function RunDetail() {
   const { data: childcareCapacityZipData, isLoading: isLoadingCapacityZip, isError: isChildcareCapacityZipError, refetch: refetchChildcareCapacityZip } = useChildcareCapacityZip(isDaycareOrSchool ? facts?.zipCode : undefined);
 
   // Grocery hooks - fetch when Grocery Store project use is selected (with lat/lon for distance)
-  const isGrocery = hasUsePanel(selectedProjectType, 'grocery');
+  const isGrocery = hasUsePanel(scanUse, 'grocery');
   const { data: groceryData, isLoading: isLoadingGrocery, isError: isGroceryError, refetch: refetchGrocery } = useGroceryAccess(isGrocery ? facts?.zipCode : undefined, facts?.lat, facts?.lon);
   const { data: communityGroceryData, isLoading: isLoadingCommunityGrocery, isError: isCommunityGroceryError, refetch: refetchCommunityGrocery } = useCommunityAreaGroceryAccess(isGrocery ? facts?.communityArea : undefined, facts?.lat, facts?.lon);
 
@@ -2137,17 +2181,17 @@ export default function RunDetail() {
 
 
   // Business location hooks - fetch when relevant project use is selected
-  const isGasStation = hasUsePanel(selectedProjectType, 'gasStation');
-  const isEvStation = hasUsePanel(selectedProjectType, 'evStation');
-  const hasAutoOwnershipPanel = hasUsePanel(selectedProjectType, 'autoRepair');
+  const isGasStation = hasUsePanel(scanUse, 'gasStation');
+  const isEvStation = hasUsePanel(scanUse, 'evStation');
+  const hasAutoOwnershipPanel = hasUsePanel(scanUse, 'autoRepair');
   const hasEvStationsPanel = isGasStation || isEvStation;
   const hasEVRegistrationPanel = hasEvStationsPanel || hasAutoOwnershipPanel;
-  const isHotel = hasUsePanel(selectedProjectType, 'hotel');
-  const isRestaurant = hasUsePanel(selectedProjectType, 'restaurant');
-  const isCoffeeShop = hasUsePanel(selectedProjectType, 'coffee');
-  const isBar = hasUsePanel(selectedProjectType, 'bar');
-  const isCannabis = hasUsePanel(selectedProjectType, 'cannabis');
-  const isSeniorCare = hasUsePanel(selectedProjectType, 'senior');
+  const isHotel = hasUsePanel(scanUse, 'hotel');
+  const isRestaurant = hasUsePanel(scanUse, 'restaurant');
+  const isCoffeeShop = hasUsePanel(scanUse, 'coffee');
+  const isBar = hasUsePanel(scanUse, 'bar');
+  const isCannabis = hasUsePanel(scanUse, 'cannabis');
+  const isSeniorCare = hasUsePanel(scanUse, 'senior');
   const hasSchoolCcap = isDaycareOrSchool && !isDaycare && !!(childcareCapacityZipData || childcareCapacityData);
   const projectUseSubsections = buildSubsectionNumbers([
     ["childcareAccess", isDaycareOrSchool && !isDaycare],
@@ -2156,7 +2200,7 @@ export default function RunDetail() {
     ["daycareEstimator", isDaycareOrSchool && !isDaycare && !!(childcareData || communityChildcareData)],
     ["siteDetails", isDaycareOrSchool && !isDaycare],
     ["ccap", hasSchoolCcap],
-    ["google", !isDaycare && !!selectedProjectType],
+    ["google", !isDaycare && !!scanUse],
     ["grocery", isGrocery],
     ["groceryLicenses", isGrocery],
     ["vehicle", hasAutoOwnershipPanel],
@@ -2668,37 +2712,6 @@ export default function RunDetail() {
 
   const wardNumber = facts?.ward ? parseInt(facts.ward, 10) : null;
 
-  const isAduProjectType =
-    selectedProjectType === 'Accessory Dwelling Unit (ADU)' ||
-    selectedProjectType === 'Additional Dwelling Unit';
-  const isPlannedDevelopment = /^PD(?:\d|\b|-)/i.test(facts?.zoning?.trim() || '');
-
-  // For ADU types on RS zoning, override the compatibility result using the
-  // pre-computed aduZone polygon lookup — RS is only permitted inside ADU-Allowed areas.
-  const baseCompatibility = (() => {
-    // PD permissions depend on the adopted ordinance; the generic use matrix
-    // returns "special_use" for every PD use and is not a ZBA determination.
-    if (isPlannedDevelopment) return null;
-    if (!isAduProjectType || !compatibility) return compatibility;
-    const zoning = facts?.zoning?.toUpperCase() || '';
-    if (zoning.startsWith('RS')) {
-      if (facts?.aduZone) {
-        return {
-          permission: 'permitted' as const,
-          message: `ADU is permitted in the ${facts.aduZone} ADU-Allowed RS Area.`,
-        };
-      }
-      if (aduUnchecked) return null;
-      return {
-        permission: 'not_allowed' as const,
-        message: `Accessory Dwelling Unit (ADU) is not permitted for RS zoning outside of a designated ADU-Allowed RS Area. A zoning change would be required.`,
-      };
-    }
-    return compatibility;
-  })();
-  const effectiveCompatibility = baseCompatibility && selectedProjectType
-    ? applySpecialDistricts(selectedProjectType, baseCompatibility, facts?.officialAreas?.lot) : null;
-
   // A rezoning cannot lift a special district's ban, so no filing history is shown for one.
   const requiresZoningChange = !!effectiveCompatibility && !effectiveCompatibility.prohibitedBy
     && !['permitted', 'conditional'].includes(effectiveCompatibility.permission);
@@ -2806,8 +2819,8 @@ export default function RunDetail() {
   // Google Places only fires once a project use is explicitly set (non-daycare projects).
   // Term derivation lives in @shared/placesSearch so the insight-report evidence
   // builder derives identical terms and hits the same Places cache keys.
-  const googlePlacesSearchTerm = selectedProjectType && !isDaycare && placesConfirmed
-    ? derivePlacesSearchTerm(selectedProjectType, confirmedFreeform)
+  const googlePlacesSearchTerm = scanUse && !isDaycare && placesConfirmed
+    ? derivePlacesSearchTerm(scanUse, confirmedFreeform)
     : null;
   const { data: googlePlacesData, isLoading: isLoadingGooglePlaces, isError: isGooglePlacesError, refetch: refetchGooglePlaces } = useGooglePlaces(
     geocode.data?.lat,
@@ -3765,7 +3778,7 @@ export default function RunDetail() {
     listing: { title: "Active Listing", summary: "Live listing status for this address — price, status and terms.", info: ["AI listing lookup", "Price, status & broker", "Rent roll / unit mix when published"] },
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records since 2002", "Every address of the property", "Current, expired, cancelled and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
-    analysis: { title: "Project Use Analysis", summary: "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
+    analysis: { title: "Project Use Analysis", summary: useScan === "not_allowed" && !scanAnyway ? `${selectedProjectType} is not allowed in ${facts?.zoning}, so nearby competitors were not looked up.` : useScan === "home" ? "Your use is a home, so there are no competing businesses to look up." : "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, what surrounds the parcel, and vacant buildings.", info: ["Closest places", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
@@ -4111,10 +4124,10 @@ export default function RunDetail() {
     permits: { loading: isLoadingPermitsViolations, hasData: !!combinedPermitViolations, emptyLabel: "Status not verified" },
     analysis: {
       loading: isDaycare ? isLoadingGooglePlacesDaycare : isLoadingGooglePlaces,
-      hasData: !selectedProjectType || headerAnalysisReady,
-      label: !selectedProjectType ? "Select a use" : headerAnalysisReady ? `${headerAnalysisData.places.length}${headerAnalysisData.capped ? '+' : ''} nearby competitors` : undefined,
-      checked: !selectedProjectType || placesConfirmed, emptyLabel: "Analysis unavailable",
-      applicable: !selectedProjectType || projectAnalysisApplicable,
+      hasData: !scanUse || headerAnalysisReady,
+      label: !selectedProjectType ? "Select a use" : useScan === "not_allowed" && !scanAnyway ? "Not Allowed Here" : headerAnalysisReady ? `${headerAnalysisData.places.length}${headerAnalysisData.capped ? '+' : ''} nearby competitors` : undefined,
+      checked: !scanUse || placesConfirmed, emptyLabel: "Analysis unavailable",
+      applicable: !selectedProjectType || useScan === "not_allowed" || projectAnalysisApplicable,
     },
     newBusinessLicenses: { loading: isLoadingNewBusinesses, error: isErrorNewBusinesses, checked: headerHasCoordinates,
       hasData: !!newBusinessesData, label: newBusinessesData ? `${newBusinessesData.businesses.filter((b) => b.kind === "newLocation").length} new locations` : undefined, emptyLabel: "Status not verified" },
@@ -4170,7 +4183,7 @@ export default function RunDetail() {
     const verdict: "good" | "watch" | "context" =
       scan?.verdict?.tone === "good" ? "good" : scan?.verdict?.tone === "attention" ? "watch" : "context";
     const checking = checkingHeaders[rowId] === true;
-    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : effectiveCompatibility?.prohibitedBy ? 'NOT ALLOWED' : zoningPermission ? 'REZONING' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
+    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'NOT ALLOWED' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "zoningHistory" ? zoningHistoryBadge : rowId === "historic" ? historicStatusBadge : scan?.verdict?.label;
     const fallbackBadge = fallbackSummaryBadge(headerFallbackStates[rowId]);
     const pos = accOrder.indexOf(rowId);
     return {
@@ -4179,10 +4192,10 @@ export default function RunDetail() {
       order: (pos < 0 ? accOrder.length : pos) + 1,
       eyebrow: title,
       takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? zoningTakeaway : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "zoningHistory" ? zoningHistoryTakeaway : rowId === "historic" ? historicStatusTakeaway : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
-      verdict: checking || rowId === "businessLicenses" ? "context" as const : verdict,
+      verdict: checking || rowId === "businessLicenses" ? "context" as const : (rowId === "zoning" && zoningPermission === "not_allowed") || (rowId === "analysis" && useScan === "not_allowed" && !scanAnyway) ? "stop" as const : verdict,
       badge: rowId === "ownership" ? (currentBadge || undefined) : (currentBadge || fallbackBadge.label),
-      badgeTone: !currentBadge ? fallbackBadge.tone : checking ? "indigo" as const : rowId === "zoning"
-        ? zoningPermission === 'permitted' ? "g" as const : zoningPermission ? "o" as const : "indigo" as const
+      badgeTone: rowId === "analysis" && useScan === "not_allowed" && !scanAnyway ? "r" as const : !currentBadge ? fallbackBadge.tone : checking ? "indigo" as const : rowId === "zoning"
+        ? zoningPermission === 'permitted' ? "g" as const : zoningPermission === 'not_allowed' ? "r" as const : zoningPermission ? "o" as const : "indigo" as const
         : rowId === "listing"
         ? listingSnapshot?.status === "not_found"
           ? "indigo" as const
@@ -4796,7 +4809,13 @@ export default function RunDetail() {
                               )}
                             </div>
                           </div>
-                          <div>
+                          {useScan === "not_allowed" && (
+                            <div className="kyp-verdict no" role="status" data-testid="text-use-not-allowed">
+                              <span className="vk">Not allowed</span>
+                              <p className="vp"><b>{selectedProjectType}</b> is not allowed {effectiveCompatibility?.prohibitedBy ? `on this lot by the ${effectiveCompatibility.prohibitedBy}` : `in ${facts?.zoning}. It would need a rezoning passed by City Council`}. Competitors will not be looked up.</p>
+                            </div>
+                          )}
+                          {useScan !== "not_allowed" && useScan !== "home" && <div>
                             <div className="cyp-fldl">Get specific — your concept</div>
                             <input
                               type="text"
@@ -4819,7 +4838,7 @@ export default function RunDetail() {
                                   : <>Scanning nearby for <b>"{selectedProjectType}"</b>. Add a concept above and click Update to narrow the scan.</>}
                               </div>
                             )}
-                          </div>
+                          </div>}
                           <div className="flex justify-end">
                             <button
                               type="button"
@@ -4828,7 +4847,7 @@ export default function RunDetail() {
                               disabled={isProjectTypeLocked || !selectedProjectType || updateProjectType.isPending}
                               data-testid="button-drill-down-submit"
                             >
-                              {placesConfirmed ? "Update" : drillDownText.trim() ? "Save" : "Skip"}
+                              {useScan === "not_allowed" || useScan === "home" ? "Done" : placesConfirmed ? "Update" : drillDownText.trim() ? "Save" : "Skip"}
                             </button>
                           </div>
                         </>
@@ -5804,7 +5823,7 @@ export default function RunDetail() {
           )}
 
           {/* Google Maps leads for every non-daycare use: it drops closed stores sooner than city licenses do. */}
-          {!isDaycare && selectedProjectType && (
+          {!isDaycare && scanUse && (
             <div id="section-google-places-inline">
               <KypSubhead subsection={projectUseSubsections.google}>
                 <span className="lbl">Nearby {selectedProjectType} · Google Maps</span>
@@ -6040,11 +6059,9 @@ export default function RunDetail() {
             </OpenStatusContext.Provider>
           </motion.div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {selectedProjectType
-                ? "Project-specific analysis is not available for this selected use."
-                : "Select a use to see project-specific analysis."}
-            </p>
+            <ProjectUseStopped use={selectedProjectType} decision={useScan} zoning={facts?.zoning} prohibitedBy={effectiveCompatibility?.prohibitedBy}
+              onChangeUse={isProjectTypeLocked || isStandaloneReport ? undefined : () => setCypModalOpen(true)}
+              onRunAnyway={isStandaloneReport ? undefined : () => { setScanAnywayFor(`${id}|${selectedProjectType}`); setPlacesConfirmed(true); }} />
           )}
           </AccordionSection>
 
@@ -10079,7 +10096,7 @@ export default function RunDetail() {
             key={run?.id ?? "new-run"}
             runId={id}
             onChatController={(controller) => { calculatorChatRef.current = controller; }}
-            isDaycare={isDaycare}
+            isDaycare={selectedProjectType === 'Day Care Center'}
             buildingSqFt={run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0}
             buildingAreaSource={run?.manualBuildingSqFt != null ? "Manual site entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor building record" : pinLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : "No site-area record"}
             onUpdateProperty={({ id: propertyId, data }) => updateManualProperty.mutateAsync({ id: propertyId, data: data as any })}

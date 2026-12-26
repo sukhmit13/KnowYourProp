@@ -166,7 +166,7 @@ test("gas stations enable EV history fetching, numbering, and rendering independ
   assert.match(source, /useEVRegistrations\(facts\?\.zipCode, hasEVRegistrationPanel\)/);
   assert.match(source, /\["evRegistrations", hasEVRegistrationPanel\]/);
   assert.match(source, /\{hasEVRegistrationPanel && \(\s*<div id="print-section-ev-registrations">/);
-  assert.match(source, /const hasAutoOwnershipPanel = hasUsePanel\(selectedProjectType, 'autoRepair'\);/);
+  assert.match(source, /const hasAutoOwnershipPanel = hasUsePanel\(scanUse, 'autoRepair'\);/);
 });
 
 test("ZIP observations are not discarded when the county series is missing", () => {
