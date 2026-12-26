@@ -1,0 +1,23 @@
+---
+name: Nearby activity merge
+description: Owner's direction and proposed plan for combining News, Corridor Intelligence and Nearby Development; proposal not approved, nothing built.
+---
+
+**User (December 2026):** likes the data in News, Corridor Intelligence and Nearby Development & Construction, but sees "a lot of potential overlap". Wants it streamlined to "the most pertinent info for each project or for each address between all the datasets". The idea is "to understand what's happening on major corridors nearby", and the other nearby construction is the single-family and multifamily work in the neighborhood that is not on a major corridor. For news, wants articles read and summarized with a takeaway; "at the very least, we could use that for the insight report".
+
+## Proposed, not approved
+- Two sections instead of three. **Nearby Projects:** one row per address, joining permits, Plan Commission, zoning board cases and articles about it; grouped "On main streets" and "On side streets". **In the News:** this property first, then the neighborhood; a story about a listed project sits on that project's row.
+- Business openings stay in New License Issuances Nearby, with only a count and link here.
+- News: read the article, keep a short summary with its link, once per article and shared. Paywalled or refusing sites stay headline and link; never work around a block, never store or show the article text.
+
+## Found in the code (December 26, 2026; not fixed)
+- News takeaways use headlines and RSS snippets only. No article body is read.
+- A failed news search shows "No news coverage names this property."
+- Momentum is 20 + 15 per article, capped at 100, but is labeled "vs. Chicago community areas". It compares nothing: remove it.
+- If AI extraction fails, every neighborhood story counts as culture and the page says there is no development coverage.
+- `categorizePermit`: "6-UNIT RESIDENTIAL BUILDING" reads as single-family; "THREE UNIT", "2-FLAT" and "APARTMENTS" read as commercial.
+- Permits are listed one per permit, not per project, and "permitted units" adds every permit, so a project can count twice.
+- Only new construction is read. Major renovations and demolitions never appear.
+- The same new-construction permits show in Corridor and Development. Zoning board cases use 1 mile in one and the whole ward in the other. Corridor's licenses repeat New License Issuances.
+- Main streets are a hand-typed list of 43 with boxes; a name match ignores the box (9500 S Western). Look for a City street-class dataset.
+- Corridor articles are capped at 12 across all corridors before duplicates are removed.
