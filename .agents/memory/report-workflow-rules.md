@@ -62,3 +62,15 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - **User:** likes the priority order of the mismatch list, "especially the vacant land one". If the address is a vacant lot, ask up front what they would build: "owner, single-family, like a 5,000-square-foot home".
 - **User:** no skipping who they are: "They have to tell us what they are": owner, investor, developer, renter for commercial, renter for residential. Today all five questions can be skipped.
 - Proposed, not approved: look the parcel up while they answer; one required question, with "Just looking" as an honest answer; a second question that depends on the property (vacant: what would you build and how big; home: planning to build or add on; commercial: what use), which can be "Not sure"; then the section picker. Ask people to confirm that a lot is vacant, since the county record can lag. Drop the professionals and "anything to add" steps. Never ask someone opening a shared report.
+
+## Finish the data first, then cut (user's direction, December 26, 2026)
+
+- Finish the data work in every section before deciding which sections to keep or remove. Section orders and hiding wait for that decision.
+- Goal: a short, true story for every property, built only from the data, with as much done automatically for the reader as possible.
+- Funnel mockup trims, so the reader sees fewer choices: five roles (home owner or buyer; investor or developer; business owner; renting a home; just looking or helping a client), at most four answers on the second question, and the recommended sections as a plain list with one "Looks good" button and a "Change sections" link.
+- Draft section orders by property type only (not approved, not switched on):
+  - House or condo: ownership propertyTax countyRecord permits listing zoning schools crime transit proximity market professionals potential rentalMarket people incentives valuation development news corridor newBusinessLicenses businessLicenses analysis
+  - Two or three flats: the house order with rentalMarket at 5
+  - Apartment building: ownership propertyTax countyRecord zoning permits rentalMarket valuation listing people market potential incentives transit crime professionals development proximity schools corridor newBusinessLicenses news businessLicenses analysis
+  - Commercial: ownership propertyTax zoning countyRecord permits businessLicenses rentalMarket valuation people analysis incentives listing potential newBusinessLicenses corridor transit development professionals market crime proximity news schools
+  - Vacant land: zoning potential ownership propertyTax countyRecord permits development incentives people listing valuation market rentalMarket transit crime schools proximity newBusinessLicenses corridor professionals news analysis businessLicenses
