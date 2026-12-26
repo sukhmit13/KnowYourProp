@@ -22,6 +22,36 @@ export function middleOf(values: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+const listedOn = (item: any) => item.listedDate || item.removedDate || null;
+
+/** Each unit's newest listing, in unit order. A unit RentCast has never seen listed is simply not here. */
+export function lastByUnit(items: any[]): any[] {
+  const newest = new Map<string, any>();
+  for (const item of items) {
+    const unit = item.unit ?? "", held = newest.get(unit);
+    if (!held || (Date.parse(listedOn(item)) || 0) > (Date.parse(listedOn(held)) || 0)) newest.set(unit, item);
+  }
+  // A listing with no unit number goes last: it cannot be tied to any one unit.
+  return Array.from(newest.values()).sort((a, b) => Number(!a.unit) - Number(!b.unit) || String(a.unit).localeCompare(String(b.unit), "en-US", { numeric: true }));
+}
+
+function ListingTable({ items, unitRequested, testId }: { items: any[]; unitRequested?: string | null; testId: string }) {
+  return <div className="kyp-tscroll"><table className="kyp-dtab" data-testid={testId}>
+    <thead><tr><th>Unit</th><th>Layout</th><th>Asking rent</th><th>Status</th><th>Listed</th><th>Removed</th></tr></thead>
+    <tbody>{items.map((item, i) => {
+      const active = String(item.status ?? "").toLowerCase() === "active";
+      return <tr key={`${item.unit}-${item.listedDate}-${item.price}-${i}`}>
+        <td>{item.unit ? `Unit ${item.unit}` : "Unit not given"}{unitRequested && item.unit && <span className="why">{item.matchScope === "unit" ? "This unit" : "Same building"}</span>}</td>
+        <td>{[item.bedrooms != null ? (item.bedrooms === 0 ? "Studio" : `${item.bedrooms} bd`) : null, item.bathrooms != null ? `${item.bathrooms} ba` : null, item.squareFootage ? `${item.squareFootage.toLocaleString("en-US")} sf` : null].filter(Boolean).join(" · ") || "—"}</td>
+        <td className="hero">{money(item.price)}/mo</td>
+        <td>{active ? "Active" : "Off market"}</td>
+        <td>{date(item.listedDate)}</td>
+        <td>{date(item.removedDate)}{item.daysOnMarket != null && <span className="why">{count(item.daysOnMarket, "day")} listed</span>}</td>
+      </tr>;
+    })}</tbody>
+  </table></div>;
+}
+
 /** `null` means RentCast answered and has none; `undefined` means it has not answered. */
 export function rentGap(zip: any, nearby: any): string | null {
   if (zip === undefined && nearby === undefined) return "RentCast did not answer, so asking rents could not be checked.";
@@ -71,6 +101,11 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
   const two = rows.find((row) => row.bedrooms === 2);
   const items: any[] = history?.items ?? [];
   const latest = items[0];
+  const units = lastByUnit(items), earlier = items.filter((item) => !units.includes(item));
+  const numbered = units.filter((item) => item.unit), rents = numbered.map((item) => Number(item.price));
+  // Someone who typed a unit wants that unit; a whole building shows every unit's last rent.
+  const severalUnits = numbered.length > 1 && latest?.matchScope !== "unit";
+  const [low, high] = [Math.min(...rents), Math.max(...rents)];
   const short = shortTermAnswer(rules);
   const homes = airbnb?.entireHome;
   const roomRows = [
@@ -99,8 +134,13 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
           <div><div className="bl">HUD 2-bedroom rent</div><div className="bd">{fmr ? `ZIP ${fmr.zipCode} · FY${fmr.fiscalYear}` : fmrLoading ? "Loading" : "Not available"}</div></div>
         </div>
         {latest && <div className="kyp-block slate" data-testid="latest-location-rental-card">
-          <div className="bv">{money(latest.price)}<u>/mo</u></div>
-          <div><div className="bl">Latest listing here</div><div className="bd">{[latest.unit ? `Unit ${latest.unit}` : null, latest.bedrooms != null ? beds(latest.bedrooms) : null, latest.listedDate || latest.removedDate ? date(latest.listedDate || latest.removedDate, { month: "short", year: "numeric" }) : null].filter(Boolean).join(" · ") || "At this address"}</div></div>
+          {severalUnits ? <>
+            <div className="bv">{money(low)}{high > low && ` to ${money(high)}`}<u>/mo</u></div>
+            <div><div className="bl">Last listed rents here</div><div className="bd">{numbered.length} units, each unit's newest listing</div></div>
+          </> : <>
+            <div className="bv">{money(latest.price)}<u>/mo</u></div>
+            <div><div className="bl">Last listed rent here</div><div className="bd">{[latest.unit ? `Unit ${latest.unit}` : null, latest.bedrooms != null ? beds(latest.bedrooms) : null, listedOn(latest) ? date(listedOn(latest), { month: "short", year: "numeric" }) : null].filter(Boolean).join(" · ") || "At this address"}</div></div>
+          </>}
         </div>}
         <div className={`kyp-block ${short.tone}`} data-testid="short-term-answer">
           <div className="bv">{rulesLoading ? "…" : short.big}</div>
@@ -110,25 +150,16 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
 
       <div id="print-section-rentcast-market">
         <section id="section-rentcast" data-testid="rental-history">
-          <KypSubhead subsection={sub.history}><span className="lbl">Rental history here</span><span className="ct">{items.length ? count(items.length, "recorded listing") : "listings at this address"}</span><span className="rule" /></KypSubhead>
+          <KypSubhead subsection={sub.history}><span className="lbl">Rental history here</span><span className="ct">{items.length ? "last listed rent for each unit found" : "listings at this address"}</span><span className="rule" /></KypSubhead>
           <div>
             {historyLoading ? <div className="kyp-status-empty unknown">Checking past rental listings here.</div>
               : !history ? <div className="kyp-status-empty unknown">Rental history could not be checked.</div>
               : !items.length ? <div className="kyp-status-empty" data-testid="property-rent-history-empty">No rental listings found at this address.</div>
-              : <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="property-rent-history-table">
-                <thead><tr><th>Unit</th><th>Layout</th><th>Asking rent</th><th>Status</th><th>Listed</th><th>Removed</th></tr></thead>
-                <tbody>{items.map((item, i) => {
-                  const active = String(item.status ?? "").toLowerCase() === "active";
-                  return <tr key={`${item.unit}-${item.listedDate}-${item.price}-${i}`}>
-                    <td>{item.unit ? `Unit ${item.unit}` : "Building"}{history.unitRequested && item.unit && <span className="why">{item.matchScope === "unit" ? "This unit" : "Same building"}</span>}</td>
-                    <td>{[item.bedrooms != null ? (item.bedrooms === 0 ? "Studio" : `${item.bedrooms} bd`) : null, item.bathrooms != null ? `${item.bathrooms} ba` : null, item.squareFootage ? `${item.squareFootage.toLocaleString("en-US")} sf` : null].filter(Boolean).join(" · ") || "—"}</td>
-                    <td className="hero">{money(item.price)}/mo</td>
-                    <td>{active ? "Active" : "Off market"}</td>
-                    <td>{date(item.listedDate)}</td>
-                    <td>{date(item.removedDate)}{item.daysOnMarket != null && <span className="why">{count(item.daysOnMarket, "day")} listed</span>}</td>
-                  </tr>;
-                })}</tbody>
-              </table></div>}
+              : <>
+                <ListingTable items={units} unitRequested={history.unitRequested} testId="property-rent-history-table" />
+                {earlier.length > 0 && <details className="kyp-disclose"><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
+                  <ListingTable items={earlier} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
+              </>}
           </div>
         </section>
 

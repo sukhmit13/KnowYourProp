@@ -3,7 +3,7 @@ import test from "node:test";
 import { load } from "cheerio";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-import { hudRent, middleOf, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
+import { hudRent, lastByUnit, middleOf, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
 import { aduAnswer, DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 
@@ -90,4 +90,18 @@ test("lot conditions compare known sizes only, and an empty lot has no homes to 
   assert.deepEqual(lotConditions(unknown, 2, true).map((r) => r.answer), ["Not on record", "Not on record", "Not on record"]);
   const vacant = developmentPotential({ subject: { landSf: 612, propertyClass: "100" }, maxFar: 1.2, lotAreaPerHome: 1000 });
   assert.deepEqual(lotConditions(vacant, 2, true).map((r) => r.answer), ["Yes", "No building"]);
+});
+
+test("each unit shows its last listed rent, and older listings stay one click away", () => {
+  const row = (unit: string | null, price: number, listedDate: string | null, matchScope = "building") => ({ unit, price, listedDate, matchScope, status: "Inactive" });
+  const items = [row("1", 2975, "2024-09-06"), row("10", 1900, "2023-01-01"), row("2", 2400, "2022-05-01"), row("1", 2750, "2022-05-01"), row(null, 2000, null)];
+  assert.deepEqual(lastByUnit(items).map((i) => [i.unit, i.price]), [["1", 2975], ["2", 2400], ["10", 1900], [null, 2000]]);
+  const $ = page({ history: { items } });
+  assert.match($("[data-testid=latest-location-rental-card]").text(), /\$1,900 to \$2,975\/moLast listed rents here3 units/);
+  assert.equal($("[data-testid=property-rent-history-table] tbody tr").length, 4);
+  assert.match($("[data-testid=property-rent-history-table]").text(), /Unit not given/);
+  assert.match($("details").text(), /Earlier listings \(1\).*\$2,750/);
+  const one = page({ history: { unitRequested: "1", items: [row("1", 2975, "2024-09-06", "unit"), row("2", 2400, "2025-05-01")] } });
+  assert.match(one("[data-testid=latest-location-rental-card]").text(), /\$2,975\/moLast listed rent hereUnit 1 · Sep 2024/);
+  assert.equal(one("details").length, 0);
 });
