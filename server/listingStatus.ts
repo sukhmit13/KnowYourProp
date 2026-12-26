@@ -113,6 +113,7 @@ export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatus
     sourceName: check.sourceName ?? previous.sourceName,
     sourceUrl: check.sourceUrl ?? previous.sourceUrl,
     listPrice: check.listPrice ?? previous.listPrice,
+    priceSeenAt: check.listPrice != null ? check.checkedAt : previous.listPrice != null ? previous.priceSeenAt ?? previous.checkedAt : undefined,
     soldDate: check.soldDate,
     soldPrice: check.soldPrice,
     daysOnMarket: check.status === "active" && previous.status === "active" ? daysListed(previous, check.checkedAt) : previous.daysOnMarket,

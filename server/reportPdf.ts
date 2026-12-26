@@ -58,7 +58,7 @@ import { buildListingChecks } from '@shared/listingChecks';
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
 import { incentiveContext, localApi } from './reportInputs';
-import { listingAsShown, marketStatus, isOnMarket } from '../shared/marketStatus';
+import { listingAsShown, headerListing, marketStatus, isOnMarket } from '../shared/marketStatus';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
 const __pdfDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -589,7 +589,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Listing Status</h2>
     <div class="grid3">
-      ${fact('Status', market?.label ?? '—', [market?.detail, L.checkedAt ? `Checked ${new Date(L.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ') || undefined)}
+      ${fact('Status', market?.label ?? '—', [market?.detail, headerListing(L, d.pinDetail?.saleHistory).why, L.checkedAt ? `Checked ${new Date(L.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ') || undefined)}
       ${fact(onMarket ? 'List price' : 'Last asking price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', onMarket && L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : undefined)}
       ${fact('Source', L.sourceName ?? '—', L.listedDate ? `Listed ${L.listedDate}` : undefined)}
       ${L.soldPrice != null && (L.status === 'off_market' || L.status === 'pending') ? fact('Sold price', fmtMoney(L.soldPrice), L.soldDate ?? undefined) : ''}

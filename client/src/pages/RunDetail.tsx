@@ -110,7 +110,7 @@ import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
 import { restaurantKey } from "@shared/restaurantName";
 import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
-import { listingAsShown, listingNeedsRecheck, marketStatus, isOnMarket } from "@shared/marketStatus";
+import { headerListing, listingAsShown, listingNeedsRecheck, marketStatus, needsSecondSource, isOnMarket } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
@@ -1494,7 +1494,7 @@ export default function RunDetail() {
     runId: run?.id,
     enabled: isReportUnlocked && !isAuthLoading && !!authUser && !isStandaloneReport,
     fetched: listingSnapshotFetched,
-    hasSnapshot: !!savedListing && !listingNeedsRecheck(savedListing),
+    hasSnapshot: !!savedListing && !listingNeedsRecheck(savedListing) && !needsSecondSource(savedListing),
     loadError: isListingSnapshotError,
     pending: generateListingSnapshot.isPending,
     lookupError: generateListingSnapshot.isError,
@@ -3975,6 +3975,7 @@ export default function RunDetail() {
   ]);
   const listingChecking = generateListingSnapshot.isPending || (!listingSnapshotFetched && !isListingSnapshotError);
   const market = marketStatus(listingSnapshot, pinLookupData?.saleHistory);
+  const topListing = headerListing(listingSnapshot, pinLookupData?.saleHistory);
   const listingNeverChecked = !listingSnapshot && !isListingSnapshotError && !generateListingSnapshot.isError && !listingChecking;
   const listingStillChecking = listingChecking || listingNeverChecked;
   const listingCheckedDate = listingSnapshot?.checkedAt && !Number.isNaN(new Date(listingSnapshot.checkedAt).getTime())
@@ -4542,13 +4543,12 @@ export default function RunDetail() {
                       <ChevronDown className={cn("w-4 h-4 transition-transform duration-300", !mobileFactsCollapsed && "rotate-180")} />
                     </button>
                   </h1>
-                  {market && listingSnapshot && (
+                  {topListing.shown && (
                     <div className="kyp-market" data-testid="text-market-status">
-                      <span className={`kyp-pill ${market.state === 'sold' || market.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market.label}</span>
+                      <span className={`kyp-pill ${market?.state === 'sold' ? 'ctx' : 'ind'}`}>{topListing.shown.label}</span>
                       <span>
-                        {market.detail && <>{market.detail} · </>}
-                        {market.sourceUrl && <><a href={market.sourceUrl} target="_blank" rel="noopener noreferrer">{market.sourceName || 'Listing source'}</a> · </>}
-                        {listingChecking ? 'checking again now' : `checked ${listingCheckedDate}`}
+                        {[topListing.shown.price && `asking ${topListing.shown.price}`, topListing.shown.checkedAt && `checked ${listingCheckedDate}`].filter(Boolean).join(' · ')}
+                        {listingSnapshot?.sourceUrl && <> · <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer">{listingSnapshot.sourceName || 'Listing source'}</a></>}
                       </span>
                     </div>
                   )}
@@ -5322,13 +5322,14 @@ export default function RunDetail() {
                       return (
                         <div>
                           <div className="kyp-lstat" data-testid="text-listing-currency">
-                            <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market?.label}</span>
+                            <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{topListing.why && listingOnMarket ? `Reported ${market?.label.toLowerCase()}` : market?.label}</span>
                             {market?.detail && <span>{market.detail}</span>}
                             <span>{listingSnapshot.status !== 'not_found' && <><b>Seller-side listing claims</b> · </>}{listingSnapshot.listedDate ? `listed ${listingSnapshot.listedDate} · ` : ''}status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
                             <button type="button" className="rc no-print" disabled={listingChecking} onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">{listingChecking ? "Checking…" : "Re-check now"}</button>
                           </div>
 
+                           {topListing.why && <div className="kyp-note" data-testid="listing-unproven"><b>Not fully confirmed.</b> {topListing.why} The top of the report leaves the status out until it is confirmed.</div>}
                            {listingSnapshot.status === 'not_found' ? (
                              <>
                                {listingSnapshot.unverifiedUrl && <div className="kyp-note" data-testid="listing-unverified">The search found <a href={listingSnapshot.unverifiedUrl} target="_blank" rel="noopener noreferrer">a listing page</a>, but it does not show this address, so nothing on it is repeated here.</div>}

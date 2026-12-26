@@ -1,6 +1,6 @@
 import type { ReportRecord } from "./reportRecord";
 import { listingForAddress } from "./listingLookup";
-import { marketStatus } from "../shared/marketStatus";
+import { headerListing, marketStatus } from "../shared/marketStatus";
 import { localApi } from "./reportInputs";
 import { getZoningHistory } from "./zoningHistory";
 import { getRentcastMarket, getRentcastRadius } from "./rentcast";
@@ -141,6 +141,7 @@ export async function insightReportSources(input: {
     "\nSAVED QUESTIONNAIRE AND REFERRAL REQUESTS:\n" + JSON.stringify(questionnaireEvidence(run)),
     "\nSUBJECT LISTING SNAPSHOT (listing claims, not county facts):\n" + JSON.stringify({
       marketStatus: marketStatus(snapshot, parcel?.saleHistory),
+      notFullyConfirmed: headerListing(snapshot, parcel?.saleHistory).why,
       snapshot: snapshot ?? null, refreshError: input.listingError ?? null,
       currentAskingPrice: !input.listingError && listingIsRecent && ["active", "pending"].includes(snapshot?.status) ? snapshot.listPrice : null,
       dateRule: listingIsRecent ? null : "This listing check is over a day old. State its checkedAt date with any price or status; do not call it current.",

@@ -4,6 +4,7 @@
 // must label it as such. Fails loudly (throws) rather than guessing.
 
 import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
+import type { SecondSource } from "../shared/marketStatus";
 import { citedPage } from "./listingAddress";
 import { readRentRoll, type ListedRent } from "../shared/listedRents";
 
@@ -58,6 +59,10 @@ export interface ListingSnapshot {
   /** Annual EBITDA stated in the listing. */
   ebitda: number | null;
   checkedAt: string;
+  /** When the asking price was last seen, if a later check found the listing but not its price. */
+  priceSeenAt?: string;
+  /** What a second source said, asked whenever the search finds the property on the market. */
+  secondSource?: SecondSource;
   /** Set once a status-only check has run: when everything except status and price was read. */
   detailsCheckedAt?: string;
   /** An earlier check saw this property for sale, so a later sale is its own. */

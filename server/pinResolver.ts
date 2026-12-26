@@ -179,6 +179,7 @@ export function saleRecordFromCounty(record: any): SaleRecord {
   };
 }
 
+/** An empty list means the county answered and has no sale; null means it did not answer. */
 export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
@@ -195,7 +196,8 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
     
     const data = await response.json();
     
-    if (!Array.isArray(data) || data.length === 0) {
+    if (!Array.isArray(data)) return null;
+    if (data.length === 0) {
       console.log('[SALE HISTORY API] No sales found in primary dataset for PIN:', cleanPin);
       
       // Try archived sales dataset as fallback
@@ -214,6 +216,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
               return archivedSales;
             }
           }
+          if (Array.isArray(archivedData)) return [];
         }
       } catch (archivedErr) {
         console.log('[SALE HISTORY API] Archived dataset lookup failed (may not exist):', archivedErr);
@@ -235,7 +238,7 @@ export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null
       return true;
     });
     
-    return sales.length > 0 ? sales : null;
+    return sales;
     
   } catch (err) {
     console.error('Error fetching sale history:', err);

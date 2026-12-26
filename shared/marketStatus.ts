@@ -84,13 +84,14 @@ export function marketStatus(listing: any, countySales?: CountySales, now = Date
   if (!listing?.status) return null;
   const snapshot: any = listingAsShown(listing, countySales);
   const text = String(snapshot.statusLabel ?? "");
-  const asking = money(snapshot.listPrice);
   const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
+  // A price the latest check did not see keeps the day it was last seen.
+  const asking = money(snapshot.listPrice) && `${money(snapshot.listPrice)}${snapshot.priceSeenAt && snapshot.priceSeenAt !== snapshot.checkedAt ? ` when last seen on ${shortDay(snapshot.priceSeenAt)}` : ""}`;
   const unconfirmed = snapshot.unconfirmedAt && `not found again on ${shortDay(snapshot.unconfirmedAt)}`;
   const base = { sourceName: snapshot.sourceName ?? null, sourceUrl: snapshot.sourceUrl ?? null, checkedAt: snapshot.checkedAt ?? null };
 
   if (snapshot.status === "active") {
-    const lease = /\b(lease|rent)/i.test(text) && !/\bsale\b/i.test(text);
+    const lease = isLease(text);
     return { ...base, state: lease ? "for_lease" : "for_sale", label: lease ? "For lease" : "For sale", detail: join(asking && `asking ${asking}`, unconfirmed) };
   }
   if (snapshot.status === "pending") {
@@ -111,6 +112,67 @@ export function marketStatus(listing: any, countySales?: CountySales, now = Date
   return { ...base, state: "not_listed", label: snapshot.unverifiedUrl ? "Listing not confirmed" : "No current listing found", detail: null };
 }
 
+/** What a second, independent source says about a listing the web search found. */
+export interface SecondSource {
+  name: "RentCast";
+  kind: "sale" | "lease";
+  /** "none": it has no listing for this address. "unavailable": it did not answer. */
+  state: "active" | "inactive" | "none" | "unavailable";
+  price: number | null;
+  listedDate: string | null;
+  /** The last day it saw the listing on the market. It looks at every listing daily. */
+  lastSeenAt: string | null;
+  checkedAt: string;
+}
+export const isLease = (label: unknown) => /\b(lease|rent)/i.test(String(label ?? "")) && !/\bsale\b/i.test(String(label ?? ""));
+
+/** Older than this, a listing status is not repeated at the top of a report. */
+const HEADER_FRESH_MS = DAY;
+/** RentCast reads each listing daily; two days allows for the hour of its run. */
+const SEEN_DAYS = 2;
+/** With no listing date to compare, a deed this recent could be the listing's own closing. */
+const RECENT_DEED_DAYS = 90;
+
+export interface HeaderListing { label: string; price: string | null; checkedAt: string | null }
+
+/**
+ * The top of a report states a listing status only when it is proven; otherwise it says nothing and `why` tells the
+ * Active Listing section what was missing. For sale or for lease: checked within a day, two sources agree, and no deed
+ * was recorded since it was listed. Sold: the county has the deed. The price: both sources give the same one.
+ */
+export function headerListing(listing: any, countySales?: CountySales, now = Date.now()): { shown: HeaderListing | null; why: string | null } {
+  const status = marketStatus(listing, countySales, now);
+  const no = (why: string | null) => ({ shown: null, why });
+  if (!status || status.state === "not_listed") return no(null);
+  if (status.state === "sold") {
+    const sold = dateRange(listing.soldDate) ?? dateRange(listing.statusLabel);
+    if (!sold || !inCounty(sold, countySales)) return no("County records do not show this sale.");
+    return now - sold.to > RECENT_SALE_DAYS * DAY ? no(null) : { shown: { label: status.label, price: null, checkedAt: null }, why: null };
+  }
+  const age = now - (Date.parse(listing.checkedAt ?? "") || 0);
+  if (listing.unconfirmedAt) return no("The latest search did not find this listing again.");
+  if (age > HEADER_FRESH_MS) return no("This was last checked more than a day ago.");
+  if (status.state === "under_contract") return no("Only one source reports contracts.");
+
+  const second: SecondSource | undefined = listing.secondSource;
+  const kind = status.state === "for_lease" ? "lease" : "sale";
+  if (!second || second.kind !== kind || second.state === "unavailable" || now - Date.parse(second.checkedAt) > HEADER_FRESH_MS)
+    return no("A second source could not be checked.");
+  const seen = Date.parse(second.lastSeenAt ?? "");
+  if (second.state !== "active" || !(now - seen <= SEEN_DAYS * DAY))
+    return no(second.state === "none" ? "A second source has no listing for this address."
+      : "A second source no longer shows it on the market.");
+  if (kind === "sale") {
+    if (!countySales) return no("County sale records could not be checked.");
+    const listed = [listing.listedDate, second.listedDate].map((d) => dateRange(d)?.from ?? NaN).filter((d) => !Number.isNaN(d));
+    const since = listed.length ? Math.min(...listed) : now - RECENT_DEED_DAYS * DAY;
+    if (countySales.some((sale) => Date.parse(String(sale.saleDate ?? "")) >= since))
+      return no("County records show a sale since it was listed.");
+  }
+  const priceNow = (listing.priceSeenAt ?? listing.checkedAt) === listing.checkedAt;
+  return { shown: { label: status.label, price: priceNow && second.price === listing.listPrice ? money(listing.listPrice) : null, checkedAt: listing.checkedAt }, why: null };
+}
+
 export const isOnMarket = (status: MarketStatus | null) => !!status && ["for_sale", "for_lease", "under_contract"].includes(status.state);
 
 const lastLooked = (snapshot: any) => Math.max(Date.parse(snapshot?.checkedAt ?? "") || 0, Date.parse(snapshot?.unconfirmedAt ?? "") || 0);
@@ -120,12 +182,19 @@ export function listingNeedsRecheck(snapshot: any, now = Date.now()): boolean {
   return !status || now - lastLooked(snapshot) >= (snapshot.unverifiedUrl ? 1 : LISTING_FRESH_DAYS[status.state]) * DAY;
 }
 
+/** A listing saved before second sources were asked, or whose second source did not answer, asks only that again. */
+export function needsSecondSource(snapshot: any, now = Date.now()): boolean {
+  if (snapshot?.status !== "active" || snapshot.unconfirmedAt) return false;
+  const second = snapshot.secondSource;
+  return !second || second.state === "unavailable" && now - (Date.parse(second.checkedAt) || 0) >= 10 * 60_000;
+}
+
 /** The most recently looked-up answer among reports on one address. */
 export const newestListing = (snapshots: any[]) => snapshots.filter(Boolean).sort((x, y) => lastLooked(y) - lastLooked(x))[0] ?? null;
 
 /**
  * A web search can simply miss a page. One empty search does not erase "Under contract":
- * the last real answer stays, says it was not found again, and lapses after two weeks.
+ * the last real answer stays in the Active Listing section, says it was not found again, and lapses after two weeks.
  */
 export function reconcileListing<T extends { status: string; checkedAt: string }>(previous: T | null, found: T): T & { unconfirmedAt?: string } {
   const wasOnMarket = previous?.status === "active" || previous?.status === "pending";

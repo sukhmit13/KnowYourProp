@@ -68,7 +68,7 @@ import { shareAnswers } from "./sharedCache";
 import { incentiveContext, localLookupIsOutside, reportUnits } from "./reportInputs";
 import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
-import { listingAsShown, marketStatus } from "@shared/marketStatus";
+import { listingAsShown, headerListing, marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { savedUse } from "@shared/projectUses";
 import { isEntityType } from "@shared/incentiveRules";
@@ -2875,6 +2875,7 @@ export async function registerRoutes(
         const savedSections = reportAssistantSections({
           "Saved property facts — all sections and subsections": stored,
           "Market status (listing sites, not county records)": marketStatus(run.listingSnapshot),
+          "Why the market status is not fully confirmed": headerListing(run.listingSnapshot).why,
           "Saved active listing — seller claims": listingAsShown(run.listingSnapshot),
           "Saved listing details": run.listingData,
           "Saved insight report": run.insightReportContent,

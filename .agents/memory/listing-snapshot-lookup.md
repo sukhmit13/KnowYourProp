@@ -31,16 +31,27 @@ Start an initial listing lookup automatically for an authenticated owner opening
 - Redfin refuses automated reads, so pasted Redfin links are no longer scraped; details saved by older reports still show with their date.
 - No listing photos: they belong to the photographer or MLS. Link to the listing.
 
-## Header standard (user, Dec 26, 2026; fixes below not built)
+## Header standard (user, Dec 26, 2026; built, accuracy test not run yet)
 
 User: "We really have to make sure that our listing status is accurate, 100% accurate, if it's going to be at the header."
 
-Weak spots found by reading the code:
+Weak spots found by reading the code, as they were before:
 - `readStatusCheck` proves the cited page is about this address, not that the page is current. Search results can be old copies.
 - `checkListingStatus` gives the model the last known status, and only a change gets the second check. A stale "active" that comes back "active" is accepted on one cheap answer.
 - `reconcileListing` keeps "For sale" for up to 14 days after a search finds nothing.
 - `applyStatusCheck` keeps the old price when the new check saw none, and stamps it with the new date.
 - Shared report links never recheck (`useAutoListingCheck` is off there), so they can show an old status.
 
-Proposed: the header shows a status only when it was checked within a day, was found again, two independent sources agree (web search plus RentCast sale listings), and no County deed is newer than the listing. Price only when that same check saw it. Show the date. Otherwise no box; the Active Listing section explains. Measure on addresses with known status before launch. Only a licensed MLS feed (MRED) can come close to certain.
+Built: `headerListing(listing, countySales)` in `shared/marketStatus.ts` is the one rule for the top of a report. It returns what to show, or why nothing is shown; Active Listing prints the reason.
+- For sale / for lease: checked within a day, found by that check, RentCast (`server/listingSecondSource.ts`) has the same address and unit active and saw it within two days, and no County deed since it was listed. For sale also needs the County to have answered.
+- Price: only when that day's check saw it and both sources give the same one. `priceSeenAt` keeps the day an older price was seen.
+- Under contract is never shown: RentCast has only Active and Inactive, so nothing backs it up.
+- Sold: only with the County's deed, and without the listing site's price.
+- RentCast is asked only when the search finds the property on the market, about once a day per listed address, alone again after 10 minutes if it failed. No answer is never read as off market.
+- `fetchSaleHistory` returns [] when the County has no sale and null when it did not answer.
 
+What RentCast says about its listings (developers.rentcast.io, Dec 2026): public sources, not directly from the MLS; each listing updated at least daily; new ones in 12 to 24 hours; homes, apartments and land, not stores, offices or industrial. So storefront sales never reach the header today.
+
+Limit: a home that went under contract or closed hours ago can still read "For sale" until both sources catch up. Only a licensed MRED feed closes that.
+
+Accuracy test: `scripts/listing_status_test.ts`, about 20 addresses with the status a person confirmed in the MLS. One wrong header means the status stays out of the header until fixed. It also scores the web search and RentCast each on its own, to decide whether RentCast should lead.
