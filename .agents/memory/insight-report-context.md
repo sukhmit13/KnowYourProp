@@ -162,3 +162,11 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - **User:** the order should follow the funnel answers, and "regardless of whether to buy or rent, or residential or commercial, there's probably a sequence and order of things that should be true no matter what."
 - Proposed, not approved: a fixed core for everyone (ownership and what is owed on it, taxes, parcel and building facts, open permits and violations, zoning). The funnel reorders only what comes after it: a renter sees rents, transit and crime sooner, a developer sees development potential and incentives sooner.
 - The order is saved with each report (`runs.section_layout`), so the funnel can set the starting order there and a person's own changes still win.
+
+## 15. Someone looking up a property they already own (funnel idea, not decided)
+- **User (December 2026):** "what if someone wants to look up an address that they already own too? Should we see that they're the existing owner or buyer/seller, something like that, in the funnel?" Noted for the funnel redesign; do not build it yet.
+- Today the funnel cannot tell. Its roles include "Owner — Primary Residence" and "Owner / Operator", which could mean someone who owns it now or a buyer who plans to. The transaction choices are buying, leasing as a tenant, or leasing out space; there is no "I already own it" and no "I'm selling".
+- It matters because some content assumes a purchase: the primary-residence planning scenario works from the asking price with 20% down, and incentives use the same role.
+- Proposed, not approved: ask one question first, "What is your connection to this property?" (I own it / I'm thinking of buying it / I'm selling it / I'm renting or leasing it / I'm working on it for a client), and keep it separate from what they plan to do there.
+- What could come first: an owner sees taxes, appeals and exemptions, open violations and permits, liens and what they could add; a buyer sees title, debt, violations and price evidence; a seller sees what a buyer will find.
+- Their answer is a claim, not proof of ownership. Never change ownership facts from it or show anything private because of it.
