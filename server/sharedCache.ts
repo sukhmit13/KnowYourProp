@@ -37,6 +37,7 @@ export const SHARED_PATHS: ReadonlySet<string> = new Set([...AREA, ...PROPERTY])
 const COMPLETE: Record<string, (body: any) => boolean> = {
   "/api/geocoding/lookup": (b) => !!b.zoning && !/unavailable/i.test(b.zoning) && !!b.officialAreas?.lot,
   "/api/pins/resolve": (b) => !!b.pin && !b.error,
+  "/api/business-license-history": (b) => Array.isArray(b.businesses) && !b.missedAddresses?.length,
   "/api/permits-violations-combined": (b) => !!b.hearings && !!b.scofflaw
     && [b.permits, b.violations].every((p) => !!p && !p.apiError && !p.parseError && !p.missedAddresses?.length),
 };

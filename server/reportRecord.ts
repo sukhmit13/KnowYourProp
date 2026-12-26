@@ -121,6 +121,8 @@ export function isFinished(body: any): boolean {
   if ("cityMedianCount" in body || "crimesByType" in (body.quarterMile ?? {})) return false;
   // And a hand-typed James Beard list without the Best Chef awards or the date it was checked.
   if ("citywideTotal" in body && "restaurants" in body && body.citywideTotal === 11 && !("latestAward" in body)) return false;
+  // And license histories matched on the exact street number only, which missed businesses filed under a range of numbers.
+  if (Array.isArray(body.records) && "found" in body && "totalCount" in body) return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

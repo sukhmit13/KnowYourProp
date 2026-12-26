@@ -107,6 +107,8 @@ import { hasUsePanel, officialUse, savedUse, useCategory } from "@shared/project
 import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { ratioText } from "@shared/childcareDesert";
+import { licenseHistoryLine } from "@shared/licenseHistory";
+import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
@@ -2859,7 +2861,7 @@ export default function RunDetail() {
     () => zoningHistoryCoverageText(zoningHistoryData?.coverage),
     [zoningHistoryData?.coverage],
   );
-  const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory } = useBusinessLicenseHistory(run?.address);
+  const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory, isPlaceholderData: checkingMoreLicenses } = useBusinessLicenseHistory(run?.address, associatedPins);
   const { data: upcomingDevsData, isLoading: isLoadingUpcomingDevs, isError: isErrorUpcomingDevs } = useUpcomingDevelopments((facts as any)?.neighborhood ?? undefined, facts?.communityArea ?? undefined, facts?.lat, facts?.lon ?? undefined);
   const { data: nearbyProjects, isLoading: isLoadingNearbyProjects, isError: isErrorNearbyProjects } = useNearbyProjects(facts?.lat, facts?.lon);
   const { data: hmdaData, isLoading: isLoadingHmda } = useHmdaStats(facts?.tractGeoid, facts?.communityArea);
@@ -3031,7 +3033,7 @@ export default function RunDetail() {
       proposed: nearbyProjects.projects.filter(isProposed).slice(0, 40).map(({ records, ...p }) => ({ ...p, filing: records[0]?.text ?? null })),
       largestUnderWay: nearbyProjects.projects.filter(isUnderWay).sort((a, b) => (b.units ?? 0) - (a.units ?? 0) || (b.cost ?? 0) - (a.cost ?? 0)).slice(0, 25).map(({ records, ...p }) => p),
     } : null,
-    "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData, newBusinessesData, sidewalkCafeData },
+    "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData: bizLicenseHistoryData && { ...bizLicenseHistoryData, businesses: bizLicenseHistoryData.businesses.slice(0, 60), other: bizLicenseHistoryData.other.slice(0, 20), businessCount: bizLicenseHistoryData.businesses.length }, newBusinessesData, sidewalkCafeData },
     "Property news": { addressNewsData, coParcelAddressNewsData, newsTakeaway },
     "Development news coverage": { upcomingDevsData: upcomingDevsData ? { developments: upcomingDevsData.developments } : null },
     "Neighborhood and corridor news": { neighborhoodNewsData, nnTakeaway, corridorNewsData },
@@ -3709,122 +3711,17 @@ export default function RunDetail() {
     return <OutsideChicago address={run.address} onHome={() => navigateTo('/')} />;
   }
 
-  // Pre-compute address-scoped business license groups outside JSX to avoid
-  // esbuild TSX generic parsing bugs. Effective status and the coherent latest
-  // term are intentionally derived here, not from the raw city status alone.
-  const bizLicenseGroups = (() => {
-    if (!bizLicenseHistoryData?.records?.length) return [];
-    const normalizeBusinessName = (value: string) => (value || '')
-      .toUpperCase()
-      .replace(/[.,]/g, ' ')
-      .replace(/\b(INC|LLC|L L C|CORP|CO|LTD|LP|LLP|COMPANY|INCORPORATED)\b/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const groupMap = new Map<string, any>();
-    for (const rec of bizLicenseHistoryData.records) {
-      const rawName = (rec.businessName || '').trim();
-      const key = normalizeBusinessName(rawName);
-      if (!groupMap.has(key)) {
-        groupMap.set(key, {
-          businessName: rawName,
-          rawNames: new Set<string>(),
-          recordCount: 0,
-          licenseTypes: [] as string[],
-          earliestIssued: rec.issuedDate || '',
-          latestExpiry: rec.expirationDate || '',
-          latestStatus: rec.status || '',
-          latestStatusLabel: rec.statusLabel || '',
-        });
-      }
-      const g = groupMap.get(key);
-      if (rawName) {
-        g.rawNames.add(rawName);
-        if (rawName.length > g.businessName.length) g.businessName = rawName;
-      }
-      g.recordCount += 1;
-      if (rec.licenseType && !g.licenseTypes.includes(rec.licenseType)) g.licenseTypes.push(rec.licenseType);
-      if (rec.issuedDate && (!g.earliestIssued || rec.issuedDate < g.earliestIssued)) g.earliestIssued = rec.issuedDate;
-      // Pick ONE coherent "latest" record per business (expiry preferred, issued fallback as the
-      // term key) and take its status + expiry together — never mix an old status with a new term.
-      const recKey = rec.expirationDate || rec.issuedDate || '';
-      if (g.latestTermKey === undefined || recKey > g.latestTermKey) {
-        g.latestTermKey = recKey;
-        g.latestExpiry = rec.expirationDate || '';
-        g.latestStatus = rec.status || '';
-        g.latestStatusLabel = rec.statusLabel || '';
-      }
-    }
-    const todayIso = new Date().toISOString().substring(0, 10);
-    const groups = (Array.from(groupMap.values()) as Array<{ businessName: string; rawNames: Set<string>; recordCount: number; licenseTypes: string[]; earliestIssued: string; latestExpiry: string; latestStatus: string; latestStatusLabel: string; }>).map(g => {
-      const rawIsActive = g.latestStatus === 'AAI';
-      const termEnded = !!g.latestExpiry && g.latestExpiry < todayIso;
-      let effectiveStatus: 'active' | 'expired' | 'cancelled';
-      let effectiveLabel: string;
-      if (['AAC', 'REV', 'INV'].includes(g.latestStatus)) {
-        effectiveStatus = 'cancelled';
-        effectiveLabel = g.latestStatus === 'REV' ? 'Revoked' : g.latestStatusLabel || 'Cancelled';
-      } else if (!termEnded) {
-        effectiveStatus = 'active';
-        effectiveLabel = 'Active';
-      } else {
-        effectiveStatus = 'expired';
-        effectiveLabel = 'Expired';
-      }
-      const discrepancy = rawIsActive && termEnded;
-      const start = g.earliestIssued ? new Date(`${g.earliestIssued}T12:00:00`).getTime() : NaN;
-      const end = (g.latestExpiry && g.latestExpiry < todayIso ? g.latestExpiry : todayIso)
-        ? new Date(`${g.latestExpiry && g.latestExpiry < todayIso ? g.latestExpiry : todayIso}T12:00:00`).getTime()
-        : NaN;
-      const tenureYears = Number.isFinite(start) && Number.isFinite(end)
-        ? Math.max(0, Math.round((end - start) / (365.25 * 24 * 60 * 60 * 1000)))
-        : null;
-      return {
-        ...g,
-        rawNameCount: g.rawNames.size,
-        effectiveStatus,
-        effectiveLabel,
-        discrepancy,
-        tenureYears,
-      };
-    });
-    // Most recent activity first: sort by latest license term (expiry, fall back to start),
-    // so a business still licensed today sits above one that lapsed years ago.
-    groups.sort((a, b) => (b.latestExpiry || b.earliestIssued || '').localeCompare(a.latestExpiry || a.earliestIssued || ''));
-    return groups;
-  })();
-  const bizActiveCount = bizLicenseGroups.filter(g => g.effectiveStatus === 'active').length;
-  const bizSinceYear = bizLicenseGroups.reduce((min: number | null, group: any) => {
-    const year = group.earliestIssued ? parseInt(group.earliestIssued.substring(0, 4), 10) : NaN;
-    return Number.isFinite(year) ? min === null || year < min ? year : min : min;
-  }, null);
-  const bizLongestGroup = bizLicenseGroups.reduce((longest: any, group: any) =>
-    !longest || (group.tenureYears ?? 0) > (longest.tenureYears ?? 0) ? group : longest, null);
-  const bizLongestYears = bizLongestGroup?.tenureYears ?? null;
   const businessLicensesTakeaway = isLoadingBizLicenseHistory ? (
     <Skeleton className="h-4 w-80" data-testid="business-licenses-takeaway-skeleton" />
-  ) : bizLicenseGroups.length > 0 ? (
-    `${bizLicenseGroups.length} businesses since ${bizSinceYear ?? 'the earliest record'} — ${bizActiveCount} active${bizLongestYears != null && bizLongestYears > 10 && bizLongestGroup ? `, and ${bizLongestGroup.businessName} held a ${bizLongestGroup.licenseTypes[0] || 'license'} for ${bizLongestYears} years` : ''}.`
-  ) : (
-    "No business license has ever been issued at this address."
-  );
-  const businessLicensesBadge = isLoadingBizLicenseHistory
+  ) : !bizLicenseHistoryData ? "City business licenses could not be checked."
+    : checkingMoreLicenses && !bizLicenseHistoryData.businesses.length ? "None found yet. Checking the parcel's other addresses…"
+    : licenseHistoryLine(bizLicenseHistoryData);
+  const licensedNow = bizLicenseHistoryData?.businesses.filter((b) => b.inForce).length ?? 0;
+  const businessLicensesBadge = !bizLicenseHistoryData || (checkingMoreLicenses && !bizLicenseHistoryData.businesses.length)
     ? undefined
-    : bizLicenseGroups.length > 0
-      ? `${bizLicenseGroups.length} RECORDS · ${bizActiveCount} ACTIVE`
-      : "NONE ON RECORD";
-  const fmtBizDate = (value: string) => {
-    if (!value) return 'Not recorded';
-    const date = new Date(`${value}T12:00:00`);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-  };
-  const bizLicenseTypeLabel = (value: string) => {
-    if (/^Retail Food Establishment$/i.test(value)) return 'Retail Food';
-    if (/Liquor\s*-\s*Consumption on Premises/i.test(value)) return 'Consumption on Premises';
-    return value.length > 34 ? `${value.slice(0, 33).trimEnd()}…` : value;
-  };
-
+    : bizLicenseHistoryData.businesses.length ? `${bizLicenseHistoryData.businesses.length} BUSINESS${bizLicenseHistoryData.businesses.length === 1 ? "" : "ES"} · ${licensedNow} LICENSED NOW`
+    : bizLicenseHistoryData.missedAddresses.length ? "NOT FULLY CHECKED"
+    : bizLicenseHistoryData.other.length ? "NO STOREFRONT LICENSE" : "NONE ON RECORD";
 
   // Childcare readers follow the single Project Use Analysis area selector.
   const childcareAccessTabs = (
@@ -3866,7 +3763,7 @@ export default function RunDetail() {
   const ACC_CUSTOM_META: Record<string, { title: string; summary: string; info: string[] }> = {
     professionals: { title: "Professional Record", summary: "Everyone the public record names for this property: who did the work, who filed the zoning, who appealed the taxes.", info: ["Every trade on the building permits", "Architects, engineers and expediters", "Zoning attorneys", "Tax appeal attorneys and their results here", "Recorded lenders"] },
     listing: { title: "Active Listing", summary: "Live listing status for this address — price, status and terms.", info: ["AI listing lookup", "Price, status & broker", "Rent roll / unit mix when published"] },
-    businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records", "Operator, term and license class", "Active, expired and revoked"] },
+    businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records since 2002", "Every address of the property", "Current, expired, cancelled and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
     analysis: { title: "Project Use Analysis", summary: "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
@@ -4200,7 +4097,7 @@ export default function RunDetail() {
     transit: { loading: isLoadingTransit, checked: headerHasCoordinates, hasData: !!transitData, emptyLabel: "Status not verified" },
     crime: { loading: isLoadingCrime && !crimeTractData, checked: headerHasCoordinates, hasData: !!crimeData || !!crimeTractData,
       label: crimeTractData ? `${crimeTractData.violent.per1000} violent per 1,000` : crimeData ? `${crimeData.quarterMile.total.toLocaleString()} reports within ¼ mi` : undefined, emptyLabel: "Could not be checked" },
-    businessLicenses: { loading: isLoadingBizLicenseHistory, hasData: !!bizLicenseHistoryData, emptyLabel: "Status not verified" },
+    businessLicenses: { loading: isLoadingBizLicenseHistory, hasData: !!bizLicenseHistoryData, emptyLabel: "Could not be checked" },
     valuation: { hasData: true, label: valuationMetricBadge, emptyLabel: "Inputs needed" },
     listing: {
       loading: listingChecking && !listingSnapshot, checked: !listingNeverChecked, error: isListingSnapshotError || generateListingSnapshot.isError,
@@ -4304,7 +4201,7 @@ export default function RunDetail() {
       collapsible: rowId === "listing"
         ? listingSnapshot?.status !== "not_found" || !!listingSnapshot.unverifiedUrl
         : rowId === "businessLicenses"
-          ? isLoadingBizLicenseHistory || bizLicenseGroups.length > 0
+          ? !bizLicenseHistoryData || bizLicenseHistoryData.businesses.length + bizLicenseHistoryData.other.length + bizLicenseHistoryData.missedAddresses.length > 0
           : true,
       info: (scan?.info || custom?.info || []).join(" · "),
       open: accOpen[rowId] === true,
@@ -5108,103 +5005,7 @@ export default function RunDetail() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.19 }}
             >
-              {isLoadingBizLicenseHistory ? (
-                <div className="space-y-3" data-testid="business-licenses-loading" aria-label={REPORT_SECTION_TITLES.businessLicenses}>
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-28 w-full" />
-                  <Skeleton className="h-28 w-full" />
-                </div>
-              ) : bizLicenseGroups.length > 0 ? (() => {
-                const activeGroups = bizLicenseGroups.filter((group: any) => group.effectiveStatus === 'active');
-                const activeNames = activeGroups.map((group: any) => group.businessName).join(', ');
-                const recordYears = bizSinceYear != null ? Math.max(0, new Date().getFullYear() - bizSinceYear) : null;
-                const heroLayout = bizLongestYears == null ? 'two' : '';
-                const readDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                return (
-                  <>
-                    <div className={`kyp-blocks hero ${heroLayout}`} data-testid="business-licenses-hero">
-                      <div className="kyp-block ind">
-                        <div className="bv">{bizLicenseGroups.length}</div>
-                        <div>
-                          <div className="bl">Businesses licensed here</div>
-                          <div className="bd">{bizSinceYear != null ? `Since ${bizSinceYear}${recordYears != null ? ` — ${recordYears} years of city record` : ''}, deduplicated by operator` : 'City records deduplicated by operator'}</div>
-                        </div>
-                      </div>
-                      <div className={`kyp-block ${bizActiveCount > 0 ? 'grn' : 'orange'}`}>
-                        <div className="bv">{bizActiveCount}</div>
-                        <div>
-                          <div className="bl">Holding a license today</div>
-                          <div className="bd">{bizActiveCount === 0
-                            ? 'No license in force. The commercial space is unlicensed today.'
-                            : bizActiveCount === 1
-                              ? `${activeNames}${activeGroups[0].latestExpiry ? `, through ${fmtBizDate(activeGroups[0].latestExpiry)}` : ''}. The storefront is occupied and licensed.`
-                              : `${activeNames}. ${bizActiveCount} operators hold licenses in force.`}</div>
-                        </div>
-                      </div>
-                      {bizLongestYears != null && bizLongestGroup && (
-                        <div className="kyp-block ind">
-                          <div className="bv">{bizLongestYears}</div>
-                          <div>
-                            <div className="bl">Years — longest tenancy</div>
-                            <div className="bd">{bizLongestGroup.businessName}, {fmtBizDate(bizLongestGroup.earliestIssued)}–{bizLongestGroup.effectiveStatus === 'active' ? 'today' : fmtBizDate(bizLongestGroup.latestExpiry)}. {bizLicenseGroups.length} operator{bizLicenseGroups.length === 1 ? '' : 's'} across the record period.</div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div data-testid="business-license-records">
-                      {bizLicenseGroups.map((group: any, index: number) => {
-                        const revoked = group.latestStatus === 'REV';
-                        const statusClass = group.effectiveStatus === 'active' ? 'good' : revoked ? 'bad' : '';
-                        const cityStatus = group.latestStatus || 'Not recorded';
-                        const cityStatusReading = group.discrepancy
-                          ? `${cityStatus} — contradicts the term; we show the term`
-                          : `${cityStatus} — agrees with the term`;
-                        return (
-                          <div className={`kyp-permit ${statusClass}`} key={`${group.businessName}-${index}`} data-testid={`row-biz-license-${index}`}>
-                            <div className="ph">
-                              <span className="pscope">{group.businessName}</span>
-                              {group.tenureYears != null && <span className="pcost">{group.tenureYears}<u>yrs</u></span>}
-                            </div>
-                            <div className="ptags">
-                              <span className={`ptag ${statusClass}`} data-testid={`badge-biz-status-${index}`}>{group.effectiveLabel}</span>
-                              {group.licenseTypes.map((licenseType: string) => (
-                                <span className="kyp-liccat" key={licenseType} title={licenseType}>{bizLicenseTypeLabel(licenseType)}</span>
-                              ))}
-                            </div>
-                            <div className="pmeta">
-                              <div>
-                                <div className="pml">Term</div>
-                                <div className="pmv">{fmtBizDate(group.earliestIssued)} – {group.effectiveStatus === 'active' && !group.latestExpiry ? 'today' : fmtBizDate(group.latestExpiry)}</div>
-                              </div>
-                              <div>
-                                <div className="pml">City status</div>
-                                <div className="pmv dim">{cityStatusReading}</div>
-                              </div>
-                              {group.rawNameCount > 1 && (
-                                <div>
-                                  <div className="pml">Records merged</div>
-                                  <div className="pmv dim">{group.rawNameCount} — {Array.from(group.rawNames).join(' · ')}</div>
-                                </div>
-                              )}
-                              {group.recordCount > 1 && (
-                                <div>
-                                  <div className="pml">Licenses held</div>
-                                  <div className="pmv dim">{group.recordCount} across {group.tenureYears ?? 'unrecorded'} year{group.tenureYears === 1 ? '' : 's'}</div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="kyp-src">
-                      Source: City of Chicago Business Licenses (r5kz-chrr), matched on the address of record · read {readDate}. Status is read from the license term, not the city's status field, which lags; records are grouped by operator, so a legal suffix does not split one tenant in two.
-                    </div>
-                  </>
-                );
-              })() : null}
+              <LicenseHistorySection data={bizLicenseHistoryData} isLoading={isLoadingBizLicenseHistory} checkingMore={checkingMoreLicenses} />
             </motion.div>
           </AccordionSection>
 

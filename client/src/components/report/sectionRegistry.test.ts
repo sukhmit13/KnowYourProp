@@ -19,6 +19,7 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.equal(SECTION_META.newBusinessLicenses.anchorId, "section-newBusinessLicenses");
   const runDetail = readFileSync(new URL("../../pages/RunDetail.tsx", import.meta.url), "utf8");
   const accordionSection = readFileSync(new URL("./AccordionSection.tsx", import.meta.url), "utf8");
+  const licenseHistory = readFileSync(new URL("./LicenseHistorySection.tsx", import.meta.url), "utf8");
   const nearbyLicenses = readFileSync(new URL("./NewBusinessLicensesSection.tsx", import.meta.url), "utf8");
   assert.match(runDetail, /<AccordionSection \{\.\.\.accProps\("zoning"\)\}>[\s\S]*?\{facts\?\.zoning && \(/);
 
@@ -39,7 +40,7 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.match(runDetail, /id="print-section-zoning-details"/);
   assert.match(nearbyLicenses, /id="print-section-new-business-licenses"/);
   assert.match(accordionSection, /id=\{`section-\$\{id\}`\}/);
-  assert.match(runDetail, /aria-label=\{REPORT_SECTION_TITLES\.businessLicenses\}/);
+  assert.match(licenseHistory, /aria-label=\{REPORT_SECTION_TITLES\.businessLicenses\}/);
   assert.match(runDetail, /aria-label=\{REPORT_SECTION_TITLES\.zoningHistory\}/);
   assert.match(nearbyLicenses, /aria-label=\{REPORT_SECTION_TITLES\.newBusinessLicenses\}/);
   assert.match(runDetail, /if \(sectionId === 'project-type'\) \{\s*const row = document\.getElementById\('section-zoning'\);\s*if \(row instanceof HTMLElement\) return row;/);

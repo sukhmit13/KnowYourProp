@@ -93,7 +93,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - **Units** are written several ways: "734sf", "/mo", "1 MI", "WITHIN 1 MILE".
 
 **By section**
-- Business License History, Zoning History, Parcel & Building, Valuation: no summary cards.
+- Zoning History, Parcel & Building, Valuation: no summary cards.
 - Zoning: "Rezoning" is red, though it is a step to take and not a failure.
 - Project Use Analysis: 42px cards with no third line.
 - Incentives: two cards carry a chip, one does not. "Not applicable" is slate here.
@@ -194,3 +194,5 @@ The owner wants one consistent card system. They named this as a problem across 
 - Save and Share: the user asked whether the star is obviously Save, and suggested hover text. Proposed: on a computer, a small word beside each icon ("Save", "Share") plus hover text; on a phone, where there is no hover, icons alone with spoken labels, and a short "Saved to your favorites" message after tapping. The star fills in and reads "Saved" once saved.
 - User asked whether list price and property taxes belong in the header "or are we starting to crowd it again?" Proposed, not approved: asking price goes inside the Listing box ("For Sale, $525,000"), no new box; property taxes stay out, because the bill reflects the current owner's exemptions and needs context. Taxes lead the Property Taxes section and are a candidate for the Insight Report. Test for any new header item: does it identify the property, or is it a finding?
 - Section headers on a phone: the dark status badge covers the section name, and the one-line summary is squeezed into a one-word-wide column (seen on Active Listing at 390 px).
+- Phone width (390): a long section badge covers the section title and squeezes the one-liner to one word per line. Seen on Business License History.
+- Business License History: the section title says "at This Address" but the parcel's other addresses are searched too.

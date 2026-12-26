@@ -12,11 +12,11 @@ import { milesBetween } from "./zoningCases/store";
 
 const FIRST_YEAR = 2019;
 /** One in eight renewals is issued more than 90 days after the old license ran out, so an expired license counts as ended only after this long. */
-const LATE_RENEWAL_DAYS = 180;
+export const LATE_RENEWAL_DAYS = 180;
 
 /** Licenses that are not a business opening its doors at a place: events, pop-ups, street sellers, vehicles, home businesses, garages. */
 const NOT_A_PLACE = ["Pop-Up Retail User", "Pop-Up Food Est. User - Tier I", "Pop-Up Food Est. User - Tier II", "Pop-Up Food Est. User - Tier III", "Pop-Up Establishment Host - Tier I", "Pop-Up Establishment Host - Tier II", "Pop-Up Establishment Host - Tier III",
-  "Special Event Food", "Special Event Liquor", "Indoor Special Event", "Peddler License", "Pharmaceutical Representative", "Raffles", "Valet Parking Operator", "Mobile Food License",
+  "Special Event Food", "Special Event Liquor", "Indoor Special Event", "Class A - Indoor Special Event", "Itinerant Merchant, Class I", "Itinerant Merchant, Class II", "Peddler License", "Pharmaceutical Representative", "Raffles", "Valet Parking Operator", "Mobile Food License",
   "Shared Kitchen User (Long Term)", "Shared Kitchen User (Short Term)", "Food - Shared Kitchen - Supplemental", "Shared Housing Unit Operator", "Short Term Residential Rental Intermediary", "Towing - Tow Truck", "Private Booting Registration",
   "Commercial Garage", "Accessory Garage", "Commercial Passenger Vessel", "Explosives", "Affiliation", "License Manager", "Transportation Network Provider", "Scooter Sharing License", "Bicycle Messenger Service", "Taxicab Two-Way Dispatch Service License",
   "Navy Pier Kiosk License", "Emerging Business", "Heliports", "Fast-Track Business Sign Registration", "Caterer's Liquor License", "Home Occupation", "Home Repair", "Video Gaming Terminal", "Video Gaming Location"];
@@ -27,6 +27,10 @@ const NOT_A_PLACE_ACTIVITY = ["Vending Machines (Sodas, Candy, Chips)", "Automat
 const quoted = (list: string[]) => list.map((v) => `'${v.replace(/'/g, "''")}'`).join(",");
 const AT_A_PLACE = `license_description not in(${quoted(NOT_A_PLACE)}) AND (business_activity is null OR (business_activity not like '%(Home Based%' AND business_activity not in(${quoted(NOT_A_PLACE_ACTIVITY)})))`;
 
+/** The same test for a record already in hand. */
+export const isAtAPlace = (license: string, activity?: string) => !NOT_A_PLACE.includes(license)
+  && (!activity || (!activity.includes("(Home Based") && !NOT_A_PLACE_ACTIVITY.includes(activity)));
+
 export interface SiteRow { account_number: string; site_number: string; address: string; dba?: string; legal?: string; first: string; last?: string; renewed: string; does?: string; license?: string; lat?: string; lon?: string }
 export interface LicenseRow { account_number: string; site_number: string; address: string; doing_business_as_name?: string; legal_name?: string; license_description: string; business_activity?: string; application_type: string; license_start_date: string }
 
@@ -35,7 +39,7 @@ interface Place { street: string; lo: number; hi: number; address: string; lat: 
 
 const day = (v?: string) => (v ?? "").slice(0, 10);
 const activities = (r: LicenseRow) => (r.business_activity ?? "").split(" | ").map((a) => a.trim()).filter(Boolean);
-const nameKey = (v?: string) => (v ?? "").toUpperCase().replace(/&/g, " AND ").replace(/\b(INC|LLC|L L C|CORP|CORPORATION|CO|LTD|THE)\b\.?/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
+export const nameKey = (v?: string) => (v ?? "").toUpperCase().replace(/&/g, " AND ").replace(/\b(INC|LLC|L L C|CORP|CORPORATION|CO|LTD|THE)\b\.?/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
 const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 const yearsBefore = (date: string, years: number) => `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
 

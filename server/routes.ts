@@ -46,7 +46,7 @@ import {
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { NEIGHBORHOOD_NEWS_DAYS, hasCurrentNeighborhoodWindow } from "@shared/newsWindows";
 import { findPin, resolvePinFromAddress, fetchSurroundings } from "./pinResolver";
-import { getBuildingRecords, openReportAhead, startAhead } from "./startAhead";
+import { getBuildingRecords, getPropertyLicenseHistory, openReportAhead, startAhead } from "./startAhead";
 import { chicagoPin } from "./pinSearch";
 import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
@@ -2206,21 +2206,10 @@ export async function registerRoutes(
     // report_facts — bound in code from the report's OWN sections (report-data-first).
     // Priority source 1: business licenses at the address (effective status derived
     // from term dates, mirroring the Business License History section's own logic).
-    const { getBusinessLicenseHistory } = await import('./businessLicenses.js');
-    const licHistory = await getBusinessLicenseHistory(run.address).catch(() => ({ records: [] as any[] }));
+    const { getLicenseHistory } = await import('./licenseHistory');
     const todayIso = new Date().toISOString().slice(0, 10);
-    const byBusiness = new Map<string, { type: string; latestKey: string; status: string; expiry: string }>();
-    for (const rec of (licHistory.records || [])) {
-      const key = (rec.businessName || '').trim().toUpperCase();
-      const recKey = rec.expirationDate || rec.issuedDate || '';
-      const g = byBusiness.get(key);
-      if (!g || recKey > g.latestKey) {
-        byBusiness.set(key, { type: rec.licenseType || rec.businessName || 'License', latestKey: recKey, status: rec.status || '', expiry: rec.expirationDate || '' });
-      }
-    }
-    const activeLicenses = Array.from(byBusiness.values())
-      .filter(g => !['AAC', 'REV', 'INV'].includes(g.status) && (!g.expiry || g.expiry >= todayIso))
-      .map(g => ({ type: g.type, status: 'active' }));
+    const activeLicenses = (await getLicenseHistory(run.address)).businesses
+      .filter(b => b.inForce).map(b => ({ type: b.licenses[0] || b.name, status: 'active' }));
     // Priority source 2: the report's own listing snapshot (never a fresh lookup).
     const snap: any = (run as any).listingSnapshot;
     let listingStatus: 'none_active' | 'for_lease' | 'for_sale' | 'unknown' = 'unknown';
@@ -4645,12 +4634,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     const address = req.query.address as string;
     if (!address) return res.status(400).json({ message: 'Address required' });
     try {
-      const { getBusinessLicenseHistory } = await import('./businessLicenses.js');
-      const result = await getBusinessLicenseHistory(address);
-      res.json(result);
+      const history = await getPropertyLicenseHistory(address, String(req.query.pins ?? '').split(',').filter(Boolean));
+      // Nothing at all could be searched: say so, never "none found".
+      if (history.missedAddresses.length === history.searched.length) return res.status(503).json({ message: 'City business licenses could not be checked' });
+      res.json(history);
     } catch (err: any) {
       console.error('[business-license-history]', err.message);
-      res.json({ records: [], totalCount: 0, found: false });
+      res.status(503).json({ message: 'City business licenses could not be checked' });
     }
   });
 

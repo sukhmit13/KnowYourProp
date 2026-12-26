@@ -1,3 +1,4 @@
+import type { LicenseHistory } from "@shared/licenseHistory";
 import type { AreaCrime, NearbyCrime } from "@shared/crime";
 import type { AreaLanguages, CommunityLanguages, CommunityVehicles } from "@shared/communityProfile";
 import type { AreaElections } from "@shared/elections";
@@ -3572,17 +3573,20 @@ export function useTransactionTrends(zip: string | undefined | null) {
   });
 }
 
-export function useBusinessLicenseHistory(address: string | undefined) {
-  return useQuery<any>({
-    queryKey: ['/api/business-license-history', address],
+export function useBusinessLicenseHistory(address: string | undefined, pins: string[]) {
+  const parcels = pins.join(',');
+  return useQuery<LicenseHistory>({
+    queryKey: ['/api/business-license-history', address, parcels],
     enabled: !!address,
     queryFn: async () => {
-      const params = new URLSearchParams();
-      if (address) params.set('address', address);
+      // v: answers saved before the history was rebuilt have another shape.
+      const params = new URLSearchParams({ address: address!, pins: parcels, v: '2' });
       const res = await fetch(`/api/business-license-history?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch business license history');
-      return await res.json();
+      if (!res.ok) throw new Error('City business licenses could not be checked');
+      return res.json();
     },
+    // The parcel's other addresses arrive later. Keep what is already on the page while they are checked.
+    placeholderData: (previous, query) => query?.queryKey[1] === address ? previous : undefined,
     staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
   });

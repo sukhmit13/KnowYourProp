@@ -1,4 +1,5 @@
 import { fetchBuildingRecords } from "./permits";
+import { getLicenseHistory } from "./licenseHistory";
 import { findPin, getAssociatedAddresses } from "./pinResolver";
 import { getAhead, recent } from "./sharedCache";
 import { getLotArea } from "./lotArea";
@@ -6,11 +7,17 @@ import { getShortTermRulesAhead } from "./shortTermRentalRules";
 import { getAirbnbAhead } from "./airbnbStats";
 import { localApi } from "./reportInputs";
 
+/** Looked up once and used by every search that needs it. */
+const parcelAddresses = (address: string, pins: string[]) => pins.length
+  ? recent(["parcel-addresses", address, pins.map((pin) => pin.replace(/\D/g, ""))], () => getAssociatedAddresses(address, pins)) : undefined;
+
 /** Permits, violations and hearings for the address and for every other address of its parcels. */
 export function getBuildingRecords(address: string, pins: string[]) {
-  return fetchBuildingRecords(address, pins, pins.length
-    ? recent(["parcel-addresses", address, pins.map((pin) => pin.replace(/\D/g, ""))], () => getAssociatedAddresses(address, pins)) : undefined);
+  return fetchBuildingRecords(address, pins, parcelAddresses(address, pins));
 }
+
+/** Every business licensed at the address or at another address of its parcels. */
+export const getPropertyLicenseHistory = (address: string, pins: string[]) => getLicenseHistory(address, parcelAddresses(address, pins));
 
 /**
  * The parcel number is known here well before the whole county record is ready for the page. The page's next

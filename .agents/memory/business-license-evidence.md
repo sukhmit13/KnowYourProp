@@ -60,3 +60,17 @@ For business-directory context, use an outbound BBB search link built from the p
 **Why:** The user chose BBB search links to avoid inaccurate directory matches, and BBB terms restrict republication and aggregation.
 
 **How to apply:** Keep directory results on BBB for users to verify. Do not store or display BBB profile details unless permitted use and identity matching are separately established.
+
+## Business License History at one address (rebuilt Dec 26, 2026)
+
+`server/licenseHistory.ts` + `shared/licenseHistory.ts` + `LicenseHistorySection.tsx`.
+
+- The City files many storefronts under a range ("1000-1012 W BELMONT AVE 1ST", "2934-36 N SHEFFIELD AVE", "1249 - 1255 W 63RD ST"). An exact-number search finds nothing. On 160 random storefront buildings the old search missed all licenses at 8 of the 125 that have any.
+- A range covers one side of the street: same odd/even number.
+- One business = same account or same name at the property. Its term is every license together, so one cancelled patio license does not end a tavern.
+- End date = expiration, or `license_status_change_date` when cancelled (AAC) or revoked (REV). When a business moves, the City usually cancels the old license with that date.
+- `C_LOC` = moved to this address. `C_EXPA` = a liquor business expanded. `REA` = a revocation under appeal. They were once labelled "Location Cancelled" and "Expired".
+- A first record that is a renewal means "or earlier": the file begins in 2002.
+- Home, event, vehicle and itinerant licenses are listed apart (`isAtAPlace`) and never count as a storefront being licensed.
+- `lastLicensedDay()` gives the date the 18-month rule in `insight-report-context.md` section 19 needs.
+- A failed search is "could not be checked", never "none".

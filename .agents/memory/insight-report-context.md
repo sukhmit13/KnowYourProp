@@ -213,4 +213,4 @@ User (Dec 26, 2026): this is "additional general knowledge context" for the Insi
 - Wording: "at risk, confirm with the City", never "lost". An expired license does not prove the space sat empty. Some uses need no City license, licenses can be filed under another address, and home businesses hold licenses too. No license found is "none found", not "vacant 18 months".
 - Next step to offer: a zoning attorney, and the choice between a rezoning and a use the current zoning allows. Point to the professional record and ward attorney list as a directory, not a recommendation.
 - Location context: user sees little sense in R zoning on a commercial corridor and expects a rezoning there to make more sense than one on a neighborhood corner such as 1935 W Thomas. State the nearby zoning and corridor as facts; never predict approval.
-- Depends on the paused Business License History fixes (missed address spellings, ranges and corners, the 200-row limit). Do those first or the dates will be wrong.
+- The dates come from `lastLicensedDay()` in `shared/licenseHistory.ts` (Business License History, rebuilt Dec 26, 2026).

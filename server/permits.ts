@@ -129,7 +129,10 @@ function parseAddress(address: string): ParsedAddress | null {
     return null;
   }
 
-  const cleanAddress = address.trim().toUpperCase();
+  // "1941 West Division Street" is 1941 W Division. Streets whose own name starts with a direction, such as South Shore Dr, are left alone.
+  const cleanAddress = address.trim().toUpperCase()
+    .replace(/^(\d+\s+)(NORTH|SOUTH|EAST|WEST)\s+(?!(?:SHORE|PARK|BRANCH|END|VIEW|WATER|RIVERSIDE|ST|STREET|AVE|AVENUE)\b)(?=[A-Z0-9])/, (whole, number, side, at, all) =>
+      side === 'SOUTH' && /^CHICAGO\s+AV/.test(all.slice(whole.length)) ? whole : `${number}${side[0]} `);
   
   const patterns = [
     /^(\d+)\s+([NSEW]\.?)\s+(.+?)(?:,|\s+CHICAGO|\s+IL\b|$)/i,
