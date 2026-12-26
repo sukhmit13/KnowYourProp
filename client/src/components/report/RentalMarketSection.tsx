@@ -157,7 +157,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
               : !items.length ? <div className="kyp-status-empty" data-testid="property-rent-history-empty">No rental listings found at this address.</div>
               : <>
                 <ListingTable items={units} unitRequested={history.unitRequested} testId="property-rent-history-table" />
-                {earlier.length > 0 && <details className="kyp-disclose"><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
+                {earlier.length > 0 && <details className="kyp-disclose" data-print-open><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
                   <ListingTable items={earlier} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
               </>}
           </div>
