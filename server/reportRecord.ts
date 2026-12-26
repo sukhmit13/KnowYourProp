@@ -78,7 +78,6 @@ const SECTIONS: Record<string, string> = {
   "/api/sba-loans": "SBA loans",
   "/api/sba-rates": "SBA rates",
   "/api/mortgage-rate": "Mortgage rate",
-  "/api/upcoming-developments": "Development pipeline",
   "/api/nearby-projects": "Nearby construction",
   "/api/new-construction-nearby": "New construction nearby",
   "/api/census-acs": "Demographics",
@@ -89,9 +88,8 @@ const SECTIONS: Record<string, string> = {
   "/api/lodes": "Jobs and commuting",
   "/api/vehicle-ownership": "Vehicle ownership",
   "/api/elections": "Elections",
-  "/api/address-news": "Property news",
-  "/api/neighborhood-news": "Neighborhood news",
-  "/api/corridor-news": "Corridor news",
+  "/api/news-nearby": "In the News",
+  "/api/corridor-news": "Main shopping streets nearby",
 };
 /** Google does not allow this content to be stored. It is looked up live and never written to a report's record. */
 export const NEVER_STORED: ReadonlySet<string> = new Set(["/api/google-places", "/api/open-status"]);
@@ -124,6 +122,8 @@ export function isFinished(body: any): boolean {
   if ("citywideTotal" in body && "restaurants" in body && body.citywideTotal === 11 && !("latestAward" in body)) return false;
   // And license histories matched on the exact street number only, which missed businesses filed under a range of numbers.
   if (Array.isArray(body.records) && "found" in body && "totalCount" in body) return false;
+  // In the News before anyone has opened it, or while its searches are still running.
+  if ((body.status === "off" || body.status === "working") && "searches" in body) return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

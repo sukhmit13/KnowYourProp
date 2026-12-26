@@ -11,7 +11,6 @@ const kpis: CorridorKpis = {
   permits: 8,
   permitUnits: "31 units",
   licenses: 4,
-  articles: 2,
   zoningAppeals: 1,
   dpdApplications: 3,
 };
@@ -38,7 +37,6 @@ const corridor = (overrides: Partial<CorridorCardData> = {}): CorridorCardData =
     gc: "Lake Builders",
     cityClass: null,
   }],
-  coverage: [{ title: "New homes planned on Broadway", url: "https://example.org/story", source: "Local Journal", date: "May 2026", summary: "A corridor-level update." }],
   zoning: [{ address: "150 N Broadway", kind: "Special Use", zone: "B3-5", caseNo: "Z-22", date: "Apr 2026", status: "Approved", distanceMi: 0.1, use: "Restaurant" }],
   dpdApplications: [{ address: "160 N Broadway", applicationType: "Planned Development", applicant: "Example LLC", status: "Under review", hearingDate: "Mar 2026", proposal: "New apartments", applicationUrl: null, hearingUrl: "https://example.org/hearing", distanceMi: 0.2 }],
   ...overrides,
@@ -137,12 +135,10 @@ test("the nearby-license comparison is not changed to the corridor ledger", () =
   assert.doesNotMatch(nearby, /kyp-ledger cmp/);
 });
 
-test("renders the five-block rollup and every compact corridor record with owning-section links", () => {
-  const html = render([corridor()], {
-    renderNewsArticle: (article, testid) => <article data-testid={testid}>{article.title}</article>,
-  });
+test("renders the four-block rollup and every compact corridor record with owning-section links", () => {
+  const html = render([corridor()]);
 
-  assert.match(html, /class="kyp-blocks five"/);
+  assert.match(html, /class="kyp-blocks four"/);
   assert.match(html, /New construction permits/);
   assert.match(html, /31 units · via City Building Permits/);
   assert.match(html, /class="kyp-subhead first"/);
@@ -155,37 +151,35 @@ test("renders the five-block rollup and every compact corridor record with ownin
   assert.match(html, /href="#print-section-upcoming-developments"/);
   assert.match(html, /href="#development-proposed"/);
   assert.match(html, /href="#development-proposed"/);
-  assert.match(html, /data-testid="corridor-coverage-broadway-0"/);
   assert.match(html, /Permit costs are reported estimates/);
 });
 
 test("uses server counts, honors explicit null, and only falls back for legacy fixtures without counts", () => {
   const html = render([
-    corridor({ counts: { licenses: null, permits: 12, zoningAppeals: 4, dpdApplications: null, articles: 7 } }),
+    corridor({ counts: { licenses: null, permits: 12, zoningAppeals: 4, dpdApplications: null } }),
     corridor({ key: "legacy", name: "Clark Street", counts: undefined }),
   ]);
 
   assert.match(html, /all — →/);
   assert.match(html, /all 12 →/);
   assert.match(html, /all 1 →/);
-  assert.match(html, /<div class="bv">2<\/div><div class="bl">News articles/);
   assert.match(html, /all 4 →/);
 });
 
 test("unknown and loading license totals never appear as false zeroes", () => {
-  const loadingHtml = render([corridor({ counts: { licenses: null, permits: 0, zoningAppeals: 0, dpdApplications: 0, articles: 0 } })], {
+  const loadingHtml = render([corridor({ counts: { licenses: null, permits: 0, zoningAppeals: 0, dpdApplications: 0 } })], {
     licensesLoading: true,
   });
   assert.match(loadingHtml, /class="bd">Loading<\/div>/);
   assert.match(loadingHtml, /all — →/);
   assert.doesNotMatch(loadingHtml, /<a href="#section-new-business-licenses">all 0 →<\/a>/);
 
-  const nullHtml = render([corridor({ counts: { licenses: null, permits: null, zoningAppeals: null, dpdApplications: null, articles: null } })]);
+  const nullHtml = render([corridor({ counts: { licenses: null, permits: null, zoningAppeals: null, dpdApplications: null } })]);
   assert.match(nullHtml, /Businesses with new licenses<\/div><div class="bd">last 12 mo<\/div>/);
   assert.match(nullHtml, /all — →/);
 });
 
-test("keeps all news articles and does not cap corridor arrays", () => {
+test("does not cap corridor arrays", () => {
   const manyLicenses = Array.from({ length: 13 }, (_, index) => ({
     name: `Business ${index}`,
     address: `${index} Broadway`,
@@ -194,17 +188,7 @@ test("keeps all news articles and does not cap corridor arrays", () => {
   }));
   const html = render([corridor({
     licenses: manyLicenses,
-    coverage: Array.from({ length: 6 }, (_, index) => ({
-      title: `Article ${index}`,
-      url: `https://example.org/${index}`,
-      source: "Local Journal",
-      date: null,
-      summary: "",
-    })),
-  })], {
-    renderNewsArticle: (article, testid) => <article data-testid={testid}>{article.title}</article>,
-  });
+  })]);
 
   assert.equal((html.match(/data-testid="corridor-license-broadway-/g) ?? []).length, 13);
-  assert.equal((html.match(/data-testid="corridor-coverage-broadway-/g) ?? []).length, 6);
 });

@@ -26,6 +26,7 @@ import { WhatsNearbySection } from "@/components/report/WhatsNearbySection";
 import { DaytimeTrend, IndustryBars } from "@/components/report/DaytimeTrend";
 import { industryRows, PERCENT_FROM } from "@shared/tractJobs";
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
+import { InTheNewsSection } from "@/components/report/InTheNewsSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
 import type { ProfessionalRecord } from "@shared/professionalRecord";
 import { permitPeople, rollUp, titleCase } from "@shared/professionalRollUp";
@@ -39,15 +40,13 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
 import { nmtcPresentation } from "@shared/nmtcPresentation";
 import { cdgFit } from "@shared/cdg";
 import { currentNote, NOF_DATES, CDG_DATES, NMTC_DATES } from "@shared/incentiveDates";
-import { withoutRepeatedNews } from "@/components/report/newsArticleDedup";
-import { classifyArticle } from "@shared/articleSubject";
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
 import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
@@ -666,14 +665,11 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'political', label: 'Political Profile', defaultChecked: true, group: 'People & Demographics' },
 
   // Neighborhood News & Intelligence
-  { id: 'address-news', label: 'Site-Specific Coverage', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
-  { id: 'neighborhood-news', label: 'Neighborhood News', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
+  { id: 'news', label: 'In the News', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
   { id: 'corridor-news', label: 'Corridor Intelligence', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
 ];
 
 interface SectionStates {
-  addressNews: boolean;
-  neighborhoodNews: boolean;
   corridorNews: boolean;
   locationIncentives: boolean;
   propertyDetails: boolean;
@@ -715,7 +711,7 @@ interface SectionStates {
 }
 
 const DEFAULT_SECTION_STATES: SectionStates = {
-  addressNews: false, neighborhoodNews: false, corridorNews: false,
+  corridorNews: false,
   locationIncentives: false, propertyDetails: false,
   transitAccess: false,
   dob: false, recentLicenses: false,
@@ -898,172 +894,6 @@ const demographicChangeClass = (label: string, up: boolean | null) => {
   const direction = Object.entries(DEMOGRAPHIC_FAVORABILITY).find(([name]) => key.includes(name))?.[1];
   return direction ? (up === (direction === 'up') ? 'demo-good' : 'demo-bad') : 'demo-neutral';
 };
-
-// ===== Step 4d — News archive primitives (hybrid) =====
-// Bundle publisher-owned compact marks, not wide mastheads shrunk into square tiles.
-// Asset provenance is recorded in client/public/logos/SOURCES.md.
-const SOURCE_LOGOS: Record<string, string> = {
-  'blockclubchicago.org': '/logos/block-club-icon.png',
-  'chicagobusiness.com':  '/logos/crains-icon.png',
-  'therealdeal.com':      '/logos/trd-icon.png',
-  'chicagoyimby.com':     '/logos/yimby-icon.png',
-  'chicagotribune.com':   '/logos/tribune-icon.png',
-  'suntimes.com':         '/logos/sun-times-icon.png',
-  'chicago.eater.com':    '/logos/eater.svg',
-  'chicagoreader.com':    '/logos/chicago-reader-icon.png',
-  'chicago.urbanize.city': '/logos/urbanize.svg',
-  'wbez.org':             '/logos/wbez-icon.png',
-  'chicagomag.com':       '/logos/chicago-magazine.svg',
-  'timeout.com':          '/logos/time-out.svg',
-  'theinfatuation.com':   '/logos/infatuation-icon.png',
-  'bisnow.com':           '/logos/bisnow-icon.png',
-  'archpaper.com':        '/logos/archpaper-icon.png',
-};
-// deterministic colored-plate tone for the fallback, by source name
-const PLATE_TONES = ['s-indigo', 's-green', 's-slate'];
-const domainOf = (url?: string) => { try { return new URL(url!).hostname.replace(/^www\./, ''); } catch { return ''; } };
-// Google News articles link through news.google.com — map the parsed publisher NAME to its real
-// domain so the logo shows the publisher, never Google. Unknown aggregator sources fall to the plate.
-const SOURCE_DOMAINS: Record<string, string> = {
-  'block club chicago': 'blockclubchicago.org',
-  "crain's chicago business": 'chicagobusiness.com', 'crain’s chicago business': 'chicagobusiness.com',
-  'the real deal': 'therealdeal.com',
-  'chicago yimby': 'chicagoyimby.com',
-  'chicago tribune': 'chicagotribune.com',
-  'chicago sun-times': 'suntimes.com', 'sun-times': 'suntimes.com',
-  'eater chicago': 'chicago.eater.com',
-  'chicago reader': 'chicagoreader.com',
-  'timeout chicago': 'timeout.com', 'time out chicago': 'timeout.com',
-  'the infatuation': 'theinfatuation.com',
-  'whatnow chicago': 'chicago.whatnow.com',
-  'dwell': 'dwell.com',
-  'dezeen': 'dezeen.com',
-  'wbez': 'wbez.org', 'wbez chicago': 'wbez.org',
-  'chicago magazine': 'chicagomag.com',
-  'nbc chicago': 'nbcchicago.com',
-  'abc7 chicago': 'abc7chicago.com',
-  'cbs chicago': 'cbsnews.com', 'cbs news chicago': 'cbsnews.com',
-  'fox 32 chicago': 'fox32chicago.com',
-  'wgn-tv': 'wgntv.com', 'wgn tv': 'wgntv.com', 'wgn9': 'wgntv.com',
-  'chicago agent magazine': 'chicagoagentmagazine.com',
-  'urbanize chicago': 'chicago.urbanize.city',
-  'curbed chicago': 'chicago.curbed.com',
-  'daily herald': 'dailyherald.com',
-  'patch': 'patch.com',
-  'bisnow': 'bisnow.com',
-  "the architect's newspaper": 'archpaper.com',
-};
-const publisherDomain = (url?: string, source?: string) => {
-  const dom = domainOf(url);
-  const aggregator = !dom || dom === 'google.com' || dom.endsWith('.google.com');
-  if (!aggregator) return dom;
-  const key = (source || '').toLowerCase().trim();
-  if (SOURCE_DOMAINS[key]) return SOURCE_DOMAINS[key];
-  // some feeds report the source as a bare domain ("chicagoyimby.com") — use it directly
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(key) ? key.replace(/^www\./, '') : '';
-};
-// Only ever link to http(s) destinations (or in-page anchors) — a poisoned news record must not become a javascript: link.
-const safeUrl = (url?: string) => {
-  if (!url) return undefined;
-  if (url.startsWith('#')) return url;
-  try { const u = new URL(url); return u.protocol === 'http:' || u.protocol === 'https:' ? url : undefined; } catch { return undefined; }
-};
-const newsFmtD = formatNewsDate;
-const newsStateLabel: Record<string, string> = { consistent: 'consistent', appears_superseded: 'appears superseded', no_update: 'no update on file' };
-// record-check verdict dot: consistent = good · appears_superseded = att · no_update = ctx
-const newsVClass = (state: string) => state === 'consistent' ? 'good' : state === 'appears_superseded' ? 'att' : 'ctx';
-// dev stage → tag: permitted/under_construction/complete = perm · approved = appr · proposed = prop
-const newsStatusCls = (stage: string) => stage === 'permitted' || stage === 'under_construction' || stage === 'complete' ? 'perm' : stage === 'approved' ? 'appr' : 'prop';
-const newsGoCorridor = (e: React.MouseEvent) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('kyp-reveal-anchor', { detail: 'print-section-corridor-news' })); };
-
-function LogoTile({ url, source, date, lead }: { url?: string; source: string; date?: string; lead?: boolean }) {
-  const dom = publisherDomain(url, source);
-  const bundled = SOURCE_LOGOS[dom];
-  const favicon = dom ? `https://www.google.com/s2/favicons?domain=${dom}&sz=128` : '';
-  const [src, setSrc] = useState(bundled || favicon);
-  const [failed, setFailed] = useState(!bundled && !favicon);
-  if (failed) {                                   // colored source-plate fallback — never blank
-    const tone = PLATE_TONES[(source.charCodeAt(0) + source.length) % PLATE_TONES.length];
-    return (
-      <div className={`kyp-archthumb ${tone}`} style={lead ? { width: 88, height: 88 } : undefined}>
-        <div className="tsrc">{source}</div>{date && <div className="tdt">{date}</div>}
-      </div>
-    );
-  }
-  return (
-    <div className="kyp-archlogo" style={{
-      ...(lead ? { width: 88, height: 88 } : {}),
-      ...(dom === 'timeout.com' && bundled ? { backgroundColor: '#171717' } : {}),
-    }}>
-      <img src={src} alt={source}
-        onError={() => { if (src !== favicon && favicon) setSrc(favicon); else setFailed(true); }} />
-    </div>
-  );
-}
-
-// Site-Specific Coverage row (parcel/adjacent, with record-check)
-function NewsSiteCard({ m, g, idx, lead }: { m: any; g: any; idx: number; lead?: boolean }) {
-  return (
-    <div className={`kyp-archrow${lead ? ' lead' : ''}`} data-testid={`news-card-${m.tier}-${idx}`}>
-      <LogoTile url={m.url} source={m.source} date={newsFmtD(m.date)} lead={lead} />
-      <div className="kyp-archbody">
-        <div className="kyp-archkick">
-          {m.corridor && <span className="kyp-corridor">{m.corridor.name}</span>}
-          <span className="kyp-archdate">{newsFmtD(m.date)}</span>
-          <span className={`kyp-archtag ${m.tier === 'parcel' ? '' : 'adj'}`}>{m.tier === 'parcel' ? 'This parcel' : `Adjacent · ${m.matched_address}`}</span>
-          {m.age_flag && <span className="kyp-archage">{m.age_flag}</span>}
-          {g?.verification && <span className={`kyp-archstatus ${newsVClass(g.verification.state)}`}><span className="d" />{newsStateLabel[g.verification.state] || g.verification.state}</span>}
-        </div>
-        {safeUrl(m.url) ? <a className="kyp-archtitle" href={safeUrl(m.url)} target="_blank" rel="noopener noreferrer">{m.title}</a> : <span className="kyp-archtitle">{m.title}</span>}
-        {g?.takeaway && <div className="kyp-archsum">{g.takeaway}</div>}
-        {g?.attribution && <div className="kyp-archattr">{g.attribution}</div>}
-        <div className="kyp-archfoot">
-          {g?.verification && <span className="kyp-archrec">{g.verification.text} {safeUrl(g.verification.source_anchor) && <a href={safeUrl(g.verification.source_anchor)}>View records</a>}</span>}
-          {safeUrl(m.url) && <a className="kyp-archread" href={safeUrl(m.url)} target="_blank" rel="noopener noreferrer">Read at {m.source} ↗</a>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Neighborhood culture row (light)
-function NewsArchCard({ a, testid }: { a: any; testid?: string }) {
-  const source = a.source || 'Local news';
-  const date = newsFmtD(a.date || a.published);
-  return (
-    <div className="kyp-archrow" data-testid={testid}>
-      <LogoTile url={a.url} source={source} date={date} />
-      <div className="kyp-archbody">
-        <div className="kyp-archkick">
-          {a.corridor && <span className="kyp-corridor">{a.corridor.name}</span>}
-          <span className="kyp-archdate">{date}</span>
-        </div>
-        {safeUrl(a.url) ? <a className="kyp-archtitle" href={safeUrl(a.url)} target="_blank" rel="noopener noreferrer">{a.title}</a> : <span className="kyp-archtitle">{a.title}</span>}
-        {a.summary && <div className="kyp-archsum">{a.summary}</div>}
-        <div className="kyp-archfoot">{safeUrl(a.url) && <a className="kyp-archread" href={safeUrl(a.url)} target="_blank" rel="noopener noreferrer">Read at {source} ↗</a>}</div>
-      </div>
-    </div>
-  );
-}
-
-// Neighborhood development row (stage tag + corridor cross-ref)
-function NewsDevCard({ p, testid }: { p: any; testid?: string }) {
-  return (
-    <div className="kyp-archrow" data-testid={testid}>
-      <LogoTile url={p.url} source={p.source} date={newsFmtD(p.date)} />
-      <div className="kyp-archbody">
-        <div className="kyp-archkick">{p.corridor && <span className="kyp-corridor">{p.corridor.name}</span>}<span className="kyp-archdate">{newsFmtD(p.date)}</span><span className={`kyp-stage ${newsStatusCls(p.stage)}`}>{p.stageLabel}</span></div>
-        {safeUrl(p.url) ? <a className="kyp-archtitle" href={safeUrl(p.url)} target="_blank" rel="noopener noreferrer">{p.title}</a> : <span className="kyp-archtitle">{p.title}</span>}
-        {p.oneLine && <div className="kyp-archsum">{p.oneLine}</div>}
-        <div className="kyp-archfoot">
-          {p.inPermitData && <a className="kyp-across" href="#print-section-corridor-news" onClick={newsGoCorridor}><svg viewBox="0 0 24 24" strokeWidth="2.2"><path d="M20 6 9 17l-5-5" /></svg>Same project in Corridor permit data — counted once</a>}
-          {!p.matchable && <span className="kyp-across" style={{ borderStyle: 'dashed', cursor: 'default', color: 'var(--kyp-muted)' }}>location not specified — not matched</span>}
-          {safeUrl(p.url) && <a className="kyp-archread" href={safeUrl(p.url)} target="_blank" rel="noopener noreferrer">Read at {p.source} ↗</a>}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function HMDAResidentialFooter({ scope, communityArea, tractGeoid, years }: { scope: 'community' | 'tract'; communityArea?: string | null; tractGeoid?: string | null; years: number[] }) {
   const sectionNumber = useContext(SectionNumberContext);
@@ -1400,10 +1230,6 @@ export default function RunDetail() {
     prevIdRef.current = id;
   }, [id]);
 
-  const isAddressNewsOpen = sectionStates.addressNews;
-  const setIsAddressNewsOpen = useCallback((v: boolean) => setSectionOpen('addressNews', v), [setSectionOpen]);
-  const isNeighborhoodNewsOpen = sectionStates.neighborhoodNews;
-  const setIsNeighborhoodNewsOpen = useCallback((v: boolean) => setSectionOpen('neighborhoodNews', v), [setSectionOpen]);
   const isGooglePlacesDaycareOpen = sectionStates.googlePlacesDaycareSection;
   const setIsGooglePlacesDaycareOpen = useCallback((v: boolean) => setSectionOpen('googlePlacesDaycareSection', v), [setSectionOpen]);
   const isLocationIncentivesOpen = sectionStates.locationIncentives;
@@ -2878,9 +2704,14 @@ export default function RunDetail() {
 
 
 
-  const { data: addressNewsData, isLoading: isLoadingAddressNews } = useAddressNews(run?.address);
-  const { data: coParcelAddressNewsData, isLoading: isLoadingCoParcelAddressNews } = useAddressNews(coParcelAddress);
-  const { data: neighborhoodNewsData, isLoading: isLoadingNeighborhoodNews } = useNeighborhoodNews(facts?.communityArea);
+  // News searches cost money, so they start only when the reader opens the section. Until then, only saved news is read.
+  // Printing opens every section, which is not the reader asking for news.
+  const [newsAsked, setNewsAsked] = useState<{ id: number; retry: number } | null>(null);
+  useEffect(() => {
+    if (id && accOpen.news && !document.body.hasAttribute('data-print-expanding')) setNewsAsked((now) => now?.id === id ? now : { id, retry: 0 });
+  }, [id, accOpen.news]);
+  const newsStarted = newsAsked?.id === id && !!id;
+  const news = useNews(shareKey ?? run?.id, run?.lastFreeformDescription || run?.lastProjectType || '', newsStarted, newsStarted ? newsAsked!.retry : 0);
   const { data: zbaApprovalsData, isLoading: isLoadingZbaApprovals, isError: isErrorZbaApprovals } = useZbaApprovals(wardNumber);
   // Verified co-parcels (assemblage) are searched alongside the subject address —
   // ordinances for a double lot are often filed under the companion's number or a range.
@@ -2901,7 +2732,6 @@ export default function RunDetail() {
     [zoningHistoryData?.coverage],
   );
   const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory, isPlaceholderData: checkingMoreLicenses } = useBusinessLicenseHistory(run?.address, associatedPins);
-  const { data: upcomingDevsData, isLoading: isLoadingUpcomingDevs, isError: isErrorUpcomingDevs } = useUpcomingDevelopments((facts as any)?.neighborhood ?? undefined, facts?.communityArea ?? undefined, facts?.lat, facts?.lon ?? undefined);
   const { data: nearbyProjects, isLoading: isLoadingNearbyProjects, isError: isErrorNearbyProjects } = useNearbyProjects(facts?.lat, facts?.lon);
   const { data: hmdaData, isLoading: isLoadingHmda } = useHmdaStats(facts?.tractGeoid, facts?.communityArea);
   const { data: transactionTrendsData, isLoading: isLoadingTransactionTrends, isError: isTransactionTrendsError, refetch: refetchTransactionTrends } = useTransactionTrends(facts?.zipCode);
@@ -2972,69 +2802,23 @@ export default function RunDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, hmdaTakeawayFetched, hmdaData]);
 
-  // Cached AI "Takeaway" for News & Media Coverage — same trigger-only pattern;
-  // the co-parcel address is only an extra search term the server sanitizes.
-  const { data: newsTakeaway, isFetched: newsTakeawayFetched } = useNewsTakeaway(id);
-  const generateNewsTakeaway = useGenerateNewsTakeaway(id);
-  const newsTakeawayAttemptedRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!id || !newsTakeawayFetched) return;
-    if (isLoadingAddressNews || (coParcelAddress && isLoadingCoParcelAddressNews)) return;
-    const articleCount = (addressNewsData?.articles?.length || 0) + (coParcelAddressNewsData?.articles?.length || 0);
-    if (articleCount === 0) return; // fail-closed: no matched coverage → no model call
-    if (newsTakeawayAttemptedRef.current === id) return;
-    newsTakeawayAttemptedRef.current = id;
-    generateNewsTakeaway.mutate({ coParcelAddress });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, newsTakeawayFetched, isLoadingAddressNews, isLoadingCoParcelAddressNews, addressNewsData, coParcelAddressNewsData, coParcelAddress]);
-
-  // Cached takeaway for Neighborhood News — trigger-only; the server derives
-  // neighborhood, feeds, and permit records from the run's own address.
-  const { data: nnTakeaway, isFetched: nnTakeawayFetched } = useNeighborhoodNewsTakeaway(id);
-  const corridorExcludedArticles = withoutRepeatedNews<any>([
-    ...(addressNewsData?.articles || []),
-    ...(coParcelAddressNewsData?.articles || []),
-    ...(newsTakeaway?.meta || []),
-    ...(neighborhoodNewsData?.articles || []),
-    ...(neighborhoodNewsData?.archive || []),
-    ...(nnTakeaway?.culture || []),
-    ...(nnTakeaway?.dev || []),
-  ], []).map((article: any) => ({
-    url: article.url,
-    title: article.title,
-    source: article.source,
-  }));
   const { data: corridorNewsData, isLoading: isLoadingCorridorNews, isError: isErrorCorridorNews } = useCorridorNews(
     facts?.lat,
     facts?.lon,
     run?.address,
     facts?.neighborhood,
     facts?.communityArea,
-    corridorExcludedArticles,
   );
   const corridorRollupReady = !!corridorNewsData?.kpis
-    && ["permits", "permitUnits", "licenses", "articles", "zoningAppeals", "dpdApplications"]
+    && ["permits", "permitUnits", "licenses", "zoningAppeals", "dpdApplications"]
       .every((key) => Object.prototype.hasOwnProperty.call(corridorNewsData.kpis, key))
     && Array.isArray(corridorNewsData.cards)
     && corridorNewsData.cards.length > 0
     && Array.isArray(corridorNewsData.corridors)
     && corridorNewsData.corridors.length > 0
     && !!corridorNewsData.sourceCoverage
-    && ["licenses", "permits", "articles", "zoningAppeals", "dpdApplications"]
+    && ["licenses", "permits", "zoningAppeals", "dpdApplications"]
       .every((key) => Object.prototype.hasOwnProperty.call(corridorNewsData.sourceCoverage, key));
-  const visibleCorridorArticles = corridorNewsData?.articles || [];
-  const generateNnTakeaway = useGenerateNeighborhoodNewsTakeaway(id);
-  const nnTakeawayAttemptedRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!id || !nnTakeawayFetched) return;
-    if (!facts?.communityArea) return; // section only exists with a community area
-    if (isLoadingNeighborhoodNews) return; // wait until the news query has settled
-    if (!neighborhoodNewsData?.article_count) return; // fail-closed: no articles → no model call
-    if (nnTakeawayAttemptedRef.current === id) return;
-    nnTakeawayAttemptedRef.current = id;
-    generateNnTakeaway.mutate();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, nnTakeawayFetched, facts?.communityArea, isLoadingNeighborhoodNews, neighborhoodNewsData]);
 
   // Read on send (not on accordion expansion): includes every loaded source and
   // full arrays, and sees the calculator's latest unsaved inputs through its ref.
@@ -3073,9 +2857,8 @@ export default function RunDetail() {
       largestUnderWay: nearbyProjects.projects.filter(isUnderWay).sort((a, b) => (b.units ?? 0) - (a.units ?? 0) || (b.cost ?? 0) - (a.cost ?? 0)).slice(0, 25).map(({ records, ...p }) => p),
     } : null,
     "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData: bizLicenseHistoryData && { ...bizLicenseHistoryData, businesses: bizLicenseHistoryData.businesses.slice(0, 60), other: bizLicenseHistoryData.other.slice(0, 20), businessCount: bizLicenseHistoryData.businesses.length }, newBusinessesData, sidewalkCafeData },
-    "Property news": { addressNewsData, coParcelAddressNewsData, newsTakeaway },
-    "Development news coverage": { upcomingDevsData: upcomingDevsData ? { developments: upcomingDevsData.developments } : null },
-    "Neighborhood and corridor news": { neighborhoodNewsData, nnTakeaway, corridorNewsData },
+    "In the News": news.data?.status === "ready" ? news.data : null,
+    "Main shopping streets nearby": { corridorNewsData },
     "Calculator — current inputs and calculated results": (() => {
       const current = valuationSnapshotRef.current;
       if (!current) return null;
@@ -3787,9 +3570,7 @@ export default function RunDetail() {
     effectiveCompatibility,
     assemblage,
     incMeta,
-    newsTakeaway: newsTakeaway as any,
-    hasSiteNews: !!(newsTakeaway?.meta?.length) || (addressNewsData?.articles?.length || 0) + (coParcelAddressNewsData?.articles?.length || 0) > 0,
-    nnTakeaway: nnTakeaway as any,
+    news: news.data,
     corridor: corridorRollupReady ? corridorNewsData : null,
     lienDistress,
     lienData,
@@ -4071,9 +3852,6 @@ export default function RunDetail() {
     ?? hmdaData?.[headerMarketYear as keyof typeof hmdaData]?.tract : undefined;
   const headerAreaLoans = headerMarketStats && "byAction" in headerMarketStats
     ? headerBadgeNumber(headerMarketStats.byAction.find(action => action.key === "1")?.count) : null;
-  const headerSiteNewsLoaded = !!addressNewsData && (!coParcelAddress || !!coParcelAddressNewsData);
-  const headerSiteArticles = [...(addressNewsData?.articles ?? []), ...(coParcelAddressNewsData?.articles ?? [])];
-  const headerPropertyArticleCount = new Set(headerSiteArticles.map(article => article.url)).size;
   const headerProjects = nearbyProjects ? projectCounts(nearbyProjects.projects) : null;
   const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || hasEVRegistrationPanel || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
   const headerFallbackStates: Record<string, HeaderBadgeState> = {
@@ -4153,10 +3931,9 @@ export default function RunDetail() {
       emptyLabel: "Population unavailable",
     },
     news: {
-      loading: isLoadingAddressNews || (!!coParcelAddress && isLoadingCoParcelAddressNews),
-      hasData: headerSiteNewsLoaded,
-      label: headerSiteNewsLoaded && headerPropertyArticleCount > 0 ? `${headerPropertyArticleCount} articles to review` : undefined,
-      emptyLabel: "No property coverage found",
+      loading: news.data?.status === "working", error: news.isError, hasData: news.data?.status === "ready",
+      label: news.data?.status === "ready" ? undefined : news.data?.status === "off" ? "Open to search" : undefined,
+      emptyLabel: "Not checked",
     },
   };
   const sectionTitle = (rowId: string) => ACC_CUSTOM_META[rowId]?.title || accScanSections.find((s) => s.id === rowId)?.title || rowId;
@@ -9299,7 +9076,7 @@ export default function RunDetail() {
                         {transactionTrendsData?.isStale && (
                           <p className="text-xs text-muted-foreground" role="status" data-testid="transaction-trends-stale">
                             Showing the last successful Cook County snapshot
-                            {transactionTrendsData.lastUpdated ? ` from ${newsFmtD(transactionTrendsData.lastUpdated)}` : ''}.
+                            {transactionTrendsData.lastUpdated ? ` from ${formatNewsDate(transactionTrendsData.lastUpdated)}` : ''}.
                             The live refresh has not completed; this data may have changed.
                           </p>
                         )}
@@ -9469,168 +9246,9 @@ export default function RunDetail() {
             </motion.div>
           </AccordionSection>
 
-          {/* Site-Specific Coverage — address-level news, only shown when articles exist.
-              The wrapper div is a stable scroll anchor for the scan view even when no articles render. */}
           <AccordionSection {...accProps("news")}>
-          <div id="section-address-news">
-          {/* Merged News section (site-specific + neighborhood). */}
-          {(() => {
-            const bothLoaded = !isLoadingAddressNews && (!coParcelAddress || !isLoadingCoParcelAddressNews);
-            const primaryArticles = (addressNewsData?.articles || []).map((a: any) => ({ ...a, _addressLabel: run?.address?.split(',')[0] }));
-            const coArticles = coParcelAddress ? (coParcelAddressNewsData?.articles || []).map((a: any) => ({ ...a, _addressLabel: coParcelAddress.split(',')[0] })) : [];
-            const seenUrls = new Set<string>();
-            const merged = [...primaryArticles, ...coArticles]
-              .filter(a => { if (!a.url || seenUrls.has(a.url)) return false; seenUrls.add(a.url); return true; })
-              .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime());
-            const showLabels = coParcelAddress && coArticles.length > 0;
-            const genSite = newsTakeaway?.section && newsTakeaway.meta?.length ? newsTakeaway : null;
-            const parcelArts = genSite ? genSite.meta.filter(m => m.tier === 'parcel') : [];
-            const adjArts = genSite ? genSite.meta.filter(m => m.tier === 'adjacent') : [];
-            const genById = genSite ? new Map(genSite.articles.map(a => [a.id, a])) : new Map();
-            const hasSite = !!genSite || (bothLoaded && merged.length > 0);
-            const nn = nnTakeaway?.takeaway ? nnTakeaway : null;
-            const hasNeighborhood = !!facts?.communityArea;
-            if (!hasSite && !hasNeighborhood) return null;
-            const siteCount = genSite ? parcelArts.length + adjArts.length : merged.length;
-            const siteSources = genSite?.sources_line || "Block Club Chicago, Crain's Chicago Business, The Real Deal, Chicago YIMBY, Chicago Tribune, Chicago Sun-Times";
-            const nnSources = nn?.sources_line ? `${nn.sources_line}. Podcasts: Crain's Daily Gist, Reset (WBEZ), Eater's The Digest, Good Beer Hunting` : hasNeighborhood ? "Block Club Chicago, Eater Chicago, The Infatuation, WhatNow Chicago, Timeout Chicago, Chicago Reader, Chicago YIMBY, Crain's Chicago Business, The Real Deal, Dwell, Dezeen. Podcasts: Crain's Chicago Daily Gist, Reset (WBEZ), Eater's The Digest, Good Beer Hunting" : '';
-            return (
-              <motion.div id="print-section-news" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}>
-                  <div className="pt-0">
-                        <div className="kyp-sec">
-                          <div className="kyp-content">
-                            {/* ── Subsection 1: Site-Specific Coverage — always rendered; an explicit "none" is a real finding ── */}
-                                <KypSubhead className="fam-slate" subsection={1}><span className="lbl">Site-Specific Coverage</span><span className="ct">{hasSite ? siteCount : 0}</span><span className="rule" /></KypSubhead>
-                                <div>
-                                {!hasSite ? (
-                                  <div className="kyp-empty" data-testid="news-site-empty">No news coverage names this property.</div>
-                                ) : genSite ? (
-                                  <div data-testid="news-coverage-generated">
-                                    <div className="kyp-arch">
-                                      {[...parcelArts, ...adjArts].map((m, i) => (
-                                        <NewsSiteCard key={m.id} m={m} g={genById.get(m.id)} idx={i} lead={i === 0} />
-                                      ))}
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="kyp-arch">
-                                    {merged.map((article: any, idx: number) => (
-                                      <div className="kyp-archrow" key={article.url || idx} data-testid={`address-news-article-${idx}`}>
-                                        <LogoTile url={article.url} source={article.source} date={article.published ? new Date(article.published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : undefined} />
-                                        <div className="kyp-archbody">
-                                          <div className="kyp-archkick">
-                                            {article.published && <span className="kyp-archdate" data-testid={`text-address-news-date-${idx}`}>{new Date(article.published).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>}
-                                            {showLabels && <span className="kyp-archtag adj">{article._addressLabel}</span>}
-                                          </div>
-                                          {safeUrl(article.url) ? <a className="kyp-archtitle" href={safeUrl(article.url)} target="_blank" rel="noopener noreferrer" data-testid={`link-address-news-${idx}`}>{article.title}</a> : <span className="kyp-archtitle" data-testid={`link-address-news-${idx}`}>{article.title}</span>}
-                                          {article.summary && <div className="kyp-archsum">{article.summary}</div>}
-                                          <div className="kyp-archfoot">
-                                            {safeUrl(article.url) && <a className="kyp-archread" href={safeUrl(article.url)} target="_blank" rel="noopener noreferrer"><span data-testid={`text-address-news-source-${idx}`}>Read at {article.source}</span> ↗</a>}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                                </div>
-
-                            {/* ── Subsection 2: Neighborhood News ── */}
-                            {hasNeighborhood && (
-                              <>
-                                <KypSubhead className="fam-slate" subsection={2} id="print-section-neighborhood-news" style={{ marginTop: 34 }}><span className="lbl">Neighborhood News</span><span className="ct">{facts?.communityArea} · past year</span><span className="rule" /></KypSubhead>
-                                <div>
-                                {isLoadingNeighborhoodNews ? (
-                                  <div className="space-y-2">
-                                    <Skeleton className="h-4 w-3/4" />
-                                    <Skeleton className="h-4 w-2/3" />
-                                    <Skeleton className="h-4 w-1/2" />
-                                  </div>
-                                ) : nn ? (
-                                  <div data-testid="neighborhood-news-generated">
-                                    {nn.kpis && (
-                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18 }}>
-                                        <div className={`kyp-block count ${nn.kpis.momentumScore >= 75 ? 'grn' : nn.kpis.momentumScore >= 50 ? 'orange' : 'red'}`}>
-                                          <div className="bv" data-testid="text-news-score">{nn.kpis.momentumScore}</div>
-                                          <div><div className="bl">Momentum · <span data-testid="text-news-label">{nn.kpis.momentumLabel}</span></div><div className="bd">vs. Chicago community areas</div></div>
-                                        </div>
-                                        <div className="kyp-block count slate">
-                                          <div className="bv" data-testid="text-news-articles">{neighborhoodNewsData?.article_count ?? nn.kpis.articleCount}</div>
-                                          <div><div className="bl">Articles found</div><div className="bd">past year</div></div>
-                                        </div>
-                                      </div>
-                                    )}
-                                    <div className="kyp-cath"><Utensils className="w-3.5 h-3.5" />Entertainment &amp; Culture</div>
-                                    {nn.culture.length === 0 && <p className="text-sm text-muted-foreground italic">No recent entertainment or culture coverage found.</p>}
-                                    <div className="kyp-arch">{nn.culture.map((a, i) => <NewsArchCard key={a.url || i} a={a} testid={`nn-culture-${i}`} />)}</div>
-
-                                    <div className="kyp-cath"><Building2 className="w-3.5 h-3.5" />Real Estate &amp; Development</div>
-                                    {nn.dev.length === 0 && <p className="text-sm text-muted-foreground italic">No recent development coverage found.</p>}
-                                    <div className="kyp-arch">{nn.dev.map((p, i) => <NewsDevCard key={p.url || i} p={p} testid={`nn-dev-${i}`} />)}</div>
-                                  </div>
-                                ) : neighborhoodNewsData ? (
-                                  <div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18 }}>
-                                      <div className={`kyp-block count ${neighborhoodNewsData.momentum_score >= 75 ? 'grn' : neighborhoodNewsData.momentum_score >= 50 ? 'orange' : 'red'}`}>
-                                        <div className="bv" data-testid="text-news-score">{neighborhoodNewsData.momentum_score}</div>
-                                        <div><div className="bl">Momentum · <span data-testid="text-news-label">{neighborhoodNewsData.momentum_label}</span></div><div className="bd">vs. Chicago community areas</div></div>
-                                      </div>
-                                      <div className="kyp-block count slate">
-                                        <div className="bv" data-testid="text-news-articles">{neighborhoodNewsData.article_count}</div>
-                                        <div><div className="bl">Articles found</div><div className="bd">past year</div></div>
-                                      </div>
-                                    </div>
-                                    {(() => {
-                                      const cultureArticles = (neighborhoodNewsData.articles || []).filter((a: any) => classifyArticle(a.title || '', a.summary || '', a.url || '') === 'culture');
-                                      const realEstateArticles = (neighborhoodNewsData.articles || []).filter((a: any) => classifyArticle(a.title || '', a.summary || '', a.url || '') === 'development');
-                                      const toArch = (a: any) => ({ url: a.url, source: a.source, title: a.title, date: a.published ? String(a.published).slice(0, 10) : '' });
-                                      return (
-                                        <>
-                                          <div className="kyp-cath"><Utensils className="w-3.5 h-3.5" />Entertainment &amp; Culture</div>
-                                          {cultureArticles.length === 0 && <p className="text-sm text-muted-foreground italic">No recent entertainment or culture coverage found for {facts.communityArea}.</p>}
-                                          <div className="kyp-arch">{cultureArticles.map((a: any, i: number) => <NewsArchCard key={a.url || i} a={toArch(a)} testid={`row-culture-article-${i}`} />)}</div>
-                                          <div className="kyp-cath"><Building2 className="w-3.5 h-3.5" />Real Estate &amp; Development</div>
-                                          {realEstateArticles.length === 0 && <p className="text-sm text-muted-foreground italic">No recent real estate or development coverage found for {facts.communityArea}.</p>}
-                                          <div className="kyp-arch">{realEstateArticles.map((a: any, i: number) => <NewsArchCard key={a.url || i} a={toArch(a)} testid={`row-realestate-article-${i}`} />)}</div>
-                                          {(neighborhoodNewsData.podcasts || []).length > 0 && (
-                                            <>
-                                              <div className="kyp-cath"><Mic className="w-3.5 h-3.5" />Podcast Coverage</div>
-                                              <div className="kyp-arch">{(neighborhoodNewsData.podcasts || []).map((ep: any, i: number) => <NewsArchCard key={ep.url || i} a={toArch(ep)} testid={`row-podcast-neighborhood-${i}`} />)}</div>
-                                            </>
-                                          )}
-                                        </>
-                                      );
-                                    })()}
-                                  </div>
-                                ) : (
-                                  <p className="text-sm text-muted-foreground">News data not available for this area.</p>
-                                )}
-                                {!!neighborhoodNewsData?.archive?.length && (
-                                  <details className="mt-5" data-testid="neighborhood-news-archive">
-                                    <summary className="cursor-pointer font-medium text-sm py-2">
-                                      Full-year neighborhood archive · {neighborhoodNewsData.archive.length} stories
-                                    </summary>
-                                    <div className="kyp-arch">
-                                      {neighborhoodNewsData.archive.map((a: any, i: number) => (
-                                        <NewsArchCard key={a.url || i} a={{ ...a, date: a.published }} testid={`row-neighborhood-archive-${i}`} />
-                                      ))}
-                                    </div>
-                                  </details>
-                                )}
-                                </div>
-                              </>
-                            )}
-
-                            <div className="kyp-src">
-                              {hasSite && <>Site coverage summarized from original reporting; every headline links to its source. Summaries are paraphrased, not reproduced — verify current status at the linked article. Corridor-level signals appear in the separate Corridor Intelligence section. Sources: {siteSources}. </>}
-                              {hasNeighborhood && <>Neighborhood development items are matched to permit records by address and de-duplicated across sections — coverage often surfaces projects before they appear in permit filings, so a story may run ahead of the record. Sources: {nnSources}.</>}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-              </motion.div>
-            );
-          })()}
-          </div>
+            <InTheNewsSection news={news.data} failed={news.isError} shared={isStandaloneReport}
+              onRetry={() => id && setNewsAsked((now) => ({ id, retry: (now?.retry ?? 0) + 1 }))} />
           </AccordionSection>
 
           <AccordionSection {...accProps("corridor")}>
@@ -9655,7 +9273,6 @@ export default function RunDetail() {
                       permits: corridorNewsData.kpis?.permits ?? null,
                       permitUnits: corridorNewsData.kpis?.permitUnits ?? null,
                       licenses: corridorNewsData.kpis?.licenses ?? null,
-                      articles: corridorNewsData.kpis?.articles ?? null,
                       zoningAppeals: corridorNewsData.kpis?.zoningAppeals ?? null,
                       dpdApplications: corridorNewsData.kpis?.dpdApplications ?? null,
                     }}
@@ -9665,30 +9282,7 @@ export default function RunDetail() {
                         .filter(([, coverage]: [string, any]) => coverage?.status && coverage.status !== "available")
                         .map(([key, coverage]: [string, any]) => [key, coverage.status]),
                     )}
-                    renderNewsArticle={(article, testid) => (
-                      <NewsArchCard a={article} testid={testid} />
-                    )}
                   />
-                  {visibleCorridorArticles
-                    .filter((article: any) => article.mentionsNeighborhood && !article.corridorKeys?.length)
-                    .map((article: any, index: number) => (
-                      <NewsArchCard
-                        key={article.url || index}
-                        a={article}
-                        testid={`row-corridor-article-neighborhood-${index}`}
-                      />
-                    ))}
-                  {(corridorNewsData.podcasts || []).map((episode: any, index: number) => (
-                    <NewsArchCard
-                      key={episode.url || index}
-                      a={{
-                        ...episode,
-                        source: episode.showName || episode.show || episode.source,
-                        date: episode.date || episode.published,
-                      }}
-                      testid={`row-corridor-podcast-${index}`}
-                    />
-                  ))}
                 </>
               )}
             </div>
@@ -9706,10 +9300,6 @@ export default function RunDetail() {
                 data={nearbyProjects}
                 loading={isLoadingNearbyProjects}
                 error={isErrorNearbyProjects}
-                newsData={upcomingDevsData}
-                newsLoading={isLoadingUpcomingDevs}
-                newsError={isErrorUpcomingDevs}
-                renderLogo={(item) => <LogoTile url={item.url} source={item.publisher || item.sourceName || (item.source === "blockclub" ? "Block Club Chicago" : item.source === "yimby" ? "Chicago YIMBY" : item.source) || "Development news"} date={newsFmtD(item.publishDate || item.date)} />}
               />
             </motion.div>
           ) : (

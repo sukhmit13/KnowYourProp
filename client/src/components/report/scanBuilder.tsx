@@ -1,4 +1,5 @@
 import { projectCounts, type NearbyProjects } from "@shared/nearbyProjects";
+import { fullyChecked, storiesIn } from "@shared/newsReport";
 import { comparedWithAreas } from "@shared/crime";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { type ReactNode } from "react";
@@ -47,13 +48,10 @@ export interface ScanCtx {
   effectiveCompatibility?: { permission?: "permitted" | "special_use" | string } | null;
   assemblage?: { common_control?: "exact" | "likely" | "unclear" } | null;
   incMeta?: { counts?: { likely?: number; confirm?: number; na?: number } } | null;
-  newsTakeaway?: { section?: { title?: string; rows?: { tone?: string }[] } } | null;
-  /** true when any site-specific (parcel/adjacent) coverage exists — gates the neighborhood fallback */
-  hasSiteNews?: boolean;
-  nnTakeaway?: { takeaway?: { title?: string }; kpis?: { momentumLabel?: string; momentumScore?: number } } | null;
+  news?: import("@shared/newsReport").NewsReport;
   corridor?: {
     is_near_corridor?: boolean;
-    kpis?: { permits?: number | null; licenses?: number | null; zoningAppeals?: number | null; dpdApplications?: number | null; articles?: number | null };
+    kpis?: { permits?: number | null; licenses?: number | null; zoningAppeals?: number | null; dpdApplications?: number | null };
     sourceCoverage?: Record<string, { status?: string }>;
   } | null;
   /** Permits & Violations — computed in RunDetail from dobDerived + violationsData */
@@ -216,14 +214,12 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     };
   }
 
-  // Corridor counts are independent of neighborhood-news momentum.
   if (ctx.corridor && ctx.corridor.is_near_corridor !== false) {
     const counts = [
       ["permits", "permit", "permits"],
       ["licenses", "new license", "new licenses"],
       ["zoningAppeals", "zoning appeal", "zoning appeals"],
       ["dpdApplications", "DPD application", "DPD applications"],
-      ["articles", "article", "articles"],
     ].flatMap(([key, singular, plural]) => {
       const count = num(ctx.corridor?.kpis?.[key as keyof NonNullable<NonNullable<ScanCtx["corridor"]>["kpis"]>]);
       const status = ctx.corridor?.sourceCoverage?.[key]?.status;
@@ -251,19 +247,13 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     };
   }
 
-  // 14 · News — cached news takeaway title; flagged when any row carries a caution tone
-  const flagged = ctx.newsTakeaway?.section?.rows?.some((r) => r?.tone === "caution" || r?.tone === "bad");
-  if (ctx.newsTakeaway?.section?.title) dyn.news = {
-    takeaway: mdEmph(ctx.newsTakeaway.section.title),
-    verdict: flagged ? { tone: "attention", label: "Flagged" } : { tone: "good", label: "Clean" },
-  };
-  // no site-specific coverage at all → fall through to the neighborhood-news takeaway.
-  // While site articles exist but their AI takeaway is pending/failed, keep the static summary —
-  // a neighborhood-scoped headline would misstate the row's finding.
-  else if (!ctx.hasSiteNews && ctx.nnTakeaway?.takeaway?.title) dyn.news = {
-    takeaway: mdEmph(ctx.nnTakeaway.takeaway.title),
-    verdict: /high/i.test(ctx.nnTakeaway?.kpis?.momentumLabel || "") ? { tone: "good", label: "High momentum" } : undefined,
-  };
+  if (ctx.news?.status === "ready") {
+    const stories = storiesIn(ctx.news);
+    dyn.news = {
+      takeaway: ctx.news.takeaway?.headline,
+      verdict: stories ? { tone: "context", label: `${stories} ${stories === 1 ? "story" : "stories"}` } : { tone: "context", label: fullyChecked(ctx.news) ? "No stories found" : "Partly checked" },
+    };
+  }
 
   if (ctx.professionalCount != null) {
     dyn.professionals = {

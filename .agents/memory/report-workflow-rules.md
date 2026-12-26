@@ -10,7 +10,7 @@ description: The shared rules every section of the report follows, from checking
 3. **Do not ask what the record answers.** A home on an R lot, with no business space on record and not on a commercial corridor, is not asked for a use. Project Use Analysis is left out, and Change Use offers only uses the district does not rule out. BUILT (`shared/homeUse.ts`).
    100 feet alone was too loose: 2747 N St Louis and 522 N Claremont are both side-street homes within 100 feet of commercial zoning.
 4. **Attorneys show when something triggers a zoning review,** not only when the use is not allowed. NOT BUILT, see below.
-5. **Section order follows who is reading.** Draft in `shared/sectionOrders.ts`, switched off by `SECTION_ORDERS_APPROVED`. The user may "push back on a couple of the reordering numbers". A dragged order always wins.
+5. **Section order follows the property type.** Approved and switched on December 26, 2026 in `shared/sectionOrders.ts`, industrial included. Who is reading comes later. A dragged order always wins; shared links keep the owner's order.
 6. **Unknown is never no.** A failed check never hides a section, stops a search or calls something allowed.
 
 ## The zoning review rule (proposed, not approved)
@@ -68,7 +68,7 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - Finish the data work in every section before deciding which sections to keep or remove. Section orders and hiding wait for that decision.
 - Goal: a short, true story for every property, built only from the data, with as much done automatically for the reader as possible.
 - Funnel mockup trims, so the reader sees fewer choices: five roles (home owner or buyer; investor or developer; business owner; renting a home; just looking or helping a client), at most four answers on the second question, and the recommended sections as a plain list with one "Looks good" button and a "Change sections" link.
-- Draft section orders by property type only (not approved, not switched on):
+- Section orders by property type (approved and switched on December 26, 2026):
   - House or condo: ownership propertyTax countyRecord permits listing zoning schools crime transit proximity market professionals potential rentalMarket people incentives valuation development news corridor newBusinessLicenses businessLicenses analysis
   - Two or three flats: the house order with rentalMarket at 5
   - Apartment building: ownership propertyTax countyRecord zoning permits rentalMarket valuation listing people market potential incentives transit crime professionals development proximity schools corridor newBusinessLicenses news businessLicenses analysis

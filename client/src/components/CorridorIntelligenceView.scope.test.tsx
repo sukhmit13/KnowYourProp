@@ -8,7 +8,7 @@ import CorridorIntelligenceView from "./CorridorIntelligenceView";
 
 test("corridor footer accurately distinguishes property distances, source radii and the unit proxy", () => {
   const html = renderToStaticMarkup(React.createElement(CorridorIntelligenceView, {
-    kpis: { permits: null, permitUnits: null, licenses: null, articles: null, zoningAppeals: null, dpdApplications: null },
+    kpis: { permits: null, permitUnits: null, licenses: null, zoningAppeals: null, dpdApplications: null },
     corridors: [],
   }));
   assert.match(html, /Permit-row distances are measured from the property/);

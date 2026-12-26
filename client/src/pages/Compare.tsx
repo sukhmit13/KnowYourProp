@@ -16,7 +16,8 @@ import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
 import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
-import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildings, useNeighborhoodNews, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
+import { isProposed, isUnderWay } from "@shared/nearbyProjects";
+import { useNearbyProjects, useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildings, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,7 +87,6 @@ type SectionId =
   | 'newConstruction'
   | 'developmentPotential'
   | 'vacantBuildings'
-  | 'neighborhoodNews'
   | 'corridorNews'
   | 'nearbyBusinessLicenses'
   | 'murals'
@@ -160,10 +160,9 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'languagesSpoken', label: 'Languages Spoken', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'demographicTrends', label: 'Demographic Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'electionData', label: 'Voting Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
-  { id: 'neighborhoodNews', label: 'Neighborhood News', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'corridorNews', label: 'Corridor Intelligence', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'nearbyBusinessLicenses', label: 'New Businesses Nearby', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
-  { id: 'upcomingDevelopments', label: 'Upcoming Real Estate Developments', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
+  { id: 'upcomingDevelopments', label: 'Nearby Construction', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'mortgageMarket', label: 'Local Mortgage Market (HMDA)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
   { id: 'sbaLoans', label: 'SBA Commercial Loans', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
   { id: 'recentlySoldComps', label: 'Recently Sold Comps', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
@@ -366,9 +365,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('vacantBuildings') ? facts?.lon : undefined
   );
 
-  const { data: neighborhoodNewsData, isLoading: isLoadingNeighborhoodNews } = useNeighborhoodNews(
-    visibleSections.has('neighborhoodNews') ? facts?.communityArea : undefined
-  );
 
   const { data: corridorNewsData, isLoading: isLoadingCorridorNews } = useCorridorNews(
     visibleSections.has('corridorNews') ? facts?.lat : undefined,
@@ -419,10 +415,11 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('rentcastMarket') ? (facts?.zipCode || undefined) : undefined
   );
 
-  const { data: upcomingDevsData, isLoading: isLoadingUpcomingDevs } = useUpcomingDevelopments(
-    visibleSections.has('upcomingDevelopments') ? (facts?.neighborhood || undefined) : undefined,
-    visibleSections.has('upcomingDevelopments') ? (facts?.communityArea || undefined) : undefined
+  const { data: nearbyProjects, isLoading: isLoadingUpcomingDevs, isError: upcomingDevsFailed } = useNearbyProjects(
+    visibleSections.has('upcomingDevelopments') ? facts?.lat : undefined,
+    visibleSections.has('upcomingDevelopments') ? facts?.lon : undefined,
   );
+  const proposed = (nearbyProjects?.projects ?? []).filter(isProposed), underWay = (nearbyProjects?.projects ?? []).filter(isUnderWay);
 
   const buildingSqFt = runData?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
   const landSqFt = runData?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
@@ -1992,33 +1989,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               </div>
             )}
 
-            {visibleSections.has('neighborhoodNews') && (
-              <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
-                <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
-                  <Globe className="w-3 h-3" />
-                  Neighborhood News
-                </h4>
-                {isLoadingNeighborhoodNews ? <Skeleton className="h-10 w-full" /> : neighborhoodNewsData ? (
-                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Articles (past year):</span>
-                      <span className="font-medium">{neighborhoodNewsData.article_count || 0}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Momentum:</span>
-                      <span className="font-medium">{neighborhoodNewsData.momentum_label || 'N/A'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Score:</span>
-                      <span className="font-medium">{neighborhoodNewsData.momentum_score || 0}/100</span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">No neighborhood news data</p>
-                )}
-              </div>
-            )}
-
             {visibleSections.has('corridorNews') && (
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
@@ -2034,7 +2004,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     {corridorNewsData.corridors.slice(0, 3).map((c: any, i: number) => (
                       <div key={i} className="flex justify-between gap-1 text-muted-foreground">
                         <span className="truncate">{c.corridorName || c.name}</span>
-                        <span className="shrink-0">{c.articleCount || c.article_count || 0} articles</span>
                       </div>
                     ))}
                   </div>
@@ -2106,23 +2075,22 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
                   <HardHat className="w-3 h-3" />
-                  Upcoming Real Estate Developments
+                  Nearby Construction
                 </h4>
-                {isLoadingUpcomingDevs ? <Skeleton className="h-10 w-full" /> : upcomingDevsData && (upcomingDevsData as any).developments?.length > 0 ? (
+                {isLoadingUpcomingDevs ? <Skeleton className="h-10 w-full" /> : nearbyProjects ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Planned projects:</span>
-                      <span className="font-medium">{(upcomingDevsData as any).developments.length}</span>
+                      <span className="text-muted-foreground">Under way within 1 mile:</span>
+                      <span className="font-medium">{underWay.length}</span>
                     </div>
-                    {(upcomingDevsData as any).developments.slice(0, 3).map((d: any, i: number) => (
-                      <div key={i} className="flex justify-between gap-1 text-muted-foreground">
-                        <span className="truncate">{d.projectName || d.address || 'Development'}</span>
-                        <span className="shrink-0 capitalize">{d.status || ''}</span>
-                      </div>
-                    ))}
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Proposed within 1 mile:</span>
+                      <span className="font-medium">{proposed.length}</span>
+                    </div>
+                    {Object.values(nearbyProjects.sources).some((s) => s !== 'ok') && <p className="text-muted-foreground">Some City records could not be read, so these counts may be low.</p>}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No upcoming developments found</p>
+                  <p className="text-xs text-muted-foreground">{upcomingDevsFailed ? 'Could not be checked' : 'No location for this property'}</p>
                 )}
               </div>
             )}

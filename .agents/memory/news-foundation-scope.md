@@ -1,6 +1,6 @@
 ---
 name: News foundation scope
-description: Why news source pooling and subject classification were deferred while fixing numbers and assets.
+description: (retired December 26, 2026; see news-coverage-takeaway.md) Why news source pooling and subject classification were deferred while fixing numbers and assets.
 ---
 
 The preparatory news pass froze article selection and the publisher-based split while correcting unit evidence and local logos. That freeze was local to that pass, not a standing restriction: a later request widened Neighborhood News to a rolling year without shortening the longer property-specific search. While the legacy Corridor Intelligence section exists, it must not repeat articles visible in News.

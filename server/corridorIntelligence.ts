@@ -4,12 +4,9 @@ import {
   licenseEstablishmentKey,
   type NearbyLicense,
 } from "@shared/businessLicenses";
-import { withoutRepeatedNews } from "@shared/newsArticleDedup";
+import { findNearbyCorridors } from "./corridors";
 import { buildDevelopmentPipeline, getDevelopmentCorridor } from "./developmentPipeline";
-import { Buffer } from "node:buffer";
 import { compareCorridorLicenses, type CorridorLicenseComparison } from "@shared/corridorLicenseComparison";
-
-export const CORRIDOR_NEWS_DAYS = 365;
 
 export interface CorridorNewsInput {
   lat: number;
@@ -17,7 +14,6 @@ export interface CorridorNewsInput {
   address: string;
   neighborhood: string;
   communityArea: string;
-  excludeArticles: Array<{ url?: string; title?: string; source?: string }>;
 }
 
 type CorridorRef = { key: string; name: string; tier: number };
@@ -43,7 +39,6 @@ type Card = {
     units: number | null; parking: number | null; cost: number | null; distanceMi: number | null;
     architect: string | null; gc: string | null; cityClass: string | null;
   }>;
-  coverage: Array<{ title: string; url: string; source: string; date: string | null; summary: string }>;
   zoning: Array<{
     address: string; kind: string; zone: string | null; caseNo: string | null; date: string | null;
     status: string; distanceMi: number | null; use: string;
@@ -55,7 +50,7 @@ type Card = {
   }>;
   counts: {
     licenses: number | null; permits: number | null; zoningAppeals: number | null;
-    dpdApplications: number | null; articles: number | null;
+    dpdApplications: number | null;
   };
   licenseComparison?: CorridorLicenseComparison | null;
 };
@@ -67,12 +62,10 @@ interface RollupRecords {
   permits?: any[];
   zoning?: any[];
   dpdApplications?: any[];
-  articles?: any[];
-  sourceCoverage: Record<"permits" | "licenses" | "articles" | "zoningAppeals" | "dpdApplications", Coverage>;
+  sourceCoverage: Record<"permits" | "licenses" | "zoningAppeals" | "dpdApplications", Coverage>;
   corridors: Array<{
     corridorKey: string; corridorName: string; tier: number; description: string; distanceMiles: number;
   }>;
-  exclusions?: Array<{ url?: string; title?: string; source?: string }>;
 }
 
 const validPoint = (latitude: unknown, longitude: unknown): latitude is number =>
@@ -91,7 +84,7 @@ export function buildCorridorRollup(records: RollupRecords): {
   cards: Card[];
   kpis: {
     permits: number | null; permitUnits: string | null; licenses: number | null;
-    articles: number | null; zoningAppeals: number | null; dpdApplications: number | null;
+    zoningAppeals: number | null; dpdApplications: number | null;
   };
 } {
   const corridorKeys = new Set(records.corridors.map(corridor => corridor.corridorKey));
@@ -117,19 +110,12 @@ export function buildCorridorRollup(records: RollupRecords): {
     validPoint(item.latitude, item.longitude) &&
     records.corridors.some(c => c.corridorKey === (item.corridor as CorridorRef | null)?.key),
   ), item => String(item.id || `${item.address}|${item.hearingDate || ""}|${item.applicationType || ""}`));
-  const articles = withoutRepeatedNews(records.articles || [], records.exclusions || []);
   const cards = records.corridors.map(corridor => {
     const key = corridor.corridorKey;
     const corridorPermits = permits.filter(item => (item.corridor as CorridorRef | null)?.key === key);
     const corridorLicenses = groupLicenseEstablishments(licensesByCorridor.get(key) || []);
     const corridorZoning = zoning.filter(item => (item.corridor as CorridorRef | null)?.key === key);
     const corridorDpd = dpdApplications.filter(item => (item.corridor as CorridorRef | null)?.key === key);
-    // Unlocated articles retain text-scoped reporting associations. These keys
-    // are a coverage association only; `corridor` itself is coordinate-validated.
-    const corridorArticles = articles.filter(article =>
-      (article.corridor as CorridorRef | null)?.key === key ||
-      (!article.corridor && Array.isArray(article.corridorKeys) && article.corridorKeys[0] === key),
-    );
     const licenseCount = sourceCount(
       records.sourceCoverage.licenses,
       new Set((licensesByCorridor.get(key) || []).map(licenseEstablishmentKey)).size,
@@ -164,13 +150,6 @@ export function buildCorridorRollup(records: RollupRecords): {
         gc: item.contractorName || null,
         cityClass: null,
       })),
-      coverage: corridorArticles.map(article => ({
-        title: article.title || "",
-        url: article.url || "",
-        source: article.source || "",
-        date: article.published ? String(article.published).slice(0, 10) : null,
-        summary: article.summary || "",
-      })),
       zoning: corridorZoning.map(item => ({
         address: item.address,
         kind: item.hearingDate ? "Upcoming hearing" : "Decision",
@@ -197,15 +176,10 @@ export function buildCorridorRollup(records: RollupRecords): {
         permits: sourceCount(records.sourceCoverage.permits, corridorPermits.length),
         zoningAppeals: sourceCount(records.sourceCoverage.zoningAppeals, corridorZoning.length),
         dpdApplications: sourceCount(records.sourceCoverage.dpdApplications, corridorDpd.length),
-        articles: sourceCount(records.sourceCoverage.articles, corridorArticles.length),
       },
     };
   });
 
-  const corridorArticleCount = withoutRepeatedNews(
-    cards.flatMap(card => card.coverage),
-    [],
-  ).length;
   const pipelinePermits = permits.flatMap(item =>
     validPoint(item.latitude, item.longitude) ? [{
       permitNumber: String(item.permitNumber || ""),
@@ -234,7 +208,6 @@ export function buildCorridorRollup(records: RollupRecords): {
       permits: sourceCount(records.sourceCoverage.permits, cards.reduce((sum, card) => sum + (card.counts.permits || 0), 0)),
       permitUnits,
       licenses: sourceCount(records.sourceCoverage.licenses, cards.reduce((sum, card) => sum + (card.counts.licenses || 0), 0)),
-      articles: sourceCount(records.sourceCoverage.articles, corridorArticleCount),
       zoningAppeals: sourceCount(records.sourceCoverage.zoningAppeals, cards.reduce((sum, card) => sum + (card.counts.zoningAppeals || 0), 0)),
       dpdApplications: sourceCount(records.sourceCoverage.dpdApplications, cards.reduce((sum, card) => sum + (card.counts.dpdApplications || 0), 0)),
     },
@@ -261,24 +234,15 @@ function corridorFromPoint(address: string, latitude: number | null | undefined,
   return getDevelopmentCorridor(address, latitude, longitude);
 }
 
-/** Shared GET/POST corridor-news implementation. Source failures stay unknown. */
+/** City records on the main streets near a property. Source failures stay unknown. */
 export async function getCorridorNews(input: CorridorNewsInput) {
-  const {
-    findNearbyCorridors, findCorridorArticlesWithCoverage, findCorridorPodcasts,
-    articleMentionsCorridor, articleMentionsNeighborhood, getBorderingAreas,
-    articleMentionsExplicitNonLocalNeighborhood,
-  } = await import("./newsMonitor");
   const corridors = findNearbyCorridors(input.lat, input.lng, input.address);
   const corridorKeys = corridors.map(corridor => corridor.corridorKey);
-  const [licenseResult, permitResult, zbaResult, dpdResult, articlesResult, podcastsResult] = await Promise.allSettled([
+  const [licenseResult, permitResult, zbaResult, dpdResult] = await Promise.allSettled([
     import("./businessLicenses").then(({ getNearbyBusinessLicenses }) => getNearbyBusinessLicenses(input.lat, input.lng, 1, true)),
     import("./newConstruction").then(({ getNearbyNewConstruction }) => getNearbyNewConstruction(input.lat, input.lng, input.communityArea, 1)),
     import("./zbaApprovals").then(({ getAllZbaActivitySnapshot }) => getAllZbaActivitySnapshot()),
     import("./dpdApplications").then(({ getDpdApplications }) => getDpdApplications()),
-    corridorKeys.length
-      ? findCorridorArticlesWithCoverage(corridorKeys, CORRIDOR_NEWS_DAYS)
-      : Promise.resolve({ articles: [], coverage: { status: "unavailable" as const, successfulFeeds: 0, totalFeeds: 0 } }),
-    corridorKeys.length ? findCorridorPodcasts(corridorKeys, 90) : Promise.resolve([]),
   ]);
   const sourceCoverage = {
     permits: {
@@ -286,11 +250,6 @@ export async function getCorridorNews(input: CorridorNewsInput) {
       note: "Permit counts are corridor-matched records. The unit estimate is an 18-month deduplicated pipeline proxy from permit descriptions and is suppressed when units are incomplete.",
     },
     licenses: { status: licenseResult.status === "fulfilled" ? "available" as const : "unavailable" as const },
-    // RSS coverage functions do not report per-feed completeness, so successful
-    // rows are useful but cannot justify an all-clear completeness claim.
-    articles: articlesResult.status === "fulfilled"
-      ? { status: articlesResult.value.coverage.status === "unavailable" ? "unavailable" as const : "partial" as const }
-      : { status: "unavailable" as const },
     zoningAppeals: zbaResult.status === "fulfilled"
       ? { status: zbaResult.value.coverage.status, refreshing: zbaResult.value.coverage.refreshing }
       : { status: "unavailable" as const },
@@ -350,38 +309,13 @@ export async function getCorridorNews(input: CorridorNewsInput) {
     })
     : [];
 
-  const rawArticles = articlesResult.status === "fulfilled" ? articlesResult.value.articles : [];
-  const allowedAreas = new Set<string>();
-  if (input.neighborhood) allowedAreas.add(input.neighborhood.toLowerCase());
-  if (input.communityArea) allowedAreas.add(input.communityArea.toLowerCase());
-  getBorderingAreas(input.neighborhood, input.communityArea).forEach(area => allowedAreas.add(area));
-  const taggedArticles = rawArticles.map((article: any) => {
-    const matchedCorridors = corridorKeys.filter(key => articleMentionsCorridor(article, key));
-    const mentionsNeighborhood = !!(input.neighborhood || input.communityArea) &&
-      articleMentionsNeighborhood(article, input.neighborhood, input.communityArea);
-    if (allowedAreas.size > 0 && articleMentionsExplicitNonLocalNeighborhood(article, allowedAreas)) return null;
-    const corridor = corridorFromPoint(article.address, article.latitude ?? article.lat, article.longitude ?? article.lon);
-    return {
-      ...article,
-      corridor,
-      corridorKeys: matchedCorridors,
-      mentionsNeighborhood,
-      corridorAssociation: corridor ? "verified coordinates" : "text-scoped coverage association; address not verified",
-    };
-  }).filter((article: any) => article && (article.corridorKeys.length > 0 || article.mentionsNeighborhood));
-  const dedupedArticles = withoutRepeatedNews(taggedArticles, input.excludeArticles);
-  const articles = dedupedArticles.slice(0, 30);
-  const podcasts = podcastsResult.status === "fulfilled" ? podcastsResult.value : [];
   const rollup = buildCorridorRollup({
-    corridors, licenses, licenseHistory, permits, zoning, dpdApplications, articles: dedupedArticles,
-    sourceCoverage, exclusions: [],
+    corridors, licenses, licenseHistory, permits, zoning, dpdApplications,
+    sourceCoverage,
   });
   return {
     is_near_corridor: corridors.length > 0,
     corridors,
-    news_count: articles.length,
-    articles,
-    podcasts,
     dpdApplications,
     dpdCoverage: dpdResult.status === "fulfilled" ? dpdResult.value.coverage : null,
     cards: rollup.cards,
@@ -403,17 +337,5 @@ export function validateCorridorNewsInput(value: any): CorridorNewsInput | null 
   const neighborhood = boundedString(value?.neighborhood ?? "", 100);
   const communityArea = boundedString(value?.communityArea ?? "", 100);
   if (address === null || neighborhood === null || communityArea === null) return null;
-  const rawExclusions = value?.excludeArticles ?? [];
-  if (!Array.isArray(rawExclusions) || rawExclusions.length > 750 ||
-    Buffer.byteLength(JSON.stringify(rawExclusions), "utf8") > 72_000) return null;
-  const excludeArticles: CorridorNewsInput["excludeArticles"] = [];
-  for (const item of rawExclusions) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-    const url = boundedString(item.url ?? "", 2_000);
-    const title = boundedString(item.title ?? "", 300);
-    const source = boundedString(item.source ?? "", 120);
-    if (url === null || title === null || source === null || (!url && !title)) return null;
-    excludeArticles.push({ ...(url ? { url } : {}), ...(title ? { title } : {}), ...(source ? { source } : {}) });
-  }
-  return { lat, lng, address, neighborhood, communityArea, excludeArticles };
+  return { lat, lng, address, neighborhood, communityArea };
 }

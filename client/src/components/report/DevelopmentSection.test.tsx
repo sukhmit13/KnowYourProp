@@ -11,7 +11,7 @@ const project = (over: object = {}) => ({ id: "1", address: "100 N Main St", dis
   records: [{ source: "Building permit", status: "Permit active, in inspections", date: "2026-05-01", id: "101", url: null, text: "ERECT 3 DU" }], ...over }) as any;
 const render = (projects: any[] | null, over: object = {}) => renderToStaticMarkup(<SectionNumberContext.Provider value={23}>
   <DevelopmentSection data={projects ? { radiusMi: 1, checkedAt: "2026-12-26T00:00:00Z", councilCheckedAt: null, projects, sources: { permits: "ok", council: "ok", plan: "ok", board: "ok" } } : undefined}
-    loading={false} error={false} newsData={{ developments: [] }} newsLoading={false} newsError={false} renderLogo={() => null} {...over} /></SectionNumberContext.Provider>);
+    loading={false} error={false} {...over} /></SectionNumberContext.Provider>);
 const part = (html: string, id: string) => html.split(`id="development-${id}"`)[1].split("</section>")[0];
 
 test("each project lands in one list, with its main street and records", () => {
@@ -21,7 +21,7 @@ test("each project lands in one list, with its main street and records", () => {
   assert.match(part(html, "commercial"), /200 N Main St/);
   assert.match(part(html, "proposed"), /300 N Main St[\s\S]*Zoning change requested[\s\S]*RS-3 to RT-4/);
   assert.equal((html.match(/data-testid="nearby-project"/g) || []).length, 3);
-  assert.deepEqual(Array.from(html.matchAll(/class="n">([^<]+)</g), (m) => m[1]), ["23.1", "23.2", "23.3", "23.4", "23.5"]);
+  assert.deepEqual(Array.from(html.matchAll(/class="n">([^<]+)</g), (m) => m[1]), ["23.1", "23.2", "23.3", "23.4"]);
 });
 test("finished and suspended projects start closed, with their count", () => {
   const html = part(render([project({ permitState: "complete" }), project({ id: "2", permitState: "stalled" })]), "residential");

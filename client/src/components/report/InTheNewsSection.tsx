@@ -1,0 +1,75 @@
+import React from "react";
+import { KypSubhead } from "@/components/report/AccordionSection";
+import { LogoTile, publisherName } from "@/components/report/LogoTile";
+import { Long } from "@/components/report/Long";
+import { failedSearches, isScene, type NewsReport, type NewsSearch, type ReportStory } from "@shared/newsReport";
+
+type Props = { news?: NewsReport; failed: boolean; shared: boolean; onRetry: () => void };
+
+const KIND: Record<ReportStory["kind"], string> = { food: "Food & Drink", culture: "Arts & Design", development: "Development", opening: "Opening", closing: "Closing", street: "Streets & Transit", other: "Neighborhood" };
+const when = (date: string) => {
+  const parsed = new Date(`${date.length === 7 ? `${date}-15` : date.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleDateString("en-US", { month: "short", ...(date.length === 7 ? {} : { day: "numeric" as const }), year: "numeric", timeZone: "UTC" });
+};
+const some = (n: number) => `${n} ${n === 1 ? "story" : "stories"}`;
+const linkable = (url: string) => /^https?:\/\//i.test(url);
+
+function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
+  const [first, ...more] = s.sources.filter((p) => linkable(p.url));
+  if (!first) return null;
+  const place = [s.address, here ? null : s.miles == null ? s.place : `${s.miles < 0.1 ? "under 0.1" : s.miles.toFixed(1)} mi`, s.homes ? `${s.homes} homes` : null].filter(Boolean).join(" · ");
+  return <article className="kyp-archrow" data-testid="news-story">
+    <LogoTile url={first.url} source={publisherName(first.url)} />
+    <div className="kyp-archbody">
+      <div className="kyp-archkick">
+        <span className="kyp-archdate">{when(s.date)}</span><span className="kyp-archtag">{KIND[s.kind]}</span>
+        {s.status && s.status !== "other" && <span className="kyp-archtag adj">{s.status}</span>}
+        {!s.newsroom && <span className="kyp-archtag adj">Not from a newsroom</span>}
+      </div>
+      <a className="kyp-archtitle" href={first.url} target="_blank" rel="noopener noreferrer">{s.headline}</a>
+      <div className="kyp-archsum">{s.summary}</div>
+      {place && <div className="kyp-biz-cardmeta"><span>{place}</span></div>}
+      {s.cityRecord && <div className="kyp-archrec"><b>City record:</b> {s.cityRecord.status}{s.cityRecord.date ? `, ${when(s.cityRecord.date)}` : ""}</div>}
+      <div className="kyp-archfoot">{[first, ...more.slice(0, 2)].map((p) => <a key={p.url} className="kyp-archread" href={p.url} target="_blank" rel="noopener noreferrer">Read at {publisherName(p.url)} ↗</a>)}</div>
+    </div>
+  </article>;
+}
+
+export function InTheNewsSection({ news, failed, shared, onRetry }: Props) {
+  const retry = !shared && <button type="button" className="kyp-morelink no-print" onClick={onRetry}>Try again →</button>;
+  const wrap = (body: React.ReactNode) => <div id="print-section-news" aria-live="polite">{body}</div>;
+  if (failed) return wrap(<><p className="kyp-status-empty unknown" role="alert">The news could not be searched.</p>{retry}</>);
+  if (!news) return wrap(<div className="kyp-biz-loading"><span /><span /><span /></div>);
+  if (news.status === "off") return wrap(<p className="kyp-emptypanel">{shared ? "The news was not searched for this report." : "The news is searched when you open this section."}</p>);
+  if (news.status === "working") return wrap(<><div className="kyp-biz-loading"><span /><span /><span /></div>
+    <p className="kyp-emptypanel" role="status">Searching the news{news.of > 1 ? `: ${news.done} of ${news.of} searches done` : ""}. The first search in a neighborhood can take a few minutes. You can keep reading and come back.</p></>);
+
+  const missed = failedSearches(news), area = news.neighborhood ?? "the Neighborhood";
+  const scene = news.neighborhoodNews.filter(isScene), change = news.neighborhoodNews.filter((s) => !isScene(s));
+  const part = (n: number, name: string, scope: string, key: NewsSearch["part"], stories: ReportStory[], none: string, here = false) => {
+    const mine = news.searches.filter((s) => s.part === key), down = mine.filter((s) => !s.checked);
+    return <section id={`news-${key}`} aria-label={name}>
+      <KypSubhead subsection={n}><span className="lbl">{name}</span><span className="ct">{[stories.length ? some(stories.length) : null, scope].filter(Boolean).join(" · ")}</span></KypSubhead>
+      {stories.length > 0 && <div className="kyp-arch"><Long items={stories} noun="stories">{(s) => <Story key={`${s.sources[0]?.url}${s.headline}`} story={s} here={here} />}</Long></div>}
+      {down.length > 0 ? <p className="kyp-status-empty unknown">Could not be checked: {down.map((s) => s.label).join(", ")}.</p> : !stories.length && <p className="kyp-emptypanel">{none}</p>}
+    </section>;
+  };
+  const areaScope = news.wider ? `${area}, filled in from ${news.wider}` : area;
+  return wrap(<>
+    {/* The headline is already in the section header. */}
+    {news.takeaway && <div className="kyp-note" data-testid="news-takeaway"><p>{news.takeaway.text}</p></div>}
+    {part(1, "This Property", "past 20 years", "property", news.property, "No story about this exact address was found in the past 20 years.", true)}
+    {part(2, "Restaurants, Bars & Culture", areaScope, "scene", scene, "This search found no stories.")}
+    {part(3, "What's Changing", areaScope, "change", change, "This search found no stories.")}
+    {part(4, "Development Close By", "within 1 mile, nearest first", "development", news.development, news.searches.some((s) => s.part === "development") ? "No story was found about the largest projects close by. Nearby Construction lists every project on file." : "City records show no larger project close by to search for.")}
+    {missed.length > 0 && retry}
+    <details className="kyp-disclose" data-testid="news-searches">
+      <summary><span className="lbl">What was searched ({news.searches.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
+      <ul>{news.searches.map((s) => <li key={`${s.part}${s.label}`}><b>{s.label}</b> · {s.why} · {s.checked ? some(s.stories) : "could not be checked"}</li>)}</ul>
+    </details>
+    <div className="kyp-src">
+      <p>Web search, checked {when(news.checkedAt)}. This property is searched back 20 years and the neighborhood one year. Summaries are ours; each headline links to the original report. A search does not find every story, so a short list does not mean little is happening. Where an article and a City record disagree on a home count or permit date, the City record is shown.</p>
+      {news.missedRecords.length > 0 && <p>Could not be read, so fewer places were searched: {news.missedRecords.join(", ")}.</p>}
+    </div>
+  </>);
+}

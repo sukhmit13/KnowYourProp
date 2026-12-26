@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type MouseEvent } from "react";
+import { type ReactNode, type MouseEvent } from "react";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import type { CorridorLicenseComparison } from "@shared/corridorLicenseComparison";
 
@@ -21,14 +21,6 @@ export interface CorrConstruction {
   architect: string | null;
   gc: string | null;
   cityClass: string | null;
-}
-
-export interface CorrCoverage {
-  title: string;
-  url: string;
-  source: string;
-  date: string | null;
-  summary: string;
 }
 
 export interface CorrZoning {
@@ -59,7 +51,6 @@ export interface CorridorCounts {
   permits: number | null;
   zoningAppeals: number | null;
   dpdApplications: number | null;
-  articles: number | null;
 }
 
 export interface CorridorCardData {
@@ -72,7 +63,6 @@ export interface CorridorCardData {
   blurb: string;
   licenses: CorrLicense[];
   construction: CorrConstruction[];
-  coverage: CorrCoverage[];
   zoning: CorrZoning[];
   dpdApplications: CorrDpdApplication[];
   counts?: CorridorCounts;
@@ -83,7 +73,6 @@ export interface CorridorKpis {
   permits: number | null;
   permitUnits: string | null;
   licenses: number | null;
-  articles: number | null;
   zoningAppeals: number | null;
   dpdApplications: number | null;
 }
@@ -96,7 +85,6 @@ interface CorridorIntelligenceViewProps {
   corridors: CorridorCardData[];
   licensesLoading?: boolean;
   sourceCoverage?: Partial<Record<CorridorSourceKey, CorridorSourceStatus>>;
-  renderNewsArticle?: (article: CorrCoverage, testid: string) => ReactNode;
 }
 
 const countLabel = (value: number | null) => value == null ? "—" : String(value);
@@ -157,7 +145,6 @@ function getCount(corridor: CorridorCardData, key: CorridorSourceKey): number | 
     permits: corridor.construction.length,
     zoningAppeals: corridor.zoning.length,
     dpdApplications: corridor.dpdApplications.length,
-    articles: corridor.coverage.length,
   };
   return legacyArrays[key];
 }
@@ -174,7 +161,6 @@ export default function CorridorIntelligenceView({
   corridors,
   licensesLoading = false,
   sourceCoverage,
-  renderNewsArticle,
 }: CorridorIntelligenceViewProps) {
   const sorted = corridors.slice().sort((a, b) => {
     const distanceA = a.onCorridor ? 0 : a.distanceMi;
@@ -188,7 +174,7 @@ export default function CorridorIntelligenceView({
 
   return (
     <div data-testid="corridor-intelligence">
-      <div className="kyp-blocks five" data-testid="corridor-kpis">
+      <div className="kyp-blocks four" data-testid="corridor-kpis">
         <CompactCountBlock
           value={kpis.permits}
           label="New construction permits"
@@ -199,11 +185,6 @@ export default function CorridorIntelligenceView({
           value={licenseTotal}
           label="Businesses with new licenses"
           detail={sourceNote(licenseStatus) ?? "last 12 mo"}
-        />
-        <CompactCountBlock
-          value={kpis.articles}
-          label="News articles"
-          detail={`${sourceNote(sourceCoverage?.articles) ?? "Retrieved coverage"} · past 12 months`}
         />
         <CompactCountBlock
           value={kpis.zoningAppeals}
@@ -383,29 +364,12 @@ export default function CorridorIntelligenceView({
               </div>
             )}
 
-            {corridor.coverage.length > 0 && (
-              <div className="kyp-corrsec">
-                <div className="kyp-corrcolh">Corridor coverage</div>
-                {corridor.coverage.map((article, itemIndex) => {
-                  const testid = itemId("coverage", itemIndex);
-                  return renderNewsArticle ? (
-                    <Fragment key={testid}>{renderNewsArticle(article, testid)}</Fragment>
-                  ) : (
-                    <div className="kyp-corrrow" key={testid} data-testid={testid}>
-                      <span className="m"><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a></span>
-                      <span className="r">{article.date ?? ""}</span>
-                      <span className="x">{[article.source, article.summary].filter(Boolean).join(" · ")}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
         );
       })}
 
       <div className="kyp-src" data-testid="corridor-footer">
-        Describes commercial corridors within ~0.5 mi of this address, measured to each corridor’s nearest point, not parcel-specific conditions. <b>Tier 1</b> = primary commercial corridor · <b>Tier 2</b> = secondary or emerging. Every matched record is listed once; each business, permit, zoning, and DPD name/address links to its full record in the owning section. Permits, licenses and zoning activity are searched within 1 mile of the property; DPD applications within 0.5 mile. Permit records begin January 1, {new Date().getFullYear() - 3}; the unit estimate uses only permits issued within 18 months, deduplicated by address, and is estimated from descriptions—not proof of active construction. Permit-row distances are measured from the property. Licenses cover the past 12 months; dates shown are license term starts. Businesses are grouped by name and address; established businesses may receive additional licenses, so a new license does not confirm a new opening. Historical comparisons count ISSUE-only records for selected food, liquor, entertainment, manufacturing, hotel, and art license types; term-start dates define the windows and businesses are grouped by name and address. Coverage and operating status may be partial. These issuance counts do not measure net operating-business growth: closures and renewals are not measured. Names changing at an address are possible turnover, not verified closures or replacements; previously unseen addresses were not seen in the preceding 12 months of issue history, not confirmed new locations. News covers the past 12 months; retrieved feeds and search results do not establish complete archives or a news-volume trend. Zoning includes recent decisions and upcoming hearings; DPD records are applications, not approvals. Partial feeds show observed records only; missing counts remain unknown. Unlocated corridor news is associated by reporting text, not a verified parcel location. Permit costs are reported estimates, not completed construction costs. Sources: City Building Permits · Chicago Business Licenses · Zoning Board of Appeals · Chicago DPD Plan Commission · Block Club · Curbed · local news.
+        Describes commercial corridors within ~0.5 mi of this address, measured to each corridor’s nearest point, not parcel-specific conditions. <b>Tier 1</b> = primary commercial corridor · <b>Tier 2</b> = secondary or emerging. Every matched record is listed once; each business, permit, zoning, and DPD name/address links to its full record in the owning section. Permits, licenses and zoning activity are searched within 1 mile of the property; DPD applications within 0.5 mile. Permit records begin January 1, {new Date().getFullYear() - 3}; the unit estimate uses only permits issued within 18 months, deduplicated by address, and is estimated from descriptions—not proof of active construction. Permit-row distances are measured from the property. Licenses cover the past 12 months; dates shown are license term starts. Businesses are grouped by name and address; established businesses may receive additional licenses, so a new license does not confirm a new opening. Historical comparisons count ISSUE-only records for selected food, liquor, entertainment, manufacturing, hotel, and art license types; term-start dates define the windows and businesses are grouped by name and address. Coverage and operating status may be partial. These issuance counts do not measure net operating-business growth: closures and renewals are not measured. Names changing at an address are possible turnover, not verified closures or replacements; previously unseen addresses were not seen in the preceding 12 months of issue history, not confirmed new locations. Zoning includes recent decisions and upcoming hearings; DPD records are applications, not approvals. Partial feeds show observed records only; missing counts remain unknown. Permit costs are reported estimates, not completed construction costs. Sources: City Building Permits · Chicago Business Licenses · Zoning Board of Appeals · Chicago DPD Plan Commission.
       </div>
     </div>
   );

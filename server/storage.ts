@@ -134,8 +134,6 @@ export interface IStorage {
   saveCrimeTakeaway(id: number, content: object): Promise<void>;
   saveTransitTakeaway(id: number, content: object): Promise<void>;
   saveHmdaTakeaway(id: number, content: object): Promise<void>;
-  saveNewsTakeaway(id: number, content: object): Promise<void>;
-  saveNeighborhoodNewsTakeaway(id: number, content: object): Promise<void>;
   savePeopleTakeaway(id: number, content: object): Promise<void>;
   saveInsightReport(id: number, content: object): Promise<Run | undefined>;
   getInsightReport(id: number): Promise<{ content: object; generatedAt: Date } | null>;
@@ -486,17 +484,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(runs.id, id));
   }
 
-  async saveNewsTakeaway(id: number, content: object): Promise<void> {
-    await db.update(runs)
-      .set({ newsTakeaway: content, newsTakeawayGeneratedAt: new Date() })
-      .where(eq(runs.id, id));
-  }
 
-  async saveNeighborhoodNewsTakeaway(id: number, content: object): Promise<void> {
-    await db.update(runs)
-      .set({ neighborhoodNewsTakeaway: content, neighborhoodNewsTakeawayGeneratedAt: new Date() })
-      .where(eq(runs.id, id));
-  }
 
   async savePeopleTakeaway(id: number, content: object): Promise<void> {
     await db.update(runs)

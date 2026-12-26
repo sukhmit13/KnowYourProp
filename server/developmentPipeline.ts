@@ -1,4 +1,4 @@
-import { CORRIDOR_KEYWORDS } from "./newsMonitor";
+import { CORRIDOR_KEYWORDS } from "./corridors";
 
 export type PipelineStage = "permitted" | "proposed" | "zoning" | "coverage";
 

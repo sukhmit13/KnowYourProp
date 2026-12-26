@@ -42,7 +42,8 @@ import { getGroceryAccessByCommunityArea, type GroceryAccessData } from './groce
 import { ruleOut } from '@shared/incentiveRules';
 import { checkTODStatus, type TODStatus } from './transit';
 import { checkNmtcEligibility } from './nmtc';
-import { getUpcomingDevelopments, type UpcomingDevelopment } from './upcomingDevelopments';
+import { getNearbyProjects } from './nearbyProjects';
+import { isProposed, type NearbyProjects } from '../shared/nearbyProjects';
 import { getNearbyNewConstruction } from './newConstruction';
 import { areaLean, marginLabel } from '../shared/elections';
 import type { AreaElections } from '../shared/elections';
@@ -115,7 +116,8 @@ interface GatheredData {
   amenities: Record<string, { total: number; within1: number; names: string[] }> | null;
   licenses: any | null;
   traffic: any | null;
-  developments: UpcomingDevelopment[] | null;
+  /** Null when the City's records could not be read. */
+  developments: NearbyProjects | null;
   construction: Awaited<ReturnType<typeof getNearbyNewConstruction>> | null;
   landmark: any | null;
   /** When the report's data was collected. */
@@ -287,7 +289,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
         ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, t0.buildingSquareFeet ?? null, null, null)), 'comps')
         : null;
     }) : null,
-    soft(getUpcomingDevelopments(), 'developments'),
+    hasGeo ? soft(record.use('/api/nearby-projects', at, () => getNearbyProjects(d.lat!, d.lon!)), 'developments') : null,
     hasGeo ? soft(record.use('/api/new-businesses', at, () => getNewBusinesses(d.lat!, d.lon!)), 'licenses') : null,
     hasGeo ? soft(api('/api/landmark-status', { ...at, address: run.address }, at), 'landmark') : null,
     hasGeo ? soft(record.use('/api/nmtc/check', at, () => checkNmtcEligibility(d.lat!, d.lon!)), 'nmtc') : null,
@@ -319,9 +321,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     }, { ...at, role: purpose.role, transactionType: purpose.transactionType, projectType: purpose.projectType }), 'incentives'))?.results ?? null;
   }
   d.nmtc = nmtc; d.sbif = sbif; d.mmrp = mmrp; d.lodes = lodes; d.elections = elections; d.traffic = traffic;
-  d.developments = developments && ward?.ward
-    ? developments.filter((dev) => dev.ward != null && String(dev.ward) === String(ward.ward)).slice(0, 12)
-    : null;
+  d.developments = developments;
 
   // Local-data reads
   try { if (d.communityArea && hasGeo) d.grocery = getGroceryAccessByCommunityArea(d.communityArea, d.lat!, d.lon!); } catch (e) { console.error('[REPORT PDF] grocery failed:', (e as Error).message); }
@@ -513,6 +513,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
 
   // --- Permits, violations & area development ---
   const P = d.permits, V = d.violations;
+  const proposed = (d.developments?.projects ?? []).filter(isProposed).sort((x, y) => x.distanceMi - y.distanceMi);
+  const proposedKnown = !!d.developments && (['council', 'plan', 'board'] as const).every((k) => d.developments!.sources[k] === 'ok');
   sections.push({ title: 'Permits, Violations & Development Activity', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Permits, Violations &amp; Development Activity</h2>
@@ -539,12 +541,12 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Last 5 years', fmtNum(V.totalViolationsLast5Years))}
       ${fact('Complied', fmtNum(V.statusBreakdown?.complied))}
     </div>` : '<p class="unavail">Violation history unavailable.</p>'}
-    <h3 class="sub-h">Upcoming Developments — Ward ${esc(String(ward.ward ?? '—'))}</h3>
-    ${d.developments?.length ? `
+    <h3 class="sub-h">Proposed Nearby — Within 1 Mile</h3>
+    ${proposed.length ? `
     <table class="dt">
-      <thead><tr><th>Project</th><th>Address</th><th>Units</th><th>Status</th><th>Date</th></tr></thead>
-      <tbody>${d.developments.slice(0, 8).map((dev) => `<tr><td class="wrap">${esc(dev.title.slice(0, 80))}</td><td>${esc(dev.address ?? '—')}</td><td>${dev.units ?? '—'}</td><td>${esc(dev.status)}</td><td>${esc(dev.publishDate?.slice(0, 10) ?? '—')}</td></tr>`).join('')}</tbody>
-    </table>` : '<p class="unavail">No tracked upcoming developments in this ward.</p>'}
+      <thead><tr><th>Address</th><th>Distance</th><th>Homes</th><th>Status</th><th>Date</th></tr></thead>
+      <tbody>${proposed.slice(0, 8).map((p) => `<tr><td class="wrap">${esc(p.address)}</td><td>${p.distanceMi.toFixed(1)} mi</td><td>${p.units ?? '—'}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) ?? '—')}</td></tr>`).join('')}</tbody>
+    </table>${proposed.length > 8 ? `<p class="unavail">The nearest 8 of ${proposed.length}.</p>` : ''}` : proposedKnown ? '<p class="unavail">None found in City zoning records.</p>' : '<p class="unavail">City zoning records could not be fully checked.</p>'}
   </section>` });
 
   // --- Zoning & ward ---

@@ -1,0 +1,191 @@
+import crypto from "crypto";
+import Anthropic from "@anthropic-ai/sdk";
+import { fullyChecked, type NewsReport, type NewsSearch, type ReportStory } from "../shared/newsReport";
+import { communityAreaAt } from "./incentiveFit";
+import { getZoningHistory } from "./zoningHistory";
+import { getLicenseHistory } from "./licenseHistory";
+import { mainStreetAt } from "./mainStreets";
+import { areaQuestion, arrange, pickLeads, plainAddress, searchLead, takeawayFacts, TOPICS, writeNearbyTakeaway, type CheckedStory, type Lead, type NewsAround, type PlacedStory, type Topic } from "./nearbyNews";
+import { getNearbyProjects } from "./nearbyProjects";
+import { neighborhoodsNear, noCost, PROPERTY_YEARS, propertyQuestion, searchNews, type Cost, type Finding, type PropertyClues } from "./newsSearch";
+import { titleCase } from "../shared/professionalRollUp";
+import { getShared, putShared, remember } from "./sharedCache";
+import { milesBetween } from "./zoningCases/store";
+
+/**
+ * In the News for one property: the neighborhood's news, filled in from the larger community area when that is thin, one
+ * search on the building itself, and the biggest development projects close by, which City records name. Each search belongs
+ * to a neighborhood or an address, not to a report, so the next property nearby reuses it. A failed search is never kept.
+ */
+const DAYS = 14, POINT_DAYS = 60;
+const PROJECTS = 3;
+/** With fewer reported stories than this on a topic, the larger community area is searched for it too. */
+const ENOUGH = 4;
+const MODEL = () => process.env.REPORT_MODEL || "claude-sonnet-5";
+
+export interface Place { address: string; lat: number; lon: number; use: string | null }
+/** Said to the AI when the reader has no business use in mind. */
+const HOME_USE = "Living here, owning it or renting it out";
+
+export interface Sources {
+  /** What the City's map calls this place. */
+  areas(place: Place): { neighborhood: string | null; wider: string | null };
+  /** The biggest development projects close by. */
+  projects(place: Place, missed: string[]): Promise<Lead[]>;
+  /** Businesses licensed and zoning cases filed at the address, so a story that only gives a name is still found. */
+  here(place: Place, missed: string[]): Promise<PropertyClues>;
+  property(address: string, clues: PropertyClues): Promise<Finding>;
+  lead(lead: Lead): Promise<Finding>;
+  area(name: string, topic: Topic): Promise<Finding>;
+  point(address: string): Promise<{ lat: number; lon: number } | null>;
+  takeaway(address: string, use: string, neighborhood: string | null, news: NewsAround): Promise<{ headline: string; text: string } | null>;
+}
+
+const street = (address: string) => plainAddress(address.split(",")[0].trim());
+const story = (s: PlacedStory): ReportStory => ({
+  headline: s.headline, summary: s.summary, kind: s.kind, status: s.status, date: s.date, address: s.address && plainAddress(s.address), homes: s.homes, sources: s.sources, newsroom: s.newsroom, place: s.place,
+  miles: s.miles ?? null, mainStreet: s.lead?.mainStreet ?? (s.address ? mainStreetAt(s.address) : null), cityRecord: s.lead ? { status: s.lead.status, date: s.lead.date } : null,
+});
+const FAILED: Finding = { checked: false, stories: [], dropped: [], cost: noCost() };
+
+export async function buildNews(place: Place, sources: Sources, progress: (done: number, of: number) => void = () => {}): Promise<NewsReport> {
+  const address = street(place.address), use = place.use || HOME_USE, { neighborhood, wider } = sources.areas(place), missed: string[] = [];
+  let done = 0, of = neighborhood ? 3 : 1;
+  const ask = async (run: () => Promise<Finding>) => { const found = await run().catch(() => FAILED); progress(++done, of); return found; };
+  progress(0, of);
+  // Nothing waits for anything it does not need: the neighborhood starts at once, the rest as soon as the City's records are in.
+  const [areas, own, projects] = await Promise.all([
+    Promise.all((neighborhood ? Object.keys(TOPICS) as Topic[] : []).map(async (topic) => {
+      const first = { name: neighborhood!, topic, found: await ask(() => sources.area(neighborhood!, topic)) };
+      if (!wider || wider === neighborhood || (first.found.checked && first.found.stories.filter((s) => s.newsroom).length >= ENOUGH)) return [first];
+      of++;
+      return [first, { name: wider, topic, found: await ask(() => sources.area(wider, topic)) }];
+    })).then((both) => both.flat().sort((a, b) => Number(a.name === wider) - Number(b.name === wider))),
+    sources.here(place, missed).then(async (here) => ({ here, found: await ask(() => sources.property(address, here)) })),
+    sources.projects(place, missed).then((leads) => { of += leads.length; return Promise.all(leads.map(async (lead) => ({ lead, found: await ask(() => sources.lead(lead)) }))); }),
+  ]);
+  const points = new Map<string, { lat: number; lon: number }>(), said = [own.found, ...areas.map((a) => a.found)].flatMap((f) => f.stories);
+  await Promise.all(Array.from(new Set(said.map((s) => s.address).filter((a): a is string => !!a)))
+    .map(async (a) => { const at = await sources.point(a).catch(() => null); if (at) points.set(a, at); }));
+  const milesTo = (a: string) => { const at = points.get(a); return at ? milesBetween(place.lat, place.lon, at.lat, at.lon) : null; };
+  const news = arrange(address, own.found.stories, projects.flatMap((p) => p.found.stories as CheckedStory[]), projects.map((p) => p.lead), areas.map((a) => ({ name: a.name, stories: a.found.stories })), milesTo, (a) => mainStreetAt(a));
+  const search = (part: NewsSearch["part"], label: string, why: string, found: Finding) => ({ part, label, why, stories: found.stories.length, checked: found.checked });
+  let takeawayMissed = false;
+  const takeaway = news.property.length + news.neighborhood.length + news.development.length
+    ? await sources.takeaway(address, use, neighborhood, news).catch((err) => { console.warn("[news] takeaway:", err?.message); takeawayMissed = true; return null; }) : null;
+  return {
+    status: "ready", done, of, checkedAt: new Date().toISOString(), address, neighborhood, wider: areas.find((a) => a.name !== neighborhood)?.name ?? null, use: place.use ?? "",
+    property: news.property.map(story), neighborhoodNews: news.neighborhood.map(story), development: news.development.map(story),
+    searches: [
+      search("property", address, [`This property, past ${PROPERTY_YEARS} years`, ...own.here.businesses, own.here.proposals.length ? "plans filed with the City" : ""].filter(Boolean).join(", "), own.found),
+      ...areas.map((a) => search(a.topic, a.name, `${TOPICS[a.topic]}${a.name === neighborhood ? "" : ", from the larger area"}`, a.found)),
+      ...projects.map(({ lead, found }) => search("development", plainAddress(lead.address), `Development project: ${lead.status}${lead.homes ? `, ${lead.homes} homes` : ""}`, found)),
+    ], missedRecords: missed,
+    takeaway, takeawayMissed,
+  };
+}
+
+let client: Anthropic | null = null;
+const ai = () => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 }));
+const kept = (f: Finding) => f.checked;
+
+/** Dollars per million tokens, input and output. An unlisted model is priced at the highest, so the log never understates. */
+const PRICES: Record<string, [number, number]> = { "claude-sonnet-5": [2, 10], "claude-sonnet-5-5": [2, 10], "claude-sonnet-5-6": [2, 10], "claude-sonnet-4-6": [3, 15], "claude-opus-5-5": [4, 20], "claude-opus-5-6": [4, 20], "claude-haiku-5-5": [0.5, 2.5] };
+/** What this server has spent on news since it started. */
+export const spent = { dollars: 0 };
+/** Every paid request is logged with its cost. A shared answer that is reused costs nothing and logs nothing. */
+async function paid<T extends { cost: Cost }>(label: string, run: () => Promise<T>): Promise<T> {
+  const out = await run(), c = out.cost, [input, output] = PRICES[MODEL()] ?? [10, 50];
+  const dollars = c.searches * 0.01 + ((c.input + c.cachedWrite * 1.25 + c.cachedRead * 0.1) * input + c.output * output) / 1e6;
+  spent.dollars += dollars;
+  console.log(`[news] ${label}: ${c.searches} web searches, ${Math.round(c.ms / 1000)}s, about $${dollars.toFixed(2)}`);
+  return out;
+}
+
+/** The Census Bureau's free address finder. The answer must be in Chicago. */
+export async function locate(address: string): Promise<{ lat: number; lon: number } | null> {
+  const single = address.replace(/[–—]/g, "-").replace(/^(\d+)-\d+/, "$1");
+  const res = await fetch(`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=${encodeURIComponent(`${single}, Chicago, IL`)}`, { signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error(`Census address finder answered ${res.status}`);
+  const match = (await res.json())?.result?.addressMatches?.find((m: any) => /, CHICAGO, IL/i.test(m.matchedAddress));
+  return match ? { lat: match.coordinates.y, lon: match.coordinates.x } : null;
+}
+
+/** A private person's name is never sent to a web search; a company's is. */
+export const companyOnly = (name?: string | null) => name && /\b(LLC|L\.L\.C|LLP|LP|Inc|Corp|Corporation|Co|Company|Partners|Properties|Development|Developers|Holdings|Group|Associates|Ventures|Realty|Church|University|Foundation)\b/i.test(name) && !/trust/i.test(name) ? name.trim() : null;
+
+/** The City writes its community areas in capitals. */
+const AREA_NAMES: Record<string, string> = { OHARE: "O'Hare", "MCKINLEY PARK": "McKinley Park" };
+export const liveSources: Sources = {
+  areas: ({ lat, lon }) => { const area = communityAreaAt(lat, lon)?.name, wider = area ? AREA_NAMES[area] ?? titleCase(area) : null; return { neighborhood: neighborhoodsNear(lat, lon, 1)[0] ?? wider, wider }; },
+  async projects({ lat, lon }, missed) {
+    const found = await getNearbyProjects(lat, lon).catch((err) => { console.warn("[news] nearby projects:", err?.message); return null; });
+    if (!found || Object.values(found.sources).some((s) => s === "failed")) missed.push("some building permits or zoning filings");
+    return pickLeads(found?.projects ?? [], new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10), PROJECTS);
+  },
+  async here({ address, lat, lon }, missed) {
+    const [licenses, zoning] = await Promise.all([
+      getLicenseHistory(address).catch((err) => { console.warn("[news] licenses:", err?.message); return null; }),
+      getZoningHistory({ address: street(address), lat, lon }).catch((err) => { console.warn("[news] zoning history:", err?.message); return null; }),
+    ]);
+    if (!licenses || licenses.missedAddresses.length) missed.push("businesses licensed at this address");
+    if (!zoning) missed.push("zoning cases at this address");
+    return {
+      // Home businesses are kept apart in the license history and never searched by name.
+      businesses: (licenses?.businesses ?? []).filter((b) => b.inForce).map((b) => b.name).slice(0, 5),
+      proposals: (zoning?.items ?? []).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((z) => ({
+        year: (z.introducedDate ?? z.date).slice(0, 4), outcome: z.status ?? "filed", applicant: companyOnly(z.applicant), plan: z.proposedUse?.slice(0, 160) ?? null,
+      })),
+    };
+  },
+  property: (address, clues) => remember("news-property", [address.toLowerCase(), clues], DAYS, () => paid(address, () => searchNews(ai(), MODEL(), propertyQuestion(address, clues), 5, new Date(), PROPERTY_YEARS)), kept),
+  lead: (lead) => remember("news-lead", plainAddress(lead.address).toLowerCase(), DAYS, () => paid(lead.address, () => searchLead(ai(), MODEL(), lead)), kept),
+  area: (name, topic) => remember("news-area", [name, topic], DAYS, () => paid(`${name}, ${topic}`, () => searchNews(ai(), MODEL(), areaQuestion(name, topic), 4)), kept),
+  point: (address) => remember("news-point", address.toLowerCase(), POINT_DAYS, () => locate(address)),
+  async takeaway(address, use, neighborhood, news) {
+    const facts = takeawayFacts(address, use, neighborhood, news, new Date().toISOString().slice(0, 10)), { today: _today, ...lasting } = facts;
+    // A refused takeaway is kept too: the same facts would be refused, and paid for, again.
+    const written = await remember("news-takeaway", lasting, DAYS, () => paid("takeaway", () => writeNearbyTakeaway(ai(), MODEL(), facts)), (w) => !!w.takeaway || w.cost.output > 0);
+    if (!written.takeaway && facts.items.length && !written.cost.output) throw new Error(written.reason ?? "no answer");
+    const { takeaway } = written;
+    return takeaway && { headline: takeaway.headline, text: takeaway.text };
+  },
+};
+
+const blank = (place: Place, status: NewsReport["status"], done = 0, of = 0): NewsReport => ({
+  status, done, of, checkedAt: new Date().toISOString(), address: street(place.address), neighborhood: null, wider: null, use: place.use ?? "",
+  property: [], neighborhoodNews: [], development: [], searches: [], missedRecords: [], takeaway: null,
+});
+
+interface Job { done: number; of: number; result: NewsReport | null; error: string | null; at: number }
+const jobs = new Map<string, Job>();
+/** How long a partly failed answer stands before opening the section tries the failed searches again. */
+const PARTIAL_MS = 30 * 60_000;
+
+/**
+ * `start: false` only reads what is already saved and never costs anything. Otherwise the searches run in the background
+ * and the page asks again until they are done, so a slow search never becomes a failed page.
+ */
+export async function newsFor(place: Place, { start, retry = false }: { start: boolean; retry?: boolean }, sources = liveSources): Promise<NewsReport> {
+  const key = [street(place.address).toLowerCase(), place.use ?? ""], id = crypto.createHash("sha256").update(JSON.stringify(key)).digest("hex");
+  const running = () => { const job = jobs.get(id); return job && !job.result && !job.error ? blank(place, "working", job.done, job.of) : null; };
+  const now = running();
+  if (now) return now;
+  const saved = await getShared<NewsReport>("news-report", key, DAYS);
+  if (saved) return saved.body;
+  const last = jobs.get(id), fresh = last && !retry && Date.now() - last.at < PARTIAL_MS;
+  if (fresh && last.result) return last.result;
+  if (!start) return blank(place, "off");
+  if (fresh && last.error) throw new Error(last.error);
+  const joined = running(); // someone else may have started it while the saved copy was read
+  if (joined) return joined;
+  if (!process.env.ANTHROPIC_API_KEY && sources === liveSources) throw new Error("ANTHROPIC_API_KEY is not set");
+  const run: Job = { done: 0, of: 0, result: null, error: null, at: Date.now() };
+  jobs.set(id, run);
+  if (jobs.size > 500) jobs.delete(jobs.keys().next().value!);
+  buildNews(place, sources, (done, of) => { run.done = done; run.of = of; }).then(async (news) => {
+    run.result = news; run.at = Date.now();
+    if (fullyChecked(news)) await putShared("news-report", key, news);
+  }).catch((err) => { console.error("[news]", err?.message ?? err); run.error = String(err?.message ?? err); run.at = Date.now(); });
+  return blank(place, "working");
+}

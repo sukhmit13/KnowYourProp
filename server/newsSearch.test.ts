@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkStories, joinStories, neighborhoodsNear, pageKey, placeStories, sameStory, searchNews, unsupportedNumbers, writeTakeaway, type NewsStory } from "./newsSearch";
+import { checkStories, joinStories, propertyQuestion, neighborhoodsNear, pageKey, sameStory, searchNews, unsupportedNumbers, type NewsStory } from "./newsSearch";
 
 const BLOCK = "https://blockclubchicago.org/2026/10/14/flo-to-close/", now = new Date("2026-12-26T12:00:00Z");
 const raw = (over = {}) => ({ headline: "Flo to close", summary: "The building sold.", kind: "closing", status: "planned", date: "2026-10-14", address: "1434 W Chicago Ave", homes: null, sources: [BLOCK], ...over });
@@ -45,13 +45,6 @@ test("one event told twice is one story, and two buildings in one article stay t
   assert.equal(joinStories([[a, story({ address: "2315 W Grand Ave" })]]).length, 2);
 });
 
-test("stories are placed by measured distance, never by a guess", () => {
-  const at = new Map([["2315 W Grand Ave", { lat: 41.890634, lon: -87.684791 }], ["1406 W Grand Ave", { lat: 41.891083, lon: -87.662433 }]]);
-  const own = story({ address: "522 North Claremont Avenue", sources: [{ name: "c", url: "https://c.com/3", title: "" }] }), near = story({ address: "2315 W Grand Ave" }), far = story({ address: "1406 W Grand Ave" }), unknown = story({ sources: [{ name: "d", url: "https://d.com/4", title: "" }] });
-  const placed = placeStories("522 N Claremont Ave", 41.891428, -87.685806, [own], [far, unknown, near, story({ address: "544 E 79th St" })], new Map([...Array.from(at), ["544 E 79th St", { lat: 41.7514, lon: -87.6098 }]]));
-  assert.deepEqual([placed.property.length, placed.near.map((s) => s.address), placed.wider.length], [1, ["2315 W Grand Ave"], 2]);
-});
-
 test("the City's map names the neighborhood and the ones it touches", () => {
   assert.deepEqual(neighborhoodsNear(41.891428, -87.685806), ["West Town"]);
   const division = neighborhoodsNear(41.902903, -87.676463);
@@ -59,11 +52,20 @@ test("the City's map names the neighborhood and the ones it touches", () => {
   assert.deepEqual(division.slice(1).sort(), ["Ukrainian Village", "Wicker Park"]);
 });
 
-test("a takeaway with a number no story gave is refused", async () => {
+test("a number no fact gave is caught", () => {
   assert.deepEqual(unsupportedNumbers("116 homes and 9,700 sq ft", { homes: 116, sf: 9700 }), []);
-  const facts = { address: "522 N Claremont Ave", use: "Living here", stories: [{ id: 1, homes: 52 }], totals: {} }, say = (t: string, stories = [1]) => ({ content: [text({ headline: "Homes approved", text: t, stories })] });
-  assert.equal((await writeTakeaway(client(say("52 homes."), say("x")), "m", facts)).takeaway?.text, "52 homes.");
-  const bad = await writeTakeaway(client(say("60 homes."), say("52 homes.", [9])), "m", facts);
-  assert.equal(bad.takeaway, null);
-  assert.equal((await writeTakeaway(client(), "m", { ...facts, stories: [] })).takeaway, null);
+  assert.equal(unsupportedNumbers("60 homes", { homes: 52 }).length, 1);
+});
+
+test("food and culture publications count as newsrooms", () => {
+  for (const url of ["https://chicago.eater.com/a", "https://www.theinfatuation.com/chicago/b", "https://www.dezeen.com/c", "https://design.newcity.com/d"])
+    assert.equal(checkStories({ stories: [raw({ kind: "food", sources: [url] })] }, new Map([[pageKey(url), { url, title: "t" }]]), "2025-12-26", "2026-12-26").stories[0]?.newsroom, true, url);
+});
+
+test("the address search asks for past plans and goes back further than the neighborhood's", async () => {
+  const q = propertyQuestion("1 W Main St", { businesses: ["Cafe One"], proposals: [{ year: "2016", outcome: "Withdrawn", applicant: "Main LLC", plan: "90 homes" }] });
+  assert.match(q, /rejected, withdrawn, stalled.*Cafe One.*2016, Withdrawn, applicant Main LLC, plan: 90 homes/);
+  const reply = () => client({ content: [results([BLOCK]), text({ stories: [raw({ date: "2012-05-01" })] })] });
+  assert.equal((await searchNews(reply(), "m", q, 5, now, 20)).stories.length, 1);
+  assert.equal((await searchNews(reply(), "m", q, 5, now)).stories.length, 0);
 });

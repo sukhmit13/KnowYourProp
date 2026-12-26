@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { getDevelopmentCorridor } from "./developmentPipeline";
-import { buildCorridorRollup, dpdCoverageStatus, validateCorridorNewsInput, CORRIDOR_NEWS_DAYS } from "./corridorIntelligence";
-import { withoutRepeatedNews } from "@shared/newsArticleDedup";
-import { deriveNewsFeedCoverageStatus, corridorHistoricalSearches } from "./newsMonitor";
+import { buildCorridorRollup, dpdCoverageStatus, validateCorridorNewsInput } from "./corridorIntelligence";
 
 const coverage = {
   permits: { status: "partial" as const },
   licenses: { status: "partial" as const },
-  articles: { status: "partial" as const },
   zoningAppeals: { status: "partial" as const },
   dpdApplications: { status: "partial" as const },
 };
@@ -37,24 +34,6 @@ assert.equal(
   "records with no geocode remain unclassified",
 );
 assert.equal(validateCorridorNewsInput({ lat: "", lng: "", address: "" }), null, "empty coordinates are not accepted as zero");
-assert.equal(validateCorridorNewsInput({
-  lat: 41.9,
-  lng: -87.68,
-  excludeArticles: Array.from({ length: 751 }, () => ({ url: "https://example.com" })),
-}), null, "exclusion lists are bounded");
-assert.notEqual(validateCorridorNewsInput({
-  lat: 41.9,
-  lng: -87.68,
-  excludeArticles: Array.from({ length: 201 }, (_, i) => ({ url: `https://example.com/${i}` })),
-}), null, "a full-year exclusion archive is not rejected at the former 200-article cap");
-
-const duplicateStories = [
-  { url: "https://www.example.com/story?utm_source=x", title: "A long enough example corridor development story title", source: "Example" },
-  { url: "https://example.com/story", title: "A long enough example corridor development story title", source: "Example" },
-];
-assert.equal(withoutRepeatedNews(duplicateStories, []).length, 1, "articles deduplicate by canonical URL/title");
-assert.equal(withoutRepeatedNews(duplicateStories, [duplicateStories[0]]).length, 0, "client-owned exclusions are applied");
-
 const result = buildCorridorRollup({
   corridors,
   sourceCoverage: coverage,
@@ -76,10 +55,6 @@ const result = buildCorridorRollup({
     { id: "D-1", address: "100 W Chicago Ave", latitude: point.latitude, longitude: point.longitude, corridor: chicagoCorridor, hearingDate: "2026-01-01" },
     { id: "D-unknown", address: "100 W Chicago Ave", corridor: null },
   ],
-  articles: [
-    { url: "https://example.com/news", title: "A sufficiently long corridor story headline", source: "Example", corridor: null, corridorKeys: ["chicago_avenue"] },
-    { url: "https://example.com/news?utm_medium=feed", title: "A sufficiently long corridor story headline", source: "Example", corridor: null, corridorKeys: ["chicago_avenue"] },
-  ],
 });
 
 assert.equal(result.cards[0].licenses.length, 1, "same establishment's license categories group into one row");
@@ -92,15 +67,11 @@ assert.equal(result.cards[0].counts.zoningAppeals, 1, "zoning deduplicates by ca
 assert.equal(result.cards[0].counts.dpdApplications, 1, "DPD deduplicates by id");
 assert.equal(result.kpis.dpdApplications, result.cards.reduce((sum, card) => sum + (card.counts.dpdApplications || 0), 0));
 assert.equal(result.kpis.permitUnits, null, "pipeline unit total remains suppressed when active permit units are unknown");
-assert.equal(result.cards[0].counts.articles, 1, "text-associated legacy reporting deduplicates after exclusions");
-assert.equal(result.kpis.articles, 1);
 assert.equal(result.cards[0].counts.zoningAppeals, 1, "unknown-geocode ZBA rows do not fabricate a corridor");
 assert.equal(coverage.dpdApplications.status, "partial", "rows from the explicitly incomplete DPD source stay partial");
 
 assert.equal(dpdCoverageStatus({ successfulPageCount: 0 }), "unavailable");
 assert.equal(dpdCoverageStatus({ successfulPageCount: 1 }), "partial");
-assert.equal(deriveNewsFeedCoverageStatus(["unavailable", "partial"]), "partial");
-assert.equal(deriveNewsFeedCoverageStatus(["unavailable", "unavailable"]), "unavailable");
 
 const unknownCoverage = buildCorridorRollup({
   corridors,
@@ -118,28 +89,6 @@ const incompleteEmpty = buildCorridorRollup({
 assert.equal(incompleteEmpty.cards[0].counts.permits, null, "empty counts from partial sources stay unknown");
 assert.equal(incompleteEmpty.kpis.permits, null);
 assert.equal(incompleteEmpty.kpis.permitUnits, null);
-
-const rssEmptyAfterFailure = buildCorridorRollup({
-  corridors,
-  sourceCoverage: { ...coverage, articles: { status: "partial" } },
-  articles: [],
-});
-assert.equal(rssEmptyAfterFailure.cards[0].counts.articles, null, "empty partial RSS coverage is not rendered as zero");
-assert.equal(rssEmptyAfterFailure.kpis.articles, null);
-
-assert.equal(CORRIDOR_NEWS_DAYS, 365, "corridor coverage spans a year, not one quarter");
-const historySearches = corridorHistoricalSearches(["broadway"], 365, new Date("2026-10-03T12:00:00Z"));
-assert.equal(historySearches.length, 4, "older articles have bounded searches across the entire annual window");
-assert.equal(historySearches[0].start, "2025-10-04");
-assert.equal(historySearches[3].end, "2026-10-04");
-for (let i = 0; i < historySearches.length; i++) {
-  const feed = historySearches[i];
-  const query = new URL(feed.url).searchParams.get("q")!;
-  assert.match(query, /"broadway" Chicago/i);
-  assert.ok(query.includes(`after:${feed.start} before:${feed.end}`));
-  if (i > 0) assert.equal(historySearches[i - 1].end, feed.start, "historical queries leave no gaps");
-}
-assert.equal(corridorHistoricalSearches(["unknown_corridor"], 365).length, 0);
 
 const issuance = (name: string, date: string) => ({
   businessName: name, address: "100 W Chicago Ave", licenseType: "Food", licenseCategory: "food" as const,

@@ -7,10 +7,6 @@ type Props = {
   data?: NearbyProjects;
   loading: boolean;
   error: boolean;
-  newsData?: any;
-  newsLoading: boolean;
-  newsError: boolean;
-  renderLogo: (item: any) => React.ReactNode;
 };
 
 const day = (date?: string | null) => {
@@ -21,7 +17,6 @@ const day = (date?: string | null) => {
 const n = (value: number) => value.toLocaleString("en-US");
 const some = (count: number, one: string, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 const gmaps = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Chicago, IL`)}`;
-const titleCase = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (s) => s.toUpperCase());
 const safeUrl = (value?: string | null) => {
   try { return value && /^https?:$/.test(new URL(value).protocol) ? value : undefined; } catch { return undefined; }
 };
@@ -73,7 +68,7 @@ const ROWS: [keyof YearOfBuilding, string][] = [
   ["commercial", "New commercial and other buildings"], ["toSingle", "Converted to a single-family home"], ["added", "Homes added inside standing buildings"], ["removed", "Homes removed by conversion"], ["teardowns", "Teardowns"],
 ];
 
-export function DevelopmentSection({ data, loading, error, newsData, newsLoading, newsError, renderLogo }: Props) {
+export function DevelopmentSection({ data, loading, error }: Props) {
   const [radius, setRadius] = useState<0.5 | 1>(1);
   const near = (data?.projects ?? []).filter((p) => p.distanceMi <= radius);
   const counts = projectCounts(near);
@@ -103,11 +98,6 @@ export function DevelopmentSection({ data, loading, error, newsData, newsLoading
   };
   const count = (residential: boolean) => loading || permitsUnknown ? scope : `${n(permitted.filter((p) => isUnderWay(p) && isResidential(p) === residential).length)} under way · ${scope}`;
   const proposed = near.filter(isProposed);
-
-  const news = (newsData?.developments || []).filter((item: any) => item.stage === 2 || item.source === "blockclub" || item.source === "yimby");
-  const newsCoverage = newsData?.pipeline?.sourceCoverage?.developmentNews;
-  const newsUnavailable = newsError || newsCoverage?.status === "unavailable" || (!Array.isArray(newsData?.developments) && !newsLoading);
-  const publishers = Array.from(new Set(news.map((item: any) => item.publisher || item.sourceName || item.source).filter(Boolean))).join(", ");
 
   return <div id="print-section-upcoming-developments">
     <div className="kyp-segrow"><div className="kyp-seg" role="group" aria-label="Distance from this property">
@@ -155,19 +145,5 @@ export function DevelopmentSection({ data, loading, error, newsData, newsLoading
       <p>Sources: Chicago Building Permits, City Clerk (rezoning applications), Plan Commission, Zoning Board of Appeals, and the City's street map for main streets.</p>
     </div>
 
-    <section id="development-news" aria-label="Development news">
-      <KypSubhead subsection={5}><span className="lbl">Development News</span><span className="ct">coverage, not records</span></KypSubhead>
-      {newsLoading ? <Loading /> : newsUnavailable ? <p className="kyp-status-empty unknown" role="alert">Development news could not be loaded.</p> : news.length === 0 ? <p className="kyp-emptypanel">No nearby development coverage found.</p> :
-        <Long items={news} noun="articles">{(item: any) => <article className="kyp-archrow" key={item.id || item.url || item.title}>
-          {renderLogo(item)}
-          <div className="kyp-archbody">
-            <div className="kyp-archkick"><span className="kyp-pill ind">{titleCase(item.status || "Coverage")}</span></div>
-            {safeUrl(item.url) ? <a className="kyp-archtitle" href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.title}</a> : <span className="kyp-archtitle">{item.title}</span>}
-            <div className="kyp-biz-cardmeta">{item.address && <span>{item.address}</span>}{item.units && <span>{item.units} units</span>}{item.stories && <span>{item.stories} stories</span>}{item.developer && <span>{item.developer}</span>}{item.publishDate && <span>{day(item.publishDate)}</span>}</div>
-          </div>
-        </article>}</Long>}
-      {newsCoverage?.status === "partial" && <p className="kyp-status-empty unknown">News coverage may be incomplete.</p>}
-      <div className="kyp-src"><p>Sources: {publishers || "development news publishers"}. Units, stories and developer are read from the article.</p></div>
-    </section>
   </div>;
 }

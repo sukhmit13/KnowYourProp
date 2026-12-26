@@ -9,6 +9,8 @@ Corridor Intelligence keeps compact record rows, not only counts and links. Foll
 
 **How to apply:** Keep businesses, construction, zoning and DPD records compact and linked to their full-detail owners. Do not remove those rows merely to follow the older counts-only wording.
 
+**Ended December 26, 2026:** Corridor Intelligence no longer shows articles; In the News covers them. The rest of this file still holds.
+
 Corridor Intelligence news must span a rolling year, not 90 days. Its header uses a concise corridor description and compact observed activity counts, not unrelated neighborhood-news momentum.
 
 **Why:** The user rejected three months as an adequate view of area activity and approved a counts badge only if the header stays on one line.

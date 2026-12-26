@@ -2931,35 +2931,24 @@ export function useNearbyArtGalleries(lat: number | undefined, lon: number | und
   });
 }
 
-export function useAddressNews(address: string | undefined) {
-  return useQuery<{ address: string; article_count: number; articles: Array<{ title: string; url: string; summary: string; published: string; source: string }> } | null>({
-    queryKey: ['/api/address-news', address],
-    enabled: !!address,
-    queryFn: async () => {
-      const res = await fetch(`/api/address-news?address=${encodeURIComponent(address!)}`, {
-        credentials: 'include',
-      });
-      if (!res.ok) return null;
+/** In the News. Without `start` it only reads news already saved, which costs nothing. While searches run, it asks again. */
+export function useNews(reportKey: string | number | undefined, use: string, start: boolean, retry: number) {
+  const client = useQueryClient();
+  return useQuery<import("@shared/newsReport").NewsReport>({
+    queryKey: ['/api/news-nearby', reportKey, use, start, retry],
+    enabled: !!reportKey,
+    queryFn: async ({ queryKey }) => {
+      // Only the first request of a retry asks for one; the ones after it are waiting for the answer.
+      const again = retry > 0 && !client.getQueryData(queryKey);
+      const res = await fetch(`/api/news-nearby/${reportKey}${start ? `?start=1${again ? '&retry=1' : ''}` : ''}`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
+      if (!res.ok) throw new Error('News could not be searched');
       return res.json();
     },
-    staleTime: 1000 * 60 * 60 * 4,
+    placeholderData: (before, query) => query?.queryKey[1] === reportKey && query?.queryKey[2] === use ? before : undefined,
+    retry: false,
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
-  });
-}
-
-export function useNeighborhoodNews(neighborhood: string | undefined) {
-  return useQuery<any>({
-    queryKey: ['/api/neighborhood-news', neighborhood],
-    enabled: !!neighborhood,
-    queryFn: async () => {
-      const res = await fetch(`/api/neighborhood-news?neighborhood=${encodeURIComponent(neighborhood!)}`, {
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error('Failed to fetch neighborhood news');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
+    refetchInterval: (query) => query.state.data?.status === 'working' ? 2_500 : false,
   });
 }
 
@@ -2969,11 +2958,10 @@ export function useCorridorNews(
   address?: string,
   neighborhood?: string,
   communityArea?: string,
-  excludeArticles: Array<{ url?: string | null; title?: string | null; source?: string | null }> = [],
 ) {
   const refreshStartedAt = useRef<number | null>(null);
   return useQuery<any>({
-    queryKey: ['/api/corridor-news', 'annual-license-history', lat, lng, address, neighborhood, communityArea, excludeArticles],
+    queryKey: ['/api/corridor-news', 'annual-license-history', lat, lng, address, neighborhood, communityArea],
     enabled: Number.isFinite(lat) && Number.isFinite(lng),
     queryFn: async () => {
       const res = await fetch(
@@ -2982,7 +2970,7 @@ export function useCorridorNews(
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lat, lng, address, neighborhood, communityArea, excludeArticles }),
+          body: JSON.stringify({ lat, lng, address, neighborhood, communityArea }),
         }
       );
       if (!res.ok) throw new Error('Failed to fetch corridor news');
@@ -3237,24 +3225,6 @@ export function useSchoolsNearby(lat: number | undefined, lon: number | undefine
   });
 }
 
-const UPCOMING_DEVELOPMENTS_REFRESH_INTERVAL_MS = 10_000;
-const UPCOMING_DEVELOPMENTS_MAX_REFRESH_MS = 90_000;
-
-export function getUpcomingDevelopmentsRefetchInterval(data: unknown, elapsedMs: number): number | false {
-  const snapshot = data as {
-    pipeline?: {
-      sourceCoverage?: {
-        zbaActivity?: { refreshing?: boolean } | null;
-      } | null;
-    } | null;
-  } | null | undefined;
-  const isRefreshing = snapshot?.pipeline?.sourceCoverage?.zbaActivity?.refreshing === true;
-
-  return isRefreshing && elapsedMs < UPCOMING_DEVELOPMENTS_MAX_REFRESH_MS
-    ? UPCOMING_DEVELOPMENTS_REFRESH_INTERVAL_MS
-    : false;
-}
-
 export function useNearbyProjects(lat?: number | null, lon?: number | null) {
   return useQuery<import("@shared/nearbyProjects").NearbyProjects>({
     queryKey: ['/api/nearby-projects', lat, lon],
@@ -3264,50 +3234,6 @@ export function useNearbyProjects(lat?: number | null, lon?: number | null) {
       if (!res.ok) throw new Error('Failed to fetch nearby construction');
       return res.json();
     },
-  });
-}
-
-export function useUpcomingDevelopments(
-  neighborhood: string | undefined,
-  communityArea: string | undefined,
-  lat?: number | null,
-  lon?: number | null,
-  radiusMi: 0.5 | 1 = 0.5,
-) {
-  const pendingSnapshotStartedAt = useRef<{ queryHash: string; startedAt: number } | null>(null);
-
-  return useQuery<any>({
-    queryKey: ['/api/upcoming-developments', neighborhood, communityArea, lat, lon, radiusMi],
-    enabled: !!(neighborhood || communityArea || (lat != null && lon != null)),
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (neighborhood) params.set('neighborhood', neighborhood);
-      if (communityArea) params.set('communityArea', communityArea);
-      if (lat != null) params.set('lat', String(lat));
-      if (lon != null) params.set('lon', String(lon));
-      params.set('radiusMi', String(radiusMi));
-      const res = await fetch(`/api/upcoming-developments?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch upcoming developments');
-      return await res.json();
-    },
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (getUpcomingDevelopmentsRefetchInterval(data, 0) === false) {
-        pendingSnapshotStartedAt.current = null;
-        return false;
-      }
-
-      if (pendingSnapshotStartedAt.current?.queryHash !== query.queryHash) {
-        pendingSnapshotStartedAt.current = { queryHash: query.queryHash, startedAt: Date.now() };
-      }
-
-      return getUpcomingDevelopmentsRefetchInterval(
-        data,
-        Date.now() - pendingSnapshotStartedAt.current.startedAt,
-      );
-    },
-    staleTime: 1000 * 60 * 60 * 4,
-    refetchOnWindowFocus: false,
   });
 }
 
@@ -3924,79 +3850,6 @@ export function useGenerateHmdaTakeaway(runId: number | null | undefined) {
   });
 }
 
-export interface NewsTakeaway {
-  section: { title: string; rows: Array<{ tone: 'insight' | 'caution'; html: string; chip: { label: string; href: string } | null }> } | null;
-  articles: Array<{ id: string; takeaway: string; attribution: string; headline_only: boolean; verification: { state: 'consistent' | 'appears_superseded' | 'no_update'; text: string; source_anchor: string } | null }>;
-  meta: Array<{ id: string; tier: 'parcel' | 'adjacent'; matched_address: string; title: string; source: string; date: string; url: string; age_flag: string | null }>;
-  subjectAddress?: string;
-  coParcelAddress?: string | null;
-  sources_line?: string;
-  generatedAt?: string;
-}
-
-export function useNewsTakeaway(runId: number | null | undefined) {
-  return useQuery<NewsTakeaway | null>({
-    queryKey: ['/api/runs', runId, 'news-takeaway'],
-    enabled: !!runId,
-    queryFn: async () => {
-      const res = await fetch(`/api/runs/${runId}/news-takeaway`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useGenerateNewsTakeaway(runId: number | null | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: { coParcelAddress?: string | null }) => {
-      // Trigger-only: the server fetches the coverage and report facts itself.
-      // coParcelAddress is only an extra article-search term, never a data source.
-      const res = await fetch(`/api/runs/${runId}/news-takeaway`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
-        body: JSON.stringify(body ?? {}),
-      });
-      if (!res.ok) {
-        const b = await res.json().catch(() => null);
-        throw new Error(b?.message || 'Takeaway generation failed');
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.setQueryData(['/api/runs', runId, 'news-takeaway'], data);
-    },
-  });
-}
-
-export interface NeighborhoodNewsTakeaway {
-  window_days?: number;
-  takeaway: { title: string; rows: Array<{ tone: 'insight' | 'caution' | 'good'; html: string; chip: { label: string; href: string } | null }> } | null;
-  kpis?: { momentumScore: number; articleCount: number; momentumLabel: string };
-  culture: Array<{ id: string; title: string; source: string; date: string; url: string }>;
-  dev: Array<{ title: string; source: string; date: string; url: string; articleCount: number; stage: string; stageLabel: string; address: string | null; unitCount: number | null; oneLine: string | null; inPermitData: boolean; matchable: boolean }>;
-  neighborhood?: string;
-  sources_line?: string;
-  generatedAt?: string;
-}
-
-export function useNeighborhoodNewsTakeaway(runId: number | null | undefined) {
-  return useQuery<NeighborhoodNewsTakeaway | null>({
-    queryKey: ['/api/runs', runId, 'neighborhood-news-takeaway'],
-    enabled: !!runId,
-    queryFn: async () => {
-      const res = await fetch(`/api/runs/${runId}/neighborhood-news-takeaway`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  });
-}
-
 export interface PeopleTakeawayRecord {
   takeaway: {
     title: string;
@@ -4040,30 +3893,6 @@ export function useGeneratePeopleTakeaway(runId: number | null | undefined) {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['/api/runs', runId, 'people-takeaway'], data);
-    },
-  });
-}
-
-export function useGenerateNeighborhoodNewsTakeaway(runId: number | null | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      // Trigger-only: the server derives neighborhood, articles, and permit
-      // records itself from the run's own address.
-      const res = await fetch(`/api/runs/${runId}/neighborhood-news-takeaway`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const b = await res.json().catch(() => null);
-        throw new Error(b?.message || 'Takeaway generation failed');
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.setQueryData(['/api/runs', runId, 'neighborhood-news-takeaway'], data);
     },
   });
 }

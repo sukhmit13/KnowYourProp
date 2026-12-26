@@ -11,10 +11,9 @@ test("Corridor Intelligence uses a concise default summary", () => {
   assert.equal(section?.summary, "Nearby major corridors and recent activity.");
 });
 
-test("Corridor badge uses recorded activity, not neighborhood-news momentum", () => {
+test("Corridor badge uses recorded activity", () => {
   const section = buildScanSections({
-    corridor: { kpis: { permits: 3, licenses: 5, zoningAppeals: 2, articles: null } },
-    nnTakeaway: { takeaway: { title: "An unrelated neighborhood headline" }, kpis: { momentumLabel: "High" } },
+    corridor: { kpis: { permits: 3, licenses: 5, zoningAppeals: 2 } },
   }).find(({ id }) => id === "corridor");
   assert.deepEqual(section?.verdict, { tone: "context", label: "3 permits · 5 new licenses" });
   assert.equal(section?.takeaway, undefined);
@@ -146,4 +145,14 @@ test("Ownership & Title never says active foreclosure", () => {
   const filed = text({ lienData: { searchVerified: true }, lienDistress: { hasForeclosureActive: true, foreclosureDate: "03/02/2026" } });
   assert.match(filed, /foreclosure filing recorded 03\/02\/2026 has <em>no release or dismissal on record/);
   for (const t of [clear, filed]) assert.doesNotMatch(t, /active foreclosure/i);
+});
+
+test("In the News shows its takeaway and story count, and never calls a failed search empty", () => {
+  const base = { status: "ready", property: [], neighborhoodNews: [], development: [], missedRecords: [], takeaway: null };
+  const of = (over: object) => buildScanSections({ news: { ...base, ...over } as any }).find(({ id }) => id === "news");
+  assert.equal(of({ searches: [{ checked: true }] })?.verdict?.label, "No stories found");
+  assert.equal(of({ searches: [{ checked: false }] })?.verdict?.label, "Partly checked");
+  const told = of({ neighborhoodNews: [{}], searches: [{ checked: true }], takeaway: { headline: "Two cafes opened.", text: "" } });
+  assert.deepEqual([told?.verdict?.label, told?.takeaway], ["1 story", "Two cafes opened."]);
+  assert.equal(buildScanSections({ news: { ...base, status: "off", searches: [] } as any }).find(({ id }) => id === "news")?.verdict, undefined);
 });
