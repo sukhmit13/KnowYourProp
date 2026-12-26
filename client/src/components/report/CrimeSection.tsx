@@ -11,7 +11,7 @@ const change = (percent: number | null, since: string) =>
   percent == null ? "" : percent === 0 ? ` · same as ${since}` : ` · ${percent < 0 ? "down" : "up"} ${Math.abs(percent)}% from ${since}`;
 
 function Breakdown({ tally, where }: { tally: CrimeTally; where: string }) {
-  if (!tally.total) return <p className="kyp-hsum">No crimes were reported {where}.</p>;
+  if (!tally.total) return <p className="kyp-hsum">The City's file has no reports {where}. It covers Chicago only.</p>;
   const most = Math.max(...tally.types.map((t) => t.count)), violent = tally.types.filter((t) => t.group === "violent");
   return <>
     <div className="kyp-hsum" style={{ marginBottom: 12 }}>
