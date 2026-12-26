@@ -1,3 +1,4 @@
+import { onCorridor } from "@shared/homeUse";
 import type { CommercialZoningNearby } from "@shared/zoningFilings";
 import type { UseScan } from "@shared/projectUses";
 
@@ -30,7 +31,7 @@ export function ProjectUseStopped({ use, decision, zoning, prohibitedBy, onChang
         {prohibitedBy ? <>The <b>{prohibitedBy}</b> prohibits this use on this lot.</> : <>It is not an allowed use in <b>{zoning}</b>. It would need a rezoning passed by City Council.</>}
         {" "}Nearby competitors were not looked up.
       </p>
-      {!prohibitedBy && !!nearby?.districts.length && <p className="vp mt-1" data-testid="commercial-zoning-nearby">Commercial zoning within {nearby.feet} feet: <b>{nearby.districts.join(", ")}</b> (City of Chicago zoning map).</p>}
+      {!prohibitedBy && nearby && onCorridor(nearby) && <p className="vp mt-1" data-testid="commercial-zoning-nearby">Commercial zoning on or beside {nearby.mainStreet}, within {nearby.feet} feet: <b>{nearby.districts.join(", ")}</b> (City of Chicago zoning map).</p>}
       <div className="flex flex-wrap gap-2 mt-3 no-print">
         {onSeeAttorneys && !prohibitedBy && <button type="button" className="cyp-upd" onClick={onSeeAttorneys} data-testid="button-see-attorneys">See Zoning Attorneys</button>}
         {onChangeUse && <button type="button" className="cyp-upd quiet" onClick={onChangeUse}>Change Use</button>}
