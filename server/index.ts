@@ -228,6 +228,7 @@ async function seedTeamAccounts() {
   // against this project's legacy county-record tables.
   await pool.query("ALTER TABLE property_tax_cache ADD COLUMN IF NOT EXISTS tax_mailing_json jsonb");
   await pool.query("ALTER TABLE runs ADD COLUMN IF NOT EXISTS manual_units integer");
+  await pool.query("ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_entity_type text");
   await pool.query("ALTER TABLE IF EXISTS pin_lookup_cache ADD COLUMN IF NOT EXISTS filed_as text");
   await pool.query("ALTER TABLE IF EXISTS pin_lookup_cache ADD COLUMN IF NOT EXISTS no_parcel jsonb");
   await pool.query("ALTER TABLE runs ADD COLUMN IF NOT EXISTS confirmed_pin text");

@@ -13,7 +13,7 @@ const input = (projectType: string, extra: Partial<FitInput> = {}): FitInput => 
   isOfficialLandmark: false, isLandmarkDistrict: false, register: { status: "no" }, ...extra,
 });
 const facts = (over: Partial<{ [K in keyof FitFacts]: any }> = {}): FitFacts => {
-  const base: any = { foodDesert: "no", poverty: 25, cityLot: null, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, ...over };
+  const base: any = { foodDesert: "no", poverty: 25, cityLot: null, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, corridor: null, railStation: { name: "Test Station", miles: 0.2 }, ...over };
   return Object.fromEntries(Object.keys(base).map((k) => [k, async () => base[k]])) as any;
 };
 const answer = async (key: string, i: FitInput, f = facts()) =>
@@ -127,4 +127,49 @@ test("records are matched by street address, never by a neighbor being close", a
   assert.equal(await findSection8(1, 1, "814 W Grace St", async () => hud), null);
   assert.deepEqual(await findFoodTract(1, 1, async () => ({ features: [{ attributes: { IS_LILA: 1, Poverty_Rate: 11.4 } }] })), { desert: "yes", poverty: 11.4 });
   await assert.rejects(findFoodTract(1, 1, async () => ({ features: [] })));
+});
+
+test("station loans need a large project by a railroad station", async () => {
+  const flats = input("Multi-Unit Residential", { unitCount: 60 });
+  for (const key of ["rrif", "tifia"]) {
+    assert.equal(await answer(key, flats), "manual_check");
+    assert.equal(await answer(key, flats, facts({ railStation: { name: "Far", miles: 0.7 } })), "not_applicable");
+    assert.equal(await answer(key, flats, facts({ railStation: undefined })), "data_pending");
+    assert.equal(await answer(key, { ...flats, unitCount: 6 }), "ruled_out");
+    assert.equal(await answer(key, input("Coffee Shop / Cafe")), "ruled_out");
+    assert.match((await checkFit(key, input("Hotel / Motel"), facts(), TODAY)).statement, /Test Station Metra station/);
+    assert.equal(await answer(key, { ...flats, transactionType: "leasing_commercial" }), "ruled_out");
+    assert.equal(await answer(key, { ...flats, role: "owner_primary" }), "ruled_out");
+    assert.equal(await answer(key, input("Office (Professional / Business)", { role: "owner_operator" })), "ruled_out");
+  }
+  assert.equal((await checkFit("rrif", { ...input("Hotel / Motel"), projectType: null, projectCategory: null, propertyClass: "517" }, facts(), TODAY)).awaitingProjectType, true);
+});
+
+test("free business help goes to the businesses it is for", async () => {
+  const plant = input("Manufacturing (Light)", { role: "owner_operator" });
+  assert.equal(await answer("liri", plant, facts({ corridor: "Kinzie" })), "potentially_eligible");
+  assert.equal(await answer("liri", plant), "not_applicable");
+  assert.equal(await answer("liri", plant, facts({ corridor: undefined })), "data_pending");
+  assert.equal(await answer("liri", input("Coffee Shop / Cafe"), facts({ corridor: "Kinzie" })), "ruled_out");
+  const shop = input("Coffee Shop / Cafe", { role: "owner_operator", transactionType: "leasing_commercial" });
+  assert.equal(await answer("neighborhood_business_network", shop), "potentially_eligible");
+  assert.equal(await answer("neighborhood_business_network", { ...shop, role: "investor" }), "ruled_out");
+  assert.equal(await answer("neighborhood_business_network", { ...shop, role: "renter", transactionType: "leasing_residential" }), "ruled_out");
+});
+
+test("for-profit or nonprofit settles the programs that depend on it, and silence rules nothing out", async () => {
+  const shop = (entityType: string | null) => input("Coffee Shop / Cafe", { role: "owner_operator", entityType });
+  for (const key of ["somercor_dpap", "disabled_access_credit"]) {
+    assert.equal(await answer(key, shop("nonprofit")), "ruled_out");
+    assert.equal(await answer(key, shop("for_profit")), "manual_check");
+    assert.equal(await answer(key, shop(null)), "manual_check");
+  }
+  assert.equal(await answer("nonprofit_tax_exemption", shop("nonprofit")), "manual_check");
+  assert.equal(incentivePurposeAdjustment("solar_for_all", shop("nonprofit"))?.state, 1);
+  assert.equal(incentivePurposeAdjustment("solar_for_all", shop("for_profit"))?.state, 3);
+  assert.equal(incentivePurposeAdjustment("solar_for_all", input("Two-Flat", { entityType: "for_profit" })), undefined);
+  assert.equal(await answer("nonprofit_tax_exemption", shop("for_profit")), "ruled_out");
+  assert.equal(await answer("nonprofit_tax_exemption", shop(null)), "ruled_out");
+  assert.equal(await answer("nonprofit_tax_exemption", input("Community Center / Recreation Building")), "manual_check");
+  assert.equal(await answer("nonprofit_tax_exemption", { ...shop("nonprofit"), transactionType: "leasing_commercial" }), "ruled_out");
 });

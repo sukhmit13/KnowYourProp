@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 export interface FunnelAnswers {
   role: string | null;
   transactionType: string | null;
+  entityType?: string | null;
   projectType: string | null;
   freeformDescription: string | null;
   referralNeeds: string[] | null;
@@ -37,6 +38,12 @@ export const REFERRAL_OPTIONS = [
     label: "Zoning Attorney Recommendations",
     note: "We automatically recommend attorneys familiar with your alderman when a variance or rezoning is required. Select this if you want a referral regardless.",
   },
+];
+
+/** Many programs are only for nonprofits, or only for businesses run for profit. */
+export const ENTITY_TYPES = [
+  { id: "for_profit", label: "For-Profit" },
+  { id: "nonprofit", label: "Nonprofit" },
 ];
 
 export const TRANSACTION_TYPES = [
@@ -146,6 +153,10 @@ const FUNNEL_DRILL_TYPES: Record<string, { prompt: string; chips: string[]; plac
   "Cannabis Dispensary":            { prompt: "Any additional detail?",              chips: ["Recreational dispensary", "Medical dispensary", "Recreational & medical"], placeholder: "e.g. delivery-only dispensary…" },
 };
 
+/** Someone buying or renting a home to live in is not asked about an organization. */
+export const asksEntity = (role: string | null, transactionType: string | null) =>
+  !!(role || transactionType) && !["owner_primary", "renter"].includes(role ?? "") && transactionType !== "leasing_residential";
+
 const STEP_QUESTIONS: Record<number, string> = {
   0: "Who are you?",
   1: "What are you doing with this property?",
@@ -177,6 +188,9 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
 
   const [role, setRole] = useState<string | null>(initialAnswers?.role ?? null);
   const [transactionType, setTransactionType] = useState<string | null>(initialAnswers?.transactionType ?? null);
+  const [entityType, setEntityType] = useState<string | null>(initialAnswers?.entityType ?? null);
+  // A follow-up to step 1, so the step count stays at five.
+  const [entityActive, setEntityActive] = useState(false);
   const [projectType, setProjectType] = useState<string | null>(initialAnswers?.projectType ?? null);
 
   const [useTypeSearch, setUseTypeSearch] = useState(initialAnswers?.projectType ?? "");
@@ -239,6 +253,15 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
       return;
     }
     setDirection(-1);
+    if (entityActive) {
+      setEntityActive(false);
+      return;
+    }
+    if (step === 2 && asksEntity(role, transactionType)) {
+      setEntityActive(true);
+      setStep(1);
+      return;
+    }
     if (step === 3 && projectType && FUNNEL_DRILL_TYPES[projectType]) {
       setDrillDownActive(true);
       setStep(2);
@@ -257,9 +280,24 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
     setTimeout(() => { setDirection(1); setStep(1); }, 160);
   };
 
+  const leaveTransaction = (t: string | null) => {
+    setDirection(1);
+    if (asksEntity(role, t)) {
+      setEntityActive(true);
+    } else {
+      setEntityType(null);
+      setStep(2);
+    }
+  };
+
   const selectTransaction = (t: string) => {
     setTransactionType(t);
-    setTimeout(() => { setDirection(1); setStep(2); }, 160);
+    setTimeout(() => leaveTransaction(t), 160);
+  };
+
+  const leaveEntity = (value: string | null) => {
+    setEntityType(value);
+    setTimeout(() => { setDirection(1); setEntityActive(false); setStep(2); }, 160);
   };
 
   const selectUseType = (t: string) => {
@@ -289,6 +327,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
     onComplete({
       role,
       transactionType,
+      entityType: asksEntity(role, transactionType) ? entityType : null,
       projectType: projectType || (useTypeSearch.trim() || null),
       freeformDescription: drillDownValue.trim() || description.trim() || null,
       referralNeeds: referralNeeds.length > 0 ? referralNeeds : null,
@@ -300,7 +339,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
   const handleSkip = () => {
     stopDictation();
     const answeredAnything = !!(
-      role || transactionType || projectType || useTypeSearch.trim() ||
+      role || transactionType || entityType || projectType || useTypeSearch.trim() ||
       drillDownValue.trim() || description.trim() || referralNeeds.length > 0
     );
     if (answeredAnything) {
@@ -314,7 +353,8 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
   // entered on this step so a "skipped" answer is never persisted.
   const skipQuestion = () => {
     if (step === 0) setRole(null);
-    if (step === 1) setTransactionType(null);
+    if (step === 1 && entityActive) { leaveEntity(null); return; }
+    if (step === 1) { setTransactionType(null); leaveTransaction(null); return; }
     if (step === 2 && !drillDownActive) { setProjectType(null); setUseTypeSearch(""); setUseTypeSelected(false); }
     if (step === 2 && drillDownActive) setDrillDownValue("");
     if (step === 3) setReferralNeeds([]);
@@ -429,7 +469,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
         <div className="px-6 pt-5 pb-6 min-h-[300px]">
           <AnimatePresence mode="wait" custom={direction}>
             <motion.div
-              key={step}
+              key={entityActive ? "entity" : step}
               custom={direction}
               variants={variants}
               initial="enter"
@@ -438,12 +478,12 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
               transition={{ duration: 0.18, ease: "easeInOut" }}
             >
               <h2 className="font-jbmono text-lg font-bold uppercase tracking-tight text-foreground mb-1">
-                {step === 2 && drillDownActive && projectType && FUNNEL_DRILL_TYPES[projectType]
+                {entityActive ? "Is the organization for-profit or nonprofit?" : step === 2 && drillDownActive && projectType && FUNNEL_DRILL_TYPES[projectType]
                   ? FUNNEL_DRILL_TYPES[projectType].prompt
                   : STEP_QUESTIONS[step]}
               </h2>
               <p className="text-xs font-body text-gray-400 mb-5">
-                {step === 2 && drillDownActive
+                {entityActive ? "Some incentives are only for one or the other. Skip this if you are not sure." : step === 2 && drillDownActive
                   ? "Pick one or type your own below."
                   : STEP_SUBTITLES[step]}
               </p>
@@ -465,7 +505,22 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
               )}
 
               {/* Step 1: Transaction type */}
-              {step === 1 && (
+              {entityActive && (
+                <div className="flex flex-col gap-2">
+                  {ENTITY_TYPES.map((e) => (
+                    <button
+                      key={e.id}
+                      onClick={() => leaveEntity(e.id)}
+                      className={`text-left border rounded-[10px] px-4 py-2.5 text-sm font-body transition-colors ${entityType === e.id ? "bg-[#2b3a9e] text-white border-[#2b3a9e]" : "border-[#ddd9d0] hover:border-[#2b3a9e] hover:bg-[#2b3a9e]/5"}`}
+                      data-testid={`button-funnel-entity-${e.id}`}
+                    >
+                      {e.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {step === 1 && !entityActive && (
                 <div className="flex flex-col gap-2">
                   {TRANSACTION_TYPES.map((t) => (
                     <button

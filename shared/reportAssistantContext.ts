@@ -31,7 +31,7 @@ export function readAssistantSection(sections: AssistantSection[], id: string, o
 
 /** User answers are context and intent, never verified property facts. */
 export function questionnaireContext(run: {
-  lastRole?: unknown; lastTransactionType?: unknown; lastProjectType?: unknown;
+  lastRole?: unknown; lastTransactionType?: unknown; lastEntityType?: unknown; lastProjectType?: unknown;
   lastFreeformDescription?: unknown; lastReferralNeeds?: unknown; reportContext?: unknown;
 }) {
   const rc = run.reportContext as Record<string, unknown> | null;
@@ -40,6 +40,7 @@ export function questionnaireContext(run: {
     evidenceType: "User-provided questionnaire answers and deal assumptions, not verified public records",
     role: run.lastRole ?? saved.role ?? null,
     transactionType: run.lastTransactionType ?? saved.transactionType ?? null,
+    entityType: run.lastEntityType ?? saved.entityType ?? null,
     projectType: run.lastProjectType ?? saved.projectType ?? rc?.projectType ?? null,
     freeformDescription: run.lastFreeformDescription ?? saved.freeformDescription ?? null,
     referralNeeds: run.lastReferralNeeds ?? saved.referralNeeds ?? null,

@@ -64,6 +64,8 @@ import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
 import { marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
+import { savedUse } from "@shared/projectUses";
+import { isEntityType } from "@shared/incentiveRules";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
 import { getHmdaRankings } from "./hmdaRankings";
 import { resolveUserFromToken } from "./auth";
@@ -219,6 +221,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   if (run.lastProjectType) lines.push(`SELECTED PROJECT USE: ${run.lastProjectType}`);
   if (run.lastRole) lines.push(`USER ROLE: ${run.lastRole}`);
   if (run.lastTransactionType) lines.push(`TRANSACTION TYPE: ${run.lastTransactionType}`);
+  if (run.lastEntityType) lines.push(`ENTITY TYPE: ${run.lastEntityType}`);
   if (run.lastFreeformDescription) lines.push(`PROJECT DESCRIPTION: ${run.lastFreeformDescription}`);
   if (run.askingPrice) lines.push(`ASKING PRICE: $${run.askingPrice.toLocaleString()}`);
   if (run.scenarios?.length) {
@@ -523,6 +526,7 @@ const reportContextPatchSchema = z.object({
   funnelAnswers: z.object({
     role: z.string().nullable().optional(),
     transactionType: z.string().nullable().optional(),
+    entityType: z.string().nullable().optional(),
     projectType: z.string().nullable().optional(),
     freeformDescription: z.string().nullable().optional(),
     referralNeeds: z.array(z.string()).nullable().optional(),
@@ -588,6 +592,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         lastProjectType: null,
         lastRole: null,
         lastTransactionType: null,
+        lastEntityType: null,
         lastFreeformDescription: null,
         lastReferralNeeds: [],
         reportContext: null,
@@ -895,7 +900,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       const context = incentiveContext(run, { tax: taxEvidence, pinDetail: parcel, listing: (run as any).listingSnapshot, permits: await permitRequest });
       context.isCondo ||= scope.condoUnitPurchase;
       const { results: screenResults } = await record.use('/api/incentives', {
-        lat: glat, lon: glon, role: run.lastRole, transactionType: run.lastTransactionType, projectType: run.lastProjectType,
+        lat: glat, lon: glon, role: run.lastRole, transactionType: run.lastTransactionType, entityType: run.lastEntityType, projectType: run.lastProjectType,
       }, async () => { const [officialAreas, historic] = await Promise.all([located!.official, landmarkResult ?? getHistoricStatus(at, run.address)]); return { results: await checkIncentives({
         ...context,
         address: run.address,
@@ -1160,6 +1165,7 @@ async function generateInsightReportContent(
     if (run.lastProjectType) funnelLines.push(`funnel.project_type: ${run.lastProjectType}`);
     if (run.lastRole) funnelLines.push(`funnel.user_profile: ${run.lastRole}`);
     if (run.lastTransactionType) funnelLines.push(`funnel.intent: ${run.lastTransactionType}`);
+    if (run.lastEntityType) funnelLines.push(`funnel.entity_type: ${run.lastEntityType}`);
     if (run.lastFreeformDescription) funnelLines.push(`funnel.intended_use: ${run.lastFreeformDescription}`);
     if (run.lastReferralNeeds?.length) funnelLines.push(`funnel.requested_professionals: ${JSON.stringify(run.lastReferralNeeds)}`);
   } else {
@@ -1536,12 +1542,13 @@ export async function registerRoutes(
   app.patch('/api/runs/:id/funnel-answers', async (req, res) => {
     const owned = await loadOwnedRun(req, res);
     if (!owned) return;
-    const { role, transactionType, projectType, freeformDescription, referralNeeds } = req.body;
+    const { role, transactionType, entityType, projectType, freeformDescription, referralNeeds } = req.body;
     const run = await storage.updateRunFunnelAnswers(owned.id, {
       role: role || null,
       transactionType: transactionType || null,
-      projectType: projectType || null,
-      freeformDescription: freeformDescription || null,
+      entityType: isEntityType(entityType) ? entityType : null,
+      // The form's everyday name becomes the City's use name here, once, for every screen.
+      ...savedUse(projectType, freeformDescription),
       referralNeeds: Array.isArray(referralNeeds) && referralNeeds.length > 0 ? referralNeeds : null,
     });
     if (!run) return res.status(404).json({ message: "Run not found" });
@@ -9712,7 +9719,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   // POST /api/incentives — config-driven eligibility checker
   app.post('/api/incentives', async (req: Request, res: Response) => {
     try {
-      const { lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass } = req.body;
+      const { lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, entityType, isCondo, propertyClass } = req.body;
       if (!lat || !lon || isNaN(Number(lat)) || isNaN(Number(lon))) {
         return res.status(400).json({ error: 'lat and lon are required numeric values' });
       }
@@ -9723,6 +9730,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const results = await checkIncentives({
         role: typeof role === "string" ? role : null,
         transactionType: typeof transactionType === "string" ? transactionType : null,
+        entityType: isEntityType(entityType) ? entityType : null,
         isCondo: isCondo === true,
         propertyClass: typeof propertyClass === "string" ? propertyClass : null,
         address: typeof address === "string" ? address : null,

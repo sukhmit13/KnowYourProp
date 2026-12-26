@@ -514,6 +514,7 @@ export default function Home() {
                   body: JSON.stringify({
                     role: fa.role || null,
                     transactionType: fa.transactionType || null,
+                    entityType: fa.entityType || null,
                     projectType: fa.projectType || null,
                     freeformDescription: fa.freeformDescription || null,
                     referralNeeds: Array.isArray(fa.referralNeeds) ? fa.referralNeeds : null,
@@ -585,6 +586,7 @@ export default function Home() {
               body: JSON.stringify({
                 role: fa.role || null,
                 transactionType: fa.transactionType || null,
+                entityType: fa.entityType || null,
                 projectType: fa.projectType || null,
                 freeformDescription: fa.freeformDescription || null,
                 referralNeeds: Array.isArray(fa.referralNeeds) ? fa.referralNeeds : null,

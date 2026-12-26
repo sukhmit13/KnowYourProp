@@ -18,7 +18,7 @@ export function condoPurchasePolicy(run: any, parcel: any) {
 
 export function questionnaireEvidence(run: any) {
   return {
-    role: run.lastRole ?? null, intent: run.lastTransactionType ?? null,
+    role: run.lastRole ?? null, intent: run.lastTransactionType ?? null, entityType: run.lastEntityType ?? null,
     selectedUse: run.lastProjectType ?? null, description: run.lastFreeformDescription ?? null,
     requestedProfessionals: run.lastReferralNeeds ?? [],
     savedQuestionnaire: run.reportContext?.funnelAnswers ?? null,

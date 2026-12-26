@@ -42,3 +42,7 @@ UI/UX pass follows once every section is done.
 - Phone: the one-liner wraps in a narrow column, type labels and badges wrap onto their own lines, and the report assistant button covers badges.
 - The left indent wastes width on phones.
 - The closing disclaimer is larger than the card text above it.
+
+### Project Use Analysis (noted December 26, 2026; not fixed, look when that section is reviewed)
+- `RunDetail.tsx` still compares the chosen use with names the City list does not have: "Grocery Store" (the list says "Grocery Store / Supermarket"), "Hotel", "Bar / Tavern", "Auto Repair Shop", "Auto Body Shop", "School (Private)", "Senior Care Facility". Those panels may never open.
+- The intake picker and the "Change use" picker offer different lists of names.

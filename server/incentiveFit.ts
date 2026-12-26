@@ -25,6 +25,10 @@ export interface FitFacts {
   /** The assisted building HUD lists at this address; null when none, undefined when unchecked. */
   section8(): Promise<{ name: string; units: number } | null | undefined>;
   communityArea(): Promise<{ number: number; name: string } | null>;
+  /** The City industrial corridor here; null when outside them all, undefined when unchecked. */
+  corridor(): Promise<string | null | undefined>;
+  /** The nearest Metra station and its straight-line distance; null when none is near, undefined when unchecked. */
+  railStation(): Promise<{ name: string; miles: number } | null | undefined>;
 }
 export interface FitAnswer {
   status: "potentially_eligible" | "manual_check" | "not_applicable" | "data_pending";
@@ -81,6 +85,13 @@ export async function findSection8(lat: number, lon: number, address: string | n
   return hit ? { name: hit.PROPERTY_NAME_TEXT, units: Number(hit.TOTAL_ASSISTED_UNIT_COUNT) } : null;
 }
 
+const CORRIDORS = "https://data.cityofchicago.org/resource/3tu3-iesz.geojson";
+export async function findCorridor(lat: number, lon: number, get: Fetcher): Promise<string | null> {
+  const rows = (await get(`${CORRIDORS}?${new URLSearchParams({ $select: "name", $where: `intersects(the_geom, 'POINT (${lon} ${lat})')` })}`) as any)?.features;
+  if (!Array.isArray(rows)) throw new Error("Unexpected reply");
+  return rows[0]?.properties?.name ?? null;
+}
+
 let areas: any;
 export function communityAreaAt(lat: number, lon: number): { number: number; name: string } | null {
   areas ??= JSON.parse(fs.readFileSync(path.join(here, "data/chicago_community_areas.geojson"), "utf-8"));
@@ -109,6 +120,16 @@ export function liveFacts(input: FitInput, get: Fetcher = fetchJson): FitFacts {
     cityLot: once(() => saved<CityLot | null | undefined>("city-lot", [...spot, street], 1, () => findCityLot(input.lat, input.lon, input.address, get), undefined)),
     section8: once(() => saved<{ name: string; units: number } | null | undefined>("section8", [...spot, street], 14, () => findSection8(input.lat, input.lon, input.address, get), undefined)),
     communityArea: once(async () => communityAreaAt(input.lat, input.lon)),
+    corridor: once(() => saved<string | null | undefined>("industrial-corridor", spot, 30, () => findCorridor(input.lat, input.lon, get), undefined)),
+    railStation: once(async () => {
+      try {
+        // Metra's own station list, already loaded for the transit section.
+        const { findNearestTransit, initTransit, isTransitInitialized } = await import("./transit");
+        if (!isTransitInitialized()) await initTransit();
+        const near = findNearestTransit(input.lat, input.lon, 1).metra[0];
+        return near ? { name: near.stopName, miles: near.distance } : null;
+      } catch { return undefined; }
+    }),
     poverty: once(async () => {
       // The report's own Census figures first, since they are already saved for this tract.
       if (input.tractGeoid) try {
@@ -129,6 +150,16 @@ const unchecked = (what: string): FitAnswer => ({ status: "data_pending", statem
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 const IHDA = "household income, which must be under IHDA's limit for Cook County, and a credit score of 640 or more. Buyers put in $1,000 or 1% of the price, whichever is more. The home's price must also be under IHDA's limit. Buyers generally cannot have owned a home in the last three years, except qualified veterans and in IHDA's targeted areas.";
+
+/** Both station loans need a railroad station, which CTA trains are not, within about half a mile. */
+async function stationLoan(i: FitInput, f: FitFacts, loan: (where: string) => string): Promise<FitAnswer & { awaitingProjectType?: boolean }> {
+  const station = await f.railStation();
+  if (station === undefined) return unchecked("The Metra station list");
+  if (!station || station.miles > 0.5) return no(`The project must be within a half mile of a railroad station, such as Metra. ${station ? `The nearest Metra station, ${station.name}, is ${station.miles.toFixed(1)} miles away` : "No Metra station is near here"}.`);
+  // Without a chosen use, a county class of "commercial" is as likely a corner shop as a tower.
+  if (!i.projectType && propertyKind(i)?.kind !== "apartments") return { status: "data_pending", statement: "Choose a planned use to check this program.", awaitingProjectType: true };
+  return ask(loan(`${station.name} Metra station is ${station.miles.toFixed(2)} miles away, inside the half-mile limit`));
+}
 
 type Check = (input: FitInput, facts: FitFacts, today: string) => FitAnswer | Promise<FitAnswer>;
 export const FIT_CHECKS: Record<string, Check> = {
@@ -209,6 +240,15 @@ export const FIT_CHECKS: Record<string, Check> = {
       : `household income. Owners who live in the building and earn 80% of the area median or less can get a lead water service line replaced for free, and there can be a waiting list. ${waiver}`);
   },
   shared_sidewalk: () => yes("Any property owner in the city can ask. The City replaces worn public sidewalk and the owner pays part of the cost, for less than a private contractor charges. Sidewalks over a vault do not qualify, and corner lots pay for both sides."),
+  rrif: (i, f) => stationLoan(i, f, (where) => `whether this is a large development that is nearly ready to build. ${where}. Private investment must cover more than 20% of the cost, construction contracts must be ready to start within 90 days of the loan, and the project must bring the station new revenue, such as more riders. It is a long-term federal loan, not a grant.`),
+  tifia: (i, f) => stationLoan(i, f, (where) => `whether the deadline has been extended. The law only covers station-area developments the U.S. Department of Transportation had approved as eligible by September 30, 2026. Congress has since extended transportation programs to March 19, 2027, and we could not confirm that this deadline moved too. ${where}. The project must also cost at least $10 million and include private investment. It is a federal loan, not a grant.`),
+  liri: async (i, f) => {
+    const corridor = await f.corridor();
+    if (corridor === undefined) return unchecked("The City's industrial corridor map");
+    if (!corridor) return no("This help is for businesses in the City's industrial corridors, and this address is not in one.");
+    return yes(`This address is in the ${corridor} industrial corridor. The City pays a local nonprofit to help businesses here for free with permits, City services, and applying for grants and tax incentives.`);
+  },
+  neighborhood_business_network: (i) => yes(`The City pays local nonprofits in every ward to help business owners for free with licenses, business plans and applying for funding.${i.entityType === "nonprofit" ? " Nonprofits that give this kind of help can also apply to be paid for it. Applications for the latest round closed November 6, 2026." : ""}`),
   city_lot: async (_, f, today) => {
     const lot = await f.cityLot();
     if (lot === undefined) return unchecked("The City's land records");
@@ -227,9 +267,11 @@ export async function checkFit(key: string, input: FitInput, facts: FitFacts, to
   if (!propertyKind(input) && input.role !== "owner_primary") return { status: "data_pending", statement: "Choose a planned use to check this program.", awaitingProjectType: true };
   const check = FIT_CHECKS[key];
   const units = input.unitCount;
-  if (rule?.minUnits && !(units && units > 0) && input.projectType !== "Two-Flat") {
+  // A hotel or office has no homes to count.
+  const homes = !["commercial", "industrial", "civic"].includes(propertyKind(input)?.kind ?? "");
+  if (rule?.minUnits && homes && !(units && units > 0) && input.projectType !== "Two-Flat") {
     const place = check ? await check(input, facts, today) : null;
-    if (place?.status === "not_applicable") return place;
+    if (place && ["not_applicable", "data_pending"].includes(place.status)) return place;
     return { status: "manual_check", statement: `The one thing to confirm: the number of homes. This needs ${rule.minUnits} or more, and no count was found for this property.` };
   }
   return check ? check(input, facts, today) : { status: "manual_check", statement: rule?.confirm ?? "Confirm this with the program." };

@@ -48,7 +48,7 @@ import { useToast } from "@/hooks/use-toast";
 import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 import { Sidebar } from "@/components/Sidebar";
-import { FunnelModal, ROLES, TRANSACTION_TYPES, REFERRAL_OPTIONS, type FunnelAnswers } from "@/components/FunnelModal";
+import { FunnelModal, ENTITY_TYPES, ROLES, TRANSACTION_TYPES, REFERRAL_OPTIONS, type FunnelAnswers } from "@/components/FunnelModal";
 import { PrintSettingsDialog, type PrintSection } from "@/components/PrintSettingsDialog";
 import { ReportChat } from "@/components/ReportChat";
 import { PropertyMap } from "@/components/PropertyMap";
@@ -85,6 +85,7 @@ import { savedReportAddress } from "@shared/addressUnit";
 import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
+import { officialUse, savedUse, useCategory } from "@shared/projectUses";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
@@ -1630,43 +1631,17 @@ export default function RunDetail() {
     setConfirmedFreeform((run as any)?.lastFreeformDescription ?? null);
   }, [run?.id, run?.lastProjectType]);
 
-  // Fuzzy-match lastProjectType to a canonical use name when uses data loads.
-  // Handles cases where funnel labels (e.g. "Coffee Shop / Café") differ from
-  // the database canonical names (e.g. "Coffee Shop / Cafe").
+  // Reports saved before the intake used the City's use names still hold its everyday names.
   useEffect(() => {
-    if (!businessUsesData?.uses || !run?.lastProjectType || !run?.id) return;
-    const uses = businessUsesData.uses as any[];
-    const stored = run.lastProjectType;
-    // Already an exact match — nothing to do
-    if (uses.some((u: any) => u.name === stored)) return;
-    // Normalize: strip accents, lowercase, collapse punctuation → spaces
-    const norm = (s: string) =>
-      s.toLowerCase()
-        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9 ]/g, " ")
-        .replace(/\s+/g, " ").trim();
-    const normalizedStored = norm(stored);
-    // Exact match after normalization (handles é→e etc.)
-    const exactMatch = uses.find((u: any) => norm(u.name) === normalizedStored);
-    if (exactMatch) {
-      setSelectedProjectType(exactMatch.name);
-      if (!isStandaloneReport) updateProjectType.mutate({ id: run.id, projectType: exactMatch.name });
-      return;
-    }
-    // Word-overlap fallback
-    const storedWords = new Set(normalizedStored.split(" "));
-    let best: any = null;
-    let bestScore = 0;
-    for (const u of uses) {
-      const words = norm(u.name).split(" ");
-      const overlap = words.filter((w: string) => storedWords.has(w)).length;
-      if (overlap > bestScore) { bestScore = overlap; best = u; }
-    }
-    if (best && bestScore > 0) {
-      setSelectedProjectType(best.name);
-      if (!isStandaloneReport) updateProjectType.mutate({ id: run.id, projectType: best.name });
-    }
-  }, [businessUsesData, run?.lastProjectType, run?.id]);
+    if (!run?.id || !run.lastProjectType) return;
+    const official = savedUse(run.lastProjectType, run.lastFreeformDescription);
+    if (official.projectType === run.lastProjectType) return;
+    setSelectedProjectType(official.projectType);
+    if (!isStandaloneReport) updateFunnelAnswers.mutate({ id: run.id, answers: {
+      role: run.lastRole ?? null, transactionType: run.lastTransactionType ?? null, entityType: run.lastEntityType ?? null,
+      referralNeeds: run.lastReferralNeeds ?? null, ...official,
+    } as FunnelAnswers });
+  }, [run?.lastProjectType, run?.id]);
 
   // Load saved manual property data when run changes
   useEffect(() => {
@@ -1815,6 +1790,7 @@ export default function RunDetail() {
       answers: {
         role: (run as any).lastRole ?? null,
         transactionType: (run as any).lastTransactionType ?? null,
+        entityType: (run as any).lastEntityType ?? null,
         projectType: selectedProjectType,
         freeformDescription: description,
         referralNeeds: (run as any).lastReferralNeeds ?? null,
@@ -1856,6 +1832,7 @@ export default function RunDetail() {
           funnelAnswers: {
             role: (run as any).lastRole ?? null,
             transactionType: (run as any).lastTransactionType ?? null,
+            entityType: (run as any).lastEntityType ?? null,
             projectType: selectedProjectType,
             freeformDescription: (run as any).lastFreeformDescription ?? null,
             referralNeeds: (run as any).lastReferralNeeds ?? null,
@@ -2098,9 +2075,7 @@ export default function RunDetail() {
   ]);
 
   // selectedProjectCategory must be declared before the useEffect below that references it in its CDG eligibility IIFE
-  const selectedProjectCategory = selectedProjectType && businessUsesData?.uses
-    ? businessUsesData.uses.find((u: any) => u.name === selectedProjectType)?.category || null
-    : null;
+  const selectedProjectCategory = useCategory(selectedProjectType);
   const isCommercialProjectType = selectedProjectCategory !== null && selectedProjectCategory !== 'Residential';
 
 
@@ -2358,7 +2333,8 @@ export default function RunDetail() {
     run?.lastRole,
     run?.lastTransactionType,
     isCondoUnit,
-    assessorClass
+    assessorClass,
+    run?.lastEntityType
   );
 
   // ── Location incentives: single availability→type hierarchy (rebuild) ──
@@ -2431,7 +2407,7 @@ export default function RunDetail() {
       },
     };
     const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
-      role: run?.lastRole, transactionType: run?.lastTransactionType, isCondo: isCondoUnit,
+      role: run?.lastRole, transactionType: run?.lastTransactionType, entityType: run?.lastEntityType, isCondo: isCondoUnit,
       projectType: selectedProjectType, projectCategory: selectedProjectCategory,
       propertyClass: assessorClass, unitCount: homes.count,
     });
@@ -5013,7 +4989,7 @@ export default function RunDetail() {
                         .map((id) => REFERRAL_OPTIONS.find((o) => o.id === id)?.label.replace(/ Recommendations$/, "") || id);
                       return (
                         <>
-                          <div className="ln">{[roleLabel, txnLabel].filter(Boolean).join(" · ") || "Saved from intake"} <span className="em">· saved</span></div>
+                          <div className="ln">{[roleLabel, txnLabel, ENTITY_TYPES.find((e) => e.id === run?.lastEntityType)?.label].filter(Boolean).join(" · ") || "Saved from intake"} <span className="em">· saved</span></div>
                           {freeform && <div className="pay" data-testid="step2-freeform">“{freeform.length > 110 ? freeform.slice(0, 110) + "…" : freeform}”</div>}
                           {refs.length > 0 && <div className="pay" data-testid="step2-referrals">Referrals: {refs.join(", ")}</div>}
                         </>
@@ -11332,6 +11308,7 @@ export default function RunDetail() {
           initialAnswers={{
             role: (run as any).lastRole ?? null,
             transactionType: (run as any).lastTransactionType ?? null,
+            entityType: (run as any).lastEntityType ?? null,
             projectType: run.lastProjectType ?? null,
             freeformDescription: (run as any).lastFreeformDescription ?? null,
             referralNeeds: (run as any).lastReferralNeeds ?? null,
@@ -11341,7 +11318,7 @@ export default function RunDetail() {
             if (!answers) return;
             if (!isStandaloneReport) updateFunnelAnswers.mutate({ id: run.id, answers });
             if (answers.projectType) {
-              setSelectedProjectType(answers.projectType);
+              setSelectedProjectType(officialUse(answers.projectType));
             }
           }}
         />

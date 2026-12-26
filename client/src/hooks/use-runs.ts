@@ -216,6 +216,7 @@ export function useUpdateProjectType() {
 export interface FunnelAnswers {
   role: string | null;
   transactionType: string | null;
+  entityType?: string | null;
   projectType: string | null;
   freeformDescription: string | null;
 }
@@ -4427,13 +4428,14 @@ export function useIncentivesCheck(
   role?: string | null,
   transactionType?: string | null,
   isCondo?: boolean,
-  propertyClass?: string | null
+  propertyClass?: string | null,
+  entityType?: string | null
 ) {
   // The county's class and small unit counts change nothing once a business use is chosen.
   // Leaving them out keeps the whole check from running a second time when they arrive.
   ({ unitCount, propertyClass } = screeningFacts({ projectCategory, projectType, unitCount, propertyClass }));
   return useQuery<{ results: any[] }>({
-    queryKey: ['/api/incentives', 'rulebook-v2', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null],
+    queryKey: ['/api/incentives', 'rulebook-v3', lat, lon, projectCategory ?? null, projectType ?? null, address ?? null, zoningCode ?? null, unitCount ?? null, tractGeoid ?? null, zipCode ?? null, role ?? null, transactionType ?? null, !!isCondo, propertyClass ?? null, entityType ?? null],
     enabled: !!lat && !!lon,
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
@@ -4444,7 +4446,7 @@ export function useIncentivesCheck(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, isCondo, propertyClass }),
+        body: JSON.stringify({ lat, lon, projectCategory, projectType, address, tractGeoid, zipCode, zoningCode, unitCount, role, transactionType, entityType, isCondo, propertyClass }),
       });
       if (!res.ok) throw new Error('Failed to check incentives');
       return res.json();

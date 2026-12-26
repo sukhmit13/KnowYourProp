@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
 import type { OfficialAreas } from "../shared/officialAreas";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
-import { INCENTIVE_RULES, propertyKind, historicMatch, type HistoricRecord } from "../shared/incentiveRules";
+import { INCENTIVE_RULES, propertyKind, historicMatch, isEntityType, type HistoricRecord } from "../shared/incentiveRules";
 import { isVisibleIncentive, type ApplicationAvailability } from "../shared/incentiveLifecycle";
 import { lookupHomegrownZone, homegrownIncomeColumn, homegrownRecaptureColumn, HOMEGROWN_ZONE_MAP } from "./homegrownZones";
 import { checkAddressIncentives } from "./addressIncentives";
@@ -84,6 +84,7 @@ export interface CheckResult {
 export interface IncentivesCheckInput extends HistoricRecord {
   role?: string | null;
   transactionType?: string | null;
+  entityType?: string | null;
   isCondo?: boolean;
   /** Cook County assessor class; stands in for the use until one is chosen. */
   propertyClass?: string | null;
@@ -485,6 +486,15 @@ export async function checkIncentives(input: IncentivesCheckInput, facts: FitFac
           priority: program.priority, awaitingProjectType: true,
         });
       } else if (allowedTypes.some(t => t.toLowerCase() === projectType.toLowerCase())) {
+        const only = INCENTIVE_RULES[program.key]?.onlyFor;
+        if (only && !isEntityType(input.entityType)) {
+          results.push({
+            key: program.key, name: program.name, category: program.category, status: 'manual_check',
+            statement: `The one thing to confirm: whether yours is a ${only.entity === "nonprofit" ? "nonprofit" : "for-profit business"}. ${only.why}`,
+            automatic: false, actionRequired: true, priority: program.priority,
+          });
+          continue;
+        }
         results.push({
           key: program.key, name: program.name, category: program.category,
           status: 'potentially_eligible',

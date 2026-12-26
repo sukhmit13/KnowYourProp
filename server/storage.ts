@@ -28,6 +28,7 @@ export interface ManualPropertyData {
 export interface FunnelAnswersData {
   role: string | null;
   transactionType: string | null;
+  entityType?: string | null;
   projectType: string | null;
   freeformDescription: string | null;
   referralNeeds: string[] | null;
@@ -252,6 +253,7 @@ export class DatabaseStorage implements IStorage {
         lastProjectType: data.projectType,
         lastRole: data.role,
         lastTransactionType: data.transactionType,
+        lastEntityType: data.entityType ?? null,
         lastFreeformDescription: data.freeformDescription,
         lastReferralNeeds: data.referralNeeds,
       })

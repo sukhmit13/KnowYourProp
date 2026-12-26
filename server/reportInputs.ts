@@ -1,4 +1,4 @@
-import { BUSINESS_USES } from '@shared/businessUses';
+import { officialUse, useCategory } from '@shared/projectUses';
 import type { Run } from '@shared/schema';
 import { permitsAt } from '@shared/permitUnits';
 import { countyUnits, listingUnits, propertyUnits } from '@shared/propertyUnits';
@@ -22,12 +22,12 @@ export const reportUnits = (run: { address: string; listingData?: unknown; manua
 });
 
 /** The project and property details every incentive check uses: page, PDF and Insight Report. */
-export function incentiveContext(run: Pick<Run, 'address' | 'lastProjectType' | 'lastRole' | 'lastTransactionType' | 'listingData'> & { manualUnits?: number | null }, d: { tax?: any; pinDetail?: any; listing?: any; permits?: any }) {
-  const use = run.lastProjectType ?? null;
+export function incentiveContext(run: Pick<Run, 'address' | 'lastProjectType' | 'lastRole' | 'lastTransactionType' | 'lastEntityType' | 'listingData'> & { manualUnits?: number | null }, d: { tax?: any; pinDetail?: any; listing?: any; permits?: any }) {
+  const use = officialUse(run.lastProjectType);
   const propertyClass = d.tax?.propertyClass ?? d.pinDetail?.characteristicsData?.propertyClass ?? null;
   return {
-    role: run.lastRole ?? null, transactionType: run.lastTransactionType ?? null, projectType: use,
-    projectCategory: BUSINESS_USES.find((b) => b.name === use)?.category ?? null, propertyClass,
+    role: run.lastRole ?? null, transactionType: run.lastTransactionType ?? null, entityType: run.lastEntityType ?? null, projectType: use,
+    projectCategory: useCategory(use), propertyClass,
     unitCount: reportUnits(run, d).count,
     isCondo: d.pinDetail?.characteristicsData?.isCondo === true || /^299$/.test(String(propertyClass ?? '').replace(/\D/g, '')),
   };

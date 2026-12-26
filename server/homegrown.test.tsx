@@ -100,7 +100,7 @@ test("official address zones, household income caps, repayment and buyer-purpose
     assert.equal(incentivePurposeAdjustment("lihtc", { role: "owner_primary", transactionType: "leasing_landlord" }), undefined);
     assert.equal(incentivePurposeAdjustment("lihtc", {}) , undefined);
     const investor = await checkIncentives({ ...base, unitCount: 80, projectCategory: "Residential", role: "investor", transactionType: "purchasing" });
-    assert.equal(investor.find(row => row.key === "lihtc")!.status, "potentially_eligible");
+    assert.equal(investor.find(row => row.key === "lihtc")!.status, "manual_check");
     const adjusted = renderToStaticMarkup(<IncentiveCard name="QCT" type="Tax Credit" state="na" pill_label="Not for This Purchase"
       verdict="Eligible!" applicabilityNote={incentivePurposeAdjustment("qct", purpose)!.note}
       keyfacts={[{ label: "Wrong positive", value: "Eligible!" }]} />);

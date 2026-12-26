@@ -22,6 +22,7 @@ import { X, MapPin, Building2, Layers, CheckCircle2, XCircle, AlertTriangle, Dol
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
+import { useCategory } from "@shared/projectUses";
 import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
 import { groupLicenseEstablishments, titleCaseBusiness } from "@shared/businessLicenses";
 import {
@@ -664,8 +665,8 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   const eligibleIncentives: { name: string; detail: string; color: string }[] = [];
                   
                   const fits = (key: string) => incentivePurposeAdjustment(key, {
-                    role: savedRun?.lastRole, transactionType: savedRun?.lastTransactionType, projectType: selectedProjectType,
-                    projectCategory: businessUsesData?.uses.find(u => u.name === selectedProjectType)?.category ?? null,
+                    role: savedRun?.lastRole, transactionType: savedRun?.lastTransactionType, entityType: savedRun?.lastEntityType, projectType: selectedProjectType,
+                    projectCategory: useCategory(selectedProjectType),
                     propertyClass: propertyTaxData?.propertyClass ?? null,
                   })?.state !== 3;
                   if (fits('sbif') && sbifData?.sbif.authorized) {

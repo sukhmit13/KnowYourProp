@@ -2529,7 +2529,7 @@ export function checkZoningCompatibility(
 ): { permission: ZoningPermission; message: string } {
   const use = getBusinessUseByName(businessUseName);
   if (!use) {
-    return { permission: 'not_allowed', message: 'Unknown business use type' };
+    return { permission: 'conditional', message: `Our zoning table has no row for ${businessUseName}. Pick the closest City use, or confirm with the Zoning Ordinance.` };
   }
 
   const normalizedCode = zoningCode.toUpperCase().trim();

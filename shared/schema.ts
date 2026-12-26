@@ -36,6 +36,7 @@ export const runs = pgTable("runs", {
   lastProjectType: text("last_project_type"),
   lastRole: text("last_role"),
   lastTransactionType: text("last_transaction_type"),
+  lastEntityType: text("last_entity_type"), // "nonprofit" or "for_profit"; null until the user says
   lastFreeformDescription: text("last_freeform_description"),
   lastReferralNeeds: text("last_referral_needs").array(),
   reportContext: jsonb("report_context"),

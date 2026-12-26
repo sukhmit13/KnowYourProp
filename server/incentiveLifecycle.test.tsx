@@ -34,7 +34,7 @@ test("eligible cyclical programs stay likely relevant with explicit intake warni
     : Response.json({ type: "FeatureCollection", features: [] });
   try {
     const base = { lat: 41.8971, lon: -87.6751, unitCount: 10, zoningCode: "B3-2", role: "investor", transactionType: "purchasing" };
-    const arts = await checkIncentives({ ...base, projectCategory: "Commercial", projectType: "Performing Arts Venue / Live Theater", isOfficialLandmark: true });
+    const arts = await checkIncentives({ ...base, projectCategory: "Commercial", projectType: "Performing Arts Venue / Live Theater", entityType: "nonprofit", isOfficialLandmark: true });
     assert.ok(!arts.some(row => ["cejst", "dceo_oe3"].includes(row.key)));
     for (const key of ["iaca_gos", "iaca_cpg", "adopt_landmark"]) {
       const result = arts.find(row => row.key === key)!;
@@ -49,6 +49,10 @@ test("eligible cyclical programs stay likely relevant with explicit intake warni
     assert.match(html, /Funds Allotted/);
     assert.match(html, /class="inc caution/);
     assert.match(html, /August 7, 2026/);
+    // A cinema may be a business or a nonprofit, so without an answer that is the open question.
+    const cinema = async (entityType: string | null) => (await checkIncentives({ ...base, projectType: "Movie Theater", projectCategory: "Commercial - Entertainment", entityType })).find(row => row.key === "iaca_gos")!;
+    assert.match((await cinema(null)).statement, /whether yours is a nonprofit/);
+    assert.equal((await cinema("for_profit")).status, "not_applicable");
     const daycare = await checkIncentives({ ...base, projectType: "Day Care Center" });
     const smartStart = daycare.find(row => row.key === "idhs_smart_start")!;
     const beforeRound4 = new Date().toISOString().slice(0, 10) < "2027-01-24";
