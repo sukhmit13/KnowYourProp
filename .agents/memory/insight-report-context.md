@@ -154,3 +154,5 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 ## 13. Feedback from people who tried the site
 - **User:** "a lot of feedback I've gotten so far is that the site has too much data. It's overwhelming for people to consume. Maybe it's a little too busy." Keep it "easy, user-friendly, and take into consideration one's workflow."
 - For the Insight Report: what a person sees first should depend on what they are trying to do. The evidence stays one step behind it and is not deleted.
+- **User:** what each person sees first depends on what they are trying to do, "which means we have to revisit that funnel."
+- For that review: keep only questions whose answers change what the reader sees.
