@@ -5253,6 +5253,12 @@ export default function RunDetail() {
             transition={{ delay: 0.18 }}
           >
              <div data-testid="listing-snapshot-body" className="lsnwrap space-y-4">
+                    {run?.address && (
+                      <div className="kyp-lstat no-print" data-testid="listing-live-check">
+                        <a href={`https://www.google.com/search?q=${encodeURIComponent(run.address.replace(/,?\s*United States$/i, ''))}`} target="_blank" rel="noopener noreferrer" data-testid="link-live-status">Check Live Status ↗</a>
+                        <span>Opens a Google search for this address. Redfin and Zillow show changes sooner than this report can.</span>
+                      </div>
+                    )}
                     {isListingSnapshotError && !listingSnapshot && !generateListingSnapshot.isPending && (
                       <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="listing-snapshot-load-error">
                         <p className="font-medium">We couldn’t load the saved listing check.</p>

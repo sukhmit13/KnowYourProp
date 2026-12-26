@@ -55,3 +55,5 @@ What RentCast says about its listings (developers.rentcast.io, Dec 2026): public
 Limit: a home that went under contract or closed hours ago can still read "For sale" until both sources catch up. Only a licensed MRED feed closes that.
 
 Accuracy test: `scripts/listing_status_test.ts`, about 20 addresses with the status a person confirmed in the MLS. One wrong header means the status stays out of the header until fixed. It also scores the web search and RentCast each on its own, to decide whether RentCast should lead.
+
+"Check Live Status" (user, Dec 26, 2026: "add the live link to the active listing, no matter what"): a Google search for the address at the top of Active Listing in every state, shared reports and failed lookups included. A person can open the live Redfin page; the site cannot.
