@@ -71,7 +71,8 @@ test("community-area workforce is source-derived and unsupported older cohort st
   assert.equal(result.laborForceDelta, null);
 });
 test("official snapshots survive a failed update without changing their original date or geography", async () => {
-  const originalFetch = globalThis.fetch;
+  const originalFetch = globalThis.fetch, originalKey = process.env.CENSUS_API_KEY;
+  process.env.CENSUS_API_KEY = "test"; // Nothing leaves the test: every request below is answered here.
   try {
     globalThis.fetch = (async (input: any) => {
       const url = new URL(String(input));
@@ -98,6 +99,7 @@ test("official snapshots survive a failed update without changing their original
     await assert.rejects(() => getOfficialACS("zip", "00001"));
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalKey == null) delete process.env.CENSUS_API_KEY; else process.env.CENSUS_API_KEY = originalKey;
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });

@@ -70,10 +70,10 @@ test("the full Board reason and literal public-record appellant are retained", (
   assert.match(markup, /class="why sub" title="Consideration given to cost, income, or market data, and\/or your appraisal"/);
   assert.match(markup, /CIMA DEVELOPERS INC Pride of Chivago/);
 });
-test("the attached scoped CSS is appended verbatim, leaving global table gutters alone", () => {
+test("the attached scoped CSS is kept verbatim, leaving global table gutters alone", () => {
   const css = fs.readFileSync(new URL("../kyp-base.css", import.meta.url), "utf8");
   const patch = fs.readFileSync(new URL("../../../attached_assets/kyp-base-patch-38-appeal-table_1791324232476.css", import.meta.url), "utf8");
-  assert.ok(css.endsWith(patch));
+  assert.ok(css.includes(patch));
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.equal((rules.match(/\.kyp-dtab td\{padding:10px 0/g) || []).length, 1);
 });

@@ -97,7 +97,7 @@ test("daycare field map keeps the always-present site form, omits unknown outdoo
           parentsInLaborForcePct0to5: { rank: 5, total: 55, sourceValue: 66 },
         },
       }}
-      capacityData={{ pct_slots_ccap: 0 }}
+      capacityData={{ ccap_children_total: 0, ccapYear: 2025 } as any}
       zipCode="60622"
       communityArea="West Town"
       buildingSqFt={null}
@@ -112,13 +112,13 @@ test("daycare field map keeps the always-present site form, omits unknown outdoo
   assert.match(markup, /49\.5% of under-5/);
   assert.equal((markup.match(/class="kyp-hbar"/g) ?? []).length, 2);
   assert.match(markup, /5-point and 12-point bands are this product’s planning convention/);
-  assert.match(markup, /Source-derived count proxy: 52/);
-  assert.match(markup, /These age cohorts differ; it is not an observed ACS count/);
+  assert.match(markup, /Source-reported children: 52/);
+  assert.match(markup, /Age counts are under 5 and are not multiplied by this rate/);
   assert.doesNotMatch(markup, /ACS estimate/);
   assert.match(markup, /kyp-block slate"><div class="bl">Labor-force delta · context rank<\/div><div class="chip rank">/);
   assert.match(markup, /1-slot gap · target 67 slots/);
-  assert.match(markup, /Slots serving CCAP children/);
-  assert.match(markup, /<div class="bv">0%<\/div>/);
+  assert.match(markup, /Children ages 0–5 receiving CCAP/);
+  assert.match(markup, /<div class="bv">0<\/div>/);
   assert.doesNotMatch(markup, /Chicago average/);
   assert.equal((markup.match(/<input\b/g) ?? []).length, 4, "rate plus building, land and stories are editable");
   assert.match(markup, /Correct the building record/);

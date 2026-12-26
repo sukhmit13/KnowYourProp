@@ -59,7 +59,7 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.match(runDetail, /aria-label=\{REPORT_SECTION_TITLES\.zoningHistory\}/);
   assert.match(nearbyLicenses, /aria-label=\{REPORT_SECTION_TITLES\.newBusinessLicenses\}/);
   assert.match(runDetail, /if \(sectionId === 'project-type'\) \{\s*const row = document\.getElementById\('section-zoning'\);\s*if \(row instanceof HTMLElement\) return row;/);
-  assert.match(runDetail, /\['business-licenses', 'zoning-history'\]\.includes\(sectionId\)[\s\S]*?anchor\.closest\('\.kyp-accrow'\)/);
+  assert.match(runDetail, /\['business-licenses', 'zoning-history', 'professional-record'\]\.includes\(sectionId\)[\s\S]*?anchor\.closest\('\.kyp-accrow'\)/);
   assert.match(runDetail, /if \(sectionId === 'new-business-licenses'\) \{\s*const row = document\.getElementById\('section-newBusinessLicenses'\);\s*if \(row instanceof HTMLElement\) return row;/);
   const printTargetHelper = runDetail.match(/const getPrintTarget = \([\s\S]*?\n    \};/)?.[0];
   assert.ok(printTargetHelper, "print target helper stays available to the selection/cleanup passes");
@@ -76,14 +76,14 @@ test("approved report titles are bound consistently to section, print, and jump 
 test("canonical title updates preserve the established report section order", () => {
   assert.deepEqual(SECTION_ORDER, [
     "countyRecord", "permits", "ownership", "historic", "zoning", "valuation", "market", "incentives", "transit", "newBusinessLicenses",
-    "crime", "proximity", "schools", "entCulture", "corridor", "development", "people", "news",
+    "crime", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals",
   ]);
   const runDetail = readFileSync(new URL("../../pages/RunDetail.tsx", import.meta.url), "utf8");
   const defaultOrder = runDetail.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/);
   assert.ok(defaultOrder, "accordion default order remains declared");
   assert.deepEqual([...defaultOrder[1].matchAll(/"([^"]+)"/g)].map(([, id]) => id), [
     "ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing",
-    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news",
+    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals",
   ]);
 });
 
