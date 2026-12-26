@@ -12,5 +12,5 @@ description: How traffic counts, bus routes, ridership changes and walk times ar
 - Metra stops with no scheduled train are left out.
 - Ridership change compares the same calendar months two years apart and needs nine shared months. A closed month is a gap, never zero.
 - Walk times are estimates from straight-line distance, shown with "~".
-- Metra line ridership is still an uploaded file. The regional agency moved its data to datahub.nita.illinois.gov.
+- Metra line ridership is still an uploaded file. The regional agency moved its data to datahub.nita.illinois.gov. That site refuses automated visits (403, checked December 26, 2026), so do not build a refresh on it. A newer file has to be downloaded by a person. The report states the month the numbers run through.
 - Not included yet: South Shore Line (Hegewisch) and Pace buses.
