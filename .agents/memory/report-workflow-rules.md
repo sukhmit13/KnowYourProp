@@ -38,3 +38,4 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - A landmark, landmark district or demolition hold also shows at the top of Development Potential.
 - Someone who removed either old section from a report or a shared link keeps it out (`REMOVABLE_PARTS` in RunDetail.tsx).
 - Recommended, not built: retire Corridor Intelligence after In the News; hide Development Potential for condo units, SBA loans for homes; a Developer order led by Zoning; Neighborhood & People about 9th for investors, businesses and commercial.
+- **Childcare stays in both places (user, December 2026):** the numbers in Schools & Childcare are "just kind of general data"; the ones in Project Use are "about a business". At a home, the Project Use daycare data does not apply "unless they're trying to open up a home daycare".
