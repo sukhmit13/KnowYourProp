@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import type { LenderRankings, LenderTotals } from "../shared/hmda";
+import type { HmdaRates, LenderRankings, LenderTotals } from "../shared/hmda";
 import { eachLine, fetchAgain } from "./bigDownloads";
 import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptLists";
 
@@ -16,7 +16,7 @@ const ACTIONS: Record<string, string> = {
   "1": "Originated", "2": "Approved Not Accepted", "3": "Denied", "4": "Withdrawn", "5": "Incomplete", "6": "Purchased",
   "7": "Preapproval Denied", "8": "Preapproval Approved Not Accepted",
 };
-const LOAN_TYPES: Record<string, string> = { "1": "Conventional", "2": "FHA", "3": "VA", "4": "USDA" };
+const LOAN_TYPES: Record<string, string> = { "1": "Conventional", "2": "FHA", "3": "VA", "4": "USDA/RHS" };
 const OCCUPANCY: Record<string, string> = { "1": "Principal Residence", "2": "Second Residence", "3": "Investment Property" };
 const DENIALS: Record<string, string> = {
   "1": "Debt-to-income ratio", "2": "Employment history", "3": "Credit history", "4": "Collateral", "5": "Insufficient cash",
@@ -34,11 +34,13 @@ const LABELS: Partial<Record<Field, Record<string, string>>> = { byAction: ACTIO
 
 interface Tally { total: number; counts: Record<Field, Counts>; incomes: number[]; values: number[] }
 interface Lender { applications: number; closed: number; fha: number; subordinate: number; rateSum: number; rated: number }
-interface Area extends Tally { originated: Tally; denied: Tally; lenders: Record<string, { count: number; closed: number; denied: number; rates: number[] }>; rates: number[] }
+interface Area extends Tally { originated: Tally; denied: Tally; lenders: Record<string, { count: number; closed: number; denied: number; rates: number[] }>; rates: Record<RateKind, number[]> }
 const tally = (): Tally => ({ total: 0, counts: Object.fromEntries(FIELDS.map((f) => [f, {}])) as Record<Field, Counts>, incomes: [], values: [] });
-const area = (): Area => ({ ...tally(), originated: tally(), denied: tally(), lenders: {}, rates: [] });
+const area = (): Area => ({ ...tally(), originated: tally(), denied: tally(), lenders: {}, rates: { first: [], heloc: [], equity: [] } });
 
-interface Loan { tract: string; lei: string | null; action: string; lien: string; loanType: string; rate: number | null; income: number | null; value: number | null; facts: Partial<Record<Field, string>> }
+/** Rates are kept apart, because each kind of loan is priced differently. */
+type RateKind = "first" | "heloc" | "equity";
+interface Loan { tract: string; lei: string | null; action: string; lien: string; kind: RateKind | null; onEquity: boolean; loanType: string; rate: number | null; income: number | null; value: number | null; facts: Partial<Record<Field, string>> }
 
 const known = (v: string | undefined) => (v && v !== "NA" && v !== "Exempt" ? v : undefined);
 const positive = (v: string | undefined) => { const n = Number(known(v) ?? NaN); return n > 0 ? n : null; };
@@ -50,10 +52,21 @@ export function dtiBand(raw: string | undefined): string | undefined {
   return Number.isFinite(low) ? band(DTIS, low) : undefined;
 }
 
+/**
+ * A second loan used to buy the home is mostly 0% down-payment help, so it is not counted among home equity
+ * loans. Reverse mortgages are reported as lines of credit, and are left out of every rate.
+ */
+export function lending(lien: string, line: boolean, reverse: boolean, purchase: boolean): Pick<Loan, "kind" | "onEquity"> {
+  return {
+    kind: reverse ? null : line ? "heloc" : lien === "1" ? "first" : lien === "2" && !purchase ? "equity" : null,
+    onEquity: lien === "2" || (line && !reverse),
+  };
+}
+
 export function loanReader(head: string): (line: string) => Loan {
   const names = head.split(",");
   const at = (name: string) => { const i = names.indexOf(name); if (i < 0) throw new Error(`The mortgage file has no ${name} column`); return i; };
-  const col = Object.fromEntries(["census_tract", "lei", "action_taken", "lien_status", "loan_type", "interest_rate", "income", "property_value", "derived_loan_product_type",
+  const col = Object.fromEntries(["census_tract", "lei", "action_taken", "lien_status", "open-end_line_of_credit", "reverse_mortgage", "loan_purpose", "loan_type", "interest_rate", "income", "property_value", "derived_loan_product_type",
     "occupancy_type", "derived_ethnicity", "derived_dwelling_category", "derived_race", "applicant_age", "derived_sex", "denial_reason-1", "debt_to_income_ratio"].map((n) => [n, at(n)]));
   return (line) => {
     const cells = line.split(",");
@@ -61,7 +74,7 @@ export function loanReader(head: string): (line: string) => Loan {
     const get = (name: string) => cells[col[name]].trim();
     const age = known(get("applicant_age")), denial = known(get("denial_reason-1")), income = positive(get("income"));
     return {
-      tract: get("census_tract"), lei: known(get("lei")) ?? null, action: get("action_taken"), lien: get("lien_status"), loanType: get("loan_type"),
+      tract: get("census_tract"), lei: known(get("lei")) ?? null, action: get("action_taken"), lien: get("lien_status"), ...lending(get("lien_status"), get("open-end_line_of_credit") === "1", get("reverse_mortgage") === "1", get("loan_purpose") === "1"), loanType: get("loan_type"),
       rate: positive(get("interest_rate")), income: income != null && income < 10_000 ? income : null, value: positive(get("property_value")),
       facts: {
         byAction: known(get("action_taken")), byProductType: known(get("derived_loan_product_type")), byOccupancy: known(get("occupancy_type")),
@@ -80,46 +93,92 @@ function count(to: Tally, loan: Loan) {
   if (loan.income != null) to.incomes.push(loan.income);
   if (loan.value != null) to.values.push(loan.value);
 }
-/** Rates are averaged over loans that closed on a first mortgage, never offers turned down or loans bought later. */
-const closedFirst = (loan: Loan) => loan.action === "1" && loan.lien === "1" && loan.rate != null;
+/** A rate counts only for a loan that closed, never an offer turned down or a loan bought later. */
+const ratedAs = (loan: Loan): RateKind | null => (loan.action === "1" && loan.rate != null ? loan.kind : null);
 function countIn(to: Area, loan: Loan) {
   count(to, loan);
   if (loan.action === "1") count(to.originated, loan);
   if (loan.action === "3") count(to.denied, loan);
-  if (closedFirst(loan)) to.rates.push(loan.rate!);
+  const kind = ratedAs(loan);
+  if (kind) to.rates[kind].push(loan.rate!);
   if (!loan.lei) return;
   const lender = to.lenders[loan.lei] ??= { count: 0, closed: 0, denied: 0, rates: [] };
   lender.count++;
   if (loan.action === "1") lender.closed++;
   if (loan.action === "3") lender.denied++;
-  if (closedFirst(loan)) lender.rates.push(loan.rate!);
+  if (kind === "first") lender.rates.push(loan.rate!);
 }
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
 const mean = (values: number[]) => (values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 1000) / 1000 : null);
-const middle = (values: number[]) => (values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] : null);
-const bands = (list: [string, number][], values: number[], whole: number) => list
-  .map(([key]) => ({ key, label: key, count: values.filter((v) => band(list, v) === key).length }))
-  .filter((b) => b.count).map((b) => ({ ...b, pct: pct(b.count, whole) }));
+const middle = (values: number[]) => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : Math.round(((sorted[half - 1] + sorted[half]) / 2) * 1000) / 1000;
+};
 
-function summary(t: Tally) {
-  const lists = Object.fromEntries(FIELDS.map((field) => [field, Object.entries(t.counts[field]).sort((a, b) => b[1] - a[1])
-    .map(([key, n]) => ({ key, label: LABELS[field]?.[key] ?? key, count: n, pct: pct(n, t.total) }))]));
+/** What is kept for one area. Percentages, labels and order are worked out when an area is asked for, so the files stay small. */
+interface KeptTally { total: number; counts: number[][]; incomes: number[]; values: number[]; medianIncome: number | null; medianValue: number | null }
+export interface KeptArea extends KeptTally {
+  originated: KeptTally | null; denied: KeptTally | null;
+  /** The rate (average for first mortgages, median for the others), and the closed loans behind it. */
+  rates: Record<RateKind, [number | null, number]>;
+  /** Place in `lenderIds`, then applications, closed, denied and average rate. */
+  lenders: [number, number, number, number, number | null][];
+}
+export interface HmdaYearFile extends ListFile {
+  year: number;
+  /** For each of FIELDS, the answers its counts are listed in. */
+  answers: string[][];
+  lenderIds: string[];
+  byTract: Record<string, KeptArea>; byCommunity: Record<string, KeptArea>; lenders: Record<string, Lender & { name: string }>;
+}
+const inBands = (list: [string, number][], values: number[]) => { const n = list.map(() => 0); for (const v of values) n[list.findIndex(([, under]) => v < under)]++; return n; };
+
+function packer() {
+  const answers = FIELDS.map(() => new Map<string, number>()), ids = new Map<string, number>();
+  const place = (map: Map<string, number>, key: string) => { if (!map.has(key)) map.set(key, map.size); return map.get(key)!; };
+  /** Pairs of answer and count. */
+  const pack = (t: Tally): KeptTally => ({
+    total: t.total, counts: FIELDS.map((f, i) => Object.entries(t.counts[f]).flatMap(([key, n]) => [place(answers[i], key), n])),
+    incomes: inBands(INCOMES, t.incomes), values: inBands(VALUES, t.values), medianIncome: middle(t.incomes), medianValue: middle(t.values),
+  });
+  const packArea = (a: Area): KeptArea => ({
+    ...pack(a), originated: a.originated.total ? pack(a.originated) : null, denied: a.denied.total ? pack(a.denied) : null, // Equity rates use the middle loan: some lenders report hundreds of lines at opening rates near 0.25%, which pull an average far down.
+    rates: { first: [mean(a.rates.first), a.rates.first.length], heloc: [middle(a.rates.heloc), a.rates.heloc.length], equity: [middle(a.rates.equity), a.rates.equity.length] },
+    lenders: Object.entries(a.lenders).map(([lei, l]) => [place(ids, lei), l.count, l.closed, l.denied, mean(l.rates)]),
+  });
+  return { packArea, answers: () => answers.map((m) => Array.from(m.keys())), lenderIds: () => Array.from(ids.keys()) };
+}
+
+interface Breakdown { key: string; label: string; count: number; pct: number }
+function summary(t: KeptTally, answers: string[][]) {
+  const lists = Object.fromEntries(FIELDS.map((field, i) => {
+    const list: Breakdown[] = [];
+    for (let at = 0; at < t.counts[i].length; at += 2) {
+      const key = answers[i][t.counts[i][at]], n = t.counts[i][at + 1];
+      list.push({ key, label: LABELS[field]?.[key] ?? key, count: n, pct: pct(n, t.total) });
+    }
+    return [field, list.sort((a, b) => b.count - a.count)];
+  })) as Record<Field, Breakdown[]>;
+  const bands = (list: [string, number][], counts: number[], whole: number) => list
+    .map(([key], i) => ({ key, label: key, count: counts[i], pct: pct(counts[i], whole) })).filter((b) => b.count);
   return {
-    total: t.total, ...lists, byIncomeBin: bands(INCOMES, t.incomes, t.total), medianIncome: middle(t.incomes),
-    byPropertyValueBin: bands(VALUES, t.values, t.values.length), medianPropertyValue: middle(t.values),
+    total: t.total, ...lists, byIncomeBin: bands(INCOMES, t.incomes, t.total), medianIncome: t.medianIncome,
+    byPropertyValueBin: bands(VALUES, t.values, t.values.reduce((a, n) => a + n, 0)), medianPropertyValue: t.medianValue,
   };
 }
-const areaSummary = (a: Area, names: Record<string, string>) => ({
-  ...summary(a), avgFirstLienRate: mean(a.rates), firstLienRateCount: a.rates.length,
-  originated: a.originated.total ? summary(a.originated) : null, denied: a.denied.total ? summary(a.denied) : null,
-  byLender: Object.entries(a.lenders).sort((x, y) => y[1].count - x[1].count).map(([lei, l]) => ({
-    lei, name: names[lei] ?? lei, count: l.count, pct: pct(l.count, a.total), avgFirstLienRate: mean(l.rates), closedCount: l.closed, deniedCount: l.denied,
-  })),
-});
-export type HmdaArea = ReturnType<typeof areaSummary> & Record<string, any>;
-export interface HmdaYearFile extends ListFile {
-  year: number; byTract: Record<string, HmdaArea>; byCommunity: Record<string, HmdaArea>; lenders: Record<string, Lender & { name: string }>;
+/** Everything the report shows for one area and year. */
+export function areaSummary(file: HmdaYearFile, a: KeptArea | undefined) {
+  if (!a) return null;
+  return {
+    ...summary(a, file.answers), avgFirstLienRate: a.rates.first[0], firstLienRateCount: a.rates.first[1],
+    originated: a.originated && summary(a.originated, file.answers), denied: a.denied && summary(a.denied, file.answers),
+    byLender: [...a.lenders].sort((x, y) => y[1] - x[1]).map(([id, n, closed, denied, rate]) => {
+      const lei = file.lenderIds[id];
+      return { lei, name: file.lenders[lei]?.name ?? lei, count: n, pct: pct(n, a.total), avgFirstLienRate: rate, closedCount: closed, deniedCount: denied };
+    }),
+  };
 }
 
 /** Adds up one year. Feed it every line of the file, then ask for the result. */
@@ -142,16 +201,19 @@ export function yearCounter(year: number, communityOf: Record<string, string>) {
       if (loan.action !== "1") return;
       lender.closed++;
       if (loan.loanType === "2") lender.fha++;
-      if (loan.lien === "2") lender.subordinate++;
-      if (closedFirst(loan)) { lender.rateSum += loan.rate!; lender.rated++; }
+      if (loan.onEquity) lender.subordinate++;
+      if (ratedAs(loan) === "first") { lender.rateSum += loan.rate!; lender.rated++; }
     },
     rows: () => rows,
-    result: (names: Record<string, string>, generatedAt: string): HmdaYearFile => ({
-      generatedAt, year,
-      byTract: Object.fromEntries(Object.entries(tracts).map(([id, a]) => [id, areaSummary(a, names)])) as Record<string, HmdaArea>,
-      byCommunity: Object.fromEntries(Object.entries(communities).map(([id, a]) => [id, areaSummary(a, names)])) as Record<string, HmdaArea>,
-      lenders: Object.fromEntries(Object.entries(lenders).map(([lei, l]) => [lei, { ...l, name: names[lei] ?? lei }])),
-    }),
+    result(names: Record<string, string>, generatedAt: string): HmdaYearFile {
+      const to = packer();
+      const packed = (areas: Record<string, Area>) => Object.fromEntries(Object.entries(areas).map(([id, a]) => [id, to.packArea(a)]));
+      const byTract = packed(tracts), byCommunity = packed(communities);
+      return {
+        generatedAt, year, answers: to.answers(), lenderIds: to.lenderIds(), byTract, byCommunity,
+        lenders: Object.fromEntries(Object.entries(lenders).map(([lei, l]) => [lei, { ...l, name: names[lei] ?? lei }])),
+      };
+    },
   };
 }
 
@@ -170,7 +232,7 @@ async function build(year: number): Promise<Record<string, HmdaYearFile>> {
 /** A year's records come out the following March, and lenders' corrections are added for a while after. */
 export function hmdaLists(now = new Date()): KeptList[] {
   const newest = now.getUTCMonth() >= 2 ? now.getUTCFullYear() - 1 : now.getUTCFullYear() - 2;
-  return [newest, newest - 1, newest - 2].map((year) => ({ key: `hmda-${year}-v1`, files: [fileOf(year)], days: 30, build: () => build(year) }));
+  return [newest, newest - 1, newest - 2].map((year) => { watch(year); return { key: `hmda-${year}-v3`, files: [fileOf(year)], days: 30, build: () => build(year) }; });
 }
 
 let map: Record<string, string> | null = null;
@@ -178,28 +240,37 @@ export const tractCommunities = (): Record<string, string> => map ??= JSON.parse
 
 /** Newest first. An older year stays until the newest one has arrived. */
 export const hmdaYears = (): number[] => fs.readdirSync(DATA_DIR).map((f) => Number(f.match(/^hmda_(\d{4})\.json$/)?.[1])).filter(Boolean).sort((a, b) => b - a).slice(0, 3);
-const kept = new Map<number, HmdaYearFile>(), watched = new Set<number>();
+const kept = new Map<number, HmdaYearFile>(), watched = new Set<number>(), clears: (() => void)[] = [];
+/** Runs `clear` whenever any year's records are replaced. */
+export function onHmdaChange(clear: () => void) { clears.push(clear); }
+function watch(year: number) {
+  if (watched.has(year)) return;
+  watched.add(year);
+  onListChange(fileOf(year), () => { kept.delete(year); clears.forEach((clear) => clear()); });
+}
 export function hmdaYear(year: number): HmdaYearFile | null {
   if (!kept.has(year)) {
     try { kept.set(year, JSON.parse(fs.readFileSync(path.join(DATA_DIR, fileOf(year)), "utf8"))); }
     catch (err: any) { console.error(`[hmda] ${year}:`, err?.message); return null; }
-    if (!watched.has(year)) { watched.add(year); onListChange(fileOf(year), () => { kept.delete(year); }); }
+    watch(year);
   }
   return kept.get(year)!;
 }
 
-/** The average closed first-mortgage rate for each year, and for all years together. */
-export function hmdaRates(find: (file: HmdaYearFile) => HmdaArea | undefined) {
+/** Closed rates for each year; for first mortgages, also over all years together. */
+export function hmdaRates(find: (file: HmdaYearFile) => KeptArea | undefined): HmdaRates | null {
   const years = hmdaYears().flatMap((year) => {
     const found = hmdaYear(year), a = found && find(found);
-    return a?.avgFirstLienRate != null ? [{ year, avgFirstLienRate: a.avgFirstLienRate, firstLienRateCount: a.firstLienRateCount }] : [];
+    return a && Object.values(a.rates).some(([, n]) => n) ? [{ year, rates: a.rates }] : [];
   });
   if (!years.length) return null;
-  const n = years.reduce((sum, y) => sum + y.firstLienRateCount, 0);
+  const n = years.reduce((sum, y) => sum + y.rates.first[1], 0);
   return {
-    avgFirstLienRate: Math.round((years.reduce((sum, y) => sum + y.avgFirstLienRate * y.firstLienRateCount, 0) / n) * 1000) / 1000, firstLienRateCount: n,
-    ...Object.fromEntries(years.map(({ year, ...rate }) => [`y${year}`, rate])),
-  } as { avgFirstLienRate: number; firstLienRateCount: number } & Record<string, any>;
+    avgFirstLienRate: n ? Math.round((years.reduce((sum, y) => sum + (y.rates.first[0] ?? 0) * y.rates.first[1], 0) / n) * 1000) / 1000 : null, firstLienRateCount: n,
+    ...Object.fromEntries(years.map(({ year, rates: { first, heloc, equity } }) => [`y${year}`, {
+      avgFirstLienRate: first[0], firstLienRateCount: first[1], helocRate: heloc[0], helocCount: heloc[1], equityRate: equity[0], equityCount: equity[1],
+    }])),
+  };
 }
 
 const MIN_RATED = { year: 50, combined: 100 };

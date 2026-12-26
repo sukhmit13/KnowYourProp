@@ -72,6 +72,7 @@ import { tractJobs } from "./lodes";
 import { industryRows } from "@shared/tractJobs";
 import { areaIndex } from "./areaIndex";
 import { getHmdaRankings } from "./hmdaRankings";
+import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
 import { resolveUserFromToken } from "./auth";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
 import { answerReportQuestion, assistantSectionIndex, ReportAssistantReadError } from "./reportAssistant";
@@ -2620,7 +2621,7 @@ export async function registerRoutes(
 
     // --- HMDA (volume/outcome/age-band/DTI only — never race/ethnicity/sex) ---
     let hmda: any = null;
-    for (const year of [2025, 2024]) {
+    for (const year of hmdaYears()) {
       const h = getHmdaForLocation(year, tractGeoid, communityArea);
       const c: any = h.community || h.tract;
       if (!c?.total) continue;
@@ -2768,17 +2769,10 @@ export async function registerRoutes(
       return res.status(400).json({ message: 'No census tract or community area found for this address' });
     }
 
-    // Prefer the tract scope (matches the section); fall back to community, then 2024.
-    let year = 2025;
-    let d = getHmdaForLocation(2025, tract ?? undefined, communityArea ?? undefined);
-    let stats: any = d.tract || d.community;
-    let scopeIsTract = !!d.tract;
-    if (!stats) {
-      year = 2024;
-      d = getHmdaForLocation(2024, tract ?? undefined, communityArea ?? undefined);
-      stats = d.tract || d.community;
-      scopeIsTract = !!d.tract;
-    }
+    // The newest year with records here, by tract first and then by community area.
+    const found = hmdaYears().map((year) => ({ year, ...getHmdaForLocation(year, tract ?? undefined, communityArea ?? undefined) }))
+      .find((y) => y.tract || y.community);
+    const year = found?.year, stats: any = found?.tract || found?.community, scopeIsTract = !!found?.tract;
     if (!stats) return res.status(404).json({ message: 'No HMDA data available for this location' });
     const scope = scopeIsTract && tract ? `Census Tract ${tract.slice(-6)}` : (communityArea || 'this area');
 
@@ -2786,17 +2780,16 @@ export async function registerRoutes(
     const originatedAct = act('1'), deniedAct = act('3');
 
     // Closed first-lien avg rate — mirror the section's year-specific → combined fallback.
-    loadHmdaRates();
-    const tractRates = scopeIsTract && tract ? (hmdaRatesByTract?.[tract] || null) : null;
-    const commRates = communityArea ? (hmdaRatesByCommunity?.[communityArea.toUpperCase()] || null) : null;
+    const tractRates = scopeIsTract && tract ? hmdaRates((f) => f.byTract[tract]) : null;
+    const commRates = communityArea ? hmdaRates((f) => f.byCommunity[communityArea.toUpperCase()]) : null;
     const rateSource = tractRates || commRates;
-    const yearKey = `y${year}`;
+    const yearKey = `y${year!}` as const;
     const rYear = tractRates?.[yearKey] || commRates?.[yearKey] || null;
     const r = (rYear?.avgFirstLienRate ? rYear : rateSource) as { avgFirstLienRate?: number; firstLienRateCount?: number } | null;
     const areaAvgRate = r?.avgFirstLienRate != null ? Math.round(r.avgFirstLienRate * 100) / 100 : null;
 
     // Broader-scope cross-check when the tract sample is thin.
-    const commStats = scopeIsTract ? (d.community || null) : null;
+    const commStats = scopeIsTract ? (found!.community || null) : null;
     const commOrigRate = commStats ? ((commStats.byAction || []).find((a: any) => a.key === '1')?.pct ?? null) : null;
 
     const topDenial = (stats.byDenialReason || [])
@@ -4171,84 +4164,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === HMDA MORTGAGE DATA ===
 
-  const hmdaCache: Record<string, { byTract: Record<string, any> | null; byCommunity: Record<string, any> | null }> = {};
-
-  function loadHmdaYear(year: number) {
-    const key = String(year);
-    if (hmdaCache[key]) return;
-    hmdaCache[key] = { byTract: null, byCommunity: null };
-    const suffix = year === 2024 ? '' : `_${year}`;
-    const tractPath = path.join(__dirname, 'data', `hmda_by_tract${suffix}.json`);
-    if (fs.existsSync(tractPath)) {
-      hmdaCache[key].byTract = JSON.parse(fs.readFileSync(tractPath, 'utf-8'));
-      console.log(`Loaded ${year} HMDA tract data for ${Object.keys(hmdaCache[key].byTract!).length} tracts`);
-    }
-    const caPath = path.join(__dirname, 'data', `hmda_by_community${suffix}.json`);
-    if (fs.existsSync(caPath)) {
-      hmdaCache[key].byCommunity = JSON.parse(fs.readFileSync(caPath, 'utf-8'));
-      console.log(`Loaded ${year} HMDA community data for ${Object.keys(hmdaCache[key].byCommunity!).length} community areas`);
-    }
-  }
-
   function getHmdaForLocation(year: number, tract?: string, communityArea?: string) {
-    loadHmdaYear(year);
-    const d = hmdaCache[String(year)];
-    if (!d) return { tract: null, community: null };
-    const tractStats = tract ? (d.byTract?.[tract] || null) : null;
-    const communityStats = communityArea ? (d.byCommunity?.[communityArea.toUpperCase()] || null) : null;
-    return { tract: tractStats, community: communityStats };
-  }
-
-  let hmdaRatesByTract: Record<string, any> | null = null;
-  let hmdaRatesByCommunity: Record<string, any> | null = null;
-
-  function loadHmdaRates() {
-    if (hmdaRatesByTract) return;
-    try {
-      const tractPath = path.join(__dirname, 'data', 'hmda_rates_by_tract.json');
-      if (fs.existsSync(tractPath)) {
-        hmdaRatesByTract = JSON.parse(fs.readFileSync(tractPath, 'utf-8'));
-        console.log(`Loaded HMDA rates for ${Object.keys(hmdaRatesByTract!).length} tracts`);
-      }
-      const caPath = path.join(__dirname, 'data', 'hmda_rates_by_community.json');
-      if (fs.existsSync(caPath)) {
-        hmdaRatesByCommunity = JSON.parse(fs.readFileSync(caPath, 'utf-8'));
-        console.log(`Loaded HMDA rates for ${Object.keys(hmdaRatesByCommunity!).length} community areas`);
-      }
-    } catch (err) {
-      console.error('Failed to load HMDA rate files:', err);
-    }
-  }
-
-  function getCommunityRankings(year: number, communityArea: string) {
-    loadHmdaYear(year);
-    const d = hmdaCache[String(year)];
-    if (!d?.byCommunity) return null;
-    const caKey = communityArea.toUpperCase();
-    return getHmdaRankings(d.byCommunity, caKey, 'Chicago community areas');
-  }
-
-  let hmdaTractCommunityMap: Record<string, string> | null | undefined;
-
-  function getTractRankings(year: number, tract: string) {
-    loadHmdaYear(year);
-    const d = hmdaCache[String(year)];
-    if (!d?.byTract) return null;
-
-    if (hmdaTractCommunityMap === undefined) {
-      const mapPath = path.join(__dirname, 'data', 'hmda_tract_community_map.json');
-      hmdaTractCommunityMap = fs.existsSync(mapPath)
-        ? JSON.parse(fs.readFileSync(mapPath, 'utf-8'))
-        : null;
-    }
-    if (!hmdaTractCommunityMap) return null;
-
-    return getHmdaRankings(
-      d.byTract,
-      tract,
-      'HMDA tracts mapped to Chicago community areas',
-      new Set(Object.keys(hmdaTractCommunityMap)),
-    );
+    const d = hmdaYear(year);
+    return {
+      tract: d && tract ? areaSummary(d, d.byTract[tract]) : null,
+      community: d && communityArea ? areaSummary(d, d.byCommunity[communityArea.toUpperCase()]) : null,
+    };
   }
 
   app.get('/api/hmda-stats', async (req, res) => {
@@ -4259,30 +4180,23 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return res.status(400).json({ message: "tract or communityArea query param required" });
     }
 
-    const data2025 = getHmdaForLocation(2025, tract, communityArea);
-    const data2024 = getHmdaForLocation(2024, tract, communityArea);
-    const data2023 = getHmdaForLocation(2023, tract, communityArea);
-
-    if (!data2025.tract && !data2025.community && !data2024.tract && !data2024.community && !data2023.tract && !data2023.community) {
+    const years = hmdaYears().map((year) => {
+      const d = hmdaYear(year);
+      return [year, {
+        ...getHmdaForLocation(year, tract, communityArea),
+        communityRank: communityArea && d ? getHmdaRankings(d.byCommunity, communityArea.toUpperCase(), 'Chicago community areas') : null,
+        tractRank: tract && d ? getHmdaRankings(d.byTract, tract, 'HMDA tracts mapped to Chicago community areas', new Set(Object.keys(tractCommunities()))) : null,
+      }] as const;
+    });
+    if (!years.some(([, y]) => y.tract || y.community)) {
       return res.status(404).json({ message: "No HMDA data available for this location" });
     }
-
-    const rank2025 = communityArea ? getCommunityRankings(2025, communityArea) : null;
-    const rank2024 = communityArea ? getCommunityRankings(2024, communityArea) : null;
-    const rank2023 = communityArea ? getCommunityRankings(2023, communityArea) : null;
-    const tractRank2025 = tract ? getTractRankings(2025, tract) : null;
-    const tractRank2024 = tract ? getTractRankings(2024, tract) : null;
-    const tractRank2023 = tract ? getTractRankings(2023, tract) : null;
-
-    loadHmdaRates();
-    const tractRates = tract ? (hmdaRatesByTract?.[tract] || null) : null;
-    const communityRates = communityArea ? (hmdaRatesByCommunity?.[communityArea.toUpperCase()] || null) : null;
-
     res.json({
-      2025: { ...data2025, communityRank: rank2025, tractRank: tractRank2025 },
-      2024: { ...data2024, communityRank: rank2024, tractRank: tractRank2024 },
-      2023: { ...data2023, communityRank: rank2023, tractRank: tractRank2023 },
-      rates: { tract: tractRates, community: communityRates },
+      ...Object.fromEntries(years),
+      rates: {
+        tract: tract ? hmdaRates((f) => f.byTract[tract]) : null,
+        community: communityArea ? hmdaRates((f) => f.byCommunity[communityArea.toUpperCase()]) : null,
+      },
     });
   });
 
@@ -4315,12 +4229,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === ETHNIC MORTGAGE TRENDS ===
 
+  // The same for everyone, so it is worked out once until new records arrive.
+  let ethnicTrends: object | null = null;
+  onHmdaChange(() => { ethnicTrends = null; });
   app.get('/api/ethnic-mortgage-trends', (req, res) => {
-    loadHmdaYear(2025);
-    loadHmdaYear(2024);
-    const d2025 = hmdaCache['2025'];
-    const d2024 = hmdaCache['2024'];
-    if (!d2025?.byCommunity && !d2024?.byCommunity) {
+    if (ethnicTrends) return res.json(ethnicTrends);
+    const [newest, before] = hmdaYears();
+    const everyArea = (year: number): Record<string, ReturnType<typeof areaSummary>> => {
+      const file = hmdaYear(year);
+      return file ? Object.fromEntries(Object.entries(file.byCommunity).map(([name, area]) => [name, areaSummary(file, area)])) : {};
+    };
+    const now = everyArea(newest), prior = everyArea(before);
+    if (!Object.keys(now).length) {
       return res.status(503).json({ message: 'HMDA data not loaded' });
     }
 
@@ -4351,30 +4271,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return arr.find(r => r.key === group)?.count ?? 0;
     }
 
-    const allAreas = new Set([
-      ...Object.keys(d2025?.byCommunity ?? {}),
-      ...Object.keys(d2024?.byCommunity ?? {}),
-    ]);
+    const allAreas = new Set([...Object.keys(now), ...Object.keys(prior)]);
 
     const groups = RACE_GROUPS.map(groupLabel => {
       const isEthnicity = groupLabel === 'Hispanic or Latino';
       const field = isEthnicity ? 'byEthnicity' : 'byRace';
-      const com25 = d2025?.byCommunity ?? {};
-      const com24 = d2024?.byCommunity ?? {};
-
       const areaStats = [...allAreas].map(area => {
-        const apps2025 = getCount(com25, area, groupLabel, field);
-        const apps2024 = getCount(com24, area, groupLabel, field);
-        const closed2025 = getCount(com25, area, groupLabel, field, 'originated');
-        const closed2024 = getCount(com24, area, groupLabel, field, 'originated');
+        const apps = getCount(now, area, groupLabel, field), appsBefore = getCount(prior, area, groupLabel, field);
+        const closed = getCount(now, area, groupLabel, field, 'originated'), closedBefore = getCount(prior, area, groupLabel, field, 'originated');
         return {
           area: toTitle(area),
-          apps2025,
-          apps2024,
-          appsCombined: apps2025 + apps2024,
-          closed2025,
-          closed2024,
-          closedCombined: closed2025 + closed2024,
+          apps, appsBefore, appsCombined: apps + appsBefore,
+          closed, closedBefore, closedCombined: closed + closedBefore,
         };
       });
 
@@ -4393,7 +4301,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return { key: groupLabel, label: groupLabel, byApplications, byOriginated };
     });
 
-    res.json({ groups });
+    ethnicTrends = { years: [newest, before], groups };
+    res.json(ethnicTrends);
   });
 
   // === FAIR MARKET RENT (HUD) ===
@@ -7166,28 +7075,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === HMDA LENDER RANKINGS ===
 
-  let hmdaLenderData: any = null;
-
-  function loadHmdaLenderData() {
-    if (hmdaLenderData) return hmdaLenderData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'hmda_lender_rankings.json');
-      if (fs.existsSync(dataPath)) {
-        hmdaLenderData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded HMDA lender rankings (${hmdaLenderData.builtAt})`);
-      }
-    } catch (err) {
-      console.error('Failed to load hmda_lender_rankings.json:', err);
-    }
-    return hmdaLenderData;
-  }
+  let lenderLists: ReturnType<typeof lenderRankings> | null = null;
+  onHmdaChange(() => { lenderLists = null; });
 
   app.get('/api/discovery/lender-rankings', (req, res) => {
-    const data = loadHmdaLenderData();
-    if (!data) {
+    lenderLists ??= lenderRankings();
+    if (!lenderLists.years.length) {
+      lenderLists = null;
       return res.status(503).json({ message: 'Lender ranking data not yet available' });
     }
-    res.json(data);
+    res.json(lenderLists);
   });
 
   // === TAX APPEAL ATTORNEY RANKINGS ===

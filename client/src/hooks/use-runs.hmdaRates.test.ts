@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { getHmdaYearRateForScope, type HmdaRates } from "./use-runs";
 
 const tractRates: HmdaRates = {
-  avgRate: 6.4,
   avgFirstLienRate: 6.4,
-  rateCount: 20,
   firstLienRateCount: 18,
   y2025: { avgFirstLienRate: 6.1, firstLienRateCount: 8 },
   y2024: { avgFirstLienRate: 6.8, firstLienRateCount: 10 },
@@ -12,9 +10,7 @@ const tractRates: HmdaRates = {
 };
 
 const communityRates: HmdaRates = {
-  avgRate: 6.2,
   avgFirstLienRate: 6.2,
-  rateCount: 40,
   firstLienRateCount: 36,
   y2025: { avgFirstLienRate: 5.9, firstLienRateCount: 16 },
   y2024: { avgFirstLienRate: 6.5, firstLienRateCount: 20 },

@@ -9,13 +9,12 @@ import {
 import type { HmdaStats, HmdaSubStats, HmdaBreakdownItem, HmdaLenderItem, HmdaData, HmdaRank, HmdaYear } from "@/hooks/use-runs";
 import { getHmdaYearRateForScope, useMortgageRate } from "@/hooks/use-runs";
 
-const YEARS = [2025, 2024, 2023] as const;
-
-function availableHmdaYears(hmdaData: HmdaData | null | undefined): HmdaYear[] {
-  return YEARS.filter((year) => {
-    const data = hmdaData?.[year];
+/** Newest first. */
+export function availableHmdaYears(hmdaData: HmdaData | null | undefined): HmdaYear[] {
+  return Object.keys(hmdaData ?? {}).map(Number).filter((year) => {
+    const data = year ? hmdaData?.[year] : null;
     return !!(data?.community || data?.tract);
-  });
+  }).sort((a, b) => b - a);
 }
 
 export interface HMDAFinancingProps {
@@ -471,7 +470,7 @@ export function HMDAFinancingStats({ hmdaData, communityArea, tractGeoid, isLoad
   // Same react-query cache entry the valuation calculator uses — one source, no second fetch.
   const { data: todayRate } = useMortgageRate();
   const [scope, setScope] = useState<'community' | 'tract'>('community');
-  const [year, setYear] = useState<HmdaYear>(2025);
+  const [year, setYear] = useState<HmdaYear | null>(null);
   const [view, setView] = useState<BuyerView>('closed');
 
   if (isLoading) {
@@ -485,7 +484,7 @@ export function HMDAFinancingStats({ hmdaData, communityArea, tractGeoid, isLoad
   }
 
   const availableYears = availableHmdaYears(hmdaData);
-  const activeYear = availableYears.includes(year) ? year : availableYears[0] ?? year;
+  const activeYear = year != null && availableYears.includes(year) ? year : availableYears[0];
   const yearData = hmdaData?.[activeYear];
   const tractStats = yearData?.tract ?? null;
   const communityStats = yearData?.community ?? null;
@@ -693,6 +692,21 @@ export function HMDAFinancingStats({ hmdaData, communityArea, tractGeoid, isLoad
             );
           })()}
           </div>
+
+          {rateSummary?.helocCount != null && (
+            <div className="kyp-blocks two" data-testid="hmda-equity-rates">
+              {([
+                ['HELOCs', 'home equity lines of credit', rateSummary.helocRate, rateSummary.helocCount],
+                ['Home equity loans', 'one-time loans behind a first mortgage', rateSummary.equityRate, rateSummary.equityCount ?? 0],
+              ] as const).map(([label, what, rate, count]) => (
+                <div key={label} className="kyp-block slate">
+                  <div className="bv">{rate != null ? `${rate.toFixed(2)}%` : '—'}</div>
+                  <div className="bl">Median rate, closed {label} · {activeYear}</div>
+                  <div className="bd">{what} · {count === 0 ? 'none closed here with a rate reported' : `${count.toLocaleString()} closed ${count === 1 ? 'loan' : 'loans'}`}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {children?.({ scope: activeScope, year: activeYear, view, stats: activeStats })}
         </div>

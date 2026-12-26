@@ -7,11 +7,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 interface AreaRankEntry {
   rank: number;
   area: string;
-  apps2025: number;
-  apps2024: number;
+  apps: number;
+  appsBefore: number;
   appsCombined: number;
-  closed2025: number;
-  closed2024: number;
+  closed: number;
+  closedBefore: number;
   closedCombined: number;
 }
 
@@ -23,6 +23,8 @@ interface GroupData {
 }
 
 interface EthnicTrendsResponse {
+  /** The newest year, then the one before. */
+  years: [number, number];
   groups: GroupData[];
 }
 
@@ -75,8 +77,8 @@ function RankedList({ entries, valueKey, label, groupKey, maxVal }: {
 }) {
   const barColor = GROUP_BAR[groupKey] || 'bg-indigo-400';
   const accentColor = GROUP_ACCENT[groupKey] || 'text-foreground';
-  const is2024Key = valueKey === 'appsCombined' ? 'apps2025' : 'closed2025';
-  const is2023Key = valueKey === 'appsCombined' ? 'apps2024' : 'closed2024';
+  const newestKey = valueKey === 'appsCombined' ? 'apps' : 'closed';
+  const beforeKey = valueKey === 'appsCombined' ? 'appsBefore' : 'closedBefore';
 
   return (
     <div className="flex-1 min-w-0">
@@ -105,7 +107,7 @@ function RankedList({ entries, valueKey, label, groupKey, maxVal }: {
                   <div className={`h-full rounded-full ${barColor} opacity-70`} style={{ width: `${pct}%` }} />
                 </div>
                 <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
-                  {entry[is2024Key]}↗ / {entry[is2023Key]}↗
+                  {entry[newestKey]}↗ / {entry[beforeKey]}↗
                 </span>
               </div>
             </div>
@@ -124,6 +126,7 @@ export function EthnicMortgageTrends() {
   });
 
   const groups = data?.groups ?? [];
+  const [newest, before] = data?.years ?? [];
   const current = groups.find(g => g.key === activeGroup) ?? groups[0];
 
   const maxApps = current ? Math.max(...current.byApplications.map(e => e.appsCombined), 1) : 1;
@@ -135,11 +138,11 @@ export function EthnicMortgageTrends() {
         <div>
           <h2 className="text-lg font-semibold font-display">Ethnic Mortgage Trends</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Which community areas each group applied and closed loans in most — combined 2024 + 2025 HMDA data
+            Which community areas each group applied and closed loans in most — combined {data && `${before} + ${newest}`} HMDA data
           </p>
         </div>
         <Badge variant="outline" className="text-[10px]">
-          HMDA 2024–2025
+          HMDA {data && `${before}–${newest}`}
         </Badge>
       </div>
 
@@ -179,7 +182,7 @@ export function EthnicMortgageTrends() {
       ) : current ? (
         <div>
           <div className="text-[11px] text-muted-foreground mb-4">
-            Numbers shown as <span className="font-medium">combined (2025↗ / 2024↗)</span> counts per community area
+            Numbers shown as <span className="font-medium">combined ({newest}↗ / {before}↗)</span> counts per community area
           </div>
           <div className="flex gap-8">
             <RankedList
@@ -204,7 +207,7 @@ export function EthnicMortgageTrends() {
       )}
 
       <p className="text-[10px] text-muted-foreground">
-        Source: FFIEC HMDA Cook County data, 2024 &amp; 2025. Race groups from HMDA disclosure fields; Hispanic / Latino from ethnicity field. Excludes applicants who did not disclose race/ethnicity.
+        Source: FFIEC HMDA Cook County data, {data && `${before} & ${newest}`}. Race groups from HMDA disclosure fields; Hispanic / Latino from ethnicity field. Excludes applicants who did not disclose race/ethnicity.
       </p>
     </div>
   );

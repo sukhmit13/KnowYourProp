@@ -3,53 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Trophy, Home, DollarSign, Percent, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
-
-interface ClosedLender {
-  rank: number;
-  lei: string;
-  name: string;
-  closed: number;
-  totalApps: number;
-  winRate: number;
-}
-
-interface FHALender {
-  rank: number;
-  lei: string;
-  name: string;
-  fhaClosed: number;
-  closed: number;
-  fhaPct: number;
-}
-
-interface SubordinateLender {
-  rank: number;
-  lei: string;
-  name: string;
-  subordinateClosed: number;
-  closed: number;
-  subordinatePct: number;
-}
-
-interface LowestRateLender {
-  rank: number;
-  lei: string;
-  name: string;
-  avgFirstLienRate: number;
-  firstLienRateCount: number;
-  closed: number;
-}
-
-interface LenderRankingData {
-  byClosed: ClosedLender[];
-  byFHAClosed: FHALender[];
-  bySubordinate: SubordinateLender[];
-  byLowestRate: LowestRateLender[];
-  byLowestRate2024: LowestRateLender[];
-  byLowestRate2023: LowestRateLender[];
-  yearsRange: string;
-  builtAt: string;
-}
+import type { LenderRankings } from "@shared/hmda";
 
 type TabType = 'closed' | 'fha' | 'subordinate' | 'rate';
 
@@ -103,28 +57,30 @@ const TABS: { id: TabType; label: string; icon: typeof Trophy }[] = [
   { id: 'rate', label: 'Lowest Avg Rate', icon: Percent },
 ];
 
-const TAB_DESC: Record<TabType, string> = {
-  closed: 'Ranked by total loans originated (closed) in Cook County across both 2023 and 2024. Approval rate shown as percentage of applications that resulted in a closed loan.',
-  fha: 'Ranked by total FHA-insured loans originated in Cook County across 2023 and 2024. FHA loans are government-backed and commonly used by first-time and lower-income buyers. Percentage shown is share of each lender\'s closed loans that were FHA.',
-  subordinate: 'Ranked by total subordinate-lien loans originated — including HELOCs, home equity loans, and second mortgages. These are loans secured by equity in an already-mortgaged property. Percentage shown is share of closed loans that are subordinate liens.',
-  rate: 'Ranked by average interest rate on closed first-lien loans (conventional, FHA, and VA) in Cook County, 2023–2024. Lenders must have at least 100 closed first-lien loans to qualify. HELOCs and second mortgages are excluded. Rates come from HMDA disclosures.',
-};
+const tabDescription = (tab: TabType, span: string, minimum: string): string => ({
+  closed: `Ranked by total loans originated (closed) in Cook County, ${span}. Approval rate shown as percentage of applications that resulted in a closed loan.`,
+  fha: `Ranked by total FHA-insured loans originated in Cook County, ${span}. FHA loans are government-backed and commonly used by first-time and lower-income buyers. Percentage shown is share of each lender's closed loans that were FHA.`,
+  subordinate: `Ranked by total subordinate-lien loans originated in Cook County, ${span} — including HELOCs, home equity loans, and second mortgages. These are loans secured by equity in an already-mortgaged property. Percentage shown is share of closed loans that are subordinate liens.`,
+  rate: `Ranked by average interest rate on closed first-lien loans (conventional, FHA, and VA) in Cook County, ${span}. ${minimum}HELOCs and second mortgages are excluded. Rates come from HMDA disclosures.`,
+})[tab];
 
 export function LenderRankingsView() {
   const [tab, setTab] = useState<TabType>('closed');
-  const [rateYear, setRateYear] = useState<'2024' | '2023' | 'combined'>('2024');
+  const [rateYear, setRateYear] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery<LenderRankingData>({
+  const { data, isLoading, error } = useQuery<LenderRankings>({
     queryKey: ['/api/discovery/lender-rankings'],
     staleTime: 5 * 60 * 1000,
   });
 
-  const rateList = rateYear === '2024' ? data?.byLowestRate2024
-    : rateYear === '2023' ? data?.byLowestRate2023
-    : data?.byLowestRate;
+  const years = data?.years ?? [];
+  const span = years.length > 1 ? `${years[years.length - 1]}–${years[0]}` : `${years[0] ?? ''}`;
+  const activeRate = rateYear ?? String(years[0] ?? '');
+  const minRated = activeRate === 'combined' ? data?.minRated.combined : data?.minRated.year;
+  const rateList = data?.byLowestRate[activeRate];
 
   const topClosed = data?.byClosed[0]?.closed || 0;
-  const topFha = data?.byFHAClosed[0]?.fhaClosed || 0;
+  const topFha = data?.byFhaClosed[0]?.fhaClosed || 0;
   const topSub = data?.bySubordinate[0]?.subordinateClosed || 0;
 
   return (
@@ -133,7 +89,7 @@ export function LenderRankingsView() {
         <div>
           <h2 className="font-jbmono text-[13px] font-bold uppercase tracking-[0.05em] text-[#141414]">Top Residential Lenders</h2>
           <p className="text-sm text-[#8b8a84] mt-0.5">
-            Cook County HMDA mortgage data {data?.yearsRange || '2023–2024'} — ranked by closed loans, FHA volume, and HELOC/home equity originations
+            Cook County HMDA mortgage data {span} — ranked by closed loans, FHA volume, and HELOC/home equity originations
           </p>
         </div>
         <span className="font-jbmono text-[9.5px] uppercase tracking-[0.05em] text-[#8b8a84] border border-[#eae8e2] rounded-full px-2.5 py-1">
@@ -163,28 +119,28 @@ export function LenderRankingsView() {
         })}
       </div>
 
-      <p className="text-xs text-[#8b8a84] -mt-2">{TAB_DESC[tab]}</p>
+      <p className="text-xs text-[#8b8a84] -mt-2">{data && tabDescription(tab, span, minRated ? `Lenders must have at least ${minRated} closed first-lien loans to qualify. ` : '')}</p>
 
       {tab === 'rate' && (
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="inline-flex rounded-lg border border-[#eae8e2] bg-[#f3f2ec] p-0.5">
-            {(['2024', '2023', 'combined'] as const).map(yr => (
+            {[...years.map(String), 'combined'].map(yr => (
               <button
                 key={yr}
                 onClick={() => setRateYear(yr)}
                 data-testid={`rate-year-${yr}`}
                 className={`font-jbmono text-xs px-3.5 py-1 rounded-md transition-colors ${
-                  rateYear === yr
+                  activeRate === yr
                     ? 'bg-[#2b3a9e] text-white font-bold'
                     : 'text-[#565651] hover:text-[#141414]'
                 }`}
               >
-                {yr === 'combined' ? '2023 + 2024' : yr}
+                {yr === 'combined' ? span : yr}
               </button>
             ))}
           </div>
           <span className="text-[11px] text-[#8b8a84]">
-            {rateYear === 'combined' ? 'min 100 loans' : 'min 50 loans'}
+            min {minRated} loans
           </span>
         </div>
       )}
@@ -219,14 +175,14 @@ export function LenderRankingsView() {
               key={l.lei}
               rank={l.rank}
               name={l.name}
-              subLine={`${l.totalApps.toLocaleString()} total apps · ${l.winRate}% approval`}
+              subLine={`${l.applications.toLocaleString()} total apps · ${l.closedPct}% approval`}
               barPct={topClosed > 0 ? (l.closed / topClosed) * 100 : null}
               value={l.closed.toLocaleString()}
               unit="closed"
               testId={`lender-closed-${l.rank}`}
             />
           ))}
-          {tab === 'fha' && data.byFHAClosed.map(l => (
+          {tab === 'fha' && data.byFhaClosed.map(l => (
             <LenderRow
               key={l.lei}
               rank={l.rank}
@@ -252,12 +208,12 @@ export function LenderRankingsView() {
           ))}
           {tab === 'rate' && (rateList || []).map(l => (
             <LenderRow
-              key={`${l.lei}-${rateYear}`}
+              key={`${l.lei}-${activeRate}`}
               rank={l.rank}
               name={l.name}
               subLine={`${l.firstLienRateCount.toLocaleString()} first-lien loans rated · ${l.closed.toLocaleString()} total closed (incl. HELOCs)`}
               barPct={null}
-              value={`${l.avgFirstLienRate.toFixed(3)}%`}
+              value={`${l.avgFirstLienRate!.toFixed(3)}%`}
               unit="first-lien avg"
               testId={`lender-rate-${l.rank}`}
             />
@@ -267,7 +223,7 @@ export function LenderRankingsView() {
 
       <div className="flex items-center gap-2 pt-2 border-t border-[#eae8e2]">
         <p className="text-[10px] text-[#8b8a84]">
-          Source: Federal Financial Institutions Examination Council (FFIEC) Home Mortgage Disclosure Act (HMDA) data for Cook County (FIPS 17031), covering activity years 2023 and 2024. Includes all residential mortgage applications with a recorded action. Subordinate lien includes open-end lines of credit (HELOCs) and closed-end second mortgages.
+          Source: Federal Financial Institutions Examination Council (FFIEC) Home Mortgage Disclosure Act (HMDA) data for Cook County (FIPS 17031), covering activity years {span}. Includes all residential mortgage applications with a recorded action. Subordinate lien includes open-end lines of credit (HELOCs) and closed-end second mortgages.
         </p>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import type { HmdaRates, HmdaYearRate } from "@shared/hmda";
 import type { CountyUnits } from "@shared/propertyUnits";
 import type { HistoricStatus } from "@shared/historicStatus";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -3380,28 +3381,12 @@ export interface HmdaYearData {
   tractRank?: HmdaRank | null;
 }
 
-export interface HmdaYearRate {
-  avgFirstLienRate: number | null;
-  firstLienRateCount: number;
-}
-
-export interface HmdaRates {
-  avgRate: number | null;
-  avgFirstLienRate: number | null;
-  rateCount: number;
-  firstLienRateCount: number;
-  y2025?: HmdaYearRate | null;
-  y2024?: HmdaYearRate | null;
-  y2023?: HmdaYearRate | null;
-}
-
-export type HmdaYear = 2025 | 2024 | 2023;
+export type { HmdaRates, HmdaYearRate } from "@shared/hmda";
+export type HmdaYear = number;
 export type HmdaRateScope = 'tract' | 'community';
 
 export interface HmdaData {
-  2025: HmdaYearData;
-  2024: HmdaYearData;
-  2023?: HmdaYearData | null;
+  [year: number]: HmdaYearData | null | undefined;
   rates?: { tract: HmdaRates | null; community: HmdaRates | null };
 }
 

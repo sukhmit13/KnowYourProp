@@ -13,6 +13,7 @@ import { applySpecialDistricts, type ZoningAnswer } from "@shared/specialDistric
 import { heightText } from "@shared/zoningData";
 import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
+import { availableHmdaYears } from "@/components/HMDAStats";
 import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -2176,30 +2177,28 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <BarChart3 className="w-3 h-3" />
                   Local Mortgage Market
                 </h4>
-                {isLoadingHmdaStats ? <Skeleton className="h-10 w-full" /> : hmdaStatsData ? (
-                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    {hmdaStatsData.totalApplications != null && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Total applications:</span>
-                        <span className="font-medium">{hmdaStatsData.totalApplications?.toLocaleString()}</span>
-                      </div>
-                    )}
-                    {hmdaStatsData.approvalRate != null && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Approval rate:</span>
-                        <span className="font-medium">{hmdaStatsData.approvalRate?.toFixed(1)}%</span>
-                      </div>
-                    )}
-                    {hmdaStatsData.medianLoanAmount != null && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Median loan:</span>
-                        <span className="font-medium">${(hmdaStatsData.medianLoanAmount / 1000).toFixed(0)}k</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">No HMDA data available</p>
-                )}
+                {isLoadingHmdaStats ? <Skeleton className="h-10 w-full" /> : (() => {
+                  const year = availableHmdaYears(hmdaStatsData)[0];
+                  const area = hmdaStatsData?.[year]?.community ?? hmdaStatsData?.[year]?.tract;
+                  if (!area) return <p className="text-xs text-muted-foreground">No HMDA data available</p>;
+                  const share = (key: string) => area.byAction.find((a) => a.key === key)?.pct;
+                  const rate = hmdaStatsData?.rates?.[hmdaStatsData[year]?.community ? 'community' : 'tract']?.[`y${year}`]?.avgFirstLienRate;
+                  return (
+                    <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
+                      {([
+                        [`Applications, ${year}:`, area.total.toLocaleString()],
+                        ['Closed:', share('1') != null && `${share('1')}%`],
+                        ['Denied:', share('3') != null && `${share('3')}%`],
+                        ['Average closed rate:', rate != null && `${rate.toFixed(2)}%`],
+                      ] as const).filter(([, value]) => value).map(([label, value]) => (
+                        <div key={label} className="flex justify-between">
+                          <span className="text-muted-foreground">{label}</span>
+                          <span className="font-medium">{value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

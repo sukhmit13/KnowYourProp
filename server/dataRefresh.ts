@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { execSync } from 'child_process';
 import { refreshZoningCases, refreshZoningCasesSoon } from "./zoningCases/refresh";
 import { latestACSYear, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM } from "./iecamRefresh";
@@ -11,6 +10,7 @@ import { refreshSeniorZIPs } from "./officialSeniors";
 import { refreshEVRegistrations } from './evRegistrations';
 import { CITY_LISTS } from './cityLists';
 import { keepCurrent } from './keptLists';
+import { hmdaLists } from './hmda';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(__dirname, 'data');
@@ -30,98 +30,13 @@ export function onRefresh(key: 'capacity' | 'zba', cb: () => void) {
 }
 function fire(key: string) { (callbacks[key] ?? []).forEach(cb => { try { cb(); } catch {} }); }
 
-// Citywide lists: businesses, groceries, dispensaries, chargers, alderpeople, Metra totals, SBA links.
+// Citywide lists: businesses, groceries, chargers, alderpeople, mortgage records and the rest of CITY_LISTS.
 // Each decides for itself whether it is due, from the date inside the list (see keptLists.ts).
 let listsPending: Promise<void> | null = null;
 export function refreshLists(): Promise<void> {
   return listsPending ??= (async () => {
-    for (const list of CITY_LISTS) await keepCurrent(list).catch(e => console.error(`[lists] ${list.key}:`, e.message));
+    for (const list of [...CITY_LISTS, ...hmdaLists()]) await keepCurrent(list).catch(e => console.error(`[lists] ${list.key}:`, e.message));
   })().finally(() => { listsPending = null; });
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-//  ANNUAL: HMDA LAR data (CFPB releases previous year's data each March)
-//  Schedule: check in March or later each year; retry every 30 days until
-//  the new year's dataset is published (1-year lag: 2025 data → March 2026)
-// ══════════════════════════════════════════════════════════════════════════
-const HMDA_STATE_FILE = path.join(DATA, 'hmda_refresh_state.json');
-const HMDA_RETRY_DAYS = 30;
-
-function hmdaTargetYear(): number {
-  // CFPB releases year N-1 data each March; before March we still target N-2
-  const now = new Date();
-  const month = now.getMonth(); // 0 = Jan, 2 = March
-  const year  = now.getFullYear();
-  return month >= 2 ? year - 1 : year - 2;
-}
-
-function hmdaHasData(year: number): boolean {
-  const suffix = year === 2024 ? '' : `_${year}`;
-  return fs.existsSync(path.join(DATA, `hmda_by_tract${suffix}.json`));
-}
-
-function hmdaReadState(): { lastAttempt: string | null; lastSuccess: string | null; latestYear: number | null } {
-  try {
-    if (fs.existsSync(HMDA_STATE_FILE)) return JSON.parse(fs.readFileSync(HMDA_STATE_FILE, 'utf-8'));
-  } catch {}
-  return { lastAttempt: null, lastSuccess: null, latestYear: null };
-}
-
-function hmdaWriteState(state: { lastAttempt: string; lastSuccess: string | null; latestYear: number | null }): void {
-  try { fs.writeFileSync(HMDA_STATE_FILE, JSON.stringify(state, null, 2)); } catch {}
-}
-
-async function refreshHmda(): Promise<void> {
-  const targetYear = hmdaTargetYear();
-  const now = new Date();
-
-  // Before March: target data year isn't out yet
-  if (now.getMonth() < 2) {
-    console.log(`[hmda-refresh] Before March — ${targetYear} data not expected yet, skipping`);
-    return;
-  }
-
-  // Already have this year's data
-  if (hmdaHasData(targetYear)) {
-    console.log(`[hmda-refresh] ${targetYear} data already present — no refresh needed`);
-    return;
-  }
-
-  // Check retry throttle (don't hammer CFPB more than once every 30 days)
-  const state = hmdaReadState();
-  if (state.lastAttempt) {
-    const daysSince = (Date.now() - new Date(state.lastAttempt).getTime()) / 86_400_000;
-    if (daysSince < HMDA_RETRY_DAYS) {
-      const daysLeft = Math.ceil(HMDA_RETRY_DAYS - daysSince);
-      console.log(`[hmda-refresh] Last attempt was ${Math.floor(daysSince)}d ago — retry in ~${daysLeft}d`);
-      return;
-    }
-  }
-
-  console.log(`[hmda-refresh] Attempting to download ${targetYear} HMDA Cook County data...`);
-  hmdaWriteState({ ...state, lastAttempt: now.toISOString() });
-
-  try {
-    const scriptPath = path.join(__dirname, '..', 'script', 'build_hmda_2025.mjs');
-    execSync(`node "${scriptPath}" ${targetYear}`, { stdio: 'inherit', timeout: 300_000 });
-
-    // Verify the file was actually written
-    if (!hmdaHasData(targetYear)) {
-      console.warn(`[hmda-refresh] Script completed but output file missing — will retry in ${HMDA_RETRY_DAYS}d`);
-      return;
-    }
-
-    hmdaWriteState({ lastAttempt: now.toISOString(), lastSuccess: now.toISOString(), latestYear: targetYear });
-    console.log(`[hmda-refresh] ${targetYear} HMDA data successfully downloaded and processed`);
-  } catch (err: any) {
-    // Exit code 2 from the script = data not published yet
-    const notYet = err?.status === 2 || err?.message?.includes('exit code 2');
-    if (notYet) {
-      console.log(`[hmda-refresh] ${targetYear} HMDA data not yet published — will retry in ${HMDA_RETRY_DAYS}d`);
-    } else {
-      console.warn(`[hmda-refresh] Download failed: ${err.message} — will retry in ${HMDA_RETRY_DAYS}d`);
-    }
-  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -264,9 +179,6 @@ async function runAllRefreshes(): Promise<void> {
     await refreshDemographicSources();
     // Its own calendar schedule is independent of other datasets' age thresholds.
     await refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
-    // Annual HMDA (March+, retries every 30 days until published)
-    await refreshHmda().catch(e => console.error('[hmda-refresh] error:', e.message));
-
     // Monthly ZBA attorney index rebuild (5-year ZBA resolutions)
     await refreshZbaIndex().catch(e => console.error('[data-refresh] zba-index error:', e.message));
 
@@ -306,21 +218,6 @@ export function scheduleDataRefresh(): void {
     return;
   }
   g.__dataRefreshScheduled = true;
-
-  // Log HMDA status on startup
-  const hmdaTarget = hmdaTargetYear();
-  if (hmdaHasData(hmdaTarget)) {
-    console.log(`[hmda-refresh] ${hmdaTarget} data present — next check March ${hmdaTarget + 2}`);
-  } else if (new Date().getMonth() < 2) {
-    console.log(`[hmda-refresh] Before March — ${hmdaTarget} data not expected yet`);
-  } else {
-    const hmdaState = hmdaReadState();
-    const daysSince = hmdaState.lastAttempt
-      ? (Date.now() - new Date(hmdaState.lastAttempt).getTime()) / 86_400_000
-      : Infinity;
-    const daysLeft = Math.max(0, Math.ceil(HMDA_RETRY_DAYS - daysSince));
-    console.log(`[hmda-refresh] ${hmdaTarget} data missing — will attempt in ~${daysLeft}d`);
-  }
 
   maybeRefreshForZba();
 

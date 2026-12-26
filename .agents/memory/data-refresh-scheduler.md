@@ -39,11 +39,10 @@ Fix each in its section's review.
 |---|---|---|
 | Transit | `metra_line_ridership.json` | May 2026. No automatic line-by-line source: metra.com and the regional hub refuse automated visits. Always show its month. The owner wants rides by line first; the all-lines total only sits under them, never alone. Next step is asking the hub for permission or a feed. |
 | Transit | `metra_ridership.json` | 2018 station survey, the last one found |
-| Mortgage & Lending | `hmda_*.json` | Yearly build writes to disk only, lost on restart |
 | Schools & Childcare | `community_area_childcare.json`, `childcare_enhanced_zip.json`, `cook_zip_*.xlsx`, `chicago_capacity_by_*` | Uploaded |
 | Neighborhood & People | `languages*.json`, `vehicle_ownership.json`, `acs_community_area.json`, `area_index.json`, `community_area_elections.json`, `lodes_tract.json` (2021) | Uploaded |
 | Entertainment & Culture | `chicago_jba_restaurants.json` | Uploaded |
 | Discovery page | `minority_contractors.json` (City dataset gone) | Uploaded |
 
 ## Yearly and monthly rebuilds
-HMDA and the zoning attorney index still run from `runAllRefreshes` behind the `g.__dataRefreshing` guard. `onRefresh` keys left: `capacity`, `zba`.
+Mortgage records are `hmdaLists()` in `server/hmda.ts`: the newest three years, one file each, run beside `CITY_LISTS`. The zoning attorney index still runs from `runAllRefreshes` behind the `g.__dataRefreshing` guard. `onRefresh` keys left: `capacity`, `zba`.

@@ -64,3 +64,9 @@ UI/UX pass follows once every section is done.
 - "Jobs by Industry" renders its chart title larger than the other chart titles in the same panel, because it is a paragraph and picks up the section's paragraph size.
 - On a phone the industry name takes most of the row, leaving a very short bar.
 - On a phone the change table scrolls sideways, with no hint that more columns follow.
+
+## Mortgage & Lending Market (noted, not fixed)
+- Mortgage rate sits in a white card compared with today; the HELOC and home equity rates are dark blocks below it. Three rates, two looks.
+- Lender names mix ALL CAPS and normal case, as the federal list gives them.
+- Discovery's lender and ethnic trend pages use different heading fonts and sizes.
+- "Loan product type" labels show the federal wording ("Conventional:Subordinate Lien").

@@ -54,7 +54,7 @@ import { FunnelModal, ENTITY_TYPES, ROLES, TRANSACTION_TYPES, REFERRAL_OPTIONS, 
 import { PrintSettingsDialog, type PrintSection } from "@/components/PrintSettingsDialog";
 import { ReportChat } from "@/components/ReportChat";
 import { PropertyMap } from "@/components/PropertyMap";
-import { HMDAFinancingStats, HMDABuyerProfile, HMDALenders, HMDAMarketMixPanel } from "@/components/HMDAStats";
+import { availableHmdaYears, HMDAFinancingStats, HMDABuyerProfile, HMDALenders, HMDAMarketMixPanel } from "@/components/HMDAStats";
 import { ComparableSalesView } from "@/components/ComparableSalesView";
 import { IncentiveCheckerCards, checkerAvail, checkerTypeGroup } from "@/components/IncentivesCheckerSection";
 import { INC_STATE, IncentiveTypeLabel, IncentiveTifChip as SectionDetailChip } from "@/components/incentivePrimitives";
@@ -1042,11 +1042,11 @@ function NewsDevCard({ p, testid }: { p: any; testid?: string }) {
   );
 }
 
-function HMDAResidentialFooter({ scope, communityArea, tractGeoid }: { scope: 'community' | 'tract'; communityArea?: string | null; tractGeoid?: string | null }) {
+function HMDAResidentialFooter({ scope, communityArea, tractGeoid, years }: { scope: 'community' | 'tract'; communityArea?: string | null; tractGeoid?: string | null; years: number[] }) {
   const sectionNumber = useContext(SectionNumberContext);
   const base = sectionNumber == null ? null : String(sectionNumber).padStart(2, '0');
   const selectedArea = scope === 'tract' ? `Census Tract ${tractGeoid || 'selected'}` : `Community Area ${communityArea || 'selected'}`;
-  return <div className="kyp-src">{base ? `${base}.1–${base}.4` : 'Residential mortgage subsections'} describe {selectedArea}, not this address. Source: FFIEC HMDA loan-level disclosure, 2023–2025. Rate column is each lender's average on closed first-lien loans; reported rates are historical, not a current quote.</div>;
+  return <div className="kyp-src">{base ? `${base}.1–${base}.4` : 'Residential mortgage subsections'} describe {selectedArea}, not this address. Source: FFIEC HMDA loan-level disclosure, {years[years.length - 1]}–{years[0]}. Rates use closed loans only: the average for first mortgages, and the median (middle loan) for HELOCs and home equity loans. HELOC rates are the rate at closing, which can usually change within a year. Home equity loans leave out second loans used to buy a home, which are mostly 0% down-payment help, and no rate includes reverse mortgages. Rate column is each lender's average on closed first-lien loans; reported rates are historical, not a current quote.</div>;
 }
 
 function parseTransactionCount(value: unknown): number | null {
@@ -10223,7 +10223,7 @@ export default function RunDetail() {
                              {hmdaData && <div><div className="kyp-market-buyer"><HMDABuyerProfile hmdaData={hmdaData} scope={scope} year={year} view={view} /></div></div>}
                             <KypSubhead subsection={4}><span className="lbl">Active Lenders</span><span className="ct">{lendersText}</span></KypSubhead>
                              <div>{stats ? <HMDALenders lenders={stats.byLender ?? []} view={view} /> : <p className="kyp-emptypanel">Lender records are not available for this scope and year.</p>}</div>
-                            <HMDAResidentialFooter scope={scope} communityArea={facts?.communityArea} tractGeoid={facts?.tractGeoid} />
+                            <HMDAResidentialFooter years={availableHmdaYears(hmdaData)} scope={scope} communityArea={facts?.communityArea} tractGeoid={facts?.tractGeoid} />
                           </>;
                         }}
                       </HMDAFinancingStats>

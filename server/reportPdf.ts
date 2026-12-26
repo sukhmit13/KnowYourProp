@@ -649,9 +649,9 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   </section>` });
 
   // --- Financing & lending ---
-  const H = d.hmda?.['2025']?.community ?? d.hmda?.['2024']?.community ?? null;
-  const Ht = d.hmda?.['2025']?.tract ?? d.hmda?.['2024']?.tract ?? null;
-  const Hy = d.hmda?.['2025']?.community || d.hmda?.['2025']?.tract ? '2025' : '2024';
+  const Hy = Object.keys(d.hmda ?? {}).filter((y) => /^\d{4}$/.test(y) && (d.hmda[y]?.community || d.hmda[y]?.tract)).sort().pop() ?? '';
+  const H = d.hmda?.[Hy]?.community ?? null;
+  const Ht = d.hmda?.[Hy]?.tract ?? null;
   const S = d.sba;
   sections.push({ title: 'Financing & Lending', html: (no) => `
   <section class="chap">
