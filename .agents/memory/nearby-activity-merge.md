@@ -75,3 +75,12 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - **Eater Chicago:** robots.txt blocks Claude's crawlers. **The Real Deal:** refuses the server (403).
 - So no publisher feed checked may be read by AI without permission, even where the feed carries the full article. Do not send article text from these feeds to a model.
 - Waiting on the owner: use the AI provider's own web search with citations, shared per neighborhood, in place of Google News; and ask publishers for permission.
+
+## In the News: search test (built December 26, 2026; not run with the real AI yet)
+- `npx tsx scripts/news_search_test.ts` in the Replit Shell compares three fresh runs at four addresses: stories, repeats, time, cost. Stops near $8. Nothing on the site uses it. Logic: `server/newsSearch.ts`.
+- One search per City neighborhood (shareable) and one per property, which also searches the names of businesses licensed there. That is how a story that never gives the address can still be found.
+- A property uses its City neighborhood plus any within 400 feet. Stories with an address are ordered by measured distance; those over 3 miles away are left out.
+- A story needs a date and a link the search really returned. A failed or partial search is "not checked", never "no news". A takeaway with a number not in its facts is refused.
+- **Bugs in the live section:** story cards use the small neighborhood name without "Chicago", so East Village returns New York restaurants, while the count uses the community area. "chicago avenue" as a West Town alias pulls in Evanston.
+- City licenses confirm openings, not closings: a closed business can keep a renewed license for two years.
+- Publisher permission is still to be asked before launch.
