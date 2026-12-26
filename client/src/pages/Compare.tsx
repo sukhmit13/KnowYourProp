@@ -22,7 +22,7 @@ import { X, MapPin, Building2, Layers, CheckCircle2, XCircle, AlertTriangle, Dol
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
-import { useCategory } from "@shared/projectUses";
+import { hasUsePanel, useCategory, type UsePanel } from "@shared/projectUses";
 import { busRouteNumber } from "@shared/transit";
 import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
 import { groupLicenseEstablishments, titleCaseBusiness } from "@shared/businessLicenses";
@@ -99,7 +99,7 @@ interface SectionConfig {
   id: SectionId;
   label: string;
   isDefault: boolean;
-  requiresProjectType?: string[];
+  panels?: UsePanel[];
   alwaysAvailable?: boolean;
   group: string;
 }
@@ -108,22 +108,22 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'location', label: 'Location', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'zoning', label: 'Zoning / FAR / Height', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'zbaReps', label: 'Zoning Attorneys in the Ward', isDefault: false, alwaysAvailable: true, group: 'Location & Zoning' },
-  { id: 'childcareAccess', label: 'Childcare Access', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'childcareEnhanced', label: 'Childcare Demographics', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'daycareRatios', label: 'Day Care Needs Estimator', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'siteSpecificDaycare', label: 'Site Specific Day Care', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'quickCashflow', label: 'Quick Cashflow', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'nearbyDaycares', label: 'Nearby Day Cares', isDefault: false, requiresProjectType: ['Day Care Center', 'School (Private)'], group: 'Project Use Analysis' },
-  { id: 'groceryAccess', label: 'Grocery Access', isDefault: false, requiresProjectType: ['Grocery Store'], group: 'Project Use Analysis' },
-  { id: 'vehicleOwnership', label: 'Auto Dependency', isDefault: false, requiresProjectType: ['Auto Service', 'Gas Station', 'EV Charging Station'], group: 'Project Use Analysis' },
+  { id: 'childcareAccess', label: 'Childcare Access', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'childcareEnhanced', label: 'Childcare Demographics', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'daycareRatios', label: 'Day Care Needs Estimator', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'siteSpecificDaycare', label: 'Site Specific Day Care', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'quickCashflow', label: 'Quick Cashflow', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'nearbyDaycares', label: 'Nearby Day Cares', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
+  { id: 'groceryAccess', label: 'Grocery Access', isDefault: false, panels: ['grocery'], group: 'Project Use Analysis' },
+  { id: 'vehicleOwnership', label: 'Auto Dependency', isDefault: false, panels: ['autoRepair', 'gasStation', 'evStation'], group: 'Project Use Analysis' },
   { id: 'seniorPopulation', label: 'Senior Population', isDefault: false, alwaysAvailable: true, group: 'Project Use Analysis' },
-  { id: 'gasStation', label: 'Nearby Filling Stations', isDefault: false, requiresProjectType: ['Gas Station'], group: 'Project Use Analysis' },
-  { id: 'evMarket', label: 'EV Registration Trends', isDefault: false, requiresProjectType: ['EV Charging Station'], group: 'Project Use Analysis' },
-  { id: 'hotels', label: 'Nearby Hotels', isDefault: false, requiresProjectType: ['Hotel'], group: 'Project Use Analysis' },
-  { id: 'restaurants', label: 'Nearby Restaurants', isDefault: false, requiresProjectType: ['Restaurant'], group: 'Project Use Analysis' },
-  { id: 'coffeeShops', label: 'Nearby Coffee Shops', isDefault: false, requiresProjectType: ['Coffee Shop / Cafe'], group: 'Project Use Analysis' },
-  { id: 'bars', label: 'Nearby Bars', isDefault: false, requiresProjectType: ['Bar / Tavern'], group: 'Project Use Analysis' },
-  { id: 'cannabisMarket', label: 'Cannabis Dispensary Market', isDefault: false, requiresProjectType: ['Cannabis Dispensary'], group: 'Project Use Analysis' },
+  { id: 'gasStation', label: 'Nearby Filling Stations', isDefault: false, panels: ['gasStation'], group: 'Project Use Analysis' },
+  { id: 'evMarket', label: 'EV Registration Trends', isDefault: false, panels: ['evStation'], group: 'Project Use Analysis' },
+  { id: 'hotels', label: 'Nearby Hotels', isDefault: false, panels: ['hotel'], group: 'Project Use Analysis' },
+  { id: 'restaurants', label: 'Nearby Restaurants', isDefault: false, panels: ['restaurant'], group: 'Project Use Analysis' },
+  { id: 'coffeeShops', label: 'Nearby Coffee Shops', isDefault: false, panels: ['coffee'], group: 'Project Use Analysis' },
+  { id: 'bars', label: 'Nearby Bars', isDefault: false, panels: ['bar'], group: 'Project Use Analysis' },
+  { id: 'cannabisMarket', label: 'Cannabis Dispensary Market', isDefault: false, panels: ['cannabis'], group: 'Project Use Analysis' },
   { id: 'incentives', label: 'Eligible Incentives', isDefault: true, alwaysAvailable: true, group: 'Location Based Incentives' },
   { id: 'todStatus', label: 'TOD Status', isDefault: false, alwaysAvailable: true, group: 'Location Based Incentives' },
   { id: 'sbifDetail', label: 'SBIF Eligibility', isDefault: false, alwaysAvailable: true, group: 'Location Based Incentives' },
@@ -215,14 +215,14 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: mmrpData, isLoading: isLoadingMmrp } = useMmrpEligibility(facts?.lat, facts?.lon);
   const { data: todData, isLoading: isLoadingTod } = useTODStatus(facts?.lat, facts?.lon);
   
-  const isDaycareOrSchool = selectedProjectType === 'Day Care Center' || selectedProjectType === 'School (Private)';
+  const isDaycareOrSchool = hasUsePanel(selectedProjectType, 'childcare');
   const { data: childcareData, isLoading: isLoadingChildcare } = useChildcareAccess(isDaycareOrSchool ? facts?.zipCode : undefined);
   const { data: communityChildcareData } = useCommunityAreaChildcareAccess(isDaycareOrSchool ? facts?.communityArea : undefined);
   
-  const isGrocery = selectedProjectType === 'Grocery Store';
+  const isGrocery = hasUsePanel(selectedProjectType, 'grocery');
   const { data: groceryData, isLoading: isLoadingGrocery } = useGroceryAccess(isGrocery ? facts?.zipCode : undefined, facts?.lat, facts?.lon);
   
-  const isCannabis = selectedProjectType === 'Cannabis Dispensary';
+  const isCannabis = hasUsePanel(selectedProjectType, 'cannabis');
   const { data: cannabisData, isLoading: isLoadingCannabis } = useCannabisDispensariesByZip(isCannabis ? facts?.zipCode : undefined, isCannabis);
   
   const wardNumber = facts?.ward ? parseInt(facts.ward.replace(/\D/g, ''), 10) : null;
@@ -265,23 +265,23 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: ctaBusRidershipData, isLoading: isLoadingBusRidership } = useCtaBusRidership(nearbyBusRouteNumbers);
   const { data: newConstructionData, isLoading: isLoadingNewConstruction } = useNewConstruction(facts?.lat, facts?.lon, facts?.communityArea || undefined);
 
-  const isEvStation = selectedProjectType === 'EV Charging Station';
+  const isEvStation = hasUsePanel(selectedProjectType, 'evStation');
   const { data: evRegData, isLoading: isLoadingEvReg } = useEVRegistrations(isEvStation ? facts?.zipCode : undefined, isEvStation);
   const { data: evStationData, isLoading: isLoadingEvStations } = useEvStations(facts?.lat, facts?.lon, isEvStation);
   
-  const isGasStation = selectedProjectType === 'Gas Station';
+  const isGasStation = hasUsePanel(selectedProjectType, 'gasStation');
   const { data: gasStationData, isLoading: isLoadingGasStations } = useGasStations(facts?.lat, facts?.lon, isGasStation);
   
-  const isCoffeeShop = selectedProjectType === 'Coffee Shop / Cafe';
+  const isCoffeeShop = hasUsePanel(selectedProjectType, 'coffee');
   const { data: coffeeShopsData, isLoading: isLoadingCoffeeShops } = useCoffeeShops(facts?.lat, facts?.lon, isCoffeeShop);
   
-  const isRestaurant = selectedProjectType === 'Restaurant';
+  const isRestaurant = hasUsePanel(selectedProjectType, 'restaurant');
   const { data: restaurantsData, isLoading: isLoadingRestaurants } = useRestaurants(facts?.lat, facts?.lon, isRestaurant);
   
-  const isHotel = selectedProjectType === 'Hotel';
+  const isHotel = hasUsePanel(selectedProjectType, 'hotel');
   const { data: hotelsData, isLoading: isLoadingHotels } = useHotels(facts?.lat, facts?.lon, isHotel);
   
-  const isBar = selectedProjectType === 'Bar / Tavern';
+  const isBar = hasUsePanel(selectedProjectType, 'bar');
   const { data: barsData, isLoading: isLoadingBars } = useBars(facts?.lat, facts?.lon, isBar);
 
   const { data: runData } = useRun(runId);
@@ -312,7 +312,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: childcareCapacityData } = useChildcareCapacity(isDaycareOrSchool ? facts?.communityArea : undefined);
   const { data: childcareCapacityZipData } = useChildcareCapacityZip(isDaycareOrSchool ? facts?.zipCode : undefined);
 
-  const isAutoService = selectedProjectType === 'Auto Service' || selectedProjectType === 'Gas Station' || selectedProjectType === 'EV Charging Station';
+  const isAutoService = hasUsePanel(selectedProjectType, 'autoRepair', 'gasStation', 'evStation');
 
   const { data: vehicleData, isLoading: isLoadingVehicle } = useVehicleOwnership(
     visibleSections.has('vehicleOwnership') && isAutoService ? facts?.communityArea : undefined
@@ -2406,7 +2406,7 @@ export default function Compare() {
     updateItemProjectType(runId, projectType);
     if (projectType) {
       const sectionsToAdd = ALL_SECTIONS
-        .filter(s => s.requiresProjectType?.includes(projectType))
+        .filter(s => s.panels && hasUsePanel(projectType, ...s.panels))
         .map(s => s.id);
       if (sectionsToAdd.length > 0) {
         setVisibleSections(prev => {
@@ -2486,14 +2486,9 @@ export default function Compare() {
               <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
                 {(() => {
                   const groups = Array.from(new Set(ALL_SECTIONS.map(s => s.group)));
-                  const getShortLabel = (pt: string) => {
-                    if (pt === 'Day Care Center') return 'Daycare';
-                    if (pt === 'Coffee Shop / Cafe') return 'Coffee';
-                    if (pt === 'Cannabis Dispensary') return 'Cannabis';
-                    if (pt === 'EV Charging Station') return 'EV';
-                    if (pt === 'Bar / Tavern') return 'Bar';
-                    if (pt === 'Auto Service') return 'Auto';
-                    return pt;
+                  const shortLabels: Partial<Record<UsePanel, string>> = {
+                    childcare: 'Daycare', grocery: 'Grocery', autoRepair: 'Auto', gasStation: 'Gas Station', evStation: 'EV',
+                    hotel: 'Hotel', restaurant: 'Restaurant', coffee: 'Coffee', bar: 'Bar', cannabis: 'Cannabis',
                   };
                   return groups.map((groupName, gi) => (
                     <div key={groupName}>
@@ -2508,9 +2503,9 @@ export default function Compare() {
                         >
                           <span className="flex items-center gap-2">
                             {section.label}
-                            {section.requiresProjectType && (
+                            {section.panels && (
                               <Badge variant="outline" className="text-[9px] px-1 py-0">
-                                {getShortLabel(section.requiresProjectType[0])}
+                                {shortLabels[section.panels[0]]}
                               </Badge>
                             )}
                           </span>

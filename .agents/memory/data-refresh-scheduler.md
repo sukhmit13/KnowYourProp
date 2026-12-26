@@ -22,6 +22,7 @@ description: Which data lists refresh themselves, how, and which files still hav
 | EV chargers | City `fi3z-jc3f` | 14 days |
 | Alderpeople | City `htai-wnw4` | 14 days |
 | Metra, all lines together | FTA `8bui-9xvu`, agency 50118, mode CR | 14 days |
+| Tax appeal attorneys | Cook County Board of Review Appeal Decision History, last six tax years | 14 days |
 | SBA file links | SBA page | 7 days |
 
 Never count licenses from the full license history (`r5kz-chrr`) by status "issued". It has a row for every license and renewal ever issued, closed businesses included.
@@ -33,9 +34,8 @@ Fix each in its section's review.
 
 | Section | File | State |
 |---|---|---|
-| Transit | `metra_line_ridership.json` | May 2026. No automatic line-by-line source: metra.com and the regional hub refuse automated visits. Always show its month. |
+| Transit | `metra_line_ridership.json` | May 2026. No automatic line-by-line source: metra.com and the regional hub refuse automated visits. Always show its month. The owner wants rides by line first; the all-lines total only sits under them, never alone. Next step is asking the hub for permission or a feed. |
 | Transit | `metra_ridership.json` | 2018 station survey, the last one found |
-| Property Taxes | `tax_appeal_attorneys.json` | 2019-2024, built February 2026 |
 | Mortgage & Lending | `hmda_*.json` | Yearly build writes to disk only, lost on restart |
 | Schools & Childcare | `community_area_childcare.json`, `childcare_enhanced_zip.json`, `cook_zip_*.xlsx`, `chicago_capacity_by_*` | Uploaded |
 | Neighborhood & People | `languages*.json`, `vehicle_ownership.json`, `acs_community_area.json`, `area_index.json`, `community_area_elections.json`, `aldermenStats.json`, `lodes_tract.json` (2021) | Uploaded |

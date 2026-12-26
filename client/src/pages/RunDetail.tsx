@@ -85,7 +85,7 @@ import { savedReportAddress } from "@shared/addressUnit";
 import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
-import { officialUse, savedUse, useCategory } from "@shared/projectUses";
+import { hasUsePanel, officialUse, savedUse, useCategory } from "@shared/projectUses";
 import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
@@ -569,24 +569,24 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'zoning-history', label: REPORT_SECTION_TITLES.zoningHistory, defaultChecked: true, level: 1, group: 'Project Use & Zoning' },
 
   // Project Use Analysis (project-type-specific sections)
-  { id: 'childcare', label: 'Childcare Access', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'childcare-demographics', label: 'Childcare Demographics', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'parents-labor', label: 'Parents in Labor Force', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'daycare-estimator', label: 'Day Care Needs Estimator', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'site-daycare-details', label: 'Site Day Care Details', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'childcare-capacity', label: 'Childcare Capacity', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'nearby-business-daycare-centers', label: 'Nearby Day Care Centers', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['Day Care Center', 'School (Private)'] },
-  { id: 'grocery', label: 'Grocery Access', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Grocery Store'] },
-  { id: 'vehicle-ownership', label: 'Vehicle Ownership / Auto Dependency', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Auto Service', 'Gas Station', 'EV Charging Station', 'Auto Repair Shop', 'Auto Body Shop'] },
+  { id: 'childcare', label: 'Childcare Access', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'childcare-demographics', label: 'Childcare Demographics', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'parents-labor', label: 'Parents in Labor Force', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'daycare-estimator', label: 'Day Care Needs Estimator', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'site-daycare-details', label: 'Site Day Care Details', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'childcare-capacity', label: 'Childcare Capacity', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'nearby-business-daycare-centers', label: 'Nearby Day Care Centers', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'grocery', label: 'Grocery Access', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'vehicle-ownership', label: 'Vehicle Ownership / Auto Dependency', defaultChecked: true, group: 'Project Use Analysis' },
   { id: 'seniors', label: 'Senior Population Analysis', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business', label: 'Nearby Filling Stations', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Gas Station'] },
-  { id: 'ev-registrations', label: 'EV Registration Trends', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['EV Charging Station'] },
-  { id: 'nearby-business-ev', label: 'Nearby EV Charging Stations', defaultChecked: true, level: 1, group: 'Project Use Analysis', requiresProjectType: ['EV Charging Station'] },
-  { id: 'nearby-business-hotels', label: 'Nearby Hotels', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Hotel', 'Hotel / Motel'] },
-  { id: 'nearby-business-restaurants', label: 'Nearby Restaurants', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Restaurant (No Liquor)', 'Restaurant (With Liquor)'] },
-  { id: 'nearby-business-coffee', label: 'Nearby Coffee Shops', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Coffee Shop / Cafe'] },
-  { id: 'nearby-business-bars', label: 'Nearby Bars & Lounges', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Bar / Tavern'] },
-  { id: 'cannabis', label: 'Cannabis Dispensaries', defaultChecked: true, group: 'Project Use Analysis', requiresProjectType: ['Cannabis Dispensary', 'Cannabis Infuser', 'Cannabis Craft Grower', 'Cannabis Transporter'] },
+  { id: 'nearby-business', label: 'Nearby Filling Stations', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'ev-registrations', label: 'EV Registration Trends', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'nearby-business-ev', label: 'Nearby EV Charging Stations', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
+  { id: 'nearby-business-hotels', label: 'Nearby Hotels', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'nearby-business-restaurants', label: 'Nearby Restaurants', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'nearby-business-coffee', label: 'Nearby Coffee Shops', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'nearby-business-bars', label: 'Nearby Bars & Lounges', defaultChecked: true, group: 'Project Use Analysis' },
+  { id: 'cannabis', label: 'Cannabis Dispensaries', defaultChecked: true, group: 'Project Use Analysis' },
 
   // Location-Based Incentives
   { id: 'location-incentives', label: 'Location-Based Incentives', defaultChecked: true, group: 'Location-Based Incentives' },
@@ -1934,7 +1934,7 @@ export default function RunDetail() {
 
   // Childcare hooks - fetch when Day Care or School project use is selected
   const isDaycare = selectedProjectType === 'Day Care Center';
-  const isDaycareOrSchool = isDaycare || selectedProjectType === 'School (Private)';
+  const isDaycareOrSchool = hasUsePanel(selectedProjectType, 'childcare');
   // Childcare access fetches for EVERY search (also shown under Schools → Day Care for primary-residence buyers)
   const { data: childcareData, isLoading: isLoadingChildcare, isError: isChildcareError, refetch: refetchChildcare } = useChildcareAccess(facts?.zipCode);
   const { data: communityChildcareData, isLoading: isLoadingCommunityChildcare, isError: isCommunityChildcareError, refetch: refetchCommunityChildcare } = useCommunityAreaChildcareAccess(facts?.communityArea);
@@ -1944,7 +1944,7 @@ export default function RunDetail() {
   const { data: childcareCapacityZipData, isLoading: isLoadingCapacityZip, isError: isChildcareCapacityZipError, refetch: refetchChildcareCapacityZip } = useChildcareCapacityZip(isDaycareOrSchool ? facts?.zipCode : undefined);
 
   // Grocery hooks - fetch when Grocery Store project use is selected (with lat/lon for distance)
-  const isGrocery = selectedProjectType === 'Grocery Store';
+  const isGrocery = hasUsePanel(selectedProjectType, 'grocery');
   const { data: groceryData, isLoading: isLoadingGrocery, isError: isGroceryError, refetch: refetchGrocery } = useGroceryAccess(isGrocery ? facts?.zipCode : undefined, facts?.lat, facts?.lon);
   const { data: communityGroceryData, isLoading: isLoadingCommunityGrocery, isError: isCommunityGroceryError, refetch: refetchCommunityGrocery } = useCommunityAreaGroceryAccess(isGrocery ? facts?.communityArea : undefined, facts?.lat, facts?.lon);
 
@@ -2082,21 +2082,17 @@ export default function RunDetail() {
 
 
   // Business location hooks - fetch when relevant project use is selected
-  const isGasStation = selectedProjectType === 'Gas Station';
-  const isAutoRepair = selectedProjectType === 'Auto Repair Shop';
-  const isAutoBody = selectedProjectType === 'Auto Body Shop';
-  const isAutoService = isGasStation || isAutoRepair || isAutoBody;
-  const hasAutoOwnershipPanel = isAutoRepair || isAutoBody;
-  const hasEVRegistrationPanel = isAutoService;
-  const isHotel = selectedProjectType === 'Hotel';
-  const isRestaurant = selectedProjectType === 'Restaurant (No Liquor)' || selectedProjectType === 'Restaurant (With Liquor)';
-  const isCoffeeShop = selectedProjectType === 'Coffee Shop / Cafe';
-  const isBar = selectedProjectType === 'Bar / Tavern';
-  const isCannabis = selectedProjectType === 'Cannabis Dispensary';
-  const isSeniorCare = selectedProjectType === 'Senior Care Facility' ||
-    selectedProjectType === 'Assisted Living (Elderly Custodial Care)' ||
-    selectedProjectType === 'Nursing Home / Skilled Nursing Care' ||
-    selectedProjectType === 'Home Health Agency';
+  const isGasStation = hasUsePanel(selectedProjectType, 'gasStation');
+  const isEvStation = hasUsePanel(selectedProjectType, 'evStation');
+  const hasAutoOwnershipPanel = hasUsePanel(selectedProjectType, 'autoRepair');
+  const hasEvStationsPanel = isGasStation || isEvStation;
+  const hasEVRegistrationPanel = hasEvStationsPanel || hasAutoOwnershipPanel;
+  const isHotel = hasUsePanel(selectedProjectType, 'hotel');
+  const isRestaurant = hasUsePanel(selectedProjectType, 'restaurant');
+  const isCoffeeShop = hasUsePanel(selectedProjectType, 'coffee');
+  const isBar = hasUsePanel(selectedProjectType, 'bar');
+  const isCannabis = hasUsePanel(selectedProjectType, 'cannabis');
+  const isSeniorCare = hasUsePanel(selectedProjectType, 'senior');
   const hasSchoolCcap = isDaycareOrSchool && !isDaycare && !!(childcareCapacityZipData || childcareCapacityData);
   const projectUseSubsections = buildSubsectionNumbers([
     ["childcareAccess", isDaycareOrSchool && !isDaycare],
@@ -2112,7 +2108,7 @@ export default function RunDetail() {
     ["seniors", isSeniorCare],
     ["gasStations", isGasStation],
     ["evRegistrations", hasEVRegistrationPanel],
-    ["evStations", isGasStation],
+    ["evStations", hasEvStationsPanel],
     ["hotels", isHotel],
     ["restaurants", isRestaurant],
     ["coffee", isCoffeeShop],
@@ -2120,7 +2116,7 @@ export default function RunDetail() {
     ["cannabis", isCannabis],
   ]);
 
-  const { data: evStationsData, isLoading: isLoadingEvStations, isError: isEvStationsError, refetch: refetchEvStations } = useEvStations(facts?.lat, facts?.lon, isGasStation);
+  const { data: evStationsData, isLoading: isLoadingEvStations, isError: isEvStationsError, refetch: refetchEvStations } = useEvStations(facts?.lat, facts?.lon, hasEvStationsPanel);
   const { data: gasStationsData, isLoading: isLoadingGasStations } = useGasStations(facts?.lat, facts?.lon, isGasStation);
   const { data: hotelsData, isLoading: isLoadingHotels, isError: isHotelsError, refetch: refetchHotels } = useHotels(facts?.lat, facts?.lon, isHotel);
   const { data: restaurantsData, isLoading: isLoadingRestaurants, isError: isRestaurantsError, refetch: refetchRestaurants } = useRestaurants(facts?.lat, facts?.lon, isRestaurant);
@@ -3150,7 +3146,7 @@ export default function RunDetail() {
 
     // Childcare — only relevant for Day Care / School project uses
     const activeProjectType = selectedProjectType || run.lastProjectType || '';
-    const isChildcareProject = ['Day Care Center', 'School (Private)'].includes(activeProjectType);
+    const isChildcareProject = hasUsePanel(activeProjectType, 'childcare');
     if (isChildcareProject && childcareData) {
       lines.push(`\nCHILDCARE ACCESS (ZIP ${childcareData.zipCode}):`);
       lines.push(`  Status: ${childcareData.statusLabel || childcareData.status}`);
@@ -4092,7 +4088,7 @@ export default function RunDetail() {
   const headerZoningHistoryIncomplete = !!zoningHistoryData && (
     zoningHistoryData.coverage?.cityCouncil?.complete !== true || zoningHistoryData.coverage?.zba?.checked !== true
   );
-  const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || isGasStation || isAutoService || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
+  const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || hasEVRegistrationPanel || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
   const headerFallbackStates: Record<string, HeaderBadgeState> = {
     ownership: { loading: isCheckingTitle, hasData: !!lienData, error: !!lienData?.searchFailed, emptyLabel: "Status unknown" },
     propertyTax: {
@@ -6377,7 +6373,7 @@ export default function RunDetail() {
               <div><EVRegistrationTrends data={evRegistrationsData} loading={isLoadingEvRegistrations} error={isEvRegistrationsError} onRetry={() => refetchEvRegistrations()} zipCode={facts?.zipCode ?? "unavailable"} /></div>
             </div>
           )}
-          {isGasStation && (
+          {hasEvStationsPanel && (
             <div id="print-section-nearby-business-ev">
               <KypSubhead subsection={projectUseSubsections.evStations}><span className="lbl">EV Charging</span>{!isLoadingEvStations && !isEvStationsError && evStationsData && <span className="ct">{getEVChargingSiteCount(evStationsData.stations)} sites within 3 miles</span>}</KypSubhead>
               <div><EVChargingTable stations={evStationsData?.stations} loading={isLoadingEvStations} error={isEvStationsError} onRetry={() => refetchEvStations()} /></div>
@@ -9828,14 +9824,6 @@ export default function RunDetail() {
                               }
                               return (
                                 <div className="space-y-4" data-testid="block-metra-line-ridership">
-                                  {metraLineData.system && (
-                                    <div className="kyp-mline" data-testid="metra-system-row">
-                                      <span>All Metra lines together: <b>{metraLineData.system.rides.toLocaleString()}</b> rides in {monthName(metraLineData.system.month)}</span>
-                                      {metraLineData.system.yearChange != null && (
-                                        <span className={`kyp-trend ${metraLineData.system.yearChange >= 0 ? 'up' : 'down'}`}>{metraLineData.system.yearChange >= 0 ? '▲' : '▼'} {Math.abs(metraLineData.system.yearChange)}% YoY</span>
-                                      )}
-                                    </div>
-                                  )}
                                   <div className="space-y-3">
                                     {stations.map((s: any, si: number) => {
                                       const stationLines = (s.routes || []).filter((r: string) => lineByName.has(r));
@@ -9863,6 +9851,14 @@ export default function RunDetail() {
                                       );
                                     })}
                                   </div>
+                                  {metraLineData.system && (
+                                    <div className="kyp-mline" data-testid="metra-system-row">
+                                      <span>All Metra lines together: <b>{metraLineData.system.rides.toLocaleString()}</b> rides in {monthName(metraLineData.system.month)}</span>
+                                      {metraLineData.system.yearChange != null && (
+                                        <span className={`kyp-trend ${metraLineData.system.yearChange >= 0 ? 'up' : 'down'}`}>{metraLineData.system.yearChange >= 0 ? '▲' : '▼'} {Math.abs(metraLineData.system.yearChange)}% YoY</span>
+                                      )}
+                                    </div>
+                                  )}
 
                                   <div className="space-y-2 pt-1">
                                     {<div className="kyp-charttitle">Monthly line ridership · 24 months, through {latestLabel}</div>}

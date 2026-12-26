@@ -4450,7 +4450,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     console.log('[data-refresh] Childcare capacity cache cleared — will reload from updated files');
   });
   const { clearSBACache } = await import('./sbaLoans.js');
-  const { onListChange } = await import('./keptLists.js');
+  const { onListChange, DATA_DIR } = await import('./keptLists.js');
   onListChange('sba_config.json', clearSBACache);
   onListChange('metra_system_ridership.json', () => { metraSystem = undefined; });
 
@@ -7213,21 +7213,16 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === TAX APPEAL ATTORNEY RANKINGS ===
 
-  const APPEAL_API = 'https://datacatalog.cookcountyil.gov/resource/7pny-nedm.json';
   let taxAppealData: any = null;
+  onListChange('tax_appeal_attorneys.json', () => { taxAppealData = null; });
 
   function loadTaxAppealData() {
-    if (taxAppealData) return taxAppealData;
     try {
-      const dataPath = path.join(__dirname, 'data', 'tax_appeal_attorneys.json');
-      if (fs.existsSync(dataPath)) {
-        taxAppealData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded tax appeal attorney rankings (${taxAppealData.builtAt})`);
-      }
+      return taxAppealData ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'tax_appeal_attorneys.json'), 'utf-8'));
     } catch (err) {
       console.error('Failed to load tax_appeal_attorneys.json:', err);
+      return null;
     }
-    return taxAppealData;
   }
 
   app.get('/api/discovery/tax-appeal-attorneys', (req, res) => {

@@ -107,3 +107,35 @@ const BROADER = new Set([
   "Bookstore / Gift Shop", "Auto Parts / Accessories", "Extended Stay / Hostel", "Insurance Office", "Law Office", "Accounting / Consulting",
   "Tech / Startup Office", "Creative Agency / Design Studio", "Recording Studio", "Shipping / Logistics", "Fast Food / Quick Service",
 ].map(norm));
+
+/**
+ * Which project uses open which nearby-business panel. Pages must ask here, never compare names
+ * themselves: they had their own spellings ("Hotel", "Grocery Store") that the use list does not
+ * contain, so those panels could never open.
+ */
+export const USE_PANELS = {
+  childcare: ["Day Care Center", "School (Private K-12)"],
+  grocery: ["Grocery Store / Supermarket"],
+  gasStation: ["Gas Station"],
+  evStation: ["EV Charging Station"],
+  autoRepair: ["Auto Repair (Minor)", "Auto Repair (Major) / Body Shop"],
+  hotel: ["Hotel / Motel"],
+  restaurant: ["Restaurant (No Liquor)", "Restaurant (With Liquor)"],
+  coffee: ["Coffee Shop / Cafe"],
+  bar: ["Tavern / Bar"],
+  liquor: ["Liquor Store (Package Goods)"],
+  spa: ["Spa / Massage"],
+  petStore: ["Animal Grooming / Pet Store"],
+  vet: ["Animal Hospital / Veterinary"],
+  nightclub: ["Nightclub / Entertainment Venue"],
+  eventVenue: ["Event Space / Banquet Hall"],
+  brewery: ["Brewery / Distillery / Winery (Production)", "Brewpub / Winery (Tasting Room)"],
+  cannabis: ["Cannabis Dispensary"],
+  senior: ["Assisted Living (Elderly Custodial Care)", "Nursing Home / Skilled Nursing Care", "Elderly Housing"],
+} as const;
+export type UsePanel = keyof typeof USE_PANELS;
+
+export function hasUsePanel(name: string | null | undefined, ...panels: UsePanel[]): boolean {
+  const use = officialUse(name);
+  return !!use && panels.some((panel) => (USE_PANELS[panel] as readonly string[]).includes(use));
+}

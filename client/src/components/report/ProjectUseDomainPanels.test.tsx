@@ -166,12 +166,12 @@ test("EV trends have separate monthly chart frames, real endpoint windows, and l
 
 test("gas stations enable EV history fetching, numbering, and rendering independently of vehicle ownership", () => {
   const source = readFileSync("client/src/pages/RunDetail.tsx", "utf8");
-  assert.match(source, /const isAutoService = isGasStation \|\| isAutoRepair \|\| isAutoBody;/);
-  assert.match(source, /const hasEVRegistrationPanel = isAutoService;/);
+  assert.match(source, /const hasEvStationsPanel = isGasStation \|\| isEvStation;/);
+  assert.match(source, /const hasEVRegistrationPanel = hasEvStationsPanel \|\| hasAutoOwnershipPanel;/);
   assert.match(source, /useEVRegistrations\(facts\?\.zipCode, hasEVRegistrationPanel\)/);
   assert.match(source, /\["evRegistrations", hasEVRegistrationPanel\]/);
   assert.match(source, /\{hasEVRegistrationPanel && \(\s*<div id="print-section-ev-registrations">/);
-  assert.match(source, /const hasAutoOwnershipPanel = isAutoRepair \|\| isAutoBody;/);
+  assert.match(source, /const hasAutoOwnershipPanel = hasUsePanel\(selectedProjectType, 'autoRepair'\);/);
 });
 
 test("ZIP observations are not discarded when the county series is missing", () => {

@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { hasUsePanel } from "@shared/projectUses";
 import { Sidebar } from "@/components/Sidebar";
 import { AreaMap } from "@/components/AreaMap";
 import { useBusinessUses, useGroceryAccess, useCommunityAreaGroceryAccess, useEVRegistrations, useGasStationsByZip, useEVStationsByZip, useCoffeeShopsByZip, useHotelsByZip, useRestaurantsByZip, useBarsByZip, useLiquorStoresByZip, useDayCareByZip, useMassageSpaByZip, useAutoRepairByZip, usePetStoresByZip, useVetClinicsByZip, useNightclubsByZip, useEventVenuesByZip, useBreweriesByZip, useCannabisDispensariesByZip, useChildcareCapacity, useChildcareCapacityZip, useChildcareEnhancedData, useChildcareEnhancedZipData } from "@/hooks/use-runs";
@@ -68,9 +69,6 @@ interface AreaDetailData {
   sbifZones: SBIFZone[];
   nmtc: NMTCData | null;
 }
-
-// Project uses that have childcare-related data
-const CHILDCARE_PROJECT_TYPES = ['Day Care Center', 'School (Private)'];
 
 function useAreaDetail(type: 'zip' | 'community', id: string) {
   return useQuery<AreaDetailData>({
@@ -115,13 +113,13 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
     if (fromDiscovery === 'childcare' && !selectedProjectType) {
       setSelectedProjectType('Day Care Center');
     } else if (fromDiscovery === 'grocery' && !selectedProjectType) {
-      setSelectedProjectType('Grocery Store');
+      setSelectedProjectType('Grocery Store / Supermarket');
     } else if (fromDiscovery === 'gas-stations' && !selectedProjectType) {
       setSelectedProjectType('Gas Station');
     } else if (fromDiscovery === 'coffee' && !selectedProjectType) {
       setSelectedProjectType('Coffee Shop / Cafe');
     } else if (fromDiscovery === 'hotels' && !selectedProjectType) {
-      setSelectedProjectType('Hotel');
+      setSelectedProjectType('Hotel / Motel');
     }
   }, [searchString]);
   
@@ -129,24 +127,22 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
   const { data: businessUsesData } = useBusinessUses();
 
   // Determine which additional data to fetch based on project use
-  const isChildcare = selectedProjectType && CHILDCARE_PROJECT_TYPES.includes(selectedProjectType);
+  const isChildcare = hasUsePanel(selectedProjectType, 'childcare');
   const isDayCare = selectedProjectType === 'Day Care Center';
-  const isGrocery = selectedProjectType === 'Grocery Store';
-  const isGasStation = selectedProjectType === 'Gas Station';
-  const isCoffeeShop = selectedProjectType === 'Coffee Shop / Cafe';
-  const isHotel = selectedProjectType === 'Hotel';
-  const isRestaurant = selectedProjectType === 'Restaurant (No Liquor)' || 
-                       selectedProjectType === 'Restaurant (With Liquor)' || 
-                       selectedProjectType === 'Bar / Tavern';
-  const isLiquorStore = selectedProjectType === 'Liquor Store (Package Goods)';
-  const isSpa = selectedProjectType === 'Spa / Massage';
-  const isAutoRepair = selectedProjectType === 'Auto Repair Shop' || selectedProjectType === 'Auto Body Shop';
-  const isPetStore = selectedProjectType === 'Pet Store';
-  const isVetClinic = selectedProjectType === 'Veterinary Clinic';
-  const isNightclub = selectedProjectType === 'Nightclub';
-  const isEventVenue = selectedProjectType === 'Event Venue / Banquet Hall';
-  const isBrewery = selectedProjectType === 'Brewery / Distillery (Production)';
-  const isCannabis = selectedProjectType === 'Cannabis Dispensary';
+  const isGrocery = hasUsePanel(selectedProjectType, 'grocery');
+  const isGasStation = hasUsePanel(selectedProjectType, 'gasStation');
+  const isCoffeeShop = hasUsePanel(selectedProjectType, 'coffee');
+  const isHotel = hasUsePanel(selectedProjectType, 'hotel');
+  const isRestaurant = hasUsePanel(selectedProjectType, 'restaurant', 'bar');
+  const isLiquorStore = hasUsePanel(selectedProjectType, 'liquor');
+  const isSpa = hasUsePanel(selectedProjectType, 'spa');
+  const isAutoRepair = hasUsePanel(selectedProjectType, 'autoRepair');
+  const isPetStore = hasUsePanel(selectedProjectType, 'petStore');
+  const isVetClinic = hasUsePanel(selectedProjectType, 'vet');
+  const isNightclub = hasUsePanel(selectedProjectType, 'nightclub');
+  const isEventVenue = hasUsePanel(selectedProjectType, 'eventVenue');
+  const isBrewery = hasUsePanel(selectedProjectType, 'brewery');
+  const isCannabis = hasUsePanel(selectedProjectType, 'cannabis');
 
   // Grocery data hooks - use ZIP code for ZIP areas, community area name for community areas
   const zipCode = type === 'zip' ? id : null;

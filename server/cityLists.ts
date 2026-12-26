@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
 import { DATA_DIR, type KeptList, type ListFile } from "./keptLists";
+import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 
 const CITY = "https://data.cityofchicago.org/resource";
 
@@ -293,4 +294,5 @@ export const CITY_LISTS: KeptList[] = [
     })}`, 60_000), new Date().toISOString()),
   },
   { key: "sba-links-v1", files: ["sba_config.json"], days: 7, build: buildSbaLinks },
+  TAX_APPEAL_ATTORNEYS,
 ];

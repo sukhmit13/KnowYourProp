@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { BUSINESS_USES } from "./businessUses";
-import { officialUse, savedUse, useCategory } from "./projectUses";
+import { hasUsePanel, officialUse, savedUse, useCategory, USE_PANELS, type UsePanel } from "./projectUses";
 import { propertyKind } from "./incentiveRules";
 
 const modal = fs.readFileSync(new URL("../client/src/components/FunnelModal.tsx", import.meta.url), "utf8");
@@ -32,4 +32,22 @@ test("the picked name survives as the concept when the City's name is broader", 
   assert.deepEqual(savedUse("Yoga / Pilates Studio", null), { projectType: "Health Club / Gym", freeformDescription: "Yoga / Pilates Studio" });
   assert.deepEqual(savedUse("Law Office", "immigration law"), { projectType: "Office (Professional / Business)", freeformDescription: "immigration law" });
   assert.deepEqual(savedUse("Grocery Store", null), { projectType: "Grocery Store / Supermarket", freeformDescription: null });
+});
+
+test("every nearby-business panel can be opened by a use someone can pick", () => {
+  const cityUses = new Set(BUSINESS_USES.map((use) => use.name));
+  for (const [panel, uses] of Object.entries(USE_PANELS)) {
+    for (const use of uses) {
+      assert.ok(cityUses.has(use) || offered.includes(use), `${panel}: nobody can pick "${use}"`);
+      assert.ok(hasUsePanel(use, panel as UsePanel), `${panel}: "${use}" does not open it`);
+    }
+  }
+});
+
+test("the intake's everyday names open the same panels as the City's names", () => {
+  for (const [name, panel] of [["Grocery Store", "grocery"], ["Bar / Tavern", "bar"], ["Auto Repair / Body Shop", "autoRepair"], ["Hotel / Motel", "hotel"], ["Private School / Tutoring Center", "childcare"], ["Veterinary Clinic", "vet"]] as const) {
+    assert.ok(hasUsePanel(name, panel), name);
+  }
+  assert.equal(hasUsePanel("Law Office", "grocery", "bar", "hotel"), false);
+  assert.equal(hasUsePanel(null, "grocery"), false);
 });
