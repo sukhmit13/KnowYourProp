@@ -415,7 +415,9 @@ export default function Home() {
   useEffect(() => {
     if (isAuthLoading) return;
     if (!user) { setNoReportToOpen(false); return; }
-    if (pendingRunAddress || sessionStorage.getItem('pendingAddress')) { setNoReportToOpen(true); return; }
+    // Choosing Home in the menu means this page, not the last report.
+    const choseHome = new URLSearchParams(window.location.search).has('home');
+    if (choseHome || pendingRunAddress || sessionStorage.getItem('pendingAddress')) { setNoReportToOpen(true); return; }
     let left = false;
     latestReportPath().then((path) => {
       if (left) return;

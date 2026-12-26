@@ -3,6 +3,8 @@ name: Design pass backlog
 description: What to settle in the full UI/UX design pass that follows the section reviews; add inconsistencies here as they are noticed.
 ---
 
+> Report header: BUILT 2026-12-26 (`ReportHeader.tsx`, `ReportSearch.tsx`, `reportSearch.ts`, `shared/propertyName.ts`, `server/rearBuilding.ts`). List price sits in the Listing box, property taxes stay out. The label moved to the row above the sections. New sections need everyday search words in `SECTION_WORDS`. Still open: the "Drag to reorder" strip, the print box does not close on Escape.
+
 **User (December 2026):** the site still has remnants of inconsistency. During the
 section reviews, update each section in kind with the current design. One full
 UI/UX pass follows once every section is done.

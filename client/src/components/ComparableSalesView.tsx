@@ -237,7 +237,6 @@ export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props
   if (!compsData) return null;
 
   const { comparables, marketAnalysis, searchParams, totalCandidates } = compsData;
-  const displayComps = showAll ? comparables : comparables.slice(0, 5);
   const suppressIndicatedValue = marketAnalysis.confidence === 'Low' || searchParams.radiusMiles > 1.5;
 
   return (
@@ -328,8 +327,8 @@ export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props
       {/* Comp Cards */}
       {comparables.length > 0 && (
         <div className="space-y-2">
-          {displayComps.map((comp, i) => (
-            <CompCard key={comp.pin + comp.saleDate} comp={comp} rank={i + 1} />
+          {comparables.map((comp, i) => (
+            <div key={comp.pin + comp.saleDate} className={!showAll && i >= 5 ? "hidden print:block" : undefined}><CompCard comp={comp} rank={i + 1} /></div>
           ))}
           {comparables.length > 5 && (
             <Button

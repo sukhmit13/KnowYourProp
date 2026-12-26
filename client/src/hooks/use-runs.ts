@@ -4160,3 +4160,17 @@ export function useIncentivesCheck(
     },
   });
 }
+
+/** Asks the City's building map only when the County lists a smaller second home on the lot. */
+export function useRearBuilding(address: string | null | undefined) {
+  return useQuery<{ rear: boolean | null }>({
+    queryKey: ['/api/rear-building', address],
+    enabled: !!address,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(`/api/rear-building?address=${encodeURIComponent(address!)}`);
+      if (!res.ok) throw new Error('Failed to check the City building map');
+      return res.json();
+    },
+  });
+}

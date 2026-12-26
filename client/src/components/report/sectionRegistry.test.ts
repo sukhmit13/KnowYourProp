@@ -29,26 +29,9 @@ test("approved report titles are bound consistently to section, print, and jump 
   assert.match(runDetail, /\{\s*id: 'zoning-details', label: 'Zoning District Details'/);
   assert.match(runDetail, /\{\s*id: 'zoning-history', label: REPORT_SECTION_TITLES\.zoningHistory/);
 
-  for (const { entry, target } of [
-    {
-      entry: "{ label: REPORT_SECTION_TITLES.zoning, icon: Scale, action: () => { setAccHidden((m) => ({ ...m, zoning: false })); setAccOpen((m) => ({ ...m, zoning: true })); return 'section-zoning'; } },",
-      target: "section-zoning",
-    },
-    {
-      entry: "{ label: REPORT_SECTION_TITLES.zoningHistory, icon: Gavel, action: () => { setAccHidden((m) => ({ ...m, zoningHistory: false })); setAccOpen((m) => ({ ...m, zoningHistory: true })); return 'print-section-zoning-history'; } },",
-      target: "print-section-zoning-history",
-    },
-    {
-      entry: "{ label: REPORT_SECTION_TITLES.businessLicenses, icon: FileText, action: () => { setAccHidden((m) => ({ ...m, businessLicenses: false })); setAccOpen((m) => ({ ...m, businessLicenses: true })); return 'print-section-business-licenses'; } },",
-      target: "print-section-business-licenses",
-    },
-    {
-      entry: "{ label: REPORT_SECTION_TITLES.newBusinessLicenses, icon: FileText, action: () => { setAccHidden((m) => ({ ...m, newBusinessLicenses: false })); setAccOpen((m) => ({ ...m, newBusinessLicenses: true })); return 'section-newBusinessLicenses'; } },",
-      target: "section-newBusinessLicenses",
-    },
-  ]) {
-    assert.ok(runDetail.includes(entry), `jump binding exists for ${target}`);
-  }
+  // Search lists every section on the page under the title its own row shows, and opens it by the same id.
+  assert.match(runDetail, /<ReportSearch\s+sections=\{accOrder\.filter\([\s\S]*?id: row, title: sectionTitle\(row\)/);
+  assert.match(runDetail, /onOpenSection=\{openSectionRow\}/);
 
   assert.match(runDetail, /id="print-section-business-licenses"/);
   assert.match(runDetail, /id="print-section-zoning-history"/);

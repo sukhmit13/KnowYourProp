@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { useLocation, Link } from "wouter";
-import { PlusCircle, History, Trash2, MapPin, Star, Filter, Scale, X, ChevronDown, ChevronUp, Clock, Search, Compass, Info, HelpCircle, LogIn, LogOut, Lock, BookOpen, Menu } from "lucide-react";
+import { PlusCircle, History, Trash2, MapPin, Star, Filter, Scale, X, ChevronDown, ChevronUp, Clock, Search, Compass, Info, HelpCircle, LogIn, LogOut, Lock, BookOpen, Home } from "lucide-react";
 import { FunnelModal, type FunnelAnswers } from "@/components/FunnelModal";
 import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
@@ -42,7 +42,8 @@ import {
 
 type FilterMode = 'all' | 'favorites';
 
-export function Sidebar() {
+/** On a phone the logo has already been tapped to open this, so its links are listed instead of behind a second tap. */
+export function Sidebar({ listLinks = false }: { listLinks?: boolean }) {
   const [location, setLocation] = useLocation();
   const { user, logout, login, isSubscriber, isSingleReport } = useAuth();
   const { data: runs, isLoading } = useRuns();
@@ -379,50 +380,67 @@ export function Sidebar() {
     </form>
   );
 
+  const siteLinks = [
+    { href: "/?home", label: "Home", icon: <Home className="w-4 h-4" /> },
+    { href: "/discovery", label: "Market Discovery", icon: <Compass className="w-4 h-4" />, subscriberOnly: true },
+    { href: "/compare", label: "Compare Properties", icon: <Scale className="w-4 h-4" />, subscriberOnly: true },
+    { href: "/how-it-works", label: "How It Works", icon: <BookOpen className="w-4 h-4" /> },
+    { href: "/about", label: "About", icon: <Info className="w-4 h-4" /> },
+    { href: "/faq", label: "FAQ", icon: <HelpCircle className="w-4 h-4" /> },
+  ].map(({ href, label, icon, subscriberOnly }) => {
+    const locked = !!subscriberOnly && !(user && isSubscriber);
+    return { label, icon, locked, open: () => locked ? setLockedFeature(label) : setLocation(href) };
+  });
+  const signOut = async () => { await logout(); window.location.href = '/'; };
+  const signIn = () => { setSignInEmail(''); setSignInPassword(''); setSignInError(''); setShowSignInModal(true); };
+  const siteMenu = listLinks ? (
+    <nav aria-label="KnowYourProp" className="kyp-menulist">
+      <span className="kyp-brand"><Logo size={34} className="shrink-0" /><span style={{ fontSize: '22px' }}>KnowYourProp</span></span>
+      {siteLinks.map(({ label, icon, locked, open }) => (
+        <button type="button" key={label} onClick={open}>{icon}<span>{label}</span>{locked && <Lock className="w-3 h-3" />}</button>
+      ))}
+      {user
+        ? <button type="button" onClick={signOut} data-testid="button-signout"><LogOut className="w-4 h-4" /><span>Sign Out</span></button>
+        : <button type="button" onClick={signIn} data-testid="button-signin"><LogIn className="w-4 h-4" /><span>Sign In</span></button>}
+    </nav>
+  ) : (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="kyp-brand" aria-label="KnowYourProp menu" data-testid="button-site-menu">
+          <Logo size={34} className="shrink-0" />
+          <span style={{ fontSize: '22px' }}>KnowYourProp</span>
+          <ChevronDown className="chev" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        {siteLinks.map(({ label, icon, locked, open }) => {
+          return (
+            <DropdownMenuItem key={label} onClick={open} className="gap-2 cursor-pointer">
+              {icon}
+              <span className="flex-1">{label}</span>
+              {locked && <Lock className="w-3 h-3 shrink-0 text-muted-foreground" />}
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuSeparator />
+        {user ? (
+          <DropdownMenuItem onClick={signOut} className="gap-2 cursor-pointer text-muted-foreground" data-testid="button-signout">
+            <LogOut className="w-4 h-4" />Sign Out
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onClick={signIn} className="gap-2 cursor-pointer" data-testid="button-signin">
+            <LogIn className="w-4 h-4" />Sign In
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   if (!user) {
     return (
       <div className="w-[246px] h-screen flex flex-col shrink-0 no-print border-r" style={{background:'var(--paper-2)', borderColor:'var(--sb-line)'}}>
         <div className="flex items-center gap-2" style={{padding:'18px 16px 17px', borderBottom:'1px solid var(--sb-line)'}}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="transition-colors p-1 shrink-0 hover:opacity-70" style={{color:'var(--sb-muted)'}} title="Menu">
-                <Menu className="w-5 h-5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
-              {[
-                { href: "/discovery", label: "Market Discovery", icon: <Compass className="w-4 h-4" />, subscriberOnly: true },
-                { href: "/compare", label: "Compare Properties", icon: <Scale className="w-4 h-4" />, subscriberOnly: true },
-                { href: "/how-it-works", label: "How It Works", icon: <BookOpen className="w-4 h-4" />, subscriberOnly: false },
-                { href: "/about", label: "About", icon: <Info className="w-4 h-4" />, subscriberOnly: false },
-                { href: "/faq", label: "FAQ", icon: <HelpCircle className="w-4 h-4" />, subscriberOnly: false },
-              ].map(({ href, label, icon, subscriberOnly }) => {
-                const locked = subscriberOnly;
-                return (
-                  <DropdownMenuItem
-                    key={href}
-                    onClick={() => locked ? setLockedFeature(label) : setLocation(href)}
-                    className="gap-2 cursor-pointer"
-                  >
-                    {icon}
-                    <span className="flex-1">{label}</span>
-                    {locked && <Lock className="w-3 h-3 shrink-0 text-muted-foreground" />}
-                  </DropdownMenuItem>
-                );
-              })}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => { setSignInEmail(''); setSignInPassword(''); setSignInError(''); setShowSignInModal(true); }} className="gap-2 cursor-pointer" data-testid="button-signin">
-                <LogIn className="w-4 h-4" />
-                Sign In
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="flex items-center gap-3 flex-1">
-            <Logo size={36} className="shrink-0" />
-            <h1 style={{fontFamily:'var(--font-serif)', fontSize:'22px', color:'var(--sb-ink)', margin:0, fontWeight:'normal'}}>
-              KnowYourProp
-            </h1>
-          </div>
+          {siteMenu}
         </div>
 
         <div className="px-4 pb-4 pt-6">
@@ -549,46 +567,7 @@ export function Sidebar() {
         />
       )}
       <div className="flex items-center gap-2" style={{padding:'18px 16px 17px', borderBottom:'1px solid var(--sb-line)'}}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="transition-colors p-1 shrink-0 hover:opacity-70" style={{color:'var(--sb-muted)'}} title="Menu">
-              <Menu className="w-5 h-5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52">
-            {[
-              { href: "/discovery", label: "Market Discovery", icon: <Compass className="w-4 h-4" />, subscriberOnly: true },
-              { href: "/compare", label: "Compare Properties", icon: <Scale className="w-4 h-4" />, subscriberOnly: true },
-              { href: "/how-it-works", label: "How It Works", icon: <BookOpen className="w-4 h-4" />, subscriberOnly: false },
-              { href: "/about", label: "About", icon: <Info className="w-4 h-4" />, subscriberOnly: false },
-              { href: "/faq", label: "FAQ", icon: <HelpCircle className="w-4 h-4" />, subscriberOnly: false },
-            ].map(({ href, label, icon, subscriberOnly }) => {
-              const locked = subscriberOnly && !isSubscriber;
-              return (
-                <DropdownMenuItem
-                  key={href}
-                  onClick={() => locked ? setLockedFeature(label) : setLocation(href)}
-                  className="gap-2 cursor-pointer"
-                >
-                  {icon}
-                  <span className="flex-1">{label}</span>
-                  {locked && <Lock className="w-3 h-3 shrink-0 text-muted-foreground" />}
-                </DropdownMenuItem>
-              );
-            })}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={async () => { await logout(); window.location.href = '/'; }} className="gap-2 cursor-pointer text-muted-foreground" data-testid="button-signout">
-              <LogOut className="w-4 h-4" />
-              Sign Out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <div className="flex items-center gap-3 flex-1">
-          <Logo size={36} className="shrink-0" />
-          <h1 style={{fontFamily:'var(--font-serif)', fontSize:'22px', color:'var(--sb-ink)', margin:0, fontWeight:'normal'}}>
-            KnowYourProp
-          </h1>
-        </div>
+        {siteMenu}
       </div>
 
       {user && (

@@ -15,7 +15,7 @@ test("competition remains in Project Use Analysis rather than a duplicate zoning
   const report = readFileSync("client/src/pages/RunDetail.tsx", "utf8");
   assert.doesNotMatch(report, /data-testid="concept-scan"|data-testid="link-concept-to-competitors"/);
   assert.match(report, /id="section-google-places-inline"/, "Project Use Analysis retains nearby Google Maps results");
-  assert.match(report, /section-google-places-daycare/, "daycare competition remains available");
+  assert.match(readFileSync("client/src/components/report/DaycareAnalysis.tsx", "utf8"), /section-google-places-daycare/, "daycare competition remains available");
   assert.match(report, /<ZoningSection/, "zoning keeps its own section");
 });
 

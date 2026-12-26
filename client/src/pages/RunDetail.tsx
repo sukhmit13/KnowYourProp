@@ -9,6 +9,11 @@ import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, e
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
+import { ReportHeader, ReportTopBar, type HeaderActionProps, type HeaderFact } from "@/components/report/ReportHeader";
+import { ReportSearch } from "@/components/report/ReportSearch";
+import { goToResult } from "@/lib/reportSearch";
+import { propertyKind, type IncentiveContext } from "@shared/incentiveRules";
+import { neighborhoodName, possibleCoachHouse, propertyName } from "@shared/propertyName";
 import { RemovedSections } from "@/components/report/RemovedSections";
 import { readLayout } from "@shared/sectionLayout";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
@@ -32,7 +37,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -49,7 +54,7 @@ import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
 import { buildListingChecks, listingClaimLabel } from "@shared/listingChecks";
-import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
+import { Leaf, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
@@ -78,7 +83,7 @@ import { Badge } from "@/components/ui/badge";
 import { PropertyTaxStatusBadges } from "@/components/PropertyTaxStatusBadges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MapPin, Building2, Ruler, Map as MapIcon, Layers, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, ClipboardCheck, Baby, Info, DollarSign, ExternalLink, User, Vote, Train, Bus, RefreshCw, Receipt, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingUp, TrendingDown, Star, Users, ChevronDown, ChevronUp, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Scale, Waves, Bike, Plane, BarChart3, HardHat, Navigation, Palette, Newspaper, GraduationCap, Link2, CreditCard, Lock, Mic, Gavel, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
+import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
 import { ZoningSection } from "@/components/report/ZoningSection";
@@ -1097,21 +1102,14 @@ export default function RunDetail() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pinSubmission, setPinSubmission] = useState<{ runKey: string; pin: string | null } | null>(null);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
-  const [mobileFactsCollapsed, setMobileFactsCollapsed] = useState(false);
-  const reportLastScrollTopRef = useRef(0);
+  const [headerFolded, setHeaderFolded] = useState(false);
   const handleReportScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const st = e.currentTarget.scrollTop;
-    const last = reportLastScrollTopRef.current;
-    reportLastScrollTopRef.current = st;
-    if (typeof window !== 'undefined' && window.innerWidth >= 768) return;
-    if (st < 16) {
-      setMobileFactsCollapsed(false);
-    } else if (st > last + 4 && st > 60) {
-      setMobileFactsCollapsed(true);
-    }
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    // The grid folds away once reading starts. A page too short to stay scrolled keeps it.
+    if (scrollTop < 16) setHeaderFolded(false);
+    else if (scrollTop > 60 && scrollHeight - clientHeight > 400) setHeaderFolded(true);
   };
   const [sectionSearchOpen, setSectionSearchOpen] = useState(false);
-  const [sectionSearchQuery, setSectionSearchQuery] = useState('');
   const [areaViewMode, setAreaViewMode] = useState<'zip' | 'community'>('zip');
   const [demoViewMode, setDemoViewMode] = useState<'zip' | 'tract'>('zip');
   const [ecShowAll, setEcShowAll] = useState<Record<string, boolean>>({});
@@ -1181,7 +1179,6 @@ export default function RunDetail() {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         setSectionSearchOpen(prev => !prev);
-        setSectionSearchQuery('');
       }
       if (e.key === 'Escape') {
         setSectionSearchOpen(false);
@@ -1336,6 +1333,11 @@ export default function RunDetail() {
     window.addEventListener('kyp-reveal-anchor', h);
     return () => window.removeEventListener('kyp-reveal-anchor', h);
   }, [revealAnchor]);
+
+  const openSectionRow = useCallback((row: string) => {
+    setAccHidden((m) => (m[row] ? { ...m, [row]: false } : m));
+    setAccOpen((m) => (m[row] ? m : { ...m, [row]: true }));
+  }, []);
 
   const setSectionOpen = useCallback((key: keyof SectionStates, value: boolean) => {
     setSectionStates(prev => ({ ...prev, [key]: value }));
@@ -2369,6 +2371,7 @@ export default function RunDetail() {
   // Config-driven incentives checker (runs after landmark data is available)
   const isCondoUnit = (pinLookupData?.characteristicsData as any)?.isCondo === true
     || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
+  const { data: rearBuildingData, isLoading: isRearBuildingLoading } = useRearBuilding(possibleCoachHouse(propertyTaxData?.buildings) ? run?.address : null);
   const assessorClass: string | null = String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || '') || null;
   // The City's ADU map did not answer: neither a yes nor a no.
   const aduUnchecked = !facts?.aduZone && facts?.aduCheck?.status === "unknown";
@@ -2987,7 +2990,7 @@ export default function RunDetail() {
   // full arrays, and sees the calculator's latest unsaved inputs through its ref.
   const getReportSections = () => reportAssistantSections({
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
-    "County record and physical characteristics": { pinLookupData, propertyTaxData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
+    "County record and physical characteristics": { pinLookupData, propertyTaxData, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
     "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
@@ -3975,6 +3978,26 @@ export default function RunDetail() {
   ]);
   const listingChecking = generateListingSnapshot.isPending || (!listingSnapshotFetched && !isListingSnapshotError);
   const market = marketStatus(listingSnapshot, pinLookupData?.saleHistory);
+  const copyShareLink = () => {
+    if (!run?.id) return;
+    const shareUrl = shareKey
+      ? Promise.resolve(window.location.href)
+      : fetch(`/api/runs/${run.id}/share-link`, { credentials: 'include', headers: listingSnapshotAuthHeaders() })
+          .then(async res => {
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body.message || "Please try again.");
+            return `${window.location.origin}${body.path}`;
+          });
+    shareUrl.then(url => navigator.clipboard.writeText(url)).then(() => {
+      trackEvent("report_shared", { method: "copy_link" });
+      toast({
+        title: "Link copied to clipboard!",
+        description: "Anyone with this link can view this report for 30 days. The PDF and insight report aren't included.",
+      });
+    }).catch((err: any) => {
+      toast({ title: "Could not create a share link", description: err?.message || "Please try again.", variant: "destructive" });
+    });
+  };
   const topListing = headerListing(listingSnapshot, pinLookupData?.saleHistory);
   const listingNeverChecked = !listingSnapshot && !isListingSnapshotError && !generateListingSnapshot.isError && !listingChecking;
   const listingStillChecking = listingChecking || listingNeverChecked;
@@ -4299,6 +4322,34 @@ export default function RunDetail() {
     ["voting", true],
   ]);
 
+  const goToSection = (row: string) => { openSectionRow(row); goToResult({ kind: 'section', sectionId: row, text: '', section: '' }); };
+  const headerActions: HeaderActionProps = {
+    saved: !!run.isFavorite,
+    onSave: isStandaloneReport ? undefined : () => toggleFavorite.mutate(run.id, {
+      onSuccess: () => toast({ title: run.isFavorite ? "Removed from your favorites" : "Saved to your favorites" }),
+      onError: () => toast({ title: "Could not save this report", description: "Please try again.", variant: "destructive" }),
+    }),
+    onCopyLink: copyShareLink,
+    onPrint: () => { trackEvent("report_export_started", { format: "pdf_or_print" }); setPrintDialogOpen(true); },
+    onSearch: () => setSectionSearchOpen(true),
+  };
+  const headerTif = facts?.officialAreas?.tif;
+  const headerTifCounts = headerTif?.status === 'yes' && ['mixed', 'commercial', 'industrial', 'civic'].includes(
+    propertyKind({ projectType: selectedProjectType, projectCategory: selectedProjectCategory, propertyClass: assessorClass } as IncentiveContext)?.kind ?? '');
+  const headerRecordLoading = (isLoadingPropertyTax && !propertyTaxData) || (isLoadingPinLookup && !pinLookupData) || isRearBuildingLoading;
+  const headerFacts: HeaderFact[] = [
+    { key: 'property', label: 'Property', onOpen: () => goToSection('countyRecord'), title: 'From the Cook County Assessor\'s building record',
+      value: headerRecordLoading ? undefined : propertyName({ propertyClass: assessorClass, buildings: propertyTaxData?.buildings, isCondo: isCondoUnit, rearBuilding: rearBuildingData?.rear }) ?? 'Not Confirmed' },
+    { key: 'neighborhood', label: 'Neighborhood', title: 'City of Chicago neighborhood and community area maps',
+      value: isLoadingFacts ? undefined : neighborhoodName(facts?.neighborhood, facts?.communityArea) ?? "Couldn't Check" },
+    { key: 'zoning', label: 'Zoning', onOpen: () => goToSection('zoning'), value: isLoadingFacts ? undefined : facts?.zoning || "Couldn't Check" },
+    ...(selectedProjectType ? [{ key: 'use', label: 'Planned Use', value: selectedProjectType, onOpen: () => goToSection('analysis') }] : []),
+    ...(headerTifCounts && headerTif ? [{ key: 'tif', label: 'TIF District', title: headerTif.name, onOpen: () => goToSection('incentives'),
+      value: headerTif.expires ? `Ends ${new Date(headerTif.expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}` : headerTif.name ?? 'Yes' }] : []),
+    ...(topListing.shown ? [{ key: 'listing', label: topListing.shown.checkedAt ? `Listing · Checked ${new Date(topListing.shown.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Listing',
+      value: [topListing.shown.label.replace(/\b[a-z]/g, (c) => c.toUpperCase()), topListing.shown.price].filter(Boolean).join(' · '), onOpen: () => goToSection('listing') }] : []),
+  ];
+
   return (
     <div className="flex h-screen bg-background overflow-hidden print:block print:overflow-visible">
       {!isStandaloneReport && (
@@ -4311,7 +4362,7 @@ export default function RunDetail() {
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setSidebarOpen(false)} />
           <div className="relative z-10 w-64 h-full">
-            <Sidebar />
+            <Sidebar listLinks />
           </div>
         </div>
       )}
@@ -4326,406 +4377,22 @@ export default function RunDetail() {
         projectType={selectedProjectType}
       />
 
-      {/* Section Jump Search Dialog */}
-      {sectionSearchOpen && (() => {
-        const jumpSections = [
-          { label: REPORT_SECTION_TITLES.zoning, icon: Scale, action: () => { setAccHidden((m) => ({ ...m, zoning: false })); setAccOpen((m) => ({ ...m, zoning: true })); return 'section-zoning'; } },
-          { label: REPORT_SECTION_TITLES.zoningHistory, icon: Gavel, action: () => { setAccHidden((m) => ({ ...m, zoningHistory: false })); setAccOpen((m) => ({ ...m, zoningHistory: true })); return 'print-section-zoning-history'; } },
-          { label: REPORT_SECTION_TITLES.businessLicenses, icon: FileText, action: () => { setAccHidden((m) => ({ ...m, businessLicenses: false })); setAccOpen((m) => ({ ...m, businessLicenses: true })); return 'print-section-business-licenses'; } },
-          { label: REPORT_SECTION_TITLES.newBusinessLicenses, icon: FileText, action: () => { setAccHidden((m) => ({ ...m, newBusinessLicenses: false })); setAccOpen((m) => ({ ...m, newBusinessLicenses: true })); return 'section-newBusinessLicenses'; } },
-          { label: 'Active Listing Snapshot', icon: Newspaper, action: () => { setAccOpen((open) => ({ ...open, listing: true })); return 'print-section-listing-snapshot'; } },
-          { label: 'Permits & Violations', icon: ClipboardCheck, action: () => 'section-permits' },
-          { label: 'Historic Status', icon: Landmark, action: () => { setAccHidden((m) => ({ ...m, historic: false })); setAccOpen((m) => ({ ...m, historic: true })); return 'print-section-historic-status'; } },
-          { label: 'Ownership & Title', icon: History, action: () => { setAccHidden((m) => ({ ...m, ownership: false })); setAccOpen((m) => ({ ...m, ownership: true })); return 'section-ownership'; } },
-          { label: 'Property Tax Records', icon: Receipt, action: () => { setAccOpen((m) => ({ ...m, propertyTax: true })); return 'section-propertyTax'; } },
-          { label: 'Lien Search', icon: Lock, action: () => { setAccHidden((m) => ({ ...m, ownership: false })); setAccOpen((m) => ({ ...m, ownership: true })); return 'owner-liens'; } },
-          { label: 'Area Transaction Trends', icon: BarChart3, action: () => { setAccHidden((m) => ({ ...m, market: false })); setAccOpen((m) => ({ ...m, market: true })); return 'print-section-mortgage-lending'; } },
-          { label: 'Local Mortgage Market (HMDA)', icon: TrendingUp, action: () => { setAccHidden((m) => ({ ...m, market: false })); setAccOpen((m) => ({ ...m, market: true })); return 'print-section-mortgage-lending'; } },
-          { label: 'SBA Commercial Loans', icon: CreditCard, action: () => { setAccHidden((m) => ({ ...m, market: false })); setAccOpen((m) => ({ ...m, market: true })); return 'print-section-mortgage-lending'; } },
-          { label: 'Recently Sold Comps', icon: Home, action: () => { setAccHidden((m) => ({ ...m, market: false })); setAccOpen((m) => ({ ...m, market: true })); return 'print-section-mortgage-lending'; } },
-          { label: 'Location Incentives', icon: DollarSign, action: () => { setSectionOpen('locationIncentives', true); return 'print-section-location-incentives'; } },
-          { label: 'Transit & Access', icon: Train, action: () => { setSectionOpen('transitAccess', true); return 'print-section-transit'; } },
-          { label: 'Demographics & Population', icon: Users, action: () => { setSectionOpen('demographics', true); return 'print-section-demographics'; } },
-          { label: 'Crime Statistics', icon: AlertTriangle, action: () => 'section-crime' },
-          { label: 'Election & Voting Data', icon: Vote, action: () => { setSectionOpen('voting', true); return 'print-section-political'; } },
-          { label: 'Schools Nearby', icon: GraduationCap, action: () => { setAccOpen((m) => ({ ...m, schools: true })); setSectionOpen('schools', true); return 'print-section-schools-daycare'; } },
-          { label: 'Day Care / Childcare Access', icon: Baby, action: () => { setAccOpen((m) => ({ ...m, proximity: true, schools: true })); setSectionOpen('schools', true); return 'print-section-schools-daycare'; } },
-          ...(isDaycareOrSchool ? [
-            { label: 'Childcare Access (Project Analysis)', icon: Baby, action: () => { setAccOpen((current) => ({ ...current, analysis: true })); return 'print-section-childcare'; } },
-            { label: 'Childcare Demographics', icon: Users, action: () => { setAccOpen((current) => ({ ...current, analysis: true })); return 'print-section-childcare-demographics'; } },
-          ] : []),
-          { label: 'Short-Term Rentals (Airbnb)', icon: Home, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-airbnb'; } },
-          { label: 'Market Rent Estimates', icon: DollarSign, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-rentcast'; } },
-          { label: 'Nearby Construction', icon: HardHat, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'print-section-upcoming-developments'; } },
-          { label: 'Proposed Projects & Rezonings Nearby', icon: Gavel, action: () => { setAccOpen((m) => ({ ...m, development: true })); return 'development-proposed'; } },
-
-          { label: 'Neighborhood Amenities', icon: Star, action: () => { setSectionOpen('entertainment', true); setAccOpen((m) => ({ ...m, entCulture: true })); return 'print-section-entertainment-culture'; } },
-          { label: 'Michelin Star Restaurants', icon: Star, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-michelin'; } },
-          { label: 'Public Art & Murals', icon: Palette, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-murals'; } },
-          { label: 'Designated Landmarks Nearby', icon: Landmark, action: () => { setAccOpen((m) => ({ ...m, entCulture: true })); setSectionOpen('entertainment', true); return 'ec-landmarks'; } },
-          { label: 'Area News', icon: Newspaper, action: () => { setSectionOpen('addressNews', true); return 'print-section-address-news'; } },
-          { label: 'Neighborhood News', icon: Newspaper, action: () => { setSectionOpen('neighborhoodNews', true); return 'print-section-neighborhood-news'; } },
-          { label: 'LoopNet Listings', icon: Building, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'section-loopnet'; } },
-          ...((googlePlacesSearchTerm || (isDaycare && placesConfirmed)) ? [{ label: 'Nearby Competitors (Google Maps)', icon: MapPin, action: () => {
-            setAccOpen((m) => ({ ...m, analysis: true }));
-            setAccHidden((m) => ({ ...m, analysis: false }));
-            if (isDaycare) setSectionOpen('googlePlacesDaycareSection', true);
-            return isDaycare ? 'section-google-places-daycare' : 'section-google-places-inline';
-          } }] : []),
-          { label: 'Development Potential', icon: Building2, action: () => { setAccOpen((m) => ({ ...m, potential: true })); return 'print-section-development-potential'; } },
-          { label: 'Rental Market', icon: DollarSign, action: () => { setAccOpen((m) => ({ ...m, rentalMarket: true })); return 'print-section-rental-market'; } },
-        ];
-        const q = sectionSearchQuery.toLowerCase();
-        const filtered = q.length > 0 ? jumpSections.filter(s => s.label.toLowerCase().includes(q)) : jumpSections;
-        const handleSelect = (s: typeof jumpSections[0]) => {
-          const scrollId = s.action();
-          setSectionSearchOpen(false);
-          const tryScroll = (attempts: number) => {
-            setTimeout(() => {
-              const el = document.getElementById(scrollId);
-              if (el) {
-                revealAnchor(scrollId);
-              } else if (attempts > 0) {
-                tryScroll(attempts - 1);
-              }
-            }, attempts === 3 ? 80 : 150);
-          };
-          tryScroll(3);
-        };
-        return (
-          <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4" data-testid="section-search-overlay">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSectionSearchOpen(false)} />
-            <div className="relative bg-white border border-[#eae8e2] rounded-[14px] shadow-[0_20px_46px_rgba(20,20,20,0.12),0_6px_16px_rgba(20,20,20,0.06)] w-full max-w-lg overflow-hidden">
-              <div className="flex items-center gap-3 px-4 py-3 border-b border-[#eae8e2]">
-                <Search className="w-4 h-4 text-muted-foreground shrink-0" />
-                <input
-                  autoFocus
-                  type="text"
-                  placeholder="Search sections... (e.g. Michelin, Transit, Tax)"
-                  value={sectionSearchQuery}
-                  onChange={e => setSectionSearchQuery(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Escape') setSectionSearchOpen(false);
-                    if (e.key === 'Enter' && filtered.length > 0) handleSelect(filtered[0]);
-                  }}
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground text-foreground"
-                  data-testid="input-section-search"
-                />
-                <button onClick={() => setSectionSearchOpen(false)} className="text-muted-foreground hover:text-foreground">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="max-h-80 overflow-y-auto py-1">
-                {filtered.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-6">No sections match your search.</p>
-                ) : filtered.map((s, i) => {
-                  const Icon = s.icon;
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => handleSelect(s)}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-[#2b3a9e]/5 transition-colors"
-                      data-testid={`item-section-search-${i}`}
-                    >
-                      <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span className="text-sm text-foreground">{s.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="px-4 py-2 border-t border-[#eae8e2] bg-[#faf9f6] flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">Press <kbd className="px-1 py-0.5 rounded bg-muted text-xs font-jbmono">↵</kbd> to jump · <kbd className="px-1 py-0.5 rounded bg-muted text-xs font-jbmono">Esc</kbd> to close</p>
-                <p className="text-xs text-muted-foreground"><kbd className="px-1 py-0.5 rounded bg-muted text-xs font-jbmono">⌘K</kbd> to toggle</p>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {sectionSearchOpen && <ReportSearch
+        sections={accOrder.filter((row) => !(isStandaloneReport && accHidden[row])).map((row) => ({ id: row, title: sectionTitle(row), removed: !!accHidden[row],
+          words: [ACC_CUSTOM_META[row]?.summary ?? accScanSections.find((s) => s.id === row)?.summary, ...(ACC_CUSTOM_META[row]?.info ?? accScanSections.find((s) => s.id === row)?.info ?? [])].join(' ') }))}
+        loading={shownRows.filter((row) => checkingHeaders[row]).map(sectionTitle)}
+        onOpenSection={openSectionRow}
+        onClose={() => setSectionSearchOpen(false)} />}
 
       <main className="flex-1 flex flex-col overflow-hidden print:overflow-visible">
-        {isStandaloneReport ? (
-          <div className="flex items-center justify-between px-4 md:px-6 py-3 border-b border-border no-print">
-            <span className="font-jbmono text-sm font-bold tracking-widest uppercase">KNOW YOUR PROPERTY</span>
-            <span className="text-xs font-body text-muted-foreground uppercase tracking-widest">
-              {(run as any)?.linkExpiresAt
-                ? `Shared report · link works until ${new Date((run as any).linkExpiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-                : "Property Report"}
-            </span>
-          </div>
-        ) : (
-          <div className="md:hidden flex items-center justify-between p-4 border-b border-border no-print">
-            <button onClick={() => setSidebarOpen(true)} data-testid="button-mobile-menu">
-              <Menu className="w-6 h-6" />
-            </button>
-            <span className="font-jbmono text-sm font-bold tracking-tight">KNOW YOUR PROPERTY</span>
-            <div className="w-6" />
-          </div>
-        )}
+        <ReportTopBar {...headerActions} onMenu={isStandaloneReport ? undefined : () => setSidebarOpen(true)}
+          note={!isStandaloneReport ? undefined : (run as any)?.linkExpiresAt
+            ? `Shared report · link works until ${new Date((run as any).linkExpiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+            : "Property Report"} />
 
         <div id="print-section-location-facts" className="flex-shrink-0 border-b z-10" style={{background:'rgba(255,255,255,0.96)', borderColor:'var(--sb-line)'}}>
-          <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-4">
-
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col gap-1"
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <h1
-                    className="text-2xl md:text-3xl font-serif flex items-center gap-3 md:cursor-default cursor-pointer"
-                    style={{color:'var(--sb-ink)', letterSpacing:'-0.01em'}}
-                    onClick={() => { if (typeof window !== 'undefined' && window.innerWidth < 768) setMobileFactsCollapsed(v => !v); }}
-                  >
-                    <span style={{width:'12px', height:'12px', borderRadius:'50%', background:'var(--ref-blue)', flexShrink:0, boxShadow:'0 0 0 3px rgba(43,58,158,.14)', display:'inline-block'}} />
-                    {formatAddress(run.address)}
-                    {!isEditingLabel && (run as any).label && (
-                      <button
-                        type="button"
-                        className="text-[11px] font-bold rounded-full px-2.5 py-1 flex-shrink-0 font-sans"
-                        style={{background:'#eef0fb', color:'#2b3a9e', letterSpacing:'0'}}
-                        title={isStandaloneReport ? undefined : 'Click to rename this scenario label'}
-                        onClick={(e) => {
-                          if (isStandaloneReport) return;
-                          e.stopPropagation();
-                          setLabelDraft((run as any).label || '');
-                          setIsEditingLabel(true);
-                        }}
-                        data-testid="tag-run-label"
-                      >
-                        {(run as any).label}
-                      </button>
-                    )}
-                    {!isEditingLabel && !(run as any).label && !isStandaloneReport && (
-                      <button
-                        type="button"
-                        className="no-print text-[11px] font-medium rounded-full px-2.5 py-1 flex-shrink-0 border font-sans"
-                        style={{borderColor:'var(--sb-line)', color:'var(--sb-muted)', letterSpacing:'0'}}
-                        onClick={(e) => { e.stopPropagation(); setLabelDraft(''); setIsEditingLabel(true); }}
-                        data-testid="button-add-run-label"
-                      >
-                        + Label
-                      </button>
-                    )}
-                    {isEditingLabel && (
-                      <span className="no-print flex items-center gap-1.5 flex-shrink-0 font-sans" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          autoFocus
-                          value={labelDraft}
-                          maxLength={60}
-                          placeholder="e.g. Event Space scenario"
-                          className="text-sm border rounded-md px-2 py-1 w-52"
-                          style={{borderColor:'var(--sb-line)'}}
-                          onChange={(e) => setLabelDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              updateRunLabel.mutate({ id: run.id, label: labelDraft.trim() || null });
-                              setIsEditingLabel(false);
-                            }
-                            if (e.key === 'Escape') setIsEditingLabel(false);
-                          }}
-                          onBlur={() => {
-                            updateRunLabel.mutate({ id: run.id, label: labelDraft.trim() || null });
-                            setIsEditingLabel(false);
-                          }}
-                          data-testid="input-run-label"
-                        />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="md:hidden no-print flex-shrink-0 rounded-md border p-1"
-                      style={{borderColor:'var(--sb-line)', color:'var(--sb-muted)'}}
-                      onClick={(e) => { e.stopPropagation(); setMobileFactsCollapsed(v => !v); }}
-                      aria-label={mobileFactsCollapsed ? "Show property details" : "Hide property details"}
-                      data-testid="button-toggle-mobile-facts"
-                    >
-                      <ChevronDown className={cn("w-4 h-4 transition-transform duration-300", !mobileFactsCollapsed && "rotate-180")} />
-                    </button>
-                  </h1>
-                  {topListing.shown && (
-                    <div className="kyp-market" data-testid="text-market-status">
-                      <span className={`kyp-pill ${market?.state === 'sold' ? 'ctx' : 'ind'}`}>{topListing.shown.label}</span>
-                      <span>
-                        {[topListing.shown.price && `asking ${topListing.shown.price}`, topListing.shown.checkedAt && `checked ${listingCheckedDate}`].filter(Boolean).join(' · ')}
-                        {listingSnapshot?.sourceUrl && <> · <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer">{listingSnapshot.sourceName || 'Listing source'}</a></>}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Button
-                    variant="outline"
-                    onClick={toggleAllSections}
-                    className="flex items-center gap-2 no-print border-[#ddd4c6] text-[#565651] hover:bg-[#f5f3ef] hover:border-[#141414] hover:text-[#141414]"
-                    title={allSectionsExpanded ? "Collapse all sections" : "Expand all sections"}
-                    data-testid="button-toggle-all"
-                  >
-                    {allSectionsExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    <span className="hidden sm:inline">{allSectionsExpanded ? 'Collapse All' : 'Expand All'}</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      if (!run?.id) return;
-                      const shareUrl = shareKey
-                        ? Promise.resolve(window.location.href)
-                        : fetch(`/api/runs/${run.id}/share-link`, { credentials: 'include', headers: listingSnapshotAuthHeaders() })
-                            .then(async res => {
-                              const body = await res.json().catch(() => ({}));
-                              if (!res.ok) throw new Error(body.message || "Please try again.");
-                              return body;
-                            })
-                            .then(({ path }) => `${window.location.origin}${path}`);
-                      shareUrl.then(url => navigator.clipboard.writeText(url)).then(() => {
-                        trackEvent("report_shared", { method: "copy_link" });
-                        toast({
-                          title: "Link copied to clipboard!",
-                          description: "Anyone with this link can view this report for 30 days. The PDF and insight report aren't included.",
-                        });
-                      }).catch((err: any) => {
-                        toast({ title: "Could not create a share link", description: err?.message || "Please try again.", variant: "destructive" });
-                      });
-                    }}
-                    className="flex items-center gap-2 no-print border-[#ddd4c6] text-[#565651] hover:bg-[#f5f3ef] hover:border-[#141414] hover:text-[#141414]"
-                    data-testid="button-share-report"
-                  >
-                    <Link2 className="w-4 h-4" />
-                    <span className="hidden sm:inline">Share</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      trackEvent("report_export_started", { format: "pdf_or_print" });
-                      setPrintDialogOpen(true);
-                    }}
-                    className="flex items-center gap-2 no-print border-[#ddd4c6] text-[#565651] hover:bg-[#f5f3ef] hover:border-[#141414] hover:text-[#141414]"
-                    data-testid="button-print-detail"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span className="hidden sm:inline">Print / Save PDF</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => { setSectionSearchOpen(true); setSectionSearchQuery(''); }}
-                    className="flex items-center gap-2 no-print border-[#ddd4c6] text-[#565651] hover:bg-[#f5f3ef] hover:border-[#141414] hover:text-[#141414]"
-                    data-testid="button-section-search"
-                    title="Jump to section (⌘K)"
-                  >
-                    <Search className="w-4 h-4" />
-                    <span className="hidden sm:inline">Find Section</span>
-                  </Button>
-                </div>
-              </div>
-            </motion.div>
-
-            <div
-              className={cn(
-                "transition-all duration-300 ease-in-out md:!max-h-none md:!opacity-100 md:!overflow-visible md:!mt-4",
-                mobileFactsCollapsed ? "max-h-0 opacity-0 overflow-hidden -mt-4" : "max-h-96 opacity-100 overflow-hidden"
-              )}
-            >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.1 }}
-              className="flex flex-wrap"
-              style={{border:'1px solid var(--sb-line)', borderRadius:'10px', overflow:'hidden'}}
-            >
-              <div style={{padding:'9px 16px', borderRight:'1px solid var(--sb-line)', flexGrow:1, minWidth:'120px'}}>
-                <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                  <MapPin className="w-3 h-3" />Neighborhood
-                </div>
-                {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}} title={facts?.neighborhood && facts.neighborhood.toLowerCase() !== facts?.communityArea?.toLowerCase() ? `${facts.communityArea} - ${facts.neighborhood}` : facts?.communityArea || 'N/A'}>
-                    {facts?.neighborhood && facts.neighborhood.toLowerCase() !== facts?.communityArea?.toLowerCase()
-                      ? `${facts.communityArea} - ${facts.neighborhood}`
-                      : facts?.communityArea || "N/A"}
-                  </div>
-                )}
-              </div>
-              <div style={{padding:'9px 16px', borderRight:'1px solid var(--sb-line)', flexGrow:1, minWidth:'100px'}}>
-                <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                  <MapIcon className="w-3 h-3" />Tract
-                </div>
-                {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}}>{facts?.tractGeoid || "N/A"}</div>
-                )}
-              </div>
-              <div style={{padding:'9px 16px', borderRight:'1px solid var(--sb-line)', flexGrow:1, minWidth:'100px'}}>
-                <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                  <Layers className="w-3 h-3" />TIF
-                </div>
-                {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}}>{facts?.tifName || "None"}</div>
-                )}
-              </div>
-              <div style={{padding:'9px 16px', borderRight:'1px solid var(--sb-line)', flexGrow:1, minWidth:'100px'}}>
-                <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                  <Ruler className="w-3 h-3" />Zoning
-                </div>
-                {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}} title={selectedProjectType ? `${facts?.zoning}: ${selectedProjectType}` : facts?.zoning || "N/A"}>
-                    {facts?.zoning || "N/A"}{selectedProjectType ? `: ${selectedProjectType}` : ''}
-                  </div>
-                )}
-              </div>
-              <div style={{padding:'9px 16px', borderRight:'1px solid var(--sb-line)', flexGrow:1, minWidth:'100px'}}>
-                <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                  <Building2 className="w-3 h-3" />Opp Zone
-                </div>
-                {isLoadingFacts ? <Skeleton className="h-5 w-3/4" /> : (
-                  <div className="font-jbmono font-bold text-sm truncate" style={{color:'var(--sb-ink)'}}>{facts?.opportunityZone == null ? "Couldn't check" : facts.opportunityZone ? "Yes" : "No"}</div>
-                )}
-              </div>
-              <button
-                onClick={() => run && toggleFavorite.mutate(run.id)}
-                className="transition-colors flex flex-col items-center justify-center"
-                style={{
-                  padding:'9px 16px', borderRight:'1px solid var(--sb-line)', minWidth:'68px',
-                  background: run?.isFavorite ? 'rgba(43,58,158,.06)' : 'transparent'
-                }}
-                title={run?.isFavorite ? "Remove from favorites" : "Add to favorites"}
-                data-testid="button-header-favorite"
-              >
-                <Star className={cn(
-                  "w-5 h-5 transition-colors",
-                  run?.isFavorite
-                    ? "fill-[#2b3a9e] text-[#2b3a9e]"
-                    : ""
-                )} style={run?.isFavorite ? {} : {color:'var(--sb-muted)'}} />
-                <span className="text-xs font-jbmono font-bold mt-0.5" style={{color: run?.isFavorite ? '#2b3a9e' : 'var(--sb-muted)'}}>
-                  {run?.isFavorite ? "Saved" : "Save"}
-                </span>
-              </button>
-              {run?.sourceListingUrl && (
-                <a
-                  href={run.sourceListingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="transition-colors hover:bg-[#f5f3ef]"
-                  style={{padding:'9px 16px', minWidth:'100px', display:'block'}}
-                  data-testid="link-header-source-listing"
-                >
-                  <div className="font-jbmono text-[9px] font-bold uppercase tracking-wider mb-1" style={{color:'var(--sb-muted)', display:'flex', alignItems:'center', gap:'4px'}}>
-                    <Globe className="w-3 h-3" />Source
-                  </div>
-                  <div className="font-jbmono font-bold text-sm truncate flex items-center gap-1" style={{color:'var(--sb-ink)'}}>
-                    {(() => {
-                      try {
-                        const url = new URL(run.sourceListingUrl);
-                        return url.hostname.replace('www.', '');
-                      } catch {
-                        return 'View Listing';
-                      }
-                    })()}
-                    <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                  </div>
-                </a>
-              )}
-            </motion.div>
-            </div>
-
+          <div className={cn("max-w-7xl mx-auto px-3.5 md:px-6", headerFolded ? "py-2.5" : "py-3.5 md:py-5")}>
+            <ReportHeader {...headerActions} address={formatAddress(run.address)} facts={headerFacts} folded={headerFolded} />
           </div>
         </div>
 
@@ -5061,7 +4728,7 @@ export default function RunDetail() {
 
           <div className="kyp-instr" data-testid="acc-instr">
             <span>☰</span>
-            <span>{!isStandaloneReport && <><b>Drag ⠿</b> to reorder sections, or click the <b>✕</b> to remove one from your report. </>}<b>Color = verdict.</b> Sections start collapsed — open only what you need, or use Expand All.</span>
+            <span>{!isStandaloneReport && <><b>Drag ⠿</b> to reorder sections, or click the <b>✕</b> to remove one from your report. </>}<b>Color = verdict.</b> Sections start collapsed — open only what you need.</span>
           </div>
           <div className="kyp-rbtop">
             <div className="kyp-legend">
@@ -5069,7 +4736,33 @@ export default function RunDetail() {
               <span className="lg"><span className="d o" /> Needs a look</span>
               <span className="lg"><span className="d c" /> Context / neutral</span>
             </div>
-            <button type="button" className="kyp-reset" onClick={accReset} data-testid="acc-reset">↺ Reset order</button>
+            <span className="kyp-listtools no-print">
+              {isStandaloneReport ? (run as any).label && <span className="tag" data-testid="tag-run-label">{(run as any).label}</span>
+                : isEditingLabel ? <input
+                  autoFocus
+                  value={labelDraft}
+                  maxLength={60}
+                  aria-label="Label for this report"
+                  placeholder="e.g. Event Space scenario"
+                  className="text-sm border rounded-md px-2 py-1 w-52"
+                  style={{borderColor:'var(--sb-line)'}}
+                  onChange={(e) => setLabelDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') setIsEditingLabel(false);
+                  }}
+                  onBlur={() => {
+                    updateRunLabel.mutate({ id: run.id, label: labelDraft.trim() || null });
+                    setIsEditingLabel(false);
+                  }}
+                  data-testid="input-run-label"
+                />
+                : <button type="button" className={(run as any).label ? "tag" : undefined} title="Name this report, so you can tell two runs of one address apart"
+                  onClick={() => { setLabelDraft((run as any).label || ''); setIsEditingLabel(true); }}
+                  data-testid={(run as any).label ? "tag-run-label" : "button-add-run-label"}>{(run as any).label || 'Add a Label'}</button>}
+              <button type="button" onClick={toggleAllSections} aria-expanded={allSectionsExpanded} data-testid="button-toggle-all">{allSectionsExpanded ? 'Close All Sections' : 'Open All Sections'}</button>
+              <button type="button" onClick={accReset} data-testid="acc-reset">Reset Order</button>
+            </span>
           </div>
           {isStandaloneReport && <RemovedSections sections={removedRows.map((row) => ({ id: row, title: sectionTitle(row) }))} />}
           <div className="kyp-acc" data-testid="acc-list">
@@ -6592,7 +6285,7 @@ export default function RunDetail() {
                     )}
                     {incMeta.counts.na > 0 && (
                       <button type="button" className={`kyp-group off${naIncOpen ? ' openg' : ''}`} style={{ order: 2999 }}
-                        onClick={() => setNaIncOpen(o => !o)} aria-expanded={naIncOpen} data-testid="button-toggle-na-incentives">
+                        onClick={() => setNaIncOpen(o => !o)} aria-expanded={naIncOpen} data-reveals="" data-testid="button-toggle-na-incentives">
                         {<>
                           <span className="kyp-gcount">{incMeta.counts.na}</span>
                           <span className="kyp-glabel">Not applicable</span>

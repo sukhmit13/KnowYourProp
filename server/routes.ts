@@ -16,6 +16,7 @@ import { api, errorSchemas } from "@shared/routes";
 import { z } from "zod";
 import { initGIS, lookupLocation, getAldermanForWard, getAldermanStatsForWard, lookupAduZoneByCoordinates } from "./gis";
 import { getHistoricStatus, historicRecord } from "./historicStatus";
+import { rearBuilding } from "./rearBuilding";
 import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type HistoricStatus } from "../shared/historicStatus";
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
@@ -4899,6 +4900,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         learnMoreUrl: 'https://www.chicago.gov/city/en/depts/doh/provdrs/lenders/svcs/micro-market-recovery-program.html'
       });
     }
+  });
+
+  /** City building map only: is there a building marked REAR at this address? null when the City did not answer. */
+  app.get('/api/rear-building', async (req, res) => {
+    const address = typeof req.query.address === 'string' ? req.query.address.slice(0, 200) : '';
+    if (!address) return res.status(400).json({ message: 'address is required' });
+    res.json(await rearBuilding(address).catch(() => ({ rear: null })));
   });
 
   // === LANDMARK STATUS ===
