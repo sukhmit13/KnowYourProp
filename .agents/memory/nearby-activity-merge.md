@@ -63,3 +63,15 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - Medicare's other hospital list refuses automated requests from the server and still shows closed hospitals as open. Do not use it.
 - `fetchSurroundings` in `server/pinResolver.ts`: the Assessor's yearly record. Only items with no better source are read from it, each shown with its own year. Its parks, hospitals and universities are from 2021 and are not used.
 - `server/vacantBuildings.ts`: 311 vacant building reports, inspectors' notices, and lender fines. The old lookup read only the lender fines. A 311 report is a complaint, never a confirmed vacancy.
+
+## In the News: what publishers allow (checked December 26, 2026; nothing built yet)
+- **User:** "for every report, maybe that's the one place where we do an actual summary of all articles." The takeaway says what the coverage means for this location and for the chosen use, such as news of a cafe opening near a planned cafe. It must be cost-effective, and sections must load in parallel.
+- Planned: read each article once and share the summary; one short takeaway per report. Check only the few stories that matter to the use against City licenses.
+- **Google News feed:** its own notice allows only "personal, non-commercial use" and prohibits any other use. The whole property search, and the Crain's, Tribune, Sun-Times and most neighborhood headlines, come through it.
+- **Block Club:** terms bar any "robot, spider, scraper, or other automated" access. robots.txt blocks ClaudeBot, Claude-User and Claude-SearchBot.
+- **What Now:** terms bar automated collection, including to "ground" AI. Sharing links and brief quotes with credit is allowed.
+- **Chicago YIMBY:** terms bar "data mining, robots or similar data gathering".
+- **Urbanize:** commercial use needs written permission (info@urbanize.city).
+- **Eater Chicago:** robots.txt blocks Claude's crawlers. **The Real Deal:** refuses the server (403).
+- So no publisher feed checked may be read by AI without permission, even where the feed carries the full article. Do not send article text from these feeds to a model.
+- Waiting on the owner: use the AI provider's own web search with citations, shared per neighborhood, in place of Google News; and ask publishers for permission.
