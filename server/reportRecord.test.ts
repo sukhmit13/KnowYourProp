@@ -50,3 +50,8 @@ test("Google content is never written to a report or shared", () => {
 test("nothing tied to a user is shared", () => {
   for (const path of Array.from(SHARED_PATHS)) assert.doesNotMatch(path, /run|user|auth|scenario|compare|chat|lien|admin/);
 });
+
+test("hand-typed voting, language and vehicle figures in older reports are looked up again", async () => {
+  for (const old of [{ avg_dem_margin: 72.7 }, { linguisticDiversity: "high" }, { autoDependencyLevel: "low" }]) assert.equal(isFinished(old), false);
+  assert.equal(isFinished({ presidential: [], questions: [] }), true);
+});

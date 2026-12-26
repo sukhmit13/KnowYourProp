@@ -1,3 +1,4 @@
+import { communityProfiles } from "./communityProfile";
 import { DEFAULT_DAYS, recent, remember } from './sharedCache';
 import fs from 'fs';
 import path from 'path';
@@ -580,25 +581,9 @@ export const VIOLENT_TYPES = new Set([
   'ASSAULT', 'BATTERY', 'KIDNAPPING', 'HUMAN TRAFFICKING', 'SEX OFFENSE',
 ]);
 
-// Community-area population (2023 ACS, checked-in cache) keyed by CPD area number
-let _caPopulations: Record<string, number> | null = null;
-function getCaPopulations(): Record<string, number> {
-  if (_caPopulations) return _caPopulations;
-  const map: Record<string, number> = {};
-  try {
-    const raw = fs.readFileSync(path.join(import.meta.dirname, 'data/demographics/acs_community_area.json'), 'utf-8');
-    const rows = JSON.parse(raw) as { community_area: string; total_population: string }[];
-    for (const r of rows) {
-      const num = COMMUNITY_AREA_NUMBERS[r.community_area.toLowerCase().trim()];
-      const pop = parseFloat(r.total_population);
-      if (num && Number.isFinite(pop) && pop > 0) map[num] = pop;
-    }
-  } catch (err) {
-    console.error('Crime ranking: failed to load community-area populations:', err);
-  }
-  _caPopulations = map;
-  return map;
-}
+// Community-area population (newest Census five-year figures) keyed by area number
+const getCaPopulations = (): Record<string, number> =>
+  Object.fromEntries((communityProfiles()?.areas ?? []).map((a) => [a.communityNumber, a.population]));
 
 function crimeTier(saferThanPercent: number): string {
   if (saferThanPercent >= 75) return 'Low crime';

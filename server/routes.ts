@@ -67,11 +67,15 @@ import { marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { savedUse } from "@shared/projectUses";
 import { isEntityType } from "@shared/incentiveRules";
-import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
+import { getSeniorsData } from "./localDemographics";
 import { tractJobs } from "./lodes";
 import { industryRows } from "@shared/tractJobs";
 import { areaIndex } from "./areaIndex";
 import { getHmdaRankings } from "./hmdaRankings";
+import { marginLabel } from "@shared/elections";
+import { areaElections, electionsReady } from "./elections";
+import { communityProfile, communityProfiles } from "./communityProfile";
+import { zipLanguages, zipLanguagesReady } from "./zipLanguages";
 import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
 import { resolveUserFromToken } from "./auth";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
@@ -1048,12 +1052,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     extraLines.push('\nCOMMERCIAL LEASE MARKET (LoopNet): [EXTRACTION FAILED — no ZIP resolved for this address. Do not state or imply anything about commercial lease rates or availability.]');
   }
 
-  // Vehicle ownership (community-area level, local ACS-derived dataset)
-  const vo = getVehicleOwnership(geo?.communityArea);
+  // Vehicles available to households (community area, Census figures added up by CMAP)
+  const profile = communityProfile(geo?.communityArea), vo = profile?.vehicles;
   if (vo) {
-    extraLines.push(`\nVEHICLE OWNERSHIP (${vo.communityArea} community area):`);
-    extraLines.push(`  Households with a Vehicle: ${vo.pctWithVehicle}% (no vehicle: ${vo.pctNoVehicle}%)`);
-    extraLines.push(`  Avg Vehicles per Household: ${vo.avgVehiclesPerHousehold} — ${vo.autoDependencyLevel} auto dependency (${vo.comparedToCityAvg})`);
+    extraLines.push(`\nVEHICLE OWNERSHIP (${profile!.communityArea} community area, ACS ${vo.dataYear - 4}–${vo.dataYear}):`);
+    extraLines.push(`  Households with no vehicle: ${vo.pctNoVehicle}% (citywide ${vo.cityPctNoVehicle}%); one: ${vo.pctOneVehicle}%; two or more: ${vo.pctTwoPlus}%`);
   } else {
     extraLines.push('\nVEHICLE OWNERSHIP: [EXTRACTION FAILED — no community area resolved for this address, so vehicle ownership data could not be read. Do not state or imply anything about car ownership rates.]');
   }
@@ -2666,13 +2669,14 @@ export async function registerRoutes(
     // --- Language mix (Tier B — business-operations framing only) ---
     let language: any = null;
     if (communityArea) {
-      const l = (loadLanguageData() || []).find((x: any) => String(x.communityArea || '').toUpperCase() === communityArea.toUpperCase());
+      const l = communityProfile(communityArea)?.languages;
       if (l) {
         language = {
-          source: 'ACS 5-yr (community area)',
+          source: `ACS ${l.dataYear - 4}–${l.dataYear} (community area)`,
           non_english_pct: l.nonEnglishPct,
-          top_non_english: (l.topLanguages || []).filter((t: any) => t.language !== 'English only').slice(0, 3).map((t: any) => ({ language: t.language, pct: t.pct })),
-          limited_english_proficiency_pct: l.limitedEnglishProficiency?.pct ?? null,
+          city_non_english_pct: l.cityNonEnglishPct,
+          top_non_english: l.topLanguages.filter((t) => t.language !== 'English only').slice(0, 3).map((t) => ({ language: t.language, pct: t.pct })),
+          limited_english_proficiency_pct: l.limitedEnglish.pct,
         };
       }
     }
@@ -2681,17 +2685,14 @@ export async function registerRoutes(
     let ballot_measures: any[] = [];
     let context_only: any = {};
     if (communityArea) {
-      const e = loadElectionData()?.community_areas?.[communityArea.toUpperCase()];
+      const e = areaElections(communityArea);
       if (e) {
-        ballot_measures = (e.referendums || [])
-          .filter((q: any) => /home|tax|wage|property|rent|zoning/i.test(String(q.question)))
+        ballot_measures = e.questions
+          .filter((q) => /home|tax|wage|property|rent|zoning/i.test(q.title))
           .slice(0, 3)
-          .map((q: any) => ({ question: q.question, year: q.year, local_yes_pct: q.yes_pct, local_no_pct: q.no_pct, passed_citywide: q.passed }));
-        const years = Object.keys(e.presidential || {}).sort();
-        const latest = years.length ? e.presidential[years[years.length - 1]] : null;
-        if (latest) {
-          context_only.partisan_lean = { election_year: Number(years[years.length - 1]), margin: latest.margin, democratic_pct: latest.democratic_pct, republican_pct: latest.republican_pct };
-        }
+          .map((q) => ({ question: q.title, year: q.year, local_yes_pct: q.yesPct, citywide_yes_pct: q.cityYesPct }));
+        const latest = e.presidential[0];
+        if (latest) context_only.partisan_lean = { election_year: latest.year, margin: marginLabel(latest.margin), democratic_pct: latest.democraticPct, republican_pct: latest.republicanPct };
       }
     }
     const bipocPair = pair('% BIPOC', true);
@@ -3847,39 +3848,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === VEHICLE OWNERSHIP ===
   
-  let vehicleOwnershipData: any[] | null = null;
-  
-  function loadVehicleOwnershipData(): any[] {
-    if (vehicleOwnershipData) return vehicleOwnershipData;
-    try {
-      const vehiclePath = path.join(__dirname, 'data', 'demographics', 'vehicle_ownership.json');
-      if (fs.existsSync(vehiclePath)) {
-        vehicleOwnershipData = JSON.parse(fs.readFileSync(vehiclePath, 'utf-8'));
-        console.log(`Loaded vehicle ownership data for ${vehicleOwnershipData?.length || 0} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading vehicle ownership data:', err);
-    }
-    return vehicleOwnershipData || [];
-  }
-  
-  app.get('/api/vehicle-ownership/:communityArea', async (req, res) => {
-    const communityArea = decodeURIComponent(req.params.communityArea);
-    if (!communityArea) {
-      return res.status(400).json({ message: "Community area name required" });
-    }
-    
-    const data = loadVehicleOwnershipData();
-    const areaData = data.find((d: any) => 
-      d.communityArea.toLowerCase() === communityArea.toLowerCase() ||
-      d.communityArea.toUpperCase() === communityArea.toUpperCase()
-    );
-    
-    if (!areaData) {
-      return res.status(404).json({ message: "No vehicle ownership data available for this community area" });
-    }
-    
-    res.json(areaData);
+  // A missing list is a failed check (503), not an area without data (404).
+  app.get('/api/vehicle-ownership/:communityArea', (req, res) => {
+    const area = communityProfile(req.params.communityArea);
+    if (!area) return res.status(communityProfiles() ? 404 : 503).json({ message: "No vehicle ownership data available for this community area" });
+    res.json({ communityArea: area.communityArea, communityNumber: area.communityNumber, ...area.vehicles });
   });
 
   // === SENIORS LIVING ALONE DATA ===
@@ -4011,73 +3984,20 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === LANGUAGE DATA ===
   
-  let languageData: any[] | null = null;
-  
-  function loadLanguageData(): any[] {
-    if (languageData) return languageData;
-    try {
-      const languagePath = path.join(__dirname, 'data', 'demographics', 'languages.json');
-      if (fs.existsSync(languagePath)) {
-        languageData = JSON.parse(fs.readFileSync(languagePath, 'utf-8'));
-        console.log(`Loaded language data for ${languageData?.length || 0} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading language data:', err);
-    }
-    return languageData || [];
-  }
-  
-  app.get('/api/languages/:communityArea', async (req, res) => {
-    const communityArea = decodeURIComponent(req.params.communityArea);
-    if (!communityArea) {
-      return res.status(400).json({ message: "Community area name required" });
-    }
-    
-    const data = loadLanguageData();
-    const areaData = data.find((d: any) => 
-      d.communityArea.toLowerCase() === communityArea.toLowerCase() ||
-      d.communityArea.toUpperCase() === communityArea.toUpperCase()
-    );
-    
-    if (!areaData) {
-      return res.status(404).json({ message: "No language data available for this community area" });
-    }
-    
-    res.json(areaData);
+  app.get('/api/languages/:communityArea', (req, res) => {
+    const area = communityProfile(req.params.communityArea);
+    if (!area) return res.status(communityProfiles() ? 404 : 503).json({ message: "No language data available for this community area" });
+    res.json({ communityArea: area.communityArea, communityNumber: area.communityNumber, ...area.languages });
   });
 
-  // === LANGUAGE DATA BY ZIP CODE ===
-  
-  let languageZipData: any[] | null = null;
-  
-  function loadLanguageZipData(): any[] {
-    if (languageZipData) return languageZipData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'demographics', 'languages_zip.json');
-      if (fs.existsSync(dataPath)) {
-        languageZipData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded language ZIP data for ${languageZipData!.length} ZIP codes`);
-      }
-    } catch (err) {
-      console.error('Error loading language ZIP data:', err);
-    }
-    return languageZipData || [];
-  }
-  
-  app.get('/api/languages-zip/:zipCode', async (req, res) => {
+  app.get('/api/languages-zip/:zipCode', (req, res) => {
     const zipCode = req.params.zipCode;
-    if (!zipCode || !/^\d{5}$/.test(zipCode)) {
+    if (!/^\d{5}$/.test(zipCode)) {
       return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
     }
-    
-    const data = loadLanguageZipData();
-    const zipData = data.find((d: any) => d.zipCode === zipCode);
-    
-    if (!zipData) {
-      return res.status(404).json({ message: "No language data available for this ZIP code" });
-    }
-    
-    res.json(zipData);
+    const zip = zipLanguages(zipCode);
+    if (!zip) return res.status(zipLanguagesReady() ? 404 : 503).json({ message: "No language data available for this ZIP code" });
+    res.json({ zipCode, ...zip });
   });
 
   // === ENHANCED CHILDCARE DATA ===
@@ -4122,44 +4042,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === ELECTION DATA ===
   
-  let electionData: any = null;
-  
-  function loadElectionData() {
-    if (electionData) return electionData;
-    try {
-      const electionPath = path.join(__dirname, 'data', 'elections', 'community_area_elections.json');
-      if (fs.existsSync(electionPath)) {
-        electionData = JSON.parse(fs.readFileSync(electionPath, 'utf-8'));
-        console.log(`Loaded election data for ${Object.keys(electionData.community_areas || {}).length} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading election data:', err);
-    }
-    return electionData;
-  }
-  
-  app.get('/api/elections/:communityArea', async (req, res) => {
-    const communityArea = decodeURIComponent(req.params.communityArea).toUpperCase();
-    if (!communityArea) {
-      return res.status(400).json({ message: "Community area name required" });
-    }
-    
-    const data = loadElectionData();
-    if (!data || !data.community_areas) {
-      return res.status(500).json({ message: "Election data not available" });
-    }
-    
-    const areaData = data.community_areas[communityArea];
-    if (!areaData) {
-      return res.status(404).json({ message: "No election data available for this community area" });
-    }
-    
-    res.json({
-      ...areaData,
-      data_sources: data.data_sources,
-      notes: data.notes,
-      last_updated: data.last_updated
-    });
+  app.get('/api/elections/:communityArea', (req, res) => {
+    const area = areaElections(req.params.communityArea);
+    if (!area) return res.status(electionsReady() ? 404 : 503).json({ message: "No election data available for this community area" });
+    res.json(area);
   });
 
   // === HMDA MORTGAGE DATA ===

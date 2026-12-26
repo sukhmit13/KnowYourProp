@@ -1,3 +1,5 @@
+import type { AreaLanguages, CommunityLanguages, CommunityVehicles } from "@shared/communityProfile";
+import type { AreaElections } from "@shared/elections";
 import type { HmdaRates, HmdaYearRate } from "@shared/hmda";
 import type { CountyUnits } from "@shared/propertyUnits";
 import type { HistoricStatus } from "@shared/historicStatus";
@@ -2271,20 +2273,7 @@ export function useCensusACS(tractGeoid: string | null | undefined, zipCode: str
   });
 }
 
-export interface VehicleOwnershipData {
-  communityArea: string;
-  communityNumber: number;
-  totalHouseholds: number;
-  noVehicle: number;
-  oneVehicle: number;
-  twoVehicles: number;
-  threePlusVehicles: number;
-  avgVehiclesPerHousehold: number;
-  pctNoVehicle: number;
-  pctWithVehicle: number;
-  autoDependencyLevel: 'high' | 'moderate' | 'low';
-  comparedToCityAvg: string;
-}
+export type VehicleOwnershipData = { communityArea: string; communityNumber: number } & CommunityVehicles;
 
 export function useVehicleOwnership(communityArea: string | null | undefined) {
   return useQuery<VehicleOwnershipData | null>({
@@ -2338,26 +2327,7 @@ export function useSeniorsZipData(zipCode: string | null | undefined) {
   });
 }
 
-export interface LanguageData {
-  communityArea: string;
-  communityNumber: number;
-  population5Plus: number;
-  englishOnlyPct: number;
-  nonEnglishPct: number;
-  topLanguages: Array<{
-    language: string;
-    count: number;
-    pct: number;
-  }>;
-  limitedEnglishProficiency: {
-    count: number;
-    pct: number;
-  };
-  linguisticDiversity: 'high' | 'moderate' | 'low';
-  comparedToCityAvg: string;
-  citywideRank: number;
-  rankDescription: string;
-}
+export type LanguageData = { communityArea: string; communityNumber: number } & CommunityLanguages;
 
 export function useLanguageData(communityArea: string | null | undefined) {
   return useQuery<LanguageData | null>({
@@ -2375,25 +2345,7 @@ export function useLanguageData(communityArea: string | null | undefined) {
   });
 }
 
-export interface LanguageZipData {
-  zipCode: string;
-  population5Plus: number;
-  englishOnlyPct: number;
-  nonEnglishPct: number;
-  topLanguages: Array<{
-    language: string;
-    count: number;
-    pct: number;
-  }>;
-  limitedEnglishProficiency: {
-    count: number;
-    pct: number;
-  };
-  linguisticDiversity: 'high' | 'moderate' | 'low';
-  comparedToCityAvg: string;
-  citywideRank: number;
-  rankDescription: string;
-}
+export type LanguageZipData = { zipCode: string } & AreaLanguages;
 
 export function useLanguageZipData(zipCode: string | null | undefined) {
   return useQuery<LanguageZipData | null>({
@@ -2665,54 +2617,8 @@ export function useCrimeTractRanking(communityArea: string | null | undefined) {
   });
 }
 
-export interface ElectionResult {
-  democratic_pct: number;
-  republican_pct: number;
-  other_pct: number;
-  margin: string;
-  total_votes: number;
-}
-
-export interface MayoralResult {
-  winner: string;
-  winner_label: string;
-  winner_pct: number;
-  opponent: string;
-  opponent_label: string;
-  opponent_pct: number;
-}
-
-export interface Referendum {
-  question: string;
-  year: number;
-  yes_pct: number;
-  no_pct: number;
-  passed: boolean;
-}
-
-export interface ElectionData {
-  name: string;
-  number: number;
-  presidential: {
-    '2024': ElectionResult;
-    '2020': ElectionResult;
-    '2016': ElectionResult;
-  };
-  mayoral: {
-    '2023': MayoralResult;
-    '2019': MayoralResult;
-  };
-  referendums: Referendum[];
-  classification: string;
-  avg_dem_margin: number;
-  trend: string;
-  data_sources: string[];
-  notes: string;
-  last_updated: string;
-}
-
 export function useElectionData(communityArea: string | null | undefined) {
-  return useQuery<ElectionData | null>({
+  return useQuery<AreaElections | null>({
     queryKey: ['/api/elections', communityArea],
     enabled: !!communityArea,
     queryFn: async () => {

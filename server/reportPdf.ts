@@ -40,7 +40,11 @@ import { checkTODStatus, type TODStatus } from './transit';
 import { checkNmtcEligibility } from './nmtc';
 import { getUpcomingDevelopments, type UpcomingDevelopment } from './upcomingDevelopments';
 import { getNearbyNewConstruction } from './newConstruction';
-import { getVehicleOwnership, getSeniorsData, type VehicleOwnershipEntry, type SeniorsEntry } from './localDemographics';
+import { areaLean, marginLabel } from '../shared/elections';
+import type { AreaElections } from '../shared/elections';
+import type { CommunityLanguages, CommunityVehicles } from '../shared/communityProfile';
+import { communityProfile } from './communityProfile';
+import { getSeniorsData, type SeniorsEntry } from './localDemographics';
 import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyHotels, findNearbyGasStations, findNearbyEvStations } from './ev-stations';
 import { getNearbyBusinessLicenses } from './businessLicenses';
 import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfterFinding } from './listingChecks';
@@ -83,7 +87,7 @@ interface GatheredData {
   contractors: GeneralContractorEntry[] | null;
   architects: ArchitectEntry[] | null;
   demographics: DemographicTrends | null;
-  languages: { topLanguages: Array<{ language: string; pct: number }>; nonEnglishPct: number } | null;
+  languages: CommunityLanguages | null;
   pinDetail: any | null;           // saleHistory / assessedValues / appealHistory / exemptionHistory
   permits: any | null;
   violations: any | null;
@@ -100,7 +104,7 @@ interface GatheredData {
   mmrp: any | null;
   lodes: any | null;
   elections: any | null;
-  vehicle: VehicleOwnershipEntry | null;
+  vehicle: CommunityVehicles | null;
   seniors: SeniorsEntry | null;
   amenities: Record<string, { total: number; within1: number; names: string[] }> | null;
   licenses: any | null;
@@ -316,7 +320,9 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // Local-data reads
   try { if (d.communityArea && hasGeo) d.grocery = getGroceryAccessByCommunityArea(d.communityArea, d.lat!, d.lon!); } catch (e) { console.error('[REPORT PDF] grocery failed:', (e as Error).message); }
   try { if (d.transit) d.tod = await checkTODStatus(d.lat!, d.lon!, d.transit as any); } catch (e) { console.error('[REPORT PDF] tod failed:', (e as Error).message); }
-  try { d.vehicle = getVehicleOwnership(d.communityArea); } catch (e) { console.error('[REPORT PDF] vehicle failed:', (e as Error).message); }
+  const profile = communityProfile(d.communityArea);
+  d.vehicle = profile?.vehicles ?? null;
+  d.languages = profile?.languages ?? null;
   try { d.seniors = getSeniorsData(d.communityArea); } catch (e) { console.error('[REPORT PDF] seniors failed:', (e as Error).message); }
   if (hasGeo) {
     const amen: NonNullable<GatheredData['amenities']> = {};
@@ -335,18 +341,6 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     grab('Gas stations', () => findNearbyGasStations(d.lat!, d.lon!, 3), 'stations');
     grab('EV charging', () => findNearbyEvStations(d.lat!, d.lon!, 3), 'stations');
     d.amenities = Object.keys(amen).length ? amen : null;
-  }
-
-  if (d.communityArea) {
-    try {
-      const langs = JSON.parse(fs.readFileSync(path.join(__pdfDirname, 'data/demographics/languages.json'), 'utf-8'));
-      const row = Object.values(langs as Record<string, any>).find(
-        (r: any) => r.communityArea?.toUpperCase() === d.communityArea!.toUpperCase(),
-      );
-      if (row) d.languages = { topLanguages: row.topLanguages ?? [], nonEnglishPct: row.nonEnglishPct };
-    } catch (err) {
-      console.error('[REPORT PDF] languages load failed:', (err as Error).message);
-    }
   }
 
   d.collected = record.collected();
@@ -727,8 +721,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${transitTable(tr.ctaRail, 'CTA Rail')}
     ${transitTable(tr.metra, 'Metra')}
     ${transitTable(tr.ctaBus, 'CTA Bus')}` : '<p class="unavail">Transit data unavailable for this location.</p>'}
-    <h3 class="sub-h">Auto Dependency${d.communityArea ? ` — ${esc(d.communityArea)}` : ''}</h3>
-    ${d.vehicle ? `<p class="body-p">${esc(String(d.vehicle.pctNoVehicle))}% of households have no vehicle (${fmtNum(d.vehicle.totalHouseholds)} households, avg ${esc(String(d.vehicle.avgVehiclesPerHousehold))} vehicles each) — ${esc(String(d.vehicle.autoDependencyLevel ?? '')).toLowerCase()} auto dependency.</p>` : '<p class="unavail">Vehicle ownership data unavailable.</p>'}
+    <h3 class="sub-h">Vehicles at Home${d.communityArea ? ` — ${esc(d.communityArea)}` : ''}</h3>
+    ${d.vehicle ? `<p class="body-p">${d.vehicle.pctNoVehicle}% of ${fmtNum(d.vehicle.totalHouseholds)} households have no vehicle (citywide ${d.vehicle.cityPctNoVehicle}%), ${d.vehicle.pctOneVehicle}% have one and ${d.vehicle.pctTwoPlus}% have two or more. ACS ${d.vehicle.dataYear - 4}–${d.vehicle.dataYear}.</p>` : '<p class="unavail">Vehicle ownership data unavailable.</p>'}
     ${d.demographics ? `
     <h3 class="sub-h">Neighborhood Trends — ${esc(d.demographics.communityArea)} (2010 → 2023)</h3>
     <table class="dt">
@@ -745,21 +739,11 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h3 class="sub-h">Local Employment (Census LODES)</h3>
     ${d.lodes ? `<p class="body-p">${fmtNum(d.lodes.workersInTract)} people work in this census tract. Jobs by industry: ${d.lodes.years?.length ? industryRows(d.lodes.years).filter((r) => r.counts[r.counts.length - 1] > 0).map((r) => `${esc(r.label)} ${fmtNum(r.counts[r.counts.length - 1])}`).join(' • ') : `healthcare ${fmtNum(d.lodes.healthcareJobs)} • food service ${fmtNum(d.lodes.foodServiceJobs)} • retail ${fmtNum(d.lodes.retailJobs)} • arts &amp; entertainment ${fmtNum(d.lodes.artsEntertainmentJobs)}`}. ${fmtNum(d.lodes.highEarners)} of those jobs pay more than $3,333 a month. Data year ${esc(String(d.lodes.dataYear ?? 2021))}.</p>${d.lodes.years?.length ? `<p class="body-p">Jobs here by year: ${d.lodes.years.map((y: any) => `${y.year} ${fmtNum(y.workersInTract)}`).join(' • ')}. Residents working: ${d.lodes.years.map((y: any) => `${y.year} ${fmtNum(y.residentsWhoWork)}`).join(' • ')}. Counted at the start of April each year.</p>` : ''}` : '<p class="unavail">Employment data unavailable for this tract.</p>'}
     <h3 class="sub-h">Political Profile</h3>
-    ${d.elections ? (() => {
-      const races: string[] = [];
-      const e = d.elections;
-      const pres = e.presidential ?? e.president ?? null;
-      const mayor = e.mayoral ?? e.mayor ?? null;
-      for (const [label, r] of [['Presidential', pres], ['Mayoral', mayor]] as const) {
-        if (r && typeof r === 'object') {
-          const yr = r.year ? ` ${r.year}` : '';
-          const winner = r.winner ?? r.topCandidate ?? null;
-          const pct = r.winnerPct ?? r.topPct ?? null;
-          const turnout = r.turnout ?? r.turnoutPct ?? null;
-          if (winner) races.push(`${label}${yr}: ${winner}${pct ? ` ${pct}%` : ''}${turnout ? ` (turnout ${turnout}%)` : ''}`);
-        }
-      }
-      return races.length ? `<p class="body-p">${esc(races.join(' • '))}</p>` : '<p class="body-p">Election results for this community area are available on the web report.</p>';
+    ${d.elections?.presidential?.length ? (() => {
+      const { presidential, questions } = d.elections as AreaElections;
+      const lean = areaLean(presidential)!;
+      return `<p class="body-p">${lean.label}: average margin ${marginLabel(lean.average)} over ${presidential.length} presidential elections. ${presidential.map((p) => `${p.year}: ${marginLabel(p.margin)} (city ${marginLabel(p.cityMargin)}), turnout ${p.turnoutPct}%`).join(' • ')}.</p>
+      ${questions.length ? `<p class="body-p">Statewide ballot questions, yes votes here: ${questions.map((q) => `${esc(q.title)}, ${q.year}: ${q.yesPct}% (city ${q.cityYesPct}%)`).join(' • ')}.</p>` : ''}`;
     })() : '<p class="unavail">Election data unavailable.</p>'}
   </section>` });
 

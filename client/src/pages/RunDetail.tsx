@@ -54,6 +54,7 @@ import { FunnelModal, ENTITY_TYPES, ROLES, TRANSACTION_TYPES, REFERRAL_OPTIONS, 
 import { PrintSettingsDialog, type PrintSection } from "@/components/PrintSettingsDialog";
 import { ReportChat } from "@/components/ReportChat";
 import { PropertyMap } from "@/components/PropertyMap";
+import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears, HMDAFinancingStats, HMDABuyerProfile, HMDALenders, HMDAMarketMixPanel } from "@/components/HMDAStats";
 import { ComparableSalesView } from "@/components/ComparableSalesView";
 import { IncentiveCheckerCards, checkerAvail, checkerTypeGroup } from "@/components/IncentivesCheckerSection";
@@ -1107,7 +1108,7 @@ export default function RunDetail() {
   const [ecShowAll, setEcShowAll] = useState<Record<string, boolean>>({});
   const [newConstructionViewMode, setNewConstructionViewMode] = useState<'community' | 'zip' | 'nearby'>('community');
   const [nearbyPermitFilter, setNearbyPermitFilter] = useState<'singleFamily' | 'multifamily' | 'commercial' | null>(null);
-  const [languagesViewMode, setLanguagesViewMode] = useState<'zip' | 'community'>('zip');
+  const [languagesChosen, setLanguagesViewMode] = useState<'zip' | 'community' | null>(null);
   const [licenseFilter, setLicenseFilter] = useState<string | null>(null);
   const [showAllBiz, setShowAllBiz] = useState(false);
   const [listingHighlightsExpanded, setListingHighlightsExpanded] = useState(false);
@@ -2659,7 +2660,8 @@ export default function RunDetail() {
   );
 
   // Election data hook
-  const { data: electionData, isLoading: isLoadingElection } = useElectionData(facts?.communityArea);
+  const { data: electionData, isLoading: isLoadingElection, isError: isElectionError } = useElectionData(facts?.communityArea);
+  const lean = areaLean(electionData?.presidential ?? []);
 
   // Vehicle ownership hook - fetch when auto service project use is selected
   const { data: vehicleData, isLoading: isLoadingVehicle, isError: isVehicleError, refetch: refetchVehicle } = useVehicleOwnership(
@@ -2675,8 +2677,10 @@ export default function RunDetail() {
   );
 
   // Language data hooks - fetch for all properties
-  const { data: languageData, isLoading: isLoadingLanguage } = useLanguageData(facts?.communityArea);
-  const { data: languageZipData, isLoading: isLoadingLanguageZip } = useLanguageZipData(facts?.zipCode);
+  const { data: languageData, isLoading: isLoadingLanguage, isError: isLanguageError } = useLanguageData(facts?.communityArea);
+  const { data: languageZipData, isLoading: isLoadingLanguageZip, isError: isLanguageZipError } = useLanguageZipData(facts?.zipCode);
+  // ZIP first, unless the ZIP figures could not be loaded.
+  const languagesViewMode = languagesChosen ?? (isLanguageZipError ? 'community' : 'zip');
 
   // Airbnb stats hook
   const { data: airbnbData, isLoading: isLoadingAirbnb } = useAirbnbStats(facts?.communityArea);
@@ -10711,7 +10715,7 @@ export default function RunDetail() {
                     if (!currentLangData) {
                       return (
                         <p className="text-sm text-muted-foreground">
-                          Language data not available for this {languagesViewMode === 'zip' ? 'ZIP code' : 'area'}.
+                          {(languagesViewMode === 'zip' ? isLanguageZipError : isLanguageError) ? 'Language data could not be loaded.' : `Language data not available for this ${languagesViewMode === 'zip' ? 'ZIP code' : 'area'}.`}
                         </p>
                       );
                     }
@@ -10726,16 +10730,15 @@ export default function RunDetail() {
                           <div className="bl">Speak a language other than English at home</div>
                         </div>
                         <div className="kyp-block slate">
-                          <div className="bv txt">{currentLangData.linguisticDiversity === 'high' ? 'High' : currentLangData.linguisticDiversity === 'moderate' ? 'Moderate' : 'Low'}</div>
-                          <div className="bl">Linguistic diversity</div>
-                          <div className="bd">{currentLangData.comparedToCityAvg}</div>
-                          {currentLangData.rankDescription && <div className="bd" data-testid="text-language-rank">{currentLangData.rankDescription}</div>}
+                          <div className="bv" data-testid="text-language-rank">#{currentLangData.rank}</div>
+                          <div className="bl">Of {currentLangData.outOf} {languagesViewMode === 'zip' ? 'Chicago ZIP codes' : 'community areas'}</div>
+                          <div className="bd">1 is the highest share speaking another language{'cityNonEnglishPct' in currentLangData ? ` · citywide ${currentLangData.cityNonEnglishPct}%` : ''}</div>
                         </div>
                       </div>
 
                       <div className="space-y-2">
                         <div className="kyp-charttitle">Top Languages at Home</div>
-                        {currentLangData.topLanguages.map((lang) => {
+                        <Long items={currentLangData.topLanguages} noun="languages">{(lang) => {
                           const pct = Math.min(lang.pct, 100);
                           return (
                             <div key={lang.language} className="kyp-hbar" title={`${lang.language}: ${lang.pct}%`}>
@@ -10744,18 +10747,18 @@ export default function RunDetail() {
                                 <i className="ind" style={{ width: `${pct}%` }}>
                                   {pct >= 12 && <span className="hbar-count">{lang.pct}%</span>}
                                 </i>
-                                {pct < 12 && <b className="out" style={{ left: `${pct}%` }}>{lang.pct}%</b>}
+                                {pct < 12 && <b className="out" style={{ left: `max(${pct}%, 26px)` }}>{lang.pct}%</b>}
                               </div>
                             </div>
                           );
-                        })}
+                        }}</Long>
                       </div>
 
                       <div className="kyp-blocks two">
                         <div className="kyp-block slate" data-testid="text-lep-count">
-                          <div className="bv">{currentLangData.limitedEnglishProficiency.count.toLocaleString()}</div>
+                          <div className="bv">{currentLangData.limitedEnglish.count.toLocaleString()}</div>
                           <div className="bl">Limited English proficiency</div>
-                          <div className="bd">{currentLangData.limitedEnglishProficiency.pct}% of population 5+</div>
+                          <div className="bd">{currentLangData.limitedEnglish.pct}% of population 5+</div>
                         </div>
                         <div className="kyp-block slate" data-testid="text-population-5-plus">
                           <div className="bv">{currentLangData.population5Plus.toLocaleString()}</div>
@@ -10765,7 +10768,7 @@ export default function RunDetail() {
                       </div>
 
                       <div className="kyp-src">
-                        Describes {areaLabel}, not this address. Source: American Community Survey 5-Year Estimates {languagesViewMode === 'zip' ? 'by ZIP Code' : 'by Community Area'} (ACS 2019–2023).
+                        Describes {areaLabel}, not this address. Source: American Community Survey 5-year figures, {currentLangData.dataYear - 4}–{currentLangData.dataYear}{languagesViewMode === 'zip' ? ', by Census ZIP area' : ', added up for community areas by CMAP'}. Limited English means speaking English less than "very well". The Census groups some related languages together.
                       </div>
                     </div>
                     );
@@ -10937,18 +10940,16 @@ export default function RunDetail() {
                       <Skeleton className="h-4 w-full" />
                       <Skeleton className="h-4 w-3/4" />
                     </div>
-                  ) : electionData ? (
+                  ) : electionData && lean ? (
                     <div className="space-y-6">
                       <div className="kyp-blocks two">
                         <div className="kyp-block ind">
-                          <div className="bv txt" data-testid="badge-classification">{electionData.classification}</div>
-                          <div className="bl" data-testid="text-trend">{electionData.trend}</div>
+                          <div className="bv txt" data-testid="badge-classification">{lean.label}</div>
+                          {lean.change && <div className="bl" data-testid="text-trend">{lean.change}</div>}
                         </div>
                         <div className="kyp-block slate">
-                          <div className="bv" data-testid="text-dem-margin">
-                            {electionData.avg_dem_margin > 0 ? 'D+' : 'R+'}{Math.abs(electionData.avg_dem_margin).toFixed(1)}%
-                          </div>
-                          <div className="bl">Average Democratic Margin</div>
+                          <div className="bv" data-testid="text-dem-margin">{marginLabel(lean.average)}</div>
+                          <div className="bl">Average margin, {electionData.presidential.length} presidential elections</div>
                         </div>
                       </div>
 
@@ -10962,80 +10963,49 @@ export default function RunDetail() {
                                   <th className="wide">Year</th>
                                   <th>Vote</th>
                                   <th>Margin</th>
+                                  <th>Citywide</th>
                                   <th>Turnout</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {(['2024', '2020', '2016'] as const).map((year) => {
-                                  const result = electionData.presidential[year];
-                                  return (
-                                    <tr key={year} data-testid={`row-presidential-${year}`}>
-                                      <td>{year}</td>
-                                      <td>
-                                        <div className="kyp-votebar">
-                                          <i className="dem" style={{ width: `${result.democratic_pct}%` }} />
-                                          <i className="rep" style={{ width: `${result.republican_pct}%` }} />
-                                        </div>
-                                        <div className="kyp-votekey">
-                                          <span><b>D</b> {result.democratic_pct.toFixed(1)}%</span>
-                                          <span><b>R</b> {result.republican_pct.toFixed(1)}%</span>
-                                        </div>
-                                      </td>
-                                      <td>
-                                        <span className="kyp-votemargin" data-testid={`badge-margin-${year}`}>
-                                          {result.margin}
-                                        </span>
-                                      </td>
-                                      <td>
-                                        {result.total_votes.toLocaleString()}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
+                                {electionData.presidential.map((result) => (
+                                  <tr key={result.year} data-testid={`row-presidential-${result.year}`}>
+                                    <td>{result.year}</td>
+                                    <td>
+                                      <div className="kyp-votebar">
+                                        <i className="dem" style={{ width: `${result.democraticPct}%` }} />
+                                        <i className="rep" style={{ width: `${result.republicanPct}%` }} />
+                                      </div>
+                                      <div className="kyp-votekey">
+                                        <span><b>D</b> {result.democraticPct.toFixed(1)}%</span>
+                                        <span><b>R</b> {result.republicanPct.toFixed(1)}%</span>
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <span className="kyp-votemargin" data-testid={`badge-margin-${result.year}`}>{marginLabel(result.margin)}</span>
+                                    </td>
+                                    <td>{marginLabel(result.cityMargin)}</td>
+                                    <td title={`${result.votes.toLocaleString()} votes for president`}>{result.turnoutPct.toFixed(1)}%</td>
+                                  </tr>
+                                ))}
                               </tbody>
                             </table>
                           </div>
                         </div>
                       </div>
 
-                      <div>
-                        <p className="kyp-charttitle">Mayoral Elections</p>
-                        <div className="kyp-mix" data-testid="section-mayoral">
-                            {(['2023', '2019'] as const).map((year) => {
-                              const result = electionData.mayoral[year];
-                              return (
-                                <div key={year} className="kyp-mixcard" data-testid={`card-mayoral-${year}`}>
-                                  <div className="mh">{year} Runoff</div>
-                                  <div className="kyp-mixrow">
-                                    <span className="sw" style={{ background: "var(--kyp-indigoL)" }} />
-                                    <span className="nm"><span data-testid={`text-winner-${year}`}>{result.winner}</span> ({result.winner_label})</span>
-                                    <span className="pc">{result.winner_pct.toFixed(1)}%</span>
-                                  </div>
-                                  <div className="kyp-mixrow">
-                                    <span className="sw" style={{ background: "var(--kyp-slate)" }} />
-                                    <span className="nm">{result.opponent} ({result.opponent_label})</span>
-                                    <span className="pc">{result.opponent_pct.toFixed(1)}%</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      </div>
-
-                      {electionData.referendums && electionData.referendums.length > 0 && (
+                      {electionData.questions.length > 0 && (
                         <div>
-                          <p className="kyp-charttitle">Recent Referendums</p>
+                          <p className="kyp-charttitle">Statewide Ballot Questions: Yes Votes Here</p>
                           <div data-testid="section-referendums">
-                            {electionData.referendums.map((ref, idx) => (
-                              <div key={idx} className="kyp-refrow" data-testid={`row-referendum-${idx}`}>
+                            {electionData.questions.map((q, idx) => (
+                              <div key={`${q.year}-${q.title}`} className="kyp-refrow" data-testid={`row-referendum-${idx}`}>
                                 <div className="rn">
-                                  <span data-testid={`text-referendum-question-${idx}`}>{ref.question}</span>
-                                  <u>{ref.year}</u>
+                                  <span data-testid={`text-referendum-question-${idx}`}>{q.title}</span>
+                                  <u>{q.year} · citywide {q.cityYesPct}%</u>
                                 </div>
-                                <div className="rt"><i style={{ width: `${ref.yes_pct}%` }} /></div>
-                                <span className={`ro ${ref.passed ? 'passed' : 'failed'}`} data-testid={`badge-referendum-result-${idx}`}>
-                                  {ref.passed ? 'Passed' : 'Failed'}
-                                </span>
+                                <div className="rt"><i style={{ width: `${q.yesPct}%` }} /></div>
+                                <span className="ro passed" data-testid={`badge-referendum-result-${idx}`}>{q.yesPct}%</span>
                               </div>
                             ))}
                           </div>
@@ -11043,12 +11013,12 @@ export default function RunDetail() {
                       )}
 
                       <div className="kyp-src">
-                        Describes Community Area {facts?.communityArea || "unavailable"}, not this address. Sources: {electionData.data_sources?.join(', ')}. Results are reported, not rated.
+                        Describes Community Area {electionData.communityArea}, not this address. Source: Illinois State Board of Elections precinct results; a precinct that crosses a boundary is divided by where its working residents live. Turnout is the share of registered voters who cast a ballot. Average margin of 40 points or more is "strongly", 15 to 39 "moderately", and less is a swing area; those cut points are this site's own. Mayoral results and City questions are at the <a href="https://chicagoelections.gov" target="_blank" rel="noopener noreferrer">Chicago Board of Elections</a>.
                       </div>
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      Political data not available for this community area.
+                      {isElectionError ? 'Voting results could not be loaded.' : 'Voting results are not available for this community area.'}
                     </p>
                   )}
                 </div>

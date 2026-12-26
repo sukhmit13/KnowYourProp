@@ -70,3 +70,7 @@ UI/UX pass follows once every section is done.
 - Lender names mix ALL CAPS and normal case, as the federal list gives them.
 - Discovery's lender and ethnic trend pages use different heading fonts and sizes.
 - "Loan product type" labels show the federal wording ("Conventional:Subordinate Lien").
+
+## Neighborhood & People: Voting, Languages (noted, not fixed)
+- "Presidential Elections" and the ballot question title render larger than "Top Languages at Home": the paragraph issue again.
+- On a phone the citywide margin and turnout columns nearly touch.

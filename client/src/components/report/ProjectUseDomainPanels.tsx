@@ -227,22 +227,19 @@ export function VehicleOwnershipPanel({
   onRetry?: () => void;
   areaLabel: string;
 }) {
-  if (loading) return <PanelState loading label="vehicle ownership" scope={`Community area ${areaLabel}`} source="Stored ACS-based planning estimates; household categories are derived from percentage inputs" />;
+  const source = "American Community Survey 5-year figures, added up for community areas by CMAP";
+  if (loading) return <PanelState loading label="vehicle ownership" scope={`Community area ${areaLabel}`} source={source} />;
   if (!data) return <>
     {error ? <ErrorStatus message="Vehicle ownership data could not be loaded." onRetry={onRetry} /> : <div className="kyp-status-empty" role="status">Vehicle ownership data is not available for this community area.</div>}
-    <div className="kyp-src">Scope: Community area {areaLabel}. Source: stored ACS-based planning estimates; no usable record was returned.</div>
+    <div className="kyp-src">Scope: Community area {areaLabel}. Source: {source}.</div>
   </>;
-  const twoPlusCount = data.twoVehicles + data.threePlusVehicles;
-  const twoPlusPct = data.totalHouseholds > 0 ? twoPlusCount / data.totalHouseholds * 100 : null;
-  const oneVehiclePct = twoPlusPct == null ? null : 100 - data.pctNoVehicle - twoPlusPct;
   return <>
     <div className="kyp-blocks">
-      <div className="kyp-block slate count"><div><div className="bv">{data.avgVehiclesPerHousehold.toFixed(2)}</div><div className="bl">Vehicles per household</div><div className="bd">Across {data.totalHouseholds.toLocaleString()} households</div></div></div>
-      <div className="kyp-block slate count"><div><div className="bv">{data.pctNoVehicle}%</div><div className="bl">Households with no vehicle</div><div className="bd">{data.noVehicle.toLocaleString()} estimated households</div></div></div>
-      <div className="kyp-block slate count"><div><div className="bv">{twoPlusPct == null ? "—" : `${twoPlusPct.toFixed(1)}%`}</div><div className="bl">Households with 2+ vehicles</div><div className="bd">{twoPlusCount.toLocaleString()} estimated households</div><div className="bd">2: {data.twoVehicles.toLocaleString()} · 3+: {data.threePlusVehicles.toLocaleString()}</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{data.pctNoVehicle}%</div><div className="bl">Households with no vehicle</div><div className="bd">{data.noVehicle.toLocaleString()} of {data.totalHouseholds.toLocaleString()} households</div><div className="bd">#{data.rank} of {data.outOf} community areas · citywide {data.cityPctNoVehicle}%</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{data.pctOneVehicle}%</div><div className="bl">Households with 1 vehicle</div><div className="bd">{data.oneVehicle.toLocaleString()} households</div></div></div>
+      <div className="kyp-block slate count"><div><div className="bv">{data.pctTwoPlus}%</div><div className="bl">Households with 2+ vehicles</div><div className="bd">{(data.twoVehicles + data.threePlusVehicles).toLocaleString()} households</div><div className="bd">2: {data.twoVehicles.toLocaleString()} · 3+: {data.threePlusVehicles.toLocaleString()}</div></div></div>
     </div>
-    <BandScale active={data.autoDependencyLevel} labels={["Low", "Moderate", "High"]} ranges={["<1.0 vehicles/household", "1.0–<1.5", "≥1.5"]} />
-    <div className="kyp-src">Scope: Community area {areaLabel}. Source: stored ACS-based planning estimates. Low &lt;1.0, moderate 1.0–&lt;1.5, high ≥1.5 average vehicles per household are product planning cut points, not a published standard. Household category counts are derived from stored percentages and household totals, not independently observed ACS counts; the average weights the 3+ category at 3.2 vehicles. One-vehicle count estimate: {data.oneVehicle.toLocaleString()} households. One-vehicle share: 100% − {data.pctNoVehicle}% with no vehicle − {twoPlusPct == null ? "unavailable" : `${twoPlusPct.toFixed(1)}%`} with 2+ vehicles = {oneVehiclePct == null ? "unavailable" : `${oneVehiclePct.toFixed(1)}%`}; the 2+ share is ({data.twoVehicles.toLocaleString()} + {data.threePlusVehicles.toLocaleString()}) ÷ {data.totalHouseholds.toLocaleString()} × 100. Approximate vehicle total: {Math.round(data.avgVehiclesPerHousehold * data.totalHouseholds).toLocaleString()} ({data.avgVehiclesPerHousehold.toFixed(2)} × {data.totalHouseholds.toLocaleString()} households). Slate shows position only; whether a higher vehicle share is favorable depends on the proposed use.</div>
+    <div className="kyp-src">Scope: Community area {areaLabel}, not this address. Source: {source}, {data.dataYear - 4}–{data.dataYear}. Rank 1 is the highest share with no vehicle.</div>
   </>;
 }
 

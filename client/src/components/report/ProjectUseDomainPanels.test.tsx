@@ -26,10 +26,9 @@ const seniors = {
   citywideRank: 12, rankDescription: "Top 20 in Chicago (#12 of 77)",
 };
 const vehicles = {
-  communityArea: "West Town", communityNumber: 24, totalHouseholds: 1000,
+  communityArea: "West Town", communityNumber: 24, dataYear: 2024, totalHouseholds: 1000,
   noVehicle: 200, oneVehicle: 400, twoVehicles: 300, threePlusVehicles: 100,
-  avgVehiclesPerHousehold: 1.32, pctNoVehicle: 20, pctWithVehicle: 80,
-  autoDependencyLevel: "moderate" as const, comparedToCityAvg: "Near city average",
+  pctNoVehicle: 20, pctOneVehicle: 40, pctTwoPlus: 40, cityPctNoVehicle: 26.1, rank: 40, outOf: 77,
 };
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 
@@ -133,17 +132,13 @@ test("fractional CMAP count estimates round only in the display", () => {
   assert.equal(data.population65Plus, 2016.206527554847);
 });
 
-test("vehicle bands are neutral and the one-vehicle residual shows its numeric working", () => {
+test("vehicle shares are shown beside the city and rank, with no verdict", () => {
   const $ = load(html(<VehicleOwnershipPanel data={vehicles} loading={false} areaLabel="West Town" />));
-  assert.equal($(".kyp-blocks .kyp-block").length, 3);
-  assert.equal($(".kyp-band.slate").length, 3);
-  assert.match($(".kyp-band.on").text(), /Moderate/);
-  assert.match($(".kyp-src").text(), /100/);
-  assert.match($(".kyp-src").text(), /20/);
-  assert.match($(".kyp-src").text(), /40/);
-  assert.match($(".kyp-src").text(), /1\.0|1\.5/);
-  assert.match($(".kyp-src").text(), /planning|estimated|estimate/);
-  assert.doesNotMatch($.text(), /Strong demand|Moderate fuel demand|Limited market|Smaller vehicle market/);
+  assert.deepEqual($(".kyp-block.slate .bv").map((_, el) => $(el).text()).get(), ["20%", "40%", "40%"]);
+  assert.match($(".kyp-block").first().text(), /200 of 1,000 households.*#40 of 77 community areas · citywide 26\.1%/);
+  assert.equal($(".kyp-band").length, 0);
+  assert.match($(".kyp-src").text(), /2020–2024/);
+  assert.doesNotMatch($.text(), /Strong demand|dependency|estimated/i);
 });
 
 test("EV trends have separate monthly chart frames, real endpoint windows, and latest observed zeros", () => {

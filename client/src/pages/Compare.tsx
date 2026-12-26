@@ -13,6 +13,7 @@ import { applySpecialDistricts, type ZoningAnswer } from "@shared/specialDistric
 import { heightText } from "@shared/zoningData";
 import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
+import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
 import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -116,7 +117,7 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'quickCashflow', label: 'Quick Cashflow', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
   { id: 'nearbyDaycares', label: 'Nearby Day Cares', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
   { id: 'groceryAccess', label: 'Grocery Access', isDefault: false, panels: ['grocery'], group: 'Project Use Analysis' },
-  { id: 'vehicleOwnership', label: 'Auto Dependency', isDefault: false, panels: ['autoRepair', 'gasStation', 'evStation'], group: 'Project Use Analysis' },
+  { id: 'vehicleOwnership', label: 'Vehicle Ownership', isDefault: false, panels: ['autoRepair', 'gasStation', 'evStation'], group: 'Project Use Analysis' },
   { id: 'seniorPopulation', label: 'Senior Population', isDefault: false, alwaysAvailable: true, group: 'Project Use Analysis' },
   { id: 'gasStation', label: 'Nearby Filling Stations', isDefault: false, panels: ['gasStation'], group: 'Project Use Analysis' },
   { id: 'evMarket', label: 'EV Registration Trends', isDefault: false, panels: ['evStation'], group: 'Project Use Analysis' },
@@ -315,6 +316,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
 
   const isAutoService = hasUsePanel(selectedProjectType, 'autoRepair', 'gasStation', 'evStation');
 
+  const lean = areaLean(electionData?.presidential ?? []);
   const { data: vehicleData, isLoading: isLoadingVehicle } = useVehicleOwnership(
     visibleSections.has('vehicleOwnership') && isAutoService ? facts?.communityArea : undefined
   );
@@ -1423,26 +1425,22 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 </h4>
                 {isLoadingElection ? (
                   <Skeleton className="h-10 w-full" />
-                ) : electionData ? (
+                ) : lean ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between">
                       <span>Classification:</span>
-                      <span className="font-medium">{electionData.classification}</span>
+                      <span className="font-medium">{lean.label}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Avg Dem Margin:</span>
-                      <span className="font-medium">{electionData.avg_dem_margin.toFixed(1)}%</span>
+                      <span>Average margin:</span>
+                      <span className="font-medium">{marginLabel(lean.average)}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span>Trend:</span>
-                      <span className="font-medium">{electionData.trend}</span>
-                    </div>
-                    {electionData.presidential?.['2024'] && (
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>2024 Pres. (D):</span>
-                        <span>{electionData.presidential['2024'].democratic_pct.toFixed(1)}%</span>
+                    {electionData!.presidential.map((p) => (
+                      <div key={p.year} className="flex justify-between text-muted-foreground">
+                        <span>{p.year} president:</span>
+                        <span>{marginLabel(p.margin)}</span>
                       </div>
-                    )}
+                    ))}
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No election data</p>
@@ -1715,10 +1713,10 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 {isLoadingVehicle ? <Skeleton className="h-10 w-full" /> : vehicleData ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     {vehicleData.totalHouseholds && <div className="flex justify-between"><span className="text-muted-foreground">Households:</span><span className="font-medium">{vehicleData.totalHouseholds.toLocaleString()}</span></div>}
-                    {vehicleData.avgVehiclesPerHousehold && <div className="flex justify-between"><span className="text-muted-foreground">Avg Vehicles/HH:</span><span className="font-medium">{vehicleData.avgVehiclesPerHousehold.toFixed(2)}</span></div>}
                     {vehicleData.pctNoVehicle !== undefined && <div className="flex justify-between"><span className="text-muted-foreground">No Vehicle:</span><span className="font-medium">{vehicleData.pctNoVehicle}%</span></div>}
-                    {vehicleData.autoDependencyLevel && <div className="flex justify-between"><span className="text-muted-foreground">Auto Dependency:</span><span className={`font-medium ${vehicleData.autoDependencyLevel === 'high' ? 'text-foreground' : vehicleData.autoDependencyLevel === 'moderate' ? 'text-muted-foreground' : ''}`}>{vehicleData.autoDependencyLevel}</span></div>}
-                    {vehicleData.comparedToCityAvg && <div className="flex justify-between"><span className="text-muted-foreground">vs City Avg:</span><span className="font-medium">{vehicleData.comparedToCityAvg}</span></div>}
+                    <div className="flex justify-between"><span className="text-muted-foreground">1 Vehicle:</span><span className="font-medium">{vehicleData.pctOneVehicle}%</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">2+ Vehicles:</span><span className="font-medium">{vehicleData.pctTwoPlus}%</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Citywide No Vehicle:</span><span className="font-medium">{vehicleData.cityPctNoVehicle}%</span></div>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No vehicle data</p>
@@ -1789,9 +1787,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     {languageData.topLanguages?.slice(0, 4).map((lang: any, i: number) => (
                       <div key={i} className="flex justify-between"><span className="text-muted-foreground truncate">{lang.language}</span><span className="font-medium shrink-0 ml-1">{lang.pct}%</span></div>
                     ))}
-                    {languageData.linguisticDiversity && (
-                      <div className="flex justify-between"><span className="text-muted-foreground">Diversity:</span><span className={`font-medium ${languageData.linguisticDiversity === 'high' ? 'text-foreground' : ''}`}>{languageData.linguisticDiversity}</span></div>
-                    )}
+                    <div className="flex justify-between"><span className="text-muted-foreground">Citywide non-English:</span><span className="font-medium">{languageData.cityNonEnglishPct}%</span></div>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No language data</p>

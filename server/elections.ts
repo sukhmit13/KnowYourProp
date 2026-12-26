@@ -175,6 +175,7 @@ const TITLES: [RegExp, string][] = [
   [/assisted reproductive treatments/i, "Insurance cover for assisted reproduction (advisory)"],
   [/candidate appearing on the Illinois ballot/i, "Penalties for candidates who interfere with election workers (advisory)"],
   [/Section 25 to Article I /i, "Workers' right to organize and bargain (constitutional amendment)"],
+  [/Section 11 to Article IX/i, "Transportation taxes spent only on transportation (constitutional amendment)"],
   [/Section 3 of Article IX/i, "Graduated state income tax (constitutional amendment)"],
 ];
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -182,6 +183,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? round((part / whole) *
 
 let kept: ElectionsFile | null = null;
 onListChange(FILE, () => { kept = null; });
+export const electionsReady = () => (kept ??= saved()) != null;
 export function areaElections(name: string): AreaElections | null {
   kept ??= saved();
   const plain = (text: string) => text.toUpperCase().replace(/[^A-Z]/g, "");

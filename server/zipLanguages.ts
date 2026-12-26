@@ -61,7 +61,11 @@ export const ZIP_LANGUAGES: KeptList = {
 
 let kept: ZipLanguagesFile | null = null;
 onListChange(FILE, () => { kept = null; });
-export function zipLanguages(zip: string): AreaLanguages | null {
+const load = () => {
   try { kept ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, FILE), "utf8")); } catch { /* not collected yet */ }
-  return kept?.zips[zip] ?? null;
+  return kept;
+};
+export const zipLanguagesReady = () => load() != null;
+export function zipLanguages(zip: string): AreaLanguages | null {
+  return load()?.zips[zip] ?? null;
 }
