@@ -1,11 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DEMOGRAPHICS_DIRECTORY, sourceNumber, sumObserved } from "./officialDemographics";
+import { readCmapCommunities } from "./cmapCommunities";
 import type { VerifiedSeniorData } from "../shared/seniorData";
 
 const FILE = path.join(DEMOGRAPHICS_DIRECTORY, "official/senior-communities.json");
-const OWNER = "gispublisher_CMAPGIS";
-const ORG = "LcMXE3TFhi1BSaCY";
 const WEEK = 7 * 86_400_000;
 const FIELDS = ["GEOID", "GEOG", "TOT_POP", "A65_74", "A75_84", "OV85"];
 interface Snapshot {
@@ -16,13 +15,6 @@ let current: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
 let attempt = 0;
 const normalize = (name: string) => name.normalize("NFKC").trim().toUpperCase().replace(/[’‘']/g, "");
-async function json(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error("CMAP source request failed");
-  const data = await response.json();
-  if (data.error) throw new Error("CMAP source returned an error");
-  return data;
-}
 export function communitySeniorRow(row: Record<string, unknown>, metadata: {
   dataYear: number; retrievedAt: string; sourceUrl: string;
 }): VerifiedSeniorData {
@@ -76,42 +68,10 @@ export async function refreshSeniorCommunities(force = false): Promise<Snapshot>
   attempt = Date.now();
   pending = (async () => {
     try {
-      const query = new URLSearchParams({ f: "json", q: `owner:${OWNER} AND type:"Feature Service" AND title:"Community Data Snapshots"`, num: "100" });
-      const catalog = await json(`https://www.arcgis.com/sharing/rest/search?${query}`);
-      const releases = (catalog.results || []).filter((r: any) =>
-        r.owner === OWNER && r.orgId === ORG && /^Community Data Snapshots \(\d{4}\)$/.test(r.title))
-        .sort((a: any, b: any) => Number(b.title.match(/\d{4}/)[0]) - Number(a.title.match(/\d{4}/)[0]));
-      const item = releases[0];
-      if (!item || !item.url?.startsWith(`https://services5.arcgis.com/${ORG}/arcgis/rest/services/`)) {
-        throw new Error("No verified CMAP community release found");
-      }
-      const releaseYear = Number(item.title.match(/\d{4}/)[0]);
-      if (releaseYear > new Date().getFullYear()) throw new Error("CMAP release is future-dated");
-      const service = await json(`${item.url}?f=json`);
-      const table = service.tables?.find((t: any) => t.name === `CCA_${releaseYear}`);
-      if (!table) throw new Error("CMAP community table missing");
-      const sourceUrl = `${item.url}/${table.id}`;
-      const metadata = await json(`${sourceUrl}?f=json`);
-      if (!FIELDS.every(field => metadata.fields?.some((f: any) => f.name === field))) throw new Error("CMAP senior schema changed");
-      // Verify the ACS period from the publisher's field crosswalk, never infer it from release year.
-      const crosswalk = await json(`https://services5.arcgis.com/${ORG}/arcgis/rest/services/CDS_Field_Descriptions_Crosswalk/FeatureServer/0/query?` +
-        new URLSearchParams({ f: "json", where: `table_name='CCA_${releaseYear}'`, outFields: "field_name,data_source", returnGeometry: "false" }));
-      if (crosswalk.exceededTransferLimit) throw new Error("CMAP crosswalk incomplete");
-      const periods = FIELDS.slice(2).map(field => {
-        const row = crosswalk.features?.find((f: any) => f.attributes.field_name === field);
-        const match = row?.attributes.data_source?.match(/(\d{4})[–-](\d{4}) American Community Survey: Table B01001/);
-        if (!match || Number(match[2]) - Number(match[1]) !== 4) throw new Error("CMAP ACS period could not be verified");
-        return Number(match[2]);
-      });
-      if (new Set(periods).size !== 1) throw new Error("CMAP mixed ACS periods");
-      const dataYear = periods[0];
+      const { rows: raw, dataYear, releaseYear, sourceUrl } = await readCmapCommunities(FIELDS, FIELDS.slice(2), "B01001");
       if (current && dataYear < current.dataYear) throw new Error("CMAP would roll back a verified period");
-      const data = await json(`${sourceUrl}/query?` + new URLSearchParams({
-        f: "json", where: "1=1", outFields: FIELDS.join(","), returnGeometry: "false", resultRecordCount: "100",
-      }));
-      if (data.exceededTransferLimit) throw new Error("CMAP export truncated");
       const retrievedAt = new Date().toISOString();
-      const rows = (data.features || []).map((f: any) => communitySeniorRow(f.attributes, { dataYear, retrievedAt, sourceUrl }));
+      const rows = raw.map((row) => communitySeniorRow(row, { dataYear, retrievedAt, sourceUrl }));
       validateCommunitySeniorRows(rows);
       const snapshot: Snapshot = { schema: 1, releaseYear, dataYear, retrievedAt, sourceUrl, rows };
       fs.mkdirSync(path.dirname(FILE), { recursive: true });

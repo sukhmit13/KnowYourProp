@@ -10880,17 +10880,17 @@ export default function RunDetail() {
                             <div className="kyp-block ind" data-testid="lodes-workers-in">
                               <div className="bv">{lodesData.workersInTract.toLocaleString()}</div>
                               <div className="bl">Jobs here</div>
-                              <div className="bd">workers commute in daily</div>
+                              <div className="bd">people employed at workplaces in this tract</div>
                             </div>
                             <div className="kyp-block slate" data-testid="lodes-residents-out">
                               <div className="bv">{lodesData.residentsWhoWork.toLocaleString()}</div>
                               <div className="bl">Residents working</div>
-                              <div className="bd">residents leave to work</div>
+                              <div className="bd">residents with a job, wherever it is</div>
                             </div>
                             <div className="kyp-block slate" data-testid="lodes-net-flow">
                               <div className="bv">{`${lodesData.workersInTract - lodesData.residentsWhoWork >= 0 ? '+' : '\u2212'}${Math.abs(lodesData.workersInTract - lodesData.residentsWhoWork).toLocaleString()}`}</div>
                               <div className="bl">Net daytime pull</div>
-                              <div className="bd">{lodesData.workersInTract > lodesData.residentsWhoWork ? 'employment center' : 'bedroom community'}</div>
+                              <div className="bd">jobs here minus residents working</div>
                             </div>
                             {lodesData.highEarners > 0 && lodesData.workersInTract > 0 && (
                               <div className="kyp-block slate">
@@ -10924,7 +10924,7 @@ export default function RunDetail() {
                             </div>
                           )}
                           <div className="kyp-src">
-                            Describes Census Tract {facts?.tractGeoid || "unavailable"}, not this address. Source: U.S. Census Bureau LEHD Origin-Destination Employment Statistics (LODES8), 2021. WAC = workers at workplace; RAC = workers at home.
+                            Describes Census Tract {facts?.tractGeoid || "unavailable"}, not this address. Source: U.S. Census Bureau LEHD Origin-Destination Employment Statistics (LODES8), {lodesData.dataYear ?? 2021}. WAC = workers at workplace; RAC = workers at home.
                           </div>
                         </div>
                       ) : <p className="text-sm text-muted-foreground">Daytime employment data unavailable.</p>}

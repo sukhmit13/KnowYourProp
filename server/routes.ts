@@ -68,6 +68,8 @@ import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { savedUse } from "@shared/projectUses";
 import { isEntityType } from "@shared/incentiveRules";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
+import { tractJobs } from "./lodes";
+import { areaIndex } from "./areaIndex";
 import { getHmdaRankings } from "./hmdaRankings";
 import { resolveUserFromToken } from "./auth";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
@@ -2642,7 +2644,7 @@ export async function registerRoutes(
     // --- LODES daytime economy ---
     let daytime: any = null;
     if (tractGeoid) {
-      const t = loadLodesData()?.[tractGeoid];
+      const t = tractJobs(tractGeoid);
       if (t) {
         daytime = {
           source: 'LEHD LODES (tract)',
@@ -3838,37 +3840,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === LODES (LEHD Origin-Destination Employment Statistics) ===
 
-  let lodesData: Record<string, {
-    workersInTract: number;
-    residentsWhoWork: number;
-    highEarners: number;
-    retailJobs: number;
-    healthcareJobs: number;
-    artsEntertainmentJobs: number;
-    foodServiceJobs: number;
-  }> | null = null;
-
-  function loadLodesData() {
-    if (lodesData) return lodesData;
-    try {
-      const p = path.join(__dirname, 'data', 'lodes_tract.json');
-      if (fs.existsSync(p)) {
-        lodesData = JSON.parse(fs.readFileSync(p, 'utf-8'));
-        console.log(`Loaded LODES data for ${Object.keys(lodesData!).length} Cook County tracts`);
-      }
-    } catch (e) {
-      console.error('Failed to load LODES data:', e);
-    }
-    return lodesData;
-  }
-  loadLodesData();
-
   app.get('/api/lodes', (req, res) => {
     const tractGeoid = (req.query.tractGeoid as string || '').trim();
     if (!tractGeoid) return res.status(400).json({ error: 'tractGeoid required' });
-    const data = loadLodesData();
-    if (!data) return res.status(503).json({ error: 'LODES data not loaded' });
-    const tract = data[tractGeoid];
+    const tract = tractJobs(tractGeoid);
     if (!tract) return res.json(null);
     res.json({ tractGeoid, ...tract });
   });
@@ -7327,20 +7302,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === AREA DISCOVERY ENDPOINTS ===
   
-  // Load area index data
-  let areaIndexData: any = null;
-  function loadAreaIndex() {
-    try {
-      const indexPath = path.join(__dirname, 'data', 'area_index.json');
-      if (fs.existsSync(indexPath)) {
-        areaIndexData = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
-        console.log(`Loaded area index: ${Object.keys(areaIndexData.byZip || {}).length} ZIPs, ${Object.keys(areaIndexData.byCommunityArea || {}).length} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading area index:', err);
-    }
-  }
-  loadAreaIndex();
   
   // Rank the same refreshed supply records used by community-area details.
   app.get('/api/discovery/top-communities', async (req, res) => {
@@ -7358,7 +7319,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const zipChildcareList: Array<{ zipCode: string; childrenUnder5: number; licensedSlots: number; childrenPerSlot: number | null; status: string }> = [];
       
       // Use existing childcare data for ZIP codes
-      for (const zipCode of Object.keys(areaIndexData?.byZip || {})) {
+      for (const zipCode of Object.keys(areaIndex()?.byZip || {})) {
         const childcareData = await getChildcareAccess(zipCode);
         if (childcareData && childcareData.childrenUnder5 > 0) {
           zipChildcareList.push({
@@ -7392,7 +7353,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.status(400).json({ message: 'Invalid ZIP code format' });
       }
       
-      const areaData = areaIndexData?.byZip?.[zipCode];
+      const areaData = areaIndex()?.byZip?.[zipCode];
       const childcareData = await getChildcareAccess(zipCode);
       
       res.json({
@@ -7467,11 +7428,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       // communityId could be a number or name
       let communityName = communityId.toUpperCase().trim();
-      let areaData = areaIndexData?.byCommunityArea?.[communityId];
+      let areaData = areaIndex()?.byCommunityArea?.[communityId];
       
       // If not found by ID, try by name
       if (!areaData) {
-        for (const [key, data] of Object.entries(areaIndexData?.byCommunityArea || {})) {
+        for (const [key, data] of Object.entries(areaIndex()?.byCommunityArea || {})) {
           if (key.toUpperCase() === communityName) {
             areaData = data;
             break;

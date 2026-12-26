@@ -4,8 +4,13 @@ import * as turf from "@turf/turf";
 import { titleCase } from "../shared/professionalRollUp";
 import { DATA_DIR, type KeptList, type ListFile } from "./keptLists";
 import { ALDER_RECORD } from "./alderRecord";
+import { AREA_INDEX } from "./areaIndex";
+import { COMMUNITY_PROFILE } from "./communityProfile";
 import { CONTRACTOR_INDEX } from "./contractorIndex";
+import { ELECTIONS } from "./elections";
+import { LODES } from "./lodes";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
+import { ZIP_LANGUAGES } from "./zipLanguages";
 
 const CITY = "https://data.cityofchicago.org/resource";
 
@@ -326,5 +331,10 @@ export const CITY_LISTS: KeptList[] = [
   TAX_APPEAL_ATTORNEYS,
   CONTRACTOR_INDEX,
   ALDER_RECORD,
+  COMMUNITY_PROFILE,
+  ZIP_LANGUAGES,
+  LODES,
+  AREA_INDEX,
+  ELECTIONS,
   { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },
 ];

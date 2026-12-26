@@ -3868,6 +3868,8 @@ export interface TrafficCountData {
 
 export interface LodesData {
   tractGeoid: string;
+  /** Reports saved before this was recorded used 2021 figures. */
+  dataYear?: number;
   workersInTract: number;
   residentsWhoWork: number;
   highEarners: number;
