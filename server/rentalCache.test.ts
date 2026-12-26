@@ -40,6 +40,13 @@ test("one shared commercial ZIP dataset is filtered independently for each prope
   assert.equal(second.fetchedAt, date);
 });
 
+test("one listing with an unreadable price does not take down the rest of the ZIP", () => {
+  for (const price of [25, { min: 20 }, ["$20"], true]) {
+    const shown = buildResult([{ ...items[0], address: "Odd", price }, items[0]], new Date().toISOString(), 41.90, -87.70, "");
+    assert.deepEqual(shown.listings.map((l) => l.address), ["100 N TEST ST"]);
+  }
+});
+
 test("persistent cached rental data is reused by repeat and concurrent callers without network requests", async () => {
   const zip = "99998";
   const commercialKey = `loopnet:${zip}:raw:v1`;

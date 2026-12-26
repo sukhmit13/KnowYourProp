@@ -134,8 +134,9 @@ function loopnetSearchUrl(zipCode: string): string {
 
 // --- Price / sqft parsing ---
 
-function parsePricePerSqFtYear(price: string | null | undefined, priceNumeric: number | null | undefined): number | null {
-  if (price) {
+function parsePricePerSqFtYear(price: unknown, priceNumeric: number | null | undefined): number | null {
+  // LoopNet sometimes sends a price that is not text. One such listing must not take down the whole ZIP.
+  if (typeof price === 'string' && price) {
     const str = price.toLowerCase().replace(/,/g, '');
     const numMatch = str.match(/[\d.]+/);
     if (numMatch) {
@@ -150,7 +151,7 @@ function parsePricePerSqFtYear(price: string | null | undefined, priceNumeric: n
       }
     }
   }
-  if (priceNumeric != null && priceNumeric > 0 && priceNumeric <= 500) {
+  if (typeof priceNumeric === 'number' && priceNumeric > 0 && priceNumeric <= 500) {
     return Math.round(priceNumeric * 100) / 100;
   }
   return null;
