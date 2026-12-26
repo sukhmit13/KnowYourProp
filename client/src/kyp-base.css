@@ -2411,8 +2411,9 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-hd-search:hover{background:#dfe1f5}
 .kyp-hd-act:focus-visible,.kyp-hd-search:focus-visible,.kyp-brand:focus-visible,.kyp-hd-grid button:focus-visible{outline:2px solid var(--ref-blue);outline-offset:2px}
 .kyp-hd-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .22s ease}
-.kyp-hd-fold>dl{min-height:0;overflow:hidden}
-.kyp-hd-grid{display:flex;flex-wrap:wrap;gap:1px;margin:14px 0 0;background:var(--sb-line);border:1px solid var(--sb-line);border-radius:10px}
+.kyp-hd-facts{display:flex;gap:1px;min-height:0;margin:14px 0 0;overflow:hidden;background:var(--sb-line);border:1px solid var(--sb-line);border-radius:10px}
+.kyp-hd-side{flex:none;align-items:center;padding:0 8px;background:#fff}
+.kyp-hd-grid{display:flex;flex:1 1 auto;flex-wrap:wrap;gap:1px;min-width:0;margin:0}
 .kyp-hd-grid>div{flex:1 1 auto;min-width:88px;padding:9px 14px;background:#fff}
 .kyp-hd-grid dt{margin-bottom:4px;font-family:var(--kyp-mono);font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--sb-muted)}
 .kyp-hd-grid dd{margin:0;font-size:14.5px;font-weight:600;line-height:1.35;color:var(--sb-ink)}
@@ -2427,11 +2428,11 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-listtools button{font-size:13px;font-weight:500;color:var(--ref-blue)}
 .kyp-listtools button:hover{text-decoration:underline;text-underline-offset:3px}
 .kyp-listtools .tag{border-radius:99px;padding:3px 10px;background:#eef0fb}
-@media screen{.kyp-hd.folded .kyp-hd-fold{grid-template-rows:0fr;visibility:hidden}.kyp-hd.folded .kyp-hd-grid{margin-top:0;border-width:0}}
+@media screen{.kyp-hd.folded .kyp-hd-fold{grid-template-rows:0fr;visibility:hidden}.kyp-hd.folded .kyp-hd-facts{margin-top:0;border-width:0}}
 @media (min-width:768px){.kyp-topbar.phone,.kyp-hd-bar{display:none}}
 @media (max-width:767px){
   .kyp-hd-address{gap:9px}
-  .kyp-hd-act{padding:8px}.kyp-hd-act span{display:none}.kyp-hd-act svg{width:19px;height:19px}
+  .kyp-hd-act{padding:8px}.kyp-hd-act svg{width:19px;height:19px}
   .kyp-hd-grid>div{flex:1 1 40%;min-width:0;padding:8px 11px}.kyp-hd-grid dd{font-size:13.5px}
   .kyp-topbar .note{display:none}
 }

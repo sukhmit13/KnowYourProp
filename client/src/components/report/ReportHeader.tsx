@@ -28,7 +28,7 @@ const hint = (text: string, child: ReactNode) => (
   <Tooltip><TooltipTrigger asChild>{child}</TooltipTrigger><TooltipContent side="bottom">{text}</TooltipContent></Tooltip>
 );
 
-/** The star and Share. Words show on a computer; a phone has room for the icons only. */
+/** The star and Share, as icons. Each says what it does when pointed at. */
 function SaveShare({ saved, onSave, onCopyLink, onPrint, at }: HeaderActionProps & { at: "page" | "bar" }) {
   const id = at === "page" ? "" : "-mobile";
   return (
@@ -36,20 +36,20 @@ function SaveShare({ saved, onSave, onCopyLink, onPrint, at }: HeaderActionProps
       {onSave && hint(saved ? "Remove from your favorites" : "Save to your favorites",
         <button type="button" className={cn("kyp-hd-act", saved && "on")} onClick={onSave} aria-pressed={saved}
           aria-label={saved ? "Saved. Remove from your favorites" : "Save to your favorites"} data-testid={`button-header-favorite${id}`}>
-          <Star aria-hidden="true" /><span>{saved ? "Saved" : "Save"}</span>
+          <Star aria-hidden="true" />
         </button>)}
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <button type="button" className="kyp-hd-act" aria-label="Share or print this report" data-testid={`button-share-report${id}`}>
-                <Share aria-hidden="true" /><span>Share</span>
+                <Share aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="bottom">Copy a link, print or save a PDF</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align={at === "page" ? "start" : "end"}>
+        <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={onCopyLink} className="gap-2 cursor-pointer" data-testid={`menu-copy-link${id}`}><Link2 className="w-4 h-4" />Copy Link</DropdownMenuItem>
           <DropdownMenuItem onClick={onPrint} className="gap-2 cursor-pointer" data-testid={`button-print-detail${id}`}><Printer className="w-4 h-4" />Print or Save PDF</DropdownMenuItem>
         </DropdownMenuContent>
@@ -117,11 +117,11 @@ export function ReportHeader({ address, facts, folded, ...actions }: HeaderActio
       <div className="kyp-hd-row">
         <div className="kyp-hd-left">
           <OneLineAddress text={address} small={folded} />
-          <span className="hidden md:inline-flex no-print"><SaveShare {...actions} at="page" /></span>
         </div>
-        <span className="hidden md:inline-flex no-print"><SearchButton onSearch={actions.onSearch} id="" /></span>
+        <span className="hidden md:inline-flex items-center gap-2 no-print">{folded && <SaveShare {...actions} at="page" />}<SearchButton onSearch={actions.onSearch} id="" /></span>
       </div>
       <div className="kyp-hd-fold" aria-hidden={folded || undefined}>
+        <div className="kyp-hd-facts">
         <dl className="kyp-hd-grid" data-testid="grid-header-facts">
           {facts.map(({ key, label, value, title, onOpen }) => (
             <div key={key} data-testid={`header-fact-${key}`}>
@@ -131,6 +131,8 @@ export function ReportHeader({ address, facts, folded, ...actions }: HeaderActio
             </div>
           ))}
         </dl>
+        {!folded && <span className="kyp-hd-side hidden md:flex no-print"><SaveShare {...actions} at="page" /></span>}
+        </div>
       </div>
     </div>
   );
