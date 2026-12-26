@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { medianRent, priced, spanText, type LeaseListing, type LeaseMarket } from "@shared/leaseMarket";
+import { daysListed, medianRent, priced, spanText, type LeaseListing, type LeaseMarket } from "@shared/leaseMarket";
 
 const FIRST = 5;
 const rate = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
@@ -9,13 +9,6 @@ const list = (zips: string[]) => `ZIP ${zips.join(", ")}`;
 
 /** A report saved before listings were tied to their distance held places from all over the city. Those are not shown. */
 export const readableLeases = (market: any): LeaseMarket | null => (market?.version === 2 ? market : null);
-
-/** Whole days from LoopNet's date on market to the day it was checked. */
-export function daysListed(onMarket: string | null, checked: string | null): number | null {
-  if (!onMarket || !checked) return null;
-  const days = Math.round((Date.parse(checked.slice(0, 10)) - Date.parse(onMarket)) / 86_400_000);
-  return days >= 0 ? days : null;
-}
 
 function Row({ l, checked, hidden }: { l: LeaseListing; checked: string | null; hidden: boolean }) {
   const days = daysListed(l.onMarket, checked);

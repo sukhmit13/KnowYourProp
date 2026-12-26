@@ -70,6 +70,7 @@ const SECTIONS: Record<string, string> = {
   "/api/short-term-rental-rules": "Whether short-term rentals are allowed here",
   "/api/lot-area": "Lot size measured from the City parcel map",
   "/api/loopnet": "Commercial space for lease",
+  "/api/loopnet-property": "Whether this property is listed on LoopNet",
   "/api/comparable-sales": "Comparable sales",
   "/api/transaction-trends": "Sale trends",
   "/api/hmda-stats": "Mortgage lending",

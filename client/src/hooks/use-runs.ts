@@ -3539,6 +3539,23 @@ export function useLoopNet(
   });
 }
 
+/** Whether this property is itself listed on LoopNet, which Redfin and Zillow often do not show for commercial buildings. */
+export function useOwnLoopNet(zipCode: string | undefined, address: string | undefined, pins: string[], enabled: boolean) {
+  const params = new URLSearchParams({ zipCode: zipCode ?? '', address: address ?? '', pins: Array.from(new Set(pins.map((p) => p.replace(/\D/g, '')))).sort().join(',') }).toString();
+  return useQuery<import("@shared/leaseMarket").OwnListings>({
+    queryKey: ['/api/loopnet-property', params],
+    enabled: enabled && !!zipCode && !!address,
+    queryFn: async () => {
+      const res = await fetch(`/api/loopnet-property?${params}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('LoopNet could not be checked');
+      return res.json();
+    },
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 5000 : false),
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useTransactionTrends(zip: string | undefined | null) {
   return useQuery<any>({
     queryKey: ['/api/transaction-trends', zip],

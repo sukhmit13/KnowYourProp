@@ -9,8 +9,8 @@ import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
 import { pool } from "./db";
-import { readRentalSource, rentalCacheIsFresh, withRentalCacheLock, writeRentalSource } from "./rentalCache";
-import type { LeaseListing, LeaseMarket, LeaseSpace } from "../shared/leaseMarket";
+import { COMMERCIAL_LISTINGS_TTL_MS, readRentalSource, rentalCacheIsFresh, withRentalCacheLock, writeRentalSource } from "./rentalCache";
+import type { LeaseListing, LeaseMarket, LeaseSpace, OwnListing, OwnListings } from "../shared/leaseMarket";
 
 const API = "https://api.apify.com/v2";
 const ACTOR = "topapi~loopnet-scraper";
@@ -23,9 +23,17 @@ const RETRY_MS = 5 * 60_000;
 const EMPTY_RETRY_MS = 24 * 60 * 60_000;
 
 export type SavedLease = Omit<LeaseListing, "distanceMiles" | "sameStreet" | "here"> & { lat: number | null; lon: number | null };
-interface Saved { items?: SavedLease[]; total?: number; ts: number; run?: { id: string; dataset: string; at: number }; retryAfter?: number }
+export interface SavedSale {
+  id: string; address: string; zip: string | null; url: string | null; use: string | null; price: number | null; onMarket: string | null; pins: string[]; condo: boolean;
+}
+type Kind = "lease" | "sale";
+interface Saved<T = SavedLease> { items?: T[]; total?: number; ts: number; run?: { id: string; dataset: string; at: number }; retryAfter?: number }
 
-const key = (zip: string) => `loopnet:${zip}:lease:v2`;
+const key = (zip: string, kind: Kind = "lease") => (kind === "lease" ? `loopnet:${zip}:lease:v2` : `loopnet:${zip}:sale:v1`);
+const DAY_MS = 24 * 60 * 60_000;
+/** A ZIP is read again after a week for a property not on it, and after a day for one that is: a listing can end any day. */
+const SALE_MS = 7 * DAY_MS, LISTED_MS = DAY_MS, LEASE_MS = COMMERCIAL_LISTINGS_TTL_MS;
+const link = (url: unknown) => (text(url)?.startsWith("https://www.loopnet.com/") ? text(url) : null);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const numbers = (v: unknown) => (String(v ?? "").match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, ""))).filter((n) => n > 0);
@@ -63,14 +71,13 @@ const day = (v: unknown) => {
 export function toSaved(item: any): SavedLease | null {
   const id = item?.listingId == null ? null : String(item.listingId), address = text(item?.address);
   if (!id || !address || item.searchType !== "for-lease") return null;
-  const url = text(item.url);
   const spaces: LeaseSpace[] = (Array.isArray(item.spaces) ? item.spaces : []).map((s: any) => ({
     name: text(s?.name), size: span([num(s?.sizeMinSf), num(s?.sizeMaxSf)].filter((n): n is number => n != null)),
     rent: num(s?.rentPerSfYear), term: text(s?.term), use: text(s?.spaceUse), available: text(s?.available),
   }));
   const uses = Array.from(new Set(spaces.map((s) => s.use).filter((u): u is string => !!u)));
   return {
-    id, address, zip: text(item.zip), url: url?.startsWith("https://www.loopnet.com/") ? url : null,
+    id, address, zip: text(item.zip), url: link(item.url),
     // LoopNet files a storefront under apartments as "Multifamily"; the space's own use is what is for lease.
     use: uses.join(", ") || text(item.spaceUse) || text(item.propertyType),
     rent: rentOf(item), rentText: text(item.priceText), size: sizeOf(item, spaces), spaces,
@@ -79,10 +86,20 @@ export function toSaved(item: any): SavedLease | null {
   };
 }
 
+export function toSavedSale(item: any): SavedSale | null {
+  const id = item?.listingId == null ? null : String(item.listingId), address = text(item?.address);
+  if (!id || !address || item.searchType !== "for-sale") return null;
+  return {
+    id, address, zip: text(item.zip), url: link(item.url), use: text(item.propertyType), price: num(item.price), onMarket: day(item.dateOnMarket),
+    pins: (String(item.parcelNumber ?? "").match(/\d{2}-?\d{2}-?\d{3}-?\d{3}-?\d{4}/g) ?? []).map((p) => p.replace(/\D/g, "")),
+    condo: /condo/i.test(String(item.listingType ?? "")),
+  };
+}
+
 /** What a finished run gave for one ZIP. Listings from somewhere else mean LoopNet was not asked the right thing: that is no answer. */
-export function readZip(zip: string, rows: any[]): { items: SavedLease[]; total: number } | null {
-  const seen = new Map<string, SavedLease>();
-  for (const row of rows) { const saved = toSaved(row); if (saved) seen.set(saved.id, saved); }
+export function readZip<T extends { id: string; zip: string | null } = SavedLease>(zip: string, rows: any[], keep: (row: any) => T | null = toSaved as any): { items: T[]; total: number } | null {
+  const seen = new Map<string, T>();
+  for (const row of rows) { const saved = keep(row); if (saved) seen.set(saved.id, saved); }
   const items = Array.from(seen.values());
   if (!items.length || items.filter((i) => i.zip === zip).length < items.length * 0.8) return null;
   return { items, total: Math.max(items.length, ...rows.map((r) => num(r?.searchTotal) ?? 0)) };
@@ -90,17 +107,27 @@ export function readZip(zip: string, rows: any[]): { items: SavedLease[]; total:
 
 const miles = (a: [number, number], b: [number, number]) => turf.distance([a[1], a[0]], [b[1], b[0]], { units: "miles" });
 
+const SUFFIX: Record<string, string> = { AVENUE: "AVE", STREET: "ST", BOULEVARD: "BLVD", DRIVE: "DR", ROAD: "RD", PLACE: "PL", COURT: "CT", PARKWAY: "PKWY", TERRACE: "TER", LANE: "LN" };
 function street(address: string | null | undefined) {
   const m = /^(\d+)(?:\s*-\s*(\d+))?\s+(?:(N|S|E|W|NORTH|SOUTH|EAST|WEST)\.?\s+)?(.+)$/i.exec(String(address ?? "").split(/[,#]/)[0].trim());
   if (!m) return null;
-  const name = m[4].toUpperCase().replace(/\./g, "").replace(/\s+(AVE|AVENUE|ST|STREET|BLVD|BOULEVARD|DR|DRIVE|RD|ROAD|PL|PLACE|CT|COURT|PKWY|PARKWAY|TER|TERRACE|LN|LANE)\b.*$/, "").trim();
-  return { from: Number(m[1]), to: Number(m[2] ?? m[1]), way: m[3]?.[0].toUpperCase() ?? null, name };
+  const words = m[4].toUpperCase().replace(/\./g, "").trim();
+  const end = /^(.+?)\s+(AVENUE|AVE|STREET|ST|BOULEVARD|BLVD|DRIVE|DR|ROAD|RD|PLACE|PL|COURT|CT|PARKWAY|PKWY|TERRACE|TER|LANE|LN)\b/.exec(words);
+  return { from: Number(m[1]), to: Number(m[2] ?? m[1]), range: !!m[2], way: m[3]?.[0].toUpperCase() ?? null, name: end?.[1] ?? words, type: end ? SUFFIX[end[2]] ?? end[2] : null };
 }
 /** The same street, and whether it is the same building: the house number, or a range that holds it on that side of the street. */
 export function sameStreet(listing: string, target: string): { street: boolean; here: boolean } {
   const a = street(listing), b = street(target);
-  const same = !!a && !!b && a.name === b.name && (!a.way || !b.way || a.way === b.way);
+  // 79th St and 79th Pl are two streets with the same house numbers.
+  const same = !!a && !!b && a.name === b.name && (!a.way || !b.way || a.way === b.way) && (!a.type || !b.type || a.type === b.type);
   return { street: same, here: same && b!.from >= a!.from && b!.from <= a!.to && b!.from % 2 === a!.from % 2 };
+}
+
+/** The parcel number decides. An address range that holds this number but names another parcel is the building next door. */
+export function saleHere(sale: SavedSale, address: string, pins: string[]): OwnListing["matchedBy"] | null {
+  if (sale.pins.some((p) => pins.includes(p))) return "pin";
+  if (!sameStreet(sale.address, address).here) return null;
+  return sale.pins.length && pins.length && street(sale.address)!.range ? null : "address";
 }
 
 let shapes: { zip: string; shape: any }[] | null = null;
@@ -138,9 +165,9 @@ export function buildMarket(zips: { zip: string; saved: Saved | null | undefined
   };
 }
 
-async function readSaved(zips: string[]): Promise<Map<string, Saved>> {
+async function readSaved<T = SavedLease>(zips: string[], kind: Kind = "lease"): Promise<Map<string, Saved<T>>> {
   try {
-    const { rows } = await pool.query("SELECT cache_key, data FROM rentcast_cache WHERE cache_type = $1 AND cache_key = ANY($2::text[])", [TYPE, zips.map(key)]);
+    const { rows } = await pool.query("SELECT cache_key, data FROM rentcast_cache WHERE cache_type = $1 AND cache_key = ANY($2::text[])", [TYPE, zips.map((z) => key(z, kind))]);
     return new Map(rows.map((r: any) => [String(r.cache_key).split(":")[1], typeof r.data === "string" ? JSON.parse(r.data) : r.data]));
   } catch (error: any) {
     if (error?.code === "42P01") return new Map();
@@ -159,12 +186,15 @@ async function apify(where: string, token: string, body?: unknown): Promise<any>
 }
 
 /** One ZIP: collects a finished lookup or starts one. The lock keeps two readers from paying for the same ZIP twice. */
-function refreshZip(zip: string, token: string): Promise<{ saved: Saved | null; pending: boolean }> {
-  return withRentalCacheLock(key(zip), async (client) => {
-    const held = await readRentalSource<Saved>(client, key(zip), TYPE);
-    const save = async (saved: Saved) => { await writeRentalSource(client, key(zip), TYPE, saved); return saved; };
+function refreshZip<T extends { id: string; zip: string | null } = SavedLease>(
+  zip: string, token: string, kind: Kind = "lease", maxAge = LEASE_MS,
+): Promise<{ saved: Saved<T> | null; pending: boolean }> {
+  const at = key(zip, kind), fresh = (saved: Saved<T> | null) => !!saved?.items && Date.now() - saved.ts < maxAge;
+  return withRentalCacheLock(at, async (client) => {
+    const held = await readRentalSource<Saved<T>>(client, at, TYPE);
+    const save = async (saved: Saved<T>) => { await writeRentalSource(client, at, TYPE, saved); return saved; };
     const rest = { items: held?.items, total: held?.total, ts: held?.ts ?? 0 };
-    if (held?.items && rentalCacheIsFresh("commercial", held.ts)) return { saved: held, pending: false };
+    if (fresh(held)) return { saved: held, pending: false };
     if ((held?.retryAfter ?? 0) > Date.now()) return { saved: held, pending: false };
     if (held?.run && Date.now() - held.run.at < RUN_LIMIT_MS) {
       try {
@@ -172,25 +202,25 @@ function refreshZip(zip: string, token: string): Promise<{ saved: Saved | null; 
         if (["FAILED", "ABORTED", "TIMED-OUT"].includes(status)) return { saved: await save({ ...rest, retryAfter: Date.now() + RETRY_MS }), pending: false };
         if (status !== "SUCCEEDED") return { saved: held, pending: true };
         const rows = await apify(`datasets/${held.run.dataset}/items?clean=true&limit=${MOST}`, token);
-        const found = readZip(zip, Array.isArray(rows) ? rows : []);
+        const found = readZip<T>(zip, Array.isArray(rows) ? rows : [], (kind === "sale" ? toSavedSale : toSaved) as any);
         if (found) return { saved: await save({ ...found, ts: Date.now() }), pending: false };
-        console.error(`[loopnet] ${zip}: ${Array.isArray(rows) ? rows.length : "no"} rows came back and none could be trusted`);
+        console.error(`[loopnet] ${zip} ${kind}: ${Array.isArray(rows) ? rows.length : "no"} rows came back and none could be trusted`);
         return { saved: await save({ ...rest, retryAfter: Date.now() + EMPTY_RETRY_MS }), pending: false };
       } catch (error: any) {
         // The lookup itself may be fine. It is paid for, so keep it and ask again.
-        console.error(`[loopnet] ${zip}:`, error?.message);
+        console.error(`[loopnet] ${zip} ${kind}:`, error?.message);
         return { saved: held, pending: true };
       }
     }
     try {
       const { data } = await apify(`acts/${ACTOR}/runs?maxTotalChargeUsd=${SPEND_CAP}&timeout=600&memory=1024`, token, {
-        startUrls: [{ url: `https://www.loopnet.com/search/commercial-real-estate/chicago-il-${zip}/for-lease/` }],
+        startUrls: [{ url: `https://www.loopnet.com/search/commercial-real-estate/chicago-il-${zip}/for-${kind}/` }],
         maxItems: MOST, includeListingDetails: true,
       });
       if (!data?.id || !data.defaultDatasetId) throw new Error("Apify gave no run");
       return { saved: await save({ ...rest, run: { id: data.id, dataset: data.defaultDatasetId, at: Date.now() } }), pending: true };
     } catch (error: any) {
-      console.error(`[loopnet] ${zip}:`, error?.message);
+      console.error(`[loopnet] ${zip} ${kind}:`, error?.message);
       return { saved: await save({ ...rest, retryAfter: Date.now() + RETRY_MS }), pending: false };
     }
   });
@@ -210,4 +240,45 @@ export async function readLeaseMarket(lat: number, lon: number, zip: string, add
   if (!zip || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   const zips = zipsWithinReach(lat, lon, zip), held = await readSaved(zips);
   return zips.some((z) => held.get(z)?.items) ? buildMarket(zips.map((z) => ({ zip: z, saved: held.get(z) })), lat, lon, address) : null;
+}
+
+/** The listings of this very property, for sale or for lease, among those saved for its ZIP. */
+export function ownListings(address: string, pins: string[], sales: SavedSale[] = [], leases: SavedLease[] = []): OwnListing[] {
+  const blank = { price: null, rent: null, rentText: null, size: null, condo: false };
+  return [
+    ...sales.flatMap((s) => {
+      const matchedBy = saleHere(s, address, pins);
+      return matchedBy ? [{ ...blank, id: s.id, kind: "sale" as const, url: s.url, address: s.address, matchedBy, condo: s.condo, price: s.price, use: s.use, onMarket: s.onMarket }] : [];
+    }),
+    ...leases.filter((l) => sameStreet(l.address, address).here).map((l) => ({
+      ...blank, id: l.id, kind: "lease" as const, url: l.url, address: l.address, matchedBy: "address" as const, rent: l.rent, rentText: l.rentText, size: l.size, use: l.use, onMarket: l.onMarket,
+    })),
+  ];
+}
+
+const answer = (zip: string, listings: OwnListing[], sale: { saved?: Saved<any> | null; pending: boolean }, lease: { saved?: Saved | null; pending: boolean }): OwnListings => {
+  const when = (one: { saved?: Saved<any> | null; pending: boolean }) => ({ checkedAt: one.saved?.items ? new Date(one.saved.ts).toISOString() : null, pending: one.pending });
+  return { zip, listings, sale: when(sale), lease: when(lease), status: sale.pending || lease.pending ? "pending" : "complete" };
+};
+
+/** Whether this property is itself on LoopNet. Reads its own ZIP only; everyone in that ZIP shares the answer. */
+export async function getOwnListings(zip: string, address: string, pins: string[]): Promise<OwnListings> {
+  const token = process.env.APIFY_API_TOKEN;
+  const look = async <T extends { id: string; zip: string | null }>(kind: Kind, usual: number, here: (items: T[]) => boolean) => {
+    const saved = (await readSaved<T>([zip], kind)).get(zip) ?? null;
+    const maxAge = saved?.items && here(saved.items) ? LISTED_MS : usual;
+    if (!token || (saved?.items && Date.now() - saved.ts < maxAge)) return { saved, pending: false };
+    return refreshZip<T>(zip, token, kind, maxAge);
+  };
+  const [sale, lease] = await Promise.all([
+    look<SavedSale>("sale", SALE_MS, (all) => all.some((s) => saleHere(s, address, pins))),
+    look<SavedLease>("lease", LEASE_MS, (all) => all.some((l) => sameStreet(l.address, address).here)),
+  ]);
+  return answer(zip, ownListings(address, pins, sale.saved?.items, lease.saved?.items), sale, lease);
+}
+
+/** The same from what is already saved. Never starts a paid lookup. */
+export async function readOwnListings(zip: string, address: string, pins: string[]): Promise<OwnListings> {
+  const [sale, lease] = await Promise.all([readSaved<SavedSale>([zip], "sale"), readSaved([zip])]);
+  return answer(zip, ownListings(address, pins, sale.get(zip)?.items, lease.get(zip)?.items), { saved: sale.get(zip), pending: false }, { saved: lease.get(zip), pending: false });
 }

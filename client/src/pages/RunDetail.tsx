@@ -37,7 +37,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -88,6 +88,7 @@ import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
+import { OwnLoopNet } from "@/components/report/OwnLoopNet";
 import { RentalMarketSection } from "@/components/report/RentalMarketSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 import { useSimilarCases, useWardFilings } from "@/components/report/ZoningFilings";
@@ -2764,6 +2765,7 @@ export default function RunDetail() {
   );
 
   const parcelPins = [pinLookupData?.pin, coParcelPin].filter((pin): pin is string => !!pin);
+  const { data: ownLoopNet, isError: ownLoopNetFailed } = useOwnLoopNet(facts?.zipCode ?? undefined, run?.address, parcelPins, shouldFetchCrexi && !isLoadingPinLookup);
   const { data: rentalRules, isLoading: isLoadingRentalRules } = useShortTermRentalRules(
     geocode.data?.lat, geocode.data?.lon, run?.address, parcelPins, !isLoadingPinLookup);
 
@@ -3012,7 +3014,7 @@ export default function RunDetail() {
     "Closest places and surroundings": { closestPlaces: placesNearby.data, surroundings: surroundings.data },
     "Culture, entertainment, murals and architecture": { michelinData, jbaData, muralsData, artGalleriesData },
     "Development potential": { potential, mappedLot, companionMappedLot },
-    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData },
+    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Transactions and market trends": transactionTrendsData,
@@ -4953,6 +4955,7 @@ export default function RunDetail() {
                         <span>Opens a Google search for this address. Redfin and Zillow show changes sooner than this report can.</span>
                       </div>
                     )}
+                    {shouldFetchCrexi && <OwnLoopNet own={ownLoopNet} failed={ownLoopNetFailed} />}
                     {isListingSnapshotError && !listingSnapshot && !generateListingSnapshot.isPending && (
                       <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="listing-snapshot-load-error">
                         <p className="font-medium">We couldn’t load the saved listing check.</p>
@@ -5022,7 +5025,7 @@ export default function RunDetail() {
                       return (
                         <div>
                           <div className="kyp-lstat" data-testid="text-listing-currency">
-                            <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{topListing.why && listingOnMarket ? `Reported ${market?.label.toLowerCase()}` : market?.label}</span>
+                            <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{topListing.why && listingOnMarket ? `Reported ${market?.label.toLowerCase()}` : market?.state === 'not_listed' && ownLoopNet?.listings.length ? 'No other listing found' : market?.label}</span>
                             {market?.detail && <span>{market.detail}</span>}
                             <span>{listingSnapshot.status !== 'not_found' && <><b>Seller-side listing claims</b> · </>}{listingSnapshot.listedDate ? `listed ${listingSnapshot.listedDate} · ` : ''}status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}

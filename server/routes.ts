@@ -61,7 +61,7 @@ import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
 import { getSBALoans, getCookCountyCommercialLenders } from "./sbaLoans";
-import { getLeaseMarket, readLeaseMarket } from "./loopnet";
+import { getLeaseMarket, getOwnListings, readLeaseMarket, readOwnListings } from "./loopnet";
 import { medianRent, middleOf, priced, spanText } from "../shared/leaseMarket";
 import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
 import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
@@ -1032,6 +1032,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
 
   // Commercial space for lease (LoopNet), only what is already saved: a lookup costs money.
   if (geo?.zipCode) {
+    const own = await readOwnListings(geo.zipCode, run.address, run.confirmedPin ? [run.confirmedPin.replace(/\D/g, '')] : []).catch(() => null);
+    for (const l of own?.listings ?? []) {
+      const seen = l.kind === 'sale' ? own!.sale.checkedAt : own!.lease.checkedAt;
+      extraLines.push(`\nTHIS PROPERTY ON LOOPNET (listing claim, seen ${seen?.slice(0, 10)}, may have changed since): ${l.condo ? 'a condo in this building is ' : ''}for ${l.kind}${l.price ? `, asking $${l.price.toLocaleString('en-US')}` : l.kind === 'sale' ? ', price not listed' : ''}${l.onMarket ? `, on market since ${l.onMarket}` : ''}`);
+    }
     const lease = await leaseRequest;
     if (lease) {
       const money = (n: number) => `$${n.toLocaleString("en-US")}`, feet = (n: number) => n.toLocaleString("en-US");
@@ -7705,6 +7710,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('[loopnet] Route error:', err);
       res.status(500).json({ error: 'Commercial listings could not be checked' });
+    }
+  });
+
+  // Whether this property is itself for sale or lease on LoopNet
+  app.get('/api/loopnet-property', async (req, res) => {
+    const zip = String(req.query.zipCode ?? '').trim(), address = String(req.query.address ?? '').trim();
+    if (!/^\d{5}$/.test(zip) || !address) return res.status(400).json({ error: 'zipCode and address are required' });
+    const pins = String(req.query.pins ?? '').split(',').map((p) => p.replace(/\D/g, '')).filter((p) => p.length === 14).slice(0, 10);
+    try {
+      res.json(await getOwnListings(zip, address, pins));
+    } catch (err: any) {
+      console.error('[loopnet] Property lookup failed:', err?.message);
+      res.status(500).json({ error: 'LoopNet could not be checked' });
     }
   });
 

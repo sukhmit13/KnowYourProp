@@ -28,3 +28,25 @@ export function middleOf(values: number[]): number | null {
 export const medianRent = (listings: LeaseListing[]) => middleOf(listings.flatMap((l) => (l.rent ? [(l.rent.low + l.rent.high) / 2] : [])));
 export const priced = (listings: LeaseListing[]) => listings.filter((l) => l.rent).length;
 export const spanText = (s: Span, show: (n: number) => string) => (s.high > s.low ? `${show(s.low)} to ${show(s.high)}` : show(s.low));
+
+/** This property's own listings on LoopNet, as of the day LoopNet was read. */
+export interface OwnListing {
+  id: string; kind: "sale" | "lease"; url: string | null; address: string;
+  /** How it was tied to this property: the county parcel number, or the street address. */
+  matchedBy: "pin" | "address";
+  /** A condo in the building, not the building. */
+  condo: boolean;
+  price: number | null; rent: Span | null; rentText: string | null; size: Span | null; use: string | null; onMarket: string | null;
+}
+export interface OwnListings {
+  listings: OwnListing[]; zip: string;
+  sale: { checkedAt: string | null; pending: boolean };
+  lease: { checkedAt: string | null; pending: boolean };
+  status: "pending" | "complete";
+}
+/** Whole days from LoopNet's date on market to the day it was checked. */
+export function daysListed(onMarket: string | null, checked: string | null): number | null {
+  if (!onMarket || !checked) return null;
+  const days = Math.round((Date.parse(checked.slice(0, 10)) - Date.parse(onMarket)) / 86_400_000);
+  return days >= 0 ? days : null;
+}

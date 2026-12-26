@@ -1,36 +1,33 @@
 /**
- * Shows what the site itself finds for lease on LoopNet near two addresses, using the site's own code.
- * What it finds is saved for 30 days, so the reports open with it already there.
+ * Asks whether three properties are themselves listed on LoopNet, using the site's own code. The first is for sale
+ * there and named by its PIN, the second is for lease, and the third is a shop that was on neither list.
+ * Reads 60622's for-sale listings (about 7 cents); its listings for lease are already saved.
  * Needs APIFY_API_TOKEN and DATABASE_URL.  npx tsx scripts/loopnet_check.ts
  */
-import { getLeaseMarket } from "../server/loopnet";
-import { medianRent, priced, spanText } from "../shared/leaseMarket";
+import { getOwnListings } from "../server/loopnet";
+import { daysListed } from "../shared/leaseMarket";
 import { pool } from "../server/db";
 
 const PLACES = [
-  { address: "1941 W Division St, Chicago, IL 60622", lat: 41.9033, lon: -87.6764, zip: "60622" },
-  { address: "544 E 79th St, Chicago, IL 60619", lat: 41.7514, lon: -87.6121, zip: "60619" },
+  { address: "2149 W Division St, Chicago, IL 60622", pins: ["17063020040000"], expect: "for sale" },
+  { address: "2100 W Division St, Chicago, IL 60622", pins: [], expect: "for lease" },
+  { address: "1941 W Division St, Chicago, IL 60622", pins: ["17064000080000"], expect: "not listed" },
 ];
-const n = (v: number) => v.toLocaleString("en-US");
-
-async function check(p: (typeof PLACES)[number]): Promise<string> {
-  const from = Date.now();
-  let m = await getLeaseMarket(p.lat, p.lon, p.zip, p.address);
-  while (m.status === "pending" && Date.now() - from < 5 * 60_000) {
-    await new Promise((r) => setTimeout(r, 4000));
-    m = await getLeaseMarket(p.lat, p.lon, p.zip, p.address);
-  }
-  return [`\n${p.address.toUpperCase()}`,
-    `   ${m.status} in ${Math.round((Date.now() - from) / 1000)}s. ZIPs read: ${m.zips.join(", ") || "none"}. Could not be checked: ${m.missingZips.join(", ") || "none"}. Still running: ${m.pendingZips.join(", ") || "none"}.`,
-    `   ${m.listings.length} listings within ${m.radiusMiles} mi, median ${medianRent(m.listings) ?? "-"} from ${priced(m.listings)} with a price. No map point: ${m.unplaced}. LoopNet has more than came through: ${m.notReturned}. No size: ${m.listings.filter((l) => !l.size).length}.`,
-    ...m.listings.map((l) => `   ${l.distanceMiles} mi | ${l.address} | ${l.zip} | ${l.use ?? "-"} | ${l.size ? `${spanText(l.size, n)} sf` : "no size"} | ${l.rent ? spanText(l.rent, String) : l.rentText ?? "no price"} | since ${l.onMarket ?? "-"} | ${l.spaces.length} spaces${l.here ? " | THIS ADDRESS" : l.sameStreet ? " | same street" : ""}`),
-  ].join("\n");
-}
 
 (async () => {
-  console.log("Reading LoopNet for two addresses. This should take a minute or two.");
-  // One after the other: they can share a ZIP.
-  for (const p of PLACES) console.log(await check(p).catch((e) => `\n${p.address}: ${e?.message}`));
+  console.log("Asking LoopNet about three properties. This should take under a minute.");
+  for (const p of PLACES) {
+    const from = Date.now();
+    let own = await getOwnListings("60622", p.address, p.pins);
+    while (own.status === "pending" && Date.now() - from < 3 * 60_000) {
+      await new Promise((r) => setTimeout(r, 4000));
+      own = await getOwnListings("60622", p.address, p.pins);
+    }
+    console.log(`\n${p.address} (expected: ${p.expect}), ${Math.round((Date.now() - from) / 1000)}s`);
+    console.log(`   Read for sale: ${own.sale.checkedAt ?? "NOT CHECKED"}. Read for lease: ${own.lease.checkedAt ?? "NOT CHECKED"}. ${own.status}`);
+    if (!own.listings.length && own.sale.checkedAt && own.lease.checkedAt) console.log("   Not on LoopNet in this ZIP.");
+    for (const l of own.listings) console.log(`   FOR ${l.kind.toUpperCase()}${l.condo ? " (condo in the building)" : ""} | ${l.address} | matched by ${l.matchedBy} | ${l.price ?? (l.rent ? `${l.rent.low} to ${l.rent.high}/sf/yr` : "no price")} | ${daysListed(l.onMarket, own[l.kind].checkedAt)} days, since ${l.onMarket}`);
+  }
   await pool.end();
   console.log("\nDone. Copy everything above.");
 })();

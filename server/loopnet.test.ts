@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pool } from "./db";
-import { buildMarket, getLeaseMarket, readLeaseMarket, readZip, sameStreet, toSaved, zipsWithinReach } from "./loopnet";
+import { buildMarket, getLeaseMarket, getOwnListings, ownListings, readLeaseMarket, readZip, saleHere, sameStreet, toSaved, toSavedSale, zipsWithinReach } from "./loopnet";
 import { medianRent } from "../shared/leaseMarket";
 
 const at = { lat: 41.9033, lon: -87.6764 }, home = "1941 W Division St, Chicago, IL 60622";
@@ -54,6 +54,8 @@ test("street and building matching", () => {
   assert.deepEqual(sameStreet("1939-1943 W Division St", home), { street: true, here: true });
   assert.deepEqual(sameStreet("1940-1944 W Division St", home), { street: true, here: false });
   assert.deepEqual(sameStreet("1941 N Division St", home), { street: false, here: false });
+  assert.deepEqual(sameStreet("544 E 79th Pl", "544 E 79th St, Chicago, IL"), { street: false, here: false });
+  assert.deepEqual(sameStreet("544 East 79th Street", "544 E 79th St Unit 2, Chicago, IL"), { street: true, here: true });
   assert.deepEqual(sameStreet("Halsted & Blackhawk St", home), { street: false, here: false });
 });
 
@@ -103,6 +105,39 @@ test("each ZIP is paid for once, shared, and a failure never reads as nothing ne
     globalThis.fetch = realFetch;
     if (token === undefined) delete process.env.APIFY_API_TOKEN; else process.env.APIFY_API_TOKEN = token;
     await wipe();
+  }
+});
+
+const sale = (over: any = {}) => toSavedSale(row({ searchType: "for-sale", listingId: "s1", address: "1941 W Division St", price: 1800000, parcelNumber: "17-06-400-008-0000", listingType: "PropertyForSale", ...over }))!;
+test("this property's sale listing is tied by PIN first, and a range on another parcel is the neighbor", () => {
+  const pin = "17064000080000";
+  assert.deepEqual(sale().pins, [pin]);
+  assert.equal(saleHere(sale({ address: "1939 W Division St" }), home, [pin]), "pin");
+  assert.equal(saleHere(sale({ parcelNumber: null }), home, [pin]), "address");
+  assert.equal(saleHere(sale({ address: "1935-1945 W Division St", parcelNumber: "17-06-400-009-0000" }), home, [pin]), null);
+  assert.equal(saleHere(sale({ address: "1943 W Division St", parcelNumber: null }), home, [pin]), null);
+  assert.equal(ownListings(home, [pin], [sale({ listingType: "ConsolidatedCondosForSale" })])[0].condo, true);
+});
+
+test("a listed property is read again after a day, one that is not after a week", async () => {
+  const realFetch = globalThis.fetch, token = process.env.APIFY_API_TOKEN, zip = "60699";
+  const put = (kind: string, items: any[], days: number) => pool.query(
+    `INSERT INTO rentcast_cache (cache_key, cache_type, data, fetched_at) VALUES ($1,'commercial-loopnet',$2::jsonb,0) ON CONFLICT (cache_key) DO UPDATE SET data = EXCLUDED.data`,
+    [`loopnet:${zip}:${kind}`, JSON.stringify({ items, ts: Date.now() - days * 86_400_000 })]);
+  let started = 0;
+  process.env.APIFY_API_TOKEN = "secret";
+  globalThis.fetch = (async () => { started++; return new Response(JSON.stringify({ data: { id: "r", defaultDatasetId: "d" } })); }) as any;
+  try {
+    await put("lease:v2", [toSaved(row())], 2); await put("sale:v1", [sale()], 2);
+    const other = await getOwnListings(zip, "100 N State St, Chicago", []);
+    assert.deepEqual([other.listings.length, other.status, started], [0, "complete", 0]);
+    const own = await getOwnListings(zip, home, []);
+    assert.deepEqual([own.listings.length, own.sale.pending, own.lease.pending, started], [1, true, false, 1]);
+    assert.ok(own.sale.checkedAt);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (token === undefined) delete process.env.APIFY_API_TOKEN; else process.env.APIFY_API_TOKEN = token;
+    await pool.query("DELETE FROM rentcast_cache WHERE cache_key LIKE 'loopnet:60699:%'");
   }
 });
 

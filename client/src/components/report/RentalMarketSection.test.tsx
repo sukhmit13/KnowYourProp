@@ -4,8 +4,7 @@ import { load } from "cheerio";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { hudRent, lastByUnit, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
-import { middleOf } from "@shared/leaseMarket";
-import { daysListed } from "./CommercialLeases";
+import { daysListed, middleOf } from "@shared/leaseMarket";
 import { aduAnswer, DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 
