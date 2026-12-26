@@ -46,7 +46,7 @@ import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
-import { rentBasisLabel, rentRollSummary } from "@shared/listedRents";
+import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
 import { buildListingChecks, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -5377,11 +5377,11 @@ export default function RunDetail() {
                               {subsectionNumbers.rents && (() => {
                                 const roll = listingSnapshot.rentRoll, total = rentRollSummary(roll).monthlyTotal;
                                 const readOn = new Date(listingSnapshot.rentRollReadAt ?? listingSnapshot.detailsCheckedAt ?? listingSnapshot.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                                return <><KypSubhead subsection={subsectionNumbers.rents}><span className="lbl">Rents by unit</span><span className="ct">{roll.length} unit{roll.length === 1 ? '' : 's'}{listingSnapshot.unitCount && listingSnapshot.unitCount > roll.length ? ` of ${listingSnapshot.unitCount}` : ''} · as listed, read {readOn}</span></KypSubhead>
+                                return <><KypSubhead subsection={subsectionNumbers.rents}><span className="lbl">Rents in the listing</span><span className="ct">{roll.length === 1 ? '' : `${roll.length} spaces`}{roll.length > 1 && listingSnapshot.unitCount && listingSnapshot.unitCount > roll.length ? `, ${listingSnapshot.unitCount} units in the building` : ''}{roll.length === 1 ? '' : ' · '}as listed, read {readOn}</span></KypSubhead>
                                   <div className="overflow-x-auto"><table className="kyp-dtab" data-testid="listing-rents"><thead><tr><th>Unit</th><th>Beds / baths</th><th>Monthly rent</th><th>Basis</th><th>Lease ends</th></tr></thead>
-                                    <tbody>{roll.map((row, index) => <tr key={index} className={index >= 5 && !listingRentsExpanded ? "hidden print:table-row" : undefined}><td>{row.unit ?? '—'}</td><td>{row.beds === 0 ? 'Studio' : row.beds ?? '—'} / {row.baths ?? '—'}</td><td>{row.monthlyRent != null ? `$${row.monthlyRent.toLocaleString()}` : '—'}</td><td>{rentBasisLabel(row)}</td><td>{row.leaseEnds ?? '—'}</td></tr>)}
-                                      {total != null && <tr data-testid="listing-rents-total"><td><b>Total, {roll.length} units</b></td><td></td><td><b>${total.toLocaleString()}</b></td><td></td><td></td></tr>}</tbody></table></div>
-                                  {roll.length > 5 && <button type="button" className="kyp-morelink no-print" aria-expanded={listingRentsExpanded} onClick={() => setListingRentsExpanded(!listingRentsExpanded)}>{listingRentsExpanded ? "Show first 5 ↑" : `Show all ${roll.length} units →`}</button>}</>;
+                                    <tbody>{roll.map((row, index) => <tr key={index} className={index >= 5 && !listingRentsExpanded ? "hidden print:table-row" : undefined}><td>{row.unit ?? (roll.length === 1 ? 'Whole property' : '—')}</td><td>{row.beds === 0 ? 'Studio' : row.beds ?? '—'} / {row.baths ?? '—'}</td><td>{rentShown(row)}</td><td>{rentBasisLabel(row)}</td><td>{row.leaseEnds ?? '—'}</td></tr>)}
+                                      {total != null && <tr data-testid="listing-rents-total"><td><b>Total, {roll.length} spaces</b></td><td></td><td><b>${total.toLocaleString()}</b></td><td></td><td></td></tr>}</tbody></table></div>
+                                  {roll.length > 5 && <button type="button" className="kyp-morelink no-print" aria-expanded={listingRentsExpanded} onClick={() => setListingRentsExpanded(!listingRentsExpanded)}>{listingRentsExpanded ? "Show first 5 ↑" : `Show all ${roll.length} rents →`}</button>}</>;
                               })()}
 
                               {listingChecks.length > 0 && <><KypSubhead subsection={subsectionNumbers.checks}><span className="lbl">Claims checked against the record</span><span className="ct">{listingChecks.filter((check) => check.result !== 'unavailable').length} of {listingChecks.length} checked automatically</span></KypSubhead><div>

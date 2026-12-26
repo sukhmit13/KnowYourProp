@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepListedRents, readRentRoll, rentBasisLabel, rentRollSummary } from "./listedRents";
+import { keepListedRents, readRentRoll, rentBasisLabel, rentRollSummary, rentShown } from "./listedRents";
 
 const roll = readRentRoll([
   { unit: "1F", beds: 2, baths: 1, monthlyRent: 1800, basis: "current", leaseEnds: "Aug 2027" },
@@ -27,4 +27,10 @@ test("a later read that misses the unit table does not lose the rents", () => {
   assert.deepEqual([kept.rentRoll, kept.rentRollReadAt], [roll, "2026-11-20"]);
   const fresh = { rentRoll: [roll[0]] };
   assert.equal(keepListedRents(saved, fresh), fresh);
+});
+
+test("a rented house and a storefront priced by the square foot are kept as listed", () => {
+  const [house, shop] = readRentRoll([{ unit: null, beds: 3, monthlyRent: 3200, basis: "current" }, { unit: "Storefront", monthlyRent: null, rentAsListed: "$25/SF/yr NNN", basis: "asking" }]);
+  assert.deepEqual([rentShown(house), rentShown(shop), rentBasisLabel(shop)], ["$3,200", "$25/SF/yr NNN", "Asking"]);
+  assert.equal(rentRollSummary([house, shop]).monthlyTotal, null);
 });

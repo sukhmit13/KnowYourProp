@@ -1,10 +1,12 @@
-/** Rents a multi-unit listing publishes unit by unit. Seller claims: shown as listed, never estimated. */
-export type RentBasis = "current" | "projected" | "vacant";
+/** Rents a listing publishes: a rented house, each flat, or a storefront. Seller claims: shown as listed, never estimated. */
+export type RentBasis = "current" | "projected" | "asking" | "vacant";
 export interface ListedRent {
   unit: string | null; beds: number | null; baths: number | null; monthlyRent: number | null;
   /** Missing on listings read before this was asked for, and null when the listing does not say. */
   basis?: RentBasis | null;
   leaseEnds?: string | null;
+  /** The listing's own words when rent is not one monthly figure, such as "$25/SF/yr NNN". Never converted. */
+  rentAsListed?: string | null;
 }
 
 const within = (value: unknown, low: number, high: number) => typeof value === "number" && Number.isFinite(value) && value >= low && value <= high ? value : null;
@@ -14,12 +16,15 @@ export function readRentRoll(raw: unknown): ListedRent[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((row) => row && typeof row === "object").map((row) => ({
     unit: text(row.unit), beds: within(row.beds, 0, 20), baths: within(row.baths, 0, 20), monthlyRent: within(row.monthlyRent, 1, 999_999),
-    basis: ["current", "projected", "vacant"].includes(row.basis) ? row.basis as RentBasis : null, leaseEnds: text(row.leaseEnds),
-  })).filter((row) => row.unit !== null || row.beds !== null || row.baths !== null || row.monthlyRent !== null);
+    basis: ["current", "projected", "asking", "vacant"].includes(row.basis) ? row.basis as RentBasis : null, leaseEnds: text(row.leaseEnds),
+    ...(text(row.rentAsListed) ? { rentAsListed: text(row.rentAsListed) } : {}),
+  })).filter((row) => row.unit !== null || row.beds !== null || row.baths !== null || row.monthlyRent !== null || row.rentAsListed);
 }
 
 export const rentBasisLabel = (row: ListedRent) =>
-  row.basis === "current" ? "Current" : row.basis === "projected" ? "Projected" : row.basis === "vacant" ? "Vacant" : "Not stated";
+  row.basis === "current" ? "Current" : row.basis === "projected" ? "Projected" : row.basis === "asking" ? "Asking" : row.basis === "vacant" ? "Vacant" : "Not stated";
+
+export const rentShown = (row: ListedRent) => row.monthlyRent !== null ? `$${row.monthlyRent.toLocaleString("en-US")}` : row.rentAsListed ?? "—";
 
 /** A total only when every listed unit has a rent of one kind, so projected rent is never added to rent being paid. */
 export function rentRollSummary(rows: ListedRent[] | null | undefined): { monthlyTotal: number | null; allCurrent: boolean } {

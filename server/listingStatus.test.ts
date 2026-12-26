@@ -80,4 +80,5 @@ test("a multi-unit listing saved before rents were asked for is read again once"
   assert.equal(detailsAreOld(saved, at), true);
   assert.equal(detailsAreOld({ ...saved, rentRollReadAt: saved.checkedAt }, at), false);
   assert.equal(detailsAreOld({ ...saved, unitCount: 1 }, at), false);
+  assert.equal(detailsAreOld({ ...saved, unitCount: 1, disclosures: ["Tenant in place until May"] }, at), true, "a rented house");
 });

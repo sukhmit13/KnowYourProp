@@ -91,7 +91,8 @@ Each entry is marked **User** (their view or instruction) or **To verify**
   accurately as possible.
 - **User:** Inside Airbnb is the source for now; a better one can come later. Keep
   it on the newest release, with no figures from past years.
-- **User:** multifamily listings sometimes give the rent for every unit. When they
+- **User:** take whatever rent a listing gives, for a rented house or mixed use too.
+  Multifamily listings sometimes give the rent for every unit. When they
   do, compare those rents with RentCast in the Insight Report. RentCast may have
   nothing for a tenant who has renewed for years, because it reads advertised
   listings.
