@@ -21,3 +21,9 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - The same new-construction permits show in Corridor and Development. Zoning board cases use 1 mile in one and the whole ward in the other. Corridor's licenses repeat New License Issuances.
 - Main streets are a hand-typed list of 43 with boxes; a name match ignores the box (9500 S Western). Look for a City street-class dataset.
 - Corridor articles are capped at 12 across all corridors before duplicates are removed.
+
+## User's response (December 26, 2026)
+- "I kind of think combining everything was not the right play. That's the whole purpose of the insight report." Keep sections apart where each answers a different question; the Insight Report connects them.
+- Asked where new businesses belong, since "Corridor Intelligence" reads as if it covers them too, and what is easiest to communicate to a user.
+- Not happy with the momentum score: feeds overlap and different publications may cover the same topic. What matters is reading the articles, extracting the trends and connecting them to the use of the property or space.
+- Does not like the name "Proximity"; wants that section looked at too.
