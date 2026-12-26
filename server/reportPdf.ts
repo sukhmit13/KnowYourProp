@@ -760,10 +760,10 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Schools &amp; Childcare</h2>
     ${sch ? `
-    <p class="body-p">${sch.total} CPS schools within ${sch.radiusMiles} miles.</p>
-    ${sch.elementary.length ? `<h3 class="sub-h">Elementary</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, 8)}</tbody></table>` : ''}
-    ${sch.middle.length ? `<h3 class="sub-h">Middle</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, 6)}</tbody></table>` : ''}
-    ${sch.high.length ? `<h3 class="sub-h">High School</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, 8)}</tbody></table>` : ''}
+    <p class="body-p">${sch.total} CPS schools within ${sch.radiusMiles} miles.${sch.zones.length ? ` Neighborhood schools for this address: ${sch.zones.map((z) => `${esc(z.name)} (grades ${esc(z.grades)})`).join('; ')}.` : ''}</p>
+    ${sch.elementary.length ? `<h3 class="sub-h">Elementary${sch.elementary.length > 8 ? ` — nearest 8 of ${sch.elementary.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, 8)}</tbody></table>` : ''}
+    ${sch.middle.length ? `<h3 class="sub-h">Middle${sch.middle.length > 6 ? ` — nearest 6 of ${sch.middle.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, 6)}</tbody></table>` : ''}
+    ${sch.high.length ? `<h3 class="sub-h">High School${sch.high.length > 8 ? ` — nearest 8 of ${sch.high.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, 8)}</tbody></table>` : ''}
     <p class="fn">“Serves this address” marks schools whose CPS attendance area holds this address. Nearest first. Source: ${esc(sch.dataSource)}.</p>`
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
