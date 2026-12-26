@@ -31,7 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -2873,7 +2873,7 @@ export default function RunDetail() {
     pinLookupData?.characteristicsData?.fullBaths ?? null,
   );
 
-  const { data: nearbyLicensesData, isLoading: isLoadingNearbyLicenses, isError: isErrorNearbyLicenses } = useNearbyBusinessLicenses(facts?.lat, facts?.lon);
+  const { data: newBusinessesData, isLoading: isLoadingNewBusinesses, isError: isErrorNewBusinesses } = useNewBusinesses(facts?.lat, facts?.lon);
 
 
   const { data: sidewalkCafeData, isLoading: isLoadingSidewalkCafe } = useSidewalkCafe(run?.address);
@@ -3028,7 +3028,7 @@ export default function RunDetail() {
       proposed: nearbyProjects.projects.filter(isProposed).slice(0, 40).map(({ records, ...p }) => ({ ...p, filing: records[0]?.text ?? null })),
       largestUnderWay: nearbyProjects.projects.filter(isUnderWay).sort((a, b) => (b.units ?? 0) - (a.units ?? 0) || (b.cost ?? 0) - (a.cost ?? 0)).slice(0, 25).map(({ records, ...p }) => p),
     } : null,
-    "Business licenses, recent issuances and sidewalk cafes": { bizLicenseHistoryData, nearbyLicensesData, sidewalkCafeData },
+    "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData, newBusinessesData, sidewalkCafeData },
     "Property news": { addressNewsData, coParcelAddressNewsData, newsTakeaway },
     "Development news coverage": { upcomingDevsData: upcomingDevsData ? { developments: upcomingDevsData.developments } : null },
     "Neighborhood and corridor news": { neighborhoodNewsData, nnTakeaway, corridorNewsData },
@@ -3855,7 +3855,7 @@ export default function RunDetail() {
     lienDistress,
     lienData,
     isLoadingLiens: isCheckingTitle,
-    businessLicenses: nearbyLicensesData,
+    newBusinesses: newBusinessesData,
     development: nearbyProjects,
     professionalCount: knownProfessionalCount,
     professionGroups: professionalRecord?.groupCount,
@@ -4084,7 +4084,7 @@ export default function RunDetail() {
     market: (isLoadingHmda || isLoadingComps) && !hmdaData && !compsData && !hmdaTakeaway?.headline,
     transit: isLoadingTransit && !transitData,
     crime: isLoadingCrime && !crimeData && !crimeTractData,
-    newBusinessLicenses: isLoadingNearbyLicenses && !nearbyLicensesData,
+    newBusinessLicenses: isLoadingNewBusinesses && !newBusinessesData,
     incentives: (isLoadingIncentives || isLoadingLocationIncentives) && !incentivesData && !locationIncentivesData,
   };
   // New badges fill only previously blank headers. A missing response is never a zero.
@@ -4195,8 +4195,8 @@ export default function RunDetail() {
       checked: !selectedProjectType || placesConfirmed, emptyLabel: "Analysis unavailable",
       applicable: !selectedProjectType || projectAnalysisApplicable,
     },
-    newBusinessLicenses: { loading: isLoadingNearbyLicenses, error: isErrorNearbyLicenses, checked: headerHasCoordinates,
-      hasData: !!nearbyLicensesData, emptyLabel: "Status not verified" },
+    newBusinessLicenses: { loading: isLoadingNewBusinesses, error: isErrorNewBusinesses, checked: headerHasCoordinates,
+      hasData: !!newBusinessesData, label: newBusinessesData ? `${newBusinessesData.businesses.filter((b) => b.kind === "newLocation").length} new locations` : undefined, emptyLabel: "Status not verified" },
     market: {
       loading: isLoadingHmda || isLoadingComps || isLoadingTransactionTrends || isLoadingSBALoans,
       checked: !!facts?.tractGeoid || !!facts?.communityArea || !!facts?.zipCode,
@@ -9375,9 +9375,9 @@ export default function RunDetail() {
           <AccordionSection {...accProps("newBusinessLicenses")}>
             <div id="section-new-business-licenses">
               <NewBusinessLicensesSection
-                data={nearbyLicensesData}
-                isLoading={isLoadingNearbyLicenses}
-                isError={isErrorNearbyLicenses}
+                data={newBusinessesData}
+                isLoading={isLoadingNewBusinesses}
+                isError={isErrorNewBusinesses}
               />
             </div>
           </AccordionSection>

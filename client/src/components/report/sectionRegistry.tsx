@@ -5,7 +5,7 @@ type SectionMeta = Pick<ScanSection, "id" | "anchorId" | "title" | "summary" | "
 
 export const REPORT_SECTION_TITLES = {
   businessLicenses: "Business License History at This Address",
-  newBusinessLicenses: "New License Issuances Nearby",
+  newBusinessLicenses: "New Businesses Nearby",
   zoning: "Zoning & Allowed Uses",
   zoningHistory: "Zoning History",
 } as const;
@@ -41,8 +41,8 @@ export const SECTION_META: Record<string, SectionMeta> = {
     summary: "Rail, Metra, bus and street traffic near the property.",
     info: ["CTA rail — nearest stations & ridership", "Metra — stations & ridership", "CTA bus — routes & ridership", "Street traffic volume (ADT)"] },
   newBusinessLicenses: { id: "newBusinessLicenses", anchorId: "section-newBusinessLicenses", title: REPORT_SECTION_TITLES.newBusinessLicenses,
-    summary: "Businesses receiving new licenses within one mile, not confirmed openings.",
-    info: ["Businesses receiving new licenses, not confirmed openings", "Current and prior 12-month issuance periods", "New-issuance license mix", "Nearest businesses receiving licenses"] },
+    summary: "Which businesses are new within a mile, and which took over from another.",
+    info: ["Businesses in new locations", "Businesses that replaced another", "What kinds of businesses are opening", "Counts by year since 2019"] },
   crime: { id: "crime", anchorId: "section-crime", title: "Safety & Crime",
     summary: "Area crime levels, percentile vs the city, and trend.",
     info: ["Area crime statistics", "Tract percentile vs city", "Trend over time"] },

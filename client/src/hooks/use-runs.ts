@@ -14,7 +14,6 @@ import { useToast } from "@/hooks/use-toast";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { ZoningInfo, ChildcareAccessData, SbifEligibilityResult, NmtcEligibilityResult } from "@shared/schema";
 import type { ZoningPermission } from "@shared/businessUses";
-import type { NearbyLicensesResponse } from "@shared/businessLicenses";
 import { screeningFacts } from "@shared/incentiveRules";
 import type { NoParcel } from "@shared/parcelSuggestion";
 import { forgetPin, searchedPin } from "@/lib/pinSearch";
@@ -2969,19 +2968,14 @@ export function useMetraLineRidership(enabled: boolean) {
   });
 }
 
-export function useNearbyBusinessLicenses(lat: number | undefined, lon: number | undefined) {
-  return useQuery<NearbyLicensesResponse>({
-    queryKey: ['/api/nearby-business-licenses', 'turnover-aware-annual', lat, lon],
-    enabled: !!lat && !!lon,
+export function useNewBusinesses(lat?: number | null, lon?: number | null) {
+  return useQuery<import("@shared/newBusinesses").NewBusinesses>({
+    queryKey: ['/api/new-businesses', lat, lon],
+    enabled: lat != null && lon != null,
     queryFn: async () => {
-      const res = await fetch('/api/nearby-business-licenses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ lat, lng: lon }),
-      });
-      if (!res.ok) throw new Error('Failed to fetch nearby business licenses');
-      return await res.json();
+      const res = await fetch(`/api/new-businesses?lat=${lat}&lon=${lon}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch new businesses');
+      return res.json();
     },
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,

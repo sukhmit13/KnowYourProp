@@ -7565,25 +7565,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  app.post('/api/nearby-business-licenses', async (req, res) => {
+  app.get('/api/new-businesses', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    if (!req.query.lat || !req.query.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'lat and lon are required' });
     try {
-      const { lat, lng } = req.body;
-      if (!lat || !lng) {
-        return res.status(400).json({ message: "Latitude and longitude required" });
-      }
-      const { getNearbyBusinessLicenses } = await import('./businessLicenses');
-      const result = await getNearbyBusinessLicenses(parseFloat(lat), parseFloat(lng), 1.0);
-      const { getDevelopmentCorridor } = await import('./developmentPipeline');
-      res.json({
-        ...result,
-        licenses: result.licenses.map(license => ({
-          ...license,
-          corridor: getDevelopmentCorridor(license.address, license.latitude, license.longitude),
-        })),
-      });
+      const { getNewBusinesses } = await import('./newBusinesses');
+      res.json(await getNewBusinesses(lat, lon));
     } catch (err) {
-      console.error('Nearby business licenses error:', err);
-      res.status(500).json({ message: "Error looking up nearby business licenses" });
+      console.error('[new-businesses]', err);
+      res.status(502).json({ message: 'Business licenses could not be checked right now' });
     }
   });
 

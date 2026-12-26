@@ -43,3 +43,11 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - Main streets come from the City's street classes (`server/mainStreets.ts`), not the hand-typed list, which is only a fallback.
 - Alderperson-filed map changes, denied or withdrawn cases and teardowns with no plan sit in closed lists.
 - Development News stays here, and Corridor Intelligence stays as a section, only until In the News is rebuilt. Next: New Businesses Nearby, What's Nearby (Proximity), In the News, then Project Use Analysis.
+
+## New Businesses Nearby (built December 26, 2026)
+- **User:** "renewals in the same location do not mean new businesses nearby"; a business replacing another must be tracked "separately, so we have both numbers to work from." Also wants the rise in businesses for the neighborhood and "the main corridors", pre- and post-COVID, the trend "over the last couple of years", and "the types of businesses coming to that area".
+- `/api/new-businesses` (`server/newBusinesses.ts`, shapes in `shared/newBusinesses.ts`). Two City license queries per address, kept a day for everyone. Unlike the old section it reads renewals, so an older business is never called new.
+- New = first license of that account or name at that address. Then: **new location** (nobody else licensed there in the two years before), **replaced** (same suite, or the earlier license ended, or the only other business there is the same type and took out nothing since; offices and workshops excepted), **shared address** (others still licensed, so it cannot be told).
+- A license counts as ended six months after it runs out: 6.6% of renewals come later than that, 12.8% come over 90 days late.
+- `neighborhood_businesses.json`: the whole city once a week, by the City's 98-neighborhood map. 522 N Claremont is in West Town on that map; Ukrainian Village starts farther north.
+- Corridor Intelligence still uses the old nine-type license lookup until it is retired in the News step, so its license numbers differ.

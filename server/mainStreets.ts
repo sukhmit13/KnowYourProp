@@ -59,5 +59,6 @@ export function mainStreetAt(address: string | null | undefined, lat?: number | 
     const street = own.find((s) => s?.blocks.some(([lo, hi]) => at.lo <= hi && lo <= at.hi));
     if (street) return street.name;
   }
-  return getDevelopmentCorridor(address, lat, lon)?.name ?? null;
+  // Spelled as the City's map spells it, so one street never shows up under two names.
+  return getDevelopmentCorridor(address, lat, lon)?.name.replace(/ Street$/, " St").replace(/ Avenue$/, " Ave").replace(/ Boulevard$/, " Blvd").replace(/ Road$/, " Rd") ?? null;
 }

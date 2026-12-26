@@ -1,289 +1,143 @@
-import { useMemo, useState } from "react";
-import {
-  groupLicenseEstablishments,
-  titleCaseBusiness,
-  type NearbyLicensesResponse,
-} from "@shared/businessLicenses";
-import { licenseComparisonKey } from "@shared/corridorLicenseComparison";
+import React, { useState } from "react";
+import { beforeAndAfter, OPENING_LABEL, openingCounts, typesArriving, type AreaOfBusinesses, type NewBusiness, type NewBusinesses, type OpeningKind } from "@shared/newBusinesses";
 import { KypSubhead } from "@/components/report/AccordionSection";
+import { Long } from "@/components/report/Long";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
 
-interface Props {
-  data?: NearbyLicensesResponse;
-  isLoading: boolean;
-  isError: boolean;
+type Props = { data?: NewBusinesses; isLoading: boolean; isError: boolean };
+
+const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const n = (value: number) => value.toLocaleString("en-US");
+const gmaps = (name: string, address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${address}, Chicago, IL`)}`;
+const cell = (value: number | null) => value === null ? "—" : n(value);
+const KINDS: OpeningKind[] = ["newLocation", "replaced", "unclear"];
+
+function Business({ b }: { b: NewBusiness }) {
+  return <article className="kyp-biz-card" data-testid="new-business">
+    <div><a className="nm" href={gmaps(b.name, b.address)} target="_blank" rel="noopener noreferrer"><b>{b.name}</b><span className="ext" aria-hidden="true">↗</span></a><span>{b.address}</span></div>
+    <span className="kyp-biz-distance">{b.distanceMi.toFixed(2)} mi</span>
+    <div className="kyp-biz-cardmeta">
+      <span className="kyp-pill ind">{OPENING_LABEL[b.kind]}</span><span>Licensed {day(b.licensed)}</span>
+      {b.before && <span>Before: {b.before.name}{b.before.ended ? `, license ended ${day(b.before.ended)}` : ", license not yet expired"}</span>}
+      {b.sharedWith > 0 && <span>{n(b.sharedWith)} other{b.sharedWith === 1 ? "" : "s"} licensed at this address</span>}
+      {b.movedHere && <span>Moved here</span>}
+      {b.mainStreet && <span className="kyp-corridor">On {b.mainStreet}</span>}
+      <span>{b.does.join(", ") || b.licenses.join(", ")}</span>
+      <a className="kyp-bbb-search" href={`https://www.bbb.org/search?${new URLSearchParams({ find_text: b.name, find_loc: `${b.address}, Chicago, IL` })}`} target="_blank" rel="noopener noreferrer"
+        aria-label={`Search BBB for ${b.name} near ${b.address}; verify the result independently`}>Search BBB ↗</a>
+    </div>
+  </article>;
 }
 
-const monthYear = (date: string) => date
-  ? new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" })
-  : "";
+/** Areas side by side: how many businesses are licensed there, what has opened lately and what kind. */
+function Areas({ areas, thisYear }: { areas: AreaOfBusinesses[]; thisYear: number }) {
+  const recent = [thisYear - 2, thisYear - 1, thisYear], head = { paddingLeft: 10 };
+  const settled = areas[0]?.years.filter((y) => y.licensed !== null).pop()?.year ?? thisYear - 1;
+  return <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="new-businesses-by-area">
+    <thead><tr><th>Area</th><th style={head}>Licensed 2019</th><th style={head}>Licensed {settled}</th><th style={head}>Change</th>{recent.map((y) => <th key={y} style={head}>New {y}</th>)}<th style={{ ...head, textAlign: "left" }}>Most common new types since {recent[0]}</th></tr></thead>
+    <tbody>{areas.map((a) => {
+      const change = beforeAndAfter(a.years), lately = a.years.filter((y) => recent.includes(y.year));
+      return <tr key={a.name}><td>{a.name}</td><td>{cell(change?.before ?? null)}</td><td>{cell(change?.after ?? null)}</td><td>{change ? `${change.changePct > 0 ? "+" : ""}${change.changePct}%` : "—"}</td>
+        {lately.map((y) => <td key={y.year}>{n(y.newLocation)}</td>)}
+        <td style={{ textAlign: "left", paddingLeft: 10, minWidth: 210 }}>{typesArriving(lately).slice(0, 3).map(([type, count]) => `${type} ${n(count)}`).join(", ") || "None"}</td></tr>;
+    })}</tbody></table></div>;
+}
 
 export function NewBusinessLicensesSection({ data, isLoading, isError }: Props) {
-  const [filter, setFilter] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState<"all" | "unseen" | "different-names" | "recurring" | "unclassified">("all");
-  const establishments = useMemo(() => groupLicenseEstablishments(data?.licenses || []), [data?.licenses]);
-  const rankedMix = useMemo(() => {
-    const counts = new Map<string, number>();
-    establishments.forEach((business) => counts.set(business.comboLabel, (counts.get(business.comboLabel) || 0) + 1));
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [establishments]);
-  const comparison = data?.issuanceComparison;
+  const [radius, setRadius] = useState<0.5 | 1>(1);
+  const [kind, setKind] = useState<OpeningKind | null>(null);
+  const [type, setType] = useState<string | null>(null);
 
-  if (isLoading) {
-    return <div className="kyp-biz-loading" aria-live="polite" aria-label={REPORT_SECTION_TITLES.newBusinessLicenses}><span /><span /><span /></div>;
-  }
-  if (isError) {
-    return <div className="kyp-status-empty unknown">New license issuance records could not be loaded. The result is unknown rather than zero.</div>;
-  }
-  if (!data) {
-    return <div className="kyp-status-empty unknown">New license issuance records are unavailable. The result is unknown rather than zero.</div>;
-  }
+  if (isLoading) return <div className="kyp-biz-loading" aria-live="polite" aria-label={REPORT_SECTION_TITLES.newBusinessLicenses}><span /><span /><span /></div>;
+  if (isError || !data) return <p className="kyp-status-empty unknown" role="alert">Business licenses could not be checked.</p>;
 
-  const maxMix = rankedMix[0]?.[1] || 1;
-  const currentObservations = new Map((comparison?.currentObservations || []).map((observation) => [observation.key, observation]));
-  const classificationFor = (business: (typeof establishments)[number]) => {
-    if (!comparison) return { kind: "unclassified" as const, label: "History unavailable", previousNames: [] as string[] };
-    const observation = currentObservations.get(licenseComparisonKey({
-      businessName: business.name,
-      address: business.address,
-    }));
-    if (!observation) return { kind: "unclassified" as const, label: "History unclassified", previousNames: [] as string[] };
-    switch (observation.kind) {
-      case "recurring":
-        return { kind: "recurring" as const, label: "Additional license for previously observed business", previousNames: observation.previousNames };
-      case "possible-turnover":
-        return { kind: "different-names" as const, label: "Different name at known address", previousNames: observation.previousNames };
-      case "previously-unseen-address":
-        return { kind: "unseen" as const, label: "Previously unseen licensed address", previousNames: observation.previousNames };
-      case "new-name-at-shared-address":
-        return { kind: "different-names" as const, label: "Different name at known address", previousNames: observation.previousNames };
-    }
-  };
-  const hasUnclassified = establishments.some((business) => classificationFor(business).kind === "unclassified");
-  const historyOptions = [
-    { value: "all" as const, label: "All businesses" },
-    ...(comparison ? [
-      { value: "unseen" as const, label: "Previously unseen addresses" },
-      { value: "different-names" as const, label: "Different names at known addresses" },
-      { value: "recurring" as const, label: "Recurring businesses" },
-    ] : []),
-    ...(hasUnclassified ? [{ value: "unclassified" as const, label: "History unclassified" }] : []),
-  ];
-  const matchingHistoryCount = (kind: typeof historyFilter) =>
-    kind === "all" ? establishments.length : establishments.filter((business) => classificationFor(business).kind === kind).length;
-  const filtered = establishments.filter((business) =>
-    (!filter || business.comboLabel === filter)
-    && (historyFilter === "all" || classificationFor(business).kind === historyFilter),
-  );
-  const visible = showAll ? filtered : filtered.slice(0, 6);
-  const hasActiveFilters = Boolean(filter) || historyFilter !== "all";
-  const currentPeriodLabel = comparison
-    ? `${monthYear(comparison.current.start)}–${monthYear(comparison.current.end)}`
-    : "past 12 months";
-  const priorPeriodLabel = comparison
-    ? `${monthYear(comparison.prior.start)}–${monthYear(comparison.prior.end)}`
-    : "prior 12 months";
+  const scope = radius === 1 ? "1 mile" : "½ mile";
+  const near = data.businesses.filter((b) => b.distanceMi <= radius);
+  const counts = openingCounts(near);
+  const ofKind = near.filter((b) => !kind || b.kind === kind);
+  const shown = ofKind.filter((b) => !type || b.category === type);
+  const types = Array.from(ofKind.reduce((all, b) => all.set(b.category, (all.get(b.category) ?? 0) + 1), new Map<string, number>())).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const existing = data.existing.filter((b) => b.distanceMi <= radius);
+  const years = radius === 1 ? data.years.mile : data.years.half;
+  const thisYear = Number(data.to.slice(0, 4));
+  const most = Math.max(1, ...years.map((y) => y.newLocation));
+  const streets = radius === 1 ? data.streets.mile : data.streets.half;
+  const hoods = (data.neighborhoods?.areas ?? []).filter((a) => a.here || radius === 1 || a.half);
+  const arriving = typesArriving(years);
+  const last = near.length > 0 ? 3 : 2;
 
-  return (
-    <div id="print-section-new-business-licenses" className="kyp-biz" data-testid="card-business-licenses">
-      <div className="kyp-biz-topline">
-        <span className="kyp-biz-radius">1 mile · past 12 months · new issuances only</span>
-      </div>
-
-      <div className="kyp-blocks kyp-biz-heroes">
-        {comparison ? (
-          <>
-            <div className="kyp-block grn">
-              <div className="bv">{comparison.current.previouslyUnseenAddresses}</div>
-              <div><div className="bl">Previously unseen licensed addresses</div><div className="bd">distinct addresses absent from prior 12-month ISSUE records</div></div>
-            </div>
-            <div className="kyp-block ind">
-              <div className="bv">{comparison.current.recurringBusinesses}</div>
-              <div>
-                <div className="bl">Recurring businesses</div>
-                <div className="bd">same name and address observed in prior-year ISSUE records</div>
-              </div>
-            </div>
-            <div className="kyp-block slate">
-              <div className="bv">{comparison.current.differentNamesAtKnownAddresses}</div>
-              <div><div className="bl">Different names at known addresses</div><div className="bd">history signal; not confirmed replacements</div></div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="kyp-block grn">
-              <div className="bv">{data.totalCount}</div>
-              <div><div className="bl">Businesses with new licenses</div><div className="bd">distinct businesses · {currentPeriodLabel}</div></div>
-            </div>
-            <div className="kyp-block ind">
-              <div className="bv">{data.licenseCount}</div>
-              <div><div className="bl">License issuances</div><div className="bd">individual records · {currentPeriodLabel}</div></div>
-            </div>
-            <div className="kyp-block slate">
-              <div className="bv">—</div>
-              <div><div className="bl">Address history</div><div className="bd">History unavailable · no growth comparison</div></div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {comparison && (
-        <div className="kyp-biz-annual" aria-label="Annual issuance comparison">
-          <div className="kyp-biz-annual-label">
-            Annual issuance comparison · Latest 12mo: {currentPeriodLabel} · Prior 12mo: {priorPeriodLabel}
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Measure</th>
-                <th scope="col">Latest 12mo</th>
-                <th scope="col">Prior 12mo</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Businesses with new licenses</th>
-                <td>{comparison.current.businessesWithNewLicenses}</td>
-                <td>{comparison.prior.businessesWithNewLicenses}</td>
-              </tr>
-              <tr>
-                <th scope="row">License issuances</th>
-                <td>{comparison.current.licenseIssuances}</td>
-                <td>{comparison.prior.licenseIssuances}</td>
-              </tr>
-              <tr>
-                <th scope="row">Licensed addresses</th>
-                <td>{comparison.current.licensedAddresses}</td>
-                <td>{comparison.prior.licensedAddresses}</td>
-              </tr>
-              <tr>
-                <th scope="row">Previously unseen licensed addresses</th>
-                <td>{comparison.current.previouslyUnseenAddresses}</td>
-                <td>{comparison.prior.previouslyUnseenAddresses}</td>
-              </tr>
-              <tr>
-                <th scope="row">Recurring businesses</th>
-                <td>{comparison.current.recurringBusinesses}</td>
-                <td>{comparison.prior.recurringBusinesses}</td>
-              </tr>
-              <tr>
-                <th scope="row">Different names at known addresses</th>
-                <td>{comparison.current.differentNamesAtKnownAddresses}</td>
-                <td>{comparison.prior.differentNamesAtKnownAddresses}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {establishments.length > 0 && (
-        <>
-          <KypSubhead className="fam-green" subsection={1}>
-            <span className="lbl">History distinction</span>
-            <span className="ct">names grouped by address · counts are businesses</span>
-            <span className="rule" />
-          </KypSubhead>
-          <div className="kyp-biz-history">
-            <div className="kyp-biz-filter-row" role="group" aria-label="Filter businesses by history distinction">
-              {historyOptions.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`kyp-biz-filter${historyFilter === option.value ? " active" : ""}`}
-                  aria-pressed={historyFilter === option.value}
-                  onClick={() => { setHistoryFilter(option.value); setShowAll(false); }}
-                >
-                  <span>{option.label}</span>
-                  <b>{matchingHistoryCount(option.value)}</b>
-                </button>
-              ))}
-            </div>
-            <p className="kyp-biz-history-note">Counts are names grouped by address; absence from prior-year ISSUE records does not prove a business opened.</p>
-            {hasActiveFilters && (
-              <button type="button" className="kyp-biz-clear no-print" onClick={() => { setFilter(null); setHistoryFilter("all"); setShowAll(false); }}>
-                Clear filters
-              </button>
-            )}
-          </div>
-
-          <KypSubhead className="fam-green" subsection={2}>
-            <span className="lbl">License mix</span>
-            <span className="ct">distinct businesses · select to filter</span>
-            <span className="rule" />
-          </KypSubhead>
-          <div>
-            <div className="kyp-biz-mix">
-              {rankedMix.slice(0, 8).map(([label, count]) => {
-                const active = filter === label;
-                return (
-                  <button key={label} type="button" className={`kyp-hbar${active ? " active" : ""}`} aria-pressed={active} onClick={() => { setFilter(active ? null : label); setShowAll(false); }}>
-                    <span className="hl"><span className="kyp-liccat">{label.replace(/ only$/, "")}</span></span>
-                    <span className="htrack"><i className="ind" style={{ width: `${(count / maxMix) * 100}%` }}><b className="hbar-count">{count}</b></i></span>
-                  </button>
-                );
-              })}
-              {rankedMix.length > 8 && <div className="kyp-biz-overflow">+ {rankedMix.length - 8} smaller license mix{rankedMix.length === 1 ? "" : "es"} not shown</div>}
-            </div>
-          </div>
-        </>
-      )}
-
-      <KypSubhead className="fam-green" subsection={establishments.length > 0 ? 3 : 1}>
-        <span className="lbl">{hasActiveFilters ? `${filtered.length} matching business${filtered.length === 1 ? "" : "es"}` : `${establishments.length} business${establishments.length === 1 ? "" : "es"} with new licenses`}</span>
-        <span className="ct">nearest first · each business counted once</span>
-        <span className="rule" />
-      </KypSubhead>
-      <div>
-        {establishments.length === 0 ? (
-          <div className="kyp-status-empty">No qualifying new license issuances were found within 1 mile in the current 12-month period. {comparison ? "Prior-period history is shown above; current observations: 0." : "Historical comparison is unavailable."} This does not establish whether new businesses opened.</div>
-        ) : filtered.length === 0 ? (
-          <div className="kyp-status-empty">No current businesses match these history and license mix filters. Use Clear filters to show all businesses.</div>
-        ) : (
-          <div className="kyp-biz-list">
-            {visible.map((business, index) => {
-              const earliest = business.licenses.reduce((oldest, license) => !oldest || license.startDate < oldest ? license.startDate : oldest, "");
-              const classification = classificationFor(business);
-              return (
-                <article key={`${business.name}|${business.address}`} className="kyp-biz-card" data-testid={`row-license-${index}`}>
-                  <div>
-                    <b>{titleCaseBusiness(business.name)}</b>
-                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name}, ${business.address}, Chicago, IL`)}`} target="_blank" rel="noreferrer">{titleCaseBusiness(business.address)}</a>
-                  </div>
-                  <span className="kyp-biz-distance">{business.distanceMiles.toFixed(2)} mi</span>
-                  <div className="kyp-biz-cardmeta">
-                    <span>{classification.label}</span>
-                    {classification.previousNames.length > 0 && <span>Previously recorded: {classification.previousNames.map(titleCaseBusiness).join(", ")}</span>}
-                    {business.corridor && <span className="kyp-corridor">{business.corridor.name}</span>}
-                    {business.licenses.map((license) => <span className="kyp-liccat" key={`${license.licenseType}-${license.startDate}`}>{license.licenseType}</span>)}
-                    {earliest && <span>License start {monthYear(earliest)}</span>}
-                    <a
-                      className="kyp-bbb-search"
-                      href={`https://www.bbb.org/search?${new URLSearchParams({
-                        find_text: business.name,
-                        find_loc: `${business.address}, Chicago, IL`,
-                      }).toString()}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Search BBB for ${business.name} near ${business.address}; verify the result independently`}
-                    >
-                      Search BBB ↗
-                    </a>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-        {filtered.length > 6 && (
-          <button type="button" className="kyp-morelink no-print" onClick={() => setShowAll((current) => !current)}>
-            {showAll ? "Show fewer businesses ↑" : `Show all ${filtered.length} businesses →`}
-          </button>
-        )}
-        <div className="kyp-src">
-          Source: Chicago Business Licenses, AAI issued records; ISSUE initial license applications only, renewals excluded. Selected food, liquor, entertainment, manufacturing, hotel, and art license types within 1 mile. Same corridor logic uses equal annual 12-month windows and a preceding 12-month lookback; records are fetched across three years. Businesses are grouped by name and normalized street address, so multiple licenses at one establishment count once. Same-address name changes may reflect a replacement, rename, or co-tenancy; they do not confirm any of those or establish net growth. Unseen in prior-year issuances does not prove a new opening; there is no closure census. Dates shown are license term start dates. BBB links search the recorded name and address; results are not verified matches.
-        </div>
-      </div>
+  return <div id="print-section-new-business-licenses" aria-label={REPORT_SECTION_TITLES.newBusinessLicenses}>
+    <div className="kyp-segrow"><div className="kyp-seg" role="group" aria-label="Distance from this property">
+      {([0.5, 1] as const).map((r) => <button key={r} type="button" className={radius === r ? "on" : ""} aria-pressed={radius === r} onClick={() => setRadius(r)}>{r === 1 ? "1 mile" : "½ mile"}</button>)}
+    </div></div>
+    <div className="kyp-blocks" data-testid="new-business-counts" aria-live="polite">
+      <div className="kyp-block ind"><div className="bv">{n(counts.newLocation)}</div><div><div className="bl">New locations</div><div className="bd">no other business licensed there in the two years before</div></div></div>
+      <div className="kyp-block slate"><div className="bv">{n(counts.replaced)}</div><div><div className="bl">Replaced another business</div><div className="bd">took over from one licensed there before</div></div></div>
+      <div className="kyp-block slate"><div className="bv">{n(counts.unclear)}</div><div><div className="bl">Shared address</div><div className="bd">others still licensed there, so new or replacement can't be told</div></div></div>
     </div>
-  );
+
+    <section aria-label="New businesses">
+      <KypSubhead subsection={1}><span className="lbl">New Businesses</span><span className="ct">{shown.length === near.length ? n(near.length) : `${n(shown.length)} of ${n(near.length)}`} in the past 12 months · {scope}</span></KypSubhead>
+      {near.length === 0 ? <p className="kyp-emptypanel">None found within {scope}.</p> : <div className="kyp-biz">
+        <div className="kyp-biz-filter-row no-print" role="group" aria-label="Filter by what was there before">
+          {([null, ...KINDS]).map((k) => <button key={k ?? "all"} type="button" className={`kyp-biz-filter${kind === k ? " active" : ""}`} aria-pressed={kind === k} onClick={() => { setKind(k); setType(null); }}>
+            <span>{k ? OPENING_LABEL[k] : "All"}</span><b>{n(k ? counts[k] : counts.total)}</b></button>)}
+          {type && <button type="button" className="kyp-biz-filter active" onClick={() => setType(null)}><span>{type}</span><b aria-label="Clear type">×</b></button>}
+        </div>
+        {shown.length ? <div className="kyp-biz-list"><Long key={`${radius}${kind}${type}`} items={shown} noun="businesses">{(b, i) => <Business b={b} key={`${b.name}-${b.address}-${i}`} />}</Long></div> : <p className="kyp-emptypanel">None of this kind within {scope}.</p>}
+      </div>}
+      {existing.length > 0 && <details className="kyp-disclose"><summary><span className="lbl">Already here, added a license ({n(existing.length)})</span><span className="chv" aria-hidden="true">▾</span></summary>
+        <div className="kyp-biz-list"><Long items={existing} noun="businesses">{(b, i) => <article className="kyp-biz-card" key={`${b.name}-${i}`}>
+          <div><a className="nm" href={gmaps(b.name, b.address)} target="_blank" rel="noopener noreferrer"><b>{b.name}</b><span className="ext" aria-hidden="true">↗</span></a><span>{b.address}</span></div>
+          <span className="kyp-biz-distance">{b.distanceMi.toFixed(2)} mi</span>
+          <div className="kyp-biz-cardmeta"><span>Licensed {day(b.licensed)}</span><span>{b.licenses.join(", ")}</span></div>
+        </article>}</Long></div></details>}
+    </section>
+
+    {near.length > 0 && <section aria-label="By type">
+      <KypSubhead subsection={2}><span className="lbl">By Type</span><span className="ct">{kind ? OPENING_LABEL[kind].toLowerCase() : "all new businesses"} · select to filter the list</span></KypSubhead>
+      <div className="kyp-biz-mix">{types.map(([label, count]) => <button key={label} type="button" className={`kyp-hbar${type === label ? " active" : ""}`} aria-pressed={type === label} onClick={() => setType(type === label ? null : label)}>
+        <span className="hl">{label}</span><span className="htrack"><i className="ind" style={{ width: `${count / types[0][1] * 100}%` }}><b className="hbar-count">{n(count)}</b></i></span></button>)}</div>
+      <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="new-business-types-by-year">
+        <thead><tr><th>All newly licensed, by year</th>{years.map((y) => <th key={y.year} style={{ paddingLeft: 10 }}>{y.year}</th>)}</tr></thead>
+        <tbody>{arriving.map(([label]) => <tr key={label}><td>{label}</td>{years.map((y) => <td key={y.year}>{n(y.types[label] ?? 0)}</td>)}</tr>)}</tbody>
+      </table></div>
+    </section>}
+
+    <section aria-label="By year">
+      <KypSubhead subsection={last}><span className="lbl">By Year</span><span className="ct">{years[0].year} to {thisYear} · {scope}</span></KypSubhead>
+      <div className="kyp-charttitle">New locations</div>
+      <div className="kyp-biz-mix">{years.map((y) => <div className="kyp-hbar yr" key={y.year}><span className="hl">{y.year}</span><span className="htrack"><i className="ind" style={{ width: `${y.newLocation / most * 100}%` }}><b className="hbar-count">{n(y.newLocation)}</b></i></span></div>)}</div>
+      <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="new-businesses-by-year">
+        <thead><tr><th>What</th>{years.map((y) => <th key={y.year} style={{ paddingLeft: 10 }}>{y.year}</th>)}</tr></thead>
+        <tbody>
+          {KINDS.map((k) => <tr key={k}><td>{OPENING_LABEL[k]}</td>{years.map((y) => <td key={y.year}>{n(y[k])}</td>)}</tr>)}
+          <tr><td>Licenses ended, not renewed</td>{years.map((y) => <td key={y.year}>{cell(y.ended)}</td>)}</tr>
+          <tr><td>Businesses licensed at year end</td>{years.map((y) => <td key={y.year}>{cell(y.licensed)}</td>)}</tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section aria-label="Neighborhood and main streets">
+      <KypSubhead subsection={last + 1}><span className="lbl">Neighborhood and Main Streets</span><span className="ct">2019 to {thisYear} · new = new locations</span></KypSubhead>
+      <div className="kyp-charttitle">Neighborhood</div>
+      {!data.neighborhoods ? <p className="kyp-status-empty unknown">Neighborhood counts could not be loaded.</p> : hoods.length === 0 ? <p className="kyp-emptypanel">No neighborhood on the City's map here.</p> : <>
+        <Areas areas={hoods[0].here ? hoods.slice(0, 1) : hoods} thisYear={thisYear} />
+        {hoods[0].here && hoods.length > 1 && <details className="kyp-disclose"><summary><span className="lbl">Other neighborhoods within {scope} ({n(hoods.length - 1)})</span><span className="chv" aria-hidden="true">▾</span></summary><Areas areas={hoods.slice(1)} thisYear={thisYear} /></details>}
+      </>}
+      <div className="kyp-charttitle">Main streets, the part within {scope}</div>
+      {streets.length === 0 ? <p className="kyp-emptypanel">No main street with 10 or more licensed businesses within {scope}.</p> : <>
+        <Areas areas={streets.slice(0, 5)} thisYear={thisYear} />
+        {streets.length > 5 && <details className="kyp-disclose"><summary><span className="lbl">Other main streets within {scope} ({n(streets.length - 5)})</span><span className="chv" aria-hidden="true">▾</span></summary><Areas areas={streets.slice(5)} thisYear={thisYear} /></details>}
+      </>}
+    </section>
+
+    <div className="kyp-src">
+      <p>Describes businesses within {scope}, not this address. A business is new on the day its first City license at that address starts, which is not always the day it opens. Renewals, and a business changing its license account, never count as new. {thisYear} runs through {day(data.to)}.</p>
+      <p>A replacement is one that took over the same suite, followed a business whose license had ended, or is the same type as the only other business there, which has taken out no license since. Renewals are often late, so endings are counted once a license is six months past due; — means that year is not settled yet.</p>
+      <p>Neighborhood rows cover the whole neighborhood as the City's map draws it, which can differ from everyday use.{data.neighborhoods ? ` They are recounted weekly, last on ${day(data.neighborhoods.checkedAt.slice(0, 10))}.` : ""} Licensed counts are at the end of the year. Types count every newly licensed business, replacements included.</p>
+      <p>Left out: home businesses, pop-ups, event and street vendors, vehicle licenses and shared-kitchen users. Businesses that need no City license do not appear. Google and BBB links are searches, not verified matches.</p>
+      <p>Sources: City of Chicago Business Licenses, neighborhood map and street map, checked {day(data.checkedAt.slice(0, 10))}.</p>
+    </div>
+  </div>;
 }

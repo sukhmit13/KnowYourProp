@@ -16,7 +16,7 @@ import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
 import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
-import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNearbyBusinessLicenses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
+import { useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useProximityData, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildingsNearby, useNeighborhoodNews, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast, useUpcomingDevelopments } from "@/hooks/use-runs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ import { formatAddress } from "@/lib/formatAddress";
 import { hasUsePanel, useCategory, type UsePanel } from "@shared/projectUses";
 import { busRouteNumber } from "@shared/transit";
 import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
-import { groupLicenseEstablishments, titleCaseBusiness } from "@shared/businessLicenses";
+import { openingCounts } from "@shared/newBusinesses";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -161,7 +161,7 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'electionData', label: 'Voting Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'neighborhoodNews', label: 'Neighborhood News', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'corridorNews', label: 'Corridor Intelligence', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
-  { id: 'nearbyBusinessLicenses', label: 'New License Issuances Nearby', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
+  { id: 'nearbyBusinessLicenses', label: 'New Businesses Nearby', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'upcomingDevelopments', label: 'Upcoming Real Estate Developments', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'mortgageMarket', label: 'Local Mortgage Market (HMDA)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
   { id: 'sbaLoans', label: 'SBA Commercial Loans', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
@@ -372,7 +372,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('corridorNews') ? facts?.lon : undefined
   );
 
-  const { data: nearbyBusinessLicensesData, isLoading: isLoadingBusinessLicenses } = useNearbyBusinessLicenses(
+  const { data: nearbyBusinessLicensesData, isLoading: isLoadingBusinessLicenses } = useNewBusinesses(
     visibleSections.has('nearbyBusinessLicenses') ? facts?.lat : undefined,
     visibleSections.has('nearbyBusinessLicenses') ? facts?.lon : undefined
   );
@@ -2067,24 +2067,25 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
                   <FileText className="w-3 h-3" />
-                  New License Issuances Nearby
+                  New Businesses Nearby
                 </h4>
-                {isLoadingBusinessLicenses ? <Skeleton className="h-10 w-full" /> : nearbyBusinessLicensesData?.licenses?.length > 0 ? (
+                {isLoadingBusinessLicenses ? <Skeleton className="h-10 w-full" /> : nearbyBusinessLicensesData?.businesses.length ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Businesses with new licenses</span>
-                      <span className="font-medium">{nearbyBusinessLicensesData.totalCount}</span>
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">New licenses do not necessarily mean new business openings.</p>
-                    {groupLicenseEstablishments(nearbyBusinessLicensesData.licenses).slice(0, 3).map((l, i: number) => (
+                    {([["New locations", "newLocation"], ["Replaced another business", "replaced"], ["Shared address", "unclear"]] as const).map(([label, kind]) => (
+                      <div key={kind} className="flex justify-between">
+                        <span className="text-muted-foreground">{label}</span>
+                        <span className="font-medium">{openingCounts(nearbyBusinessLicensesData.businesses)[kind]}</span>
+                      </div>
+                    ))}
+                    {nearbyBusinessLicensesData.businesses.slice(0, 3).map((b, i) => (
                       <div key={i} className="flex justify-between gap-1 text-muted-foreground">
-                        <span className="truncate">{titleCaseBusiness(l.name) || 'Business'}</span>
-                        <span className="shrink-0">{l.distanceMiles?.toFixed(2)} mi</span>
+                        <span className="truncate">{b.name}</span>
+                        <span className="shrink-0">{b.distanceMi.toFixed(2)} mi</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No recent business licenses nearby</p>
+                  <p className="text-xs text-muted-foreground">{nearbyBusinessLicensesData ? "No new businesses found within a mile" : "Business licenses could not be checked"}</p>
                 )}
               </div>
             )}

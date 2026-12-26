@@ -103,7 +103,6 @@ The owner wants one consistent card system. They named this as a problem across 
 - Entertainment & Culture: first card larger; "licence" should be "license".
 - Permits & Violations: orange and red do carry meaning here, beside dark, indigo and slate that do not.
 - Ownership & Title: the only section with a special "debt" color; the tallest cards.
-- New License Issuances: green for a count that is not a verdict; long labels wrap.
 - Safety & Crime: cards were always red, whatever the count; now slate because a rate is not a verdict. On a phone the comparison pill wraps to two lines, and the types list is long once opened.
 - Transit: see above; "2006 baseline" is green. Street traffic and the station survey have cards, L and bus ridership do not.
 - Mortgage & Market: twelve cards in five rows and three number sizes. "Originated" is green, "Denied" is slate.
@@ -148,3 +147,10 @@ The owner wants one consistent card system. They named this as a problem across 
 - "Show all" uses an arrow, closed lists use a down mark.
 - Contractor and architect names show last name first, as the City files them; Professional Record tidies them.
 - The 1-mile summary line and badge do not follow the ½-mile switch.
+
+## New Businesses Nearby
+- Same squeezed one-liner on phones, and the summary line and badge do not follow the ½-mile switch.
+- The status line runs its facts together with no divider; the address is larger than the business name (every business list).
+- Year tables scroll sideways on a phone with nothing to say so.
+- Filter buttons here, a segmented switch above them: two styles of control in one section.
+- Several tables in one section; the design pass could fold the types and neighborhood tables behind one area switch.

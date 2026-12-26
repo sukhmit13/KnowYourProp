@@ -4,7 +4,7 @@ import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { type ReactNode } from "react";
 import { type ScanSection } from "./CollapsibleSection";
 import { SECTION_META, SECTION_ORDER } from "./sectionRegistry";
-import type { CorridorLicenseComparison } from "@shared/corridorLicenseComparison";
+import { openingCounts, type NewBusinesses } from "@shared/newBusinesses";
 
 /** Convert the AI takeaways' own **bold** markers into our serif-italic emphasis. */
 function mdEmph(s?: string | null): ReactNode {
@@ -73,7 +73,7 @@ export interface ScanCtx {
     documents?: { documentNumber?: string }[];
   } | null;
   isLoadingLiens?: boolean;
-  businessLicenses?: { totalCount: number; priorPeriodCount: number; changePct: number | null; issuanceComparison?: CorridorLicenseComparison } | null;
+  newBusinesses?: Pick<NewBusinesses, "businesses"> | null;
 
   development?: NearbyProjects | null;
   professionalCount?: number | null;
@@ -198,19 +198,12 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     };
   }
 
-  const licenseCount = ctx.businessLicenses?.totalCount;
-  if (licenseCount != null) {
-    const comparison = ctx.businessLicenses?.issuanceComparison;
-    const unseen = comparison?.current.previouslyUnseenAddresses;
-    const change = comparison?.unseenAddressChange;
+  if (ctx.newBusinesses) {
+    const { newLocation, replaced, total } = openingCounts(ctx.newBusinesses.businesses);
     dyn.newBusinessLicenses = {
-      takeaway: unseen == null
-        ? <><em>{licenseCount} business{licenseCount === 1 ? "" : "es"} with new license{licenseCount === 1 ? "" : "s"}</em> within a mile in the past year.</>
-        : <><em>{unseen} previously unseen licensed address{unseen === 1 ? "" : "es"}</em> within a mile.</>,
-      verdict: change == null
-        ? { tone: "context", label: "History unavailable" }
-        : { tone: "context", label: change === 0 ? "Unseen sites unchanged" : `${change > 0 ? "+" : ""}${change} unseen sites vs prior year` },
-      hero: { value: String(unseen ?? licenseCount), label: unseen == null ? "businesses with new licenses" : "previously unseen licensed addresses" },
+      takeaway: <><em>{newLocation} new business location{newLocation === 1 ? "" : "s"}</em> within a mile in the past year; {replaced} more replaced another business.</>,
+      verdict: { tone: "context", label: `${total} newly licensed` },
+      hero: { value: String(newLocation), label: `new business location${newLocation === 1 ? "" : "s"}` },
     };
   }
 

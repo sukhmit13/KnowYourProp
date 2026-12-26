@@ -50,7 +50,8 @@ import type { CommunityLanguages, CommunityVehicles } from '../shared/communityP
 import { communityProfile } from './communityProfile';
 import { getSeniorsData, type SeniorsEntry } from './localDemographics';
 import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyHotels, findNearbyGasStations, findNearbyEvStations } from './ev-stations';
-import { getNearbyBusinessLicenses } from './businessLicenses';
+import { getNewBusinesses } from './newBusinesses';
+import { openingCounts } from '../shared/newBusinesses';
 import { rentBasisLabel, rentShown } from '@shared/listedRents';
 import { buildListingChecks } from '@shared/listingChecks';
 
@@ -287,7 +288,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
         : null;
     }) : null,
     soft(getUpcomingDevelopments(), 'developments'),
-    hasGeo ? soft(record.use('/api/nearby-business-licenses', atLng, () => getNearbyBusinessLicenses(d.lat!, d.lon!, 1)), 'licenses') : null,
+    hasGeo ? soft(record.use('/api/new-businesses', at, () => getNewBusinesses(d.lat!, d.lon!)), 'licenses') : null,
     hasGeo ? soft(api('/api/landmark-status', { ...at, address: run.address }, at), 'landmark') : null,
     hasGeo ? soft(record.use('/api/nmtc/check', at, () => checkNmtcEligibility(d.lat!, d.lon!)), 'nmtc') : null,
     d.tifName ? soft(api('/api/sbif/check', { tifName: d.tifName }), 'sbif') : null,
@@ -704,7 +705,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <tbody>${Object.entries(d.amenities).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${fmtNum(v.total)}</td><td>${fmtNum(v.within1)}</td><td class="wrap">${esc(v.names.join(', '))}</td></tr>`).join('')}</tbody>
     </table>
     <p class="fn">Restaurants, coffee, and bars counted within 1 mile; hotels, gas, and EV charging within 3 miles. Local licensed-business datasets.</p>` : '<p class="unavail">Nearby business data unavailable.</p>'}
-    ${d.licenses?.licenses?.length ? `<p class="body-p">${fmtNum(d.licenses.totalCount)} businesses with new licenses within 1 mile in the past 12 months; ${fmtNum(d.licenses.licenseCount)} license issuance${d.licenses.licenseCount === 1 ? '' : 's'} recorded. New licenses do not necessarily mean new business openings.</p>` : ''}
+    ${d.licenses?.businesses?.length ? (() => { const c = openingCounts(d.licenses.businesses); return `<p class="body-p">New businesses within 1 mile in the past 12 months, by first City license at the address: ${fmtNum(c.newLocation)} in new locations, ${fmtNum(c.replaced)} that replaced another business, and ${fmtNum(c.unclear)} at an address shared with others.</p>`; })() : ''}
     ${d.traffic?.latestCount ? `<p class="body-p">Street traffic: ${fmtNum(d.traffic.latestCount)} vehicles/day${d.traffic.roadName ? ` on ${esc(d.traffic.roadName)}` : ''}${d.traffic.directions?.length === 2 ? ' in both directions' : ` (${esc(directionName(d.traffic.direction)).toLowerCase()} only)`}${d.traffic.percentile ? ` — busier than ${esc(String(d.traffic.percentile))}% of Chicago streets counted the same way` : ''}${d.traffic.latestDate ? ` (counted ${esc(String(d.traffic.latestDate).slice(0, 10))})` : ''}.</p>` : ''}
   </section>` });
 
