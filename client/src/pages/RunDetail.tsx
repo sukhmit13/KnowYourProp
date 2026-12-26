@@ -2140,7 +2140,8 @@ export default function RunDetail() {
     facts?.lon,
     submittedPin,
     facts?.city,
-    geocode.isPending || (geocode.isIdle && isReportUnlocked),
+    // Until the sign-in check is done the page cannot tell that a location is coming, so wait rather than ask twice.
+    geocode.isPending || (geocode.isIdle && (isReportUnlocked || isAuthLoading)),
     confirmedPin,
   );
   // Saved with the report, so the page, PDF, chat and Insight Report all read the same parcel.
