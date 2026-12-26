@@ -1,19 +1,21 @@
 /**
- * Asks LoopNet (through Apify) for ZIP 60622 in five ways and shows which ones really return that ZIP.
- * Changes nothing on the site. Each search has a spending cap, and all five together cannot pass $0.60.
+ * Shows whether LoopNet (through Apify) can be asked for one Chicago neighborhood, or for one address.
+ * A ZIP cannot: the scraper turns "Chicago, IL 60622" into a box around the whole city.
+ * Changes nothing on the site. Each search has a spending cap, and all four together cannot pass $0.50.
  * Needs APIFY_API_TOKEN.  npx tsx scripts/loopnet_zip_test.ts
  */
 const ACTOR = "acts/memo23~apify-loopnet-search-cheerio";
 const SHOP = { lat: 41.9033, lon: -87.6764 };
 const SEARCH = "https://www.loopnet.com/search";
-const WAYS = [
-  { name: "The way the site asks now, basic listings", url: `${SEARCH}/commercial-real-estate/chicago-il-60622/for-lease/`, details: false, max: 30, cap: 0.1 },
-  { name: "Same search, full listings", url: `${SEARCH}/commercial-real-estate/chicago-il-60622/for-lease/`, details: true, max: 10, cap: 0.2 },
-  { name: "ZIP by itself", url: `${SEARCH}/commercial-real-estate/60622/for-lease/`, details: false, max: 30, cap: 0.1 },
-  { name: "Retail only", url: `${SEARCH}/retail-space/chicago-il-60622/for-lease/`, details: false, max: 30, cap: 0.1 },
-  { name: "For sale", url: `${SEARCH}/commercial-real-estate/chicago-il-60622/for-sale/`, details: false, max: 30, cap: 0.1 },
+const PLACES = ["wicker-park", "ukrainian-village", "west-town", "east-village", "bucktown", "logan-square", "humboldt-park", "river-north", "loop", "west-loop", "chatham", "beverly"];
+const lease = (place: string) => ({ url: `${SEARCH}/commercial-real-estate/${place}-chicago-il/for-lease/` });
+const WAYS: { name: string; input: Record<string, unknown>; cap: number }[] = [
+  { name: "Twelve neighborhoods, two listings each", input: { startUrls: PLACES.map(lease), maxItems: 2 }, cap: 0.1 },
+  { name: "Wicker Park, for lease", input: { startUrls: [lease("wicker-park")], maxItems: 60 }, cap: 0.2 },
+  { name: "Wicker Park, for sale", input: { startUrls: [{ url: `${SEARCH}/commercial-real-estate/wicker-park-chicago-il/for-sale/` }], maxItems: 10 }, cap: 0.1 },
+  { name: "Three single addresses", input: { addresses: ["1856 W Chicago Ave, Chicago, IL 60622", "1200 N Ashland Ave, Chicago, IL 60622", "522 N Claremont Ave, Chicago, IL 60612"], maxItems: 5 }, cap: 0.1 },
 ];
-const TELLING = /zip|rewr|correct|redirect|fallback|no results|total|warn|error|location|geograph|search/i;
+const TELLING = /in box=|404|no place|not found|could not|couldn't|using https|warn|error|address|0 for-/i;
 
 async function apify(path: string, body?: unknown): Promise<Response> {
   const res = await fetch(`https://api.apify.com/v2/${path}`, {
@@ -44,22 +46,22 @@ async function report(run: any): Promise<string[]> {
   try {
     const seen = new Set<string>();
     for (const raw of (await (await apify(`logs/${run.id}`)).text()).split("\n")) {
-      const line = raw.replace(/^\S+Z\s*/, "").replace(/(token|key|password|auth)[=:]\S+/gi, "$1=hidden").trim();
+      const line = raw.replace(/^\S+Z\s*/, "").replaceAll(`${SEARCH}/commercial-real-estate`, "").replace(/(token|key|password|auth)[=:]\S+/gi, "$1=hidden").trim();
       const like = line.replace(/\d+/g, "#");
       if (!TELLING.test(line) || seen.has(like)) continue;
       seen.add(like);
       out.push(`   log: ${short(line, 230)}`);
-      if (seen.size >= 14) break;
+      if (seen.size >= 32) break;
     }
   } catch { out.push("   log: not available"); }
   return out;
 }
 
 async function ask(way: (typeof WAYS)[number]): Promise<string> {
-  const out = [`\n${way.name.toUpperCase()}`, `   ${way.url}`];
+  const out = [`\n${way.name.toUpperCase()}`];
   try {
     let run = await data(`${ACTOR}/runs?maxTotalChargeUsd=${way.cap}&timeout=420`, {
-      startUrls: [{ url: way.url }], maxItems: way.max, includeListingDetails: way.details, downloadImages: false, moreResults: false,
+      ...way.input, includeListingDetails: false, downloadImages: false, moreResults: false,
       proxy: { useApifyProxy: true, apifyProxyGroups: ["RESIDENTIAL"] },
     });
     const from = Date.now();
@@ -76,18 +78,15 @@ async function ask(way: (typeof WAYS)[number]): Promise<string> {
     out.push(`   ZIPs: ${Object.entries(zips).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([z, n]) => `${z} (${n})`).join(", ") || "none"}`);
     out.push(`   Within 0.75 mi ${near}, map point ${count((i) => typeof i.latitude === "number")}, size ${count((i) => i.sizeFormatted || i.totalSize)}, price ${count((i) => i.price)}, spaces listed ${count((i) => i.spaces?.length)}, PIN ${count((i) => i.summary?.parcelNumber)}, on-market date ${count((i) => i.dateOnMarket)}, created date ${count((i) => i.summary?.createdDate)}`);
     out.push(...await report(run));
-    for (const i of items.slice(0, 6)) out.push(`   ${short(i.address)} | ${short(i.zip)} | ${short(i.listingType)} | ${short(i.price)} | ${short(i.sizeFormatted)} | ${short(i.propertyType)} | on market ${short(i.dateOnMarket)} | updated ${short(i.dateUpdated ?? i.summary?.lastUpdated)}`);
+    for (const i of items.slice(0, 24)) out.push(`   ${short(i.address)} | ${short(i.zip)} | ${short(i.listingType)} | ${short(i.price)} | ${short(i.sizeFormatted)} | ${short(i.propertyType)} | on market ${short(i.dateOnMarket)} | updated ${short(i.dateUpdated ?? i.summary?.lastUpdated)}`);
   } catch (error) { out.push(`   Could not be checked: ${(error as Error).message}`); }
   return out.join("\n");
 }
 
 async function main() {
   if (!process.env.APIFY_API_TOKEN) throw new Error("Missing APIFY_API_TOKEN");
-  console.log("Asking LoopNet for ZIP 60622 five ways at once. This can take a few minutes.");
-  // Read before the new searches start, so "last" still means the earlier test.
-  try { console.log(["\nTHE EARLIER TEST", ...await report(await data(`${ACTOR}/runs/last?status=SUCCEEDED`))].join("\n")); }
-  catch { console.log("\nTHE EARLIER TEST\n   not available"); }
-  await Promise.all(WAYS.map(async (way) => console.log(await ask(way))));
+  console.log("Asking LoopNet for neighborhoods and single addresses. This can take a few minutes.");
+  await Promise.all(WAYS.map(async (way) => console.log((await ask(way)).slice(0, 9000))));
   console.log("\nDone. Copy everything above.");
 }
 main().then(() => process.exit(0), (error) => { console.error((error as Error).message); process.exit(1); });
