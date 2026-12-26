@@ -13,6 +13,14 @@ export async function localApi<T = any>(pathname: string, body?: unknown): Promi
   return res.json() as Promise<T>;
 }
 
+/** Whether the site's own address lookup turns this address away as outside Chicago. A lookup that fails says nothing. */
+export async function localLookupIsOutside(address: string): Promise<boolean> {
+  const res = await fetch(`http://127.0.0.1:${process.env.PORT || 5000}/api/geocoding/lookup`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address }), signal: AbortSignal.timeout(20000),
+  }).catch(() => null);
+  return res?.status === 422 && (await res.json().catch(() => null))?.message === 'OUTSIDE_CHICAGO';
+}
+
 /** The same count of homes the report page uses. */
 export const reportUnits = (run: { address: string; listingData?: unknown; manualUnits?: number | null }, d: { tax?: any; pinDetail?: any; listing?: any; permits?: any }) => propertyUnits({
   chosen: run.manualUnits,

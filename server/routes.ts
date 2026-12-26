@@ -6,7 +6,7 @@ import { getOfficialCCAP } from "./ccapRefresh";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { Run } from "@shared/schema";
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
-import { isOutsideChicago, savedLookupIsOutsideChicago } from "./chicagoGate";
+import { isOutsideChicago, TownCheckError } from "./chicagoGate";
 import { preserveAddressUnit, withoutAddressUnit } from "../shared/addressUnit";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -63,7 +63,7 @@ import { fetchGooglePlacesData, type GooglePlace } from "./google-places";
 import { knownListings, lookupOpenStatuses, MAX_BUSINESSES } from "./openStatus";
 import { captureReportData, loadReportRecord } from "./reportRecord";
 import { shareAnswers } from "./sharedCache";
-import { incentiveContext, reportUnits } from "./reportInputs";
+import { incentiveContext, localLookupIsOutside, reportUnits } from "./reportInputs";
 import { assessorBuilding } from "./assessorBuilding";
 import { countyUnits } from "@shared/propertyUnits";
 import { marketStatus } from "@shared/marketStatus";
@@ -1454,6 +1454,10 @@ export async function registerRoutes(
       // Auto-label duplicate-address runs so scenarios are distinguishable in the sidebar/header.
       // Count+insert run atomically (advisory lock) so concurrent creates can't get the same number.
       if (!/^\d{14}$/.test(input.confirmedPin ?? "")) input.confirmedPin = null;
+      // The page checks first; this keeps a report outside Chicago from being made any other way.
+      if (input.address && await localLookupIsOutside(input.address)) {
+        return res.status(422).json({ message: "OUTSIDE_CHICAGO" });
+      }
       const run = await storage.createRunWithAutoLabel({ ...input, userId: req.user!.email });
       openReportAhead(run);
 
@@ -3380,7 +3384,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       if (cached) {
         console.log(`Cache hit for ${address}`);
-        if (savedLookupIsOutsideChicago(cached.communityArea, cached.address)) {
+        if (await isOutsideChicago({ communityArea: cached.communityArea, address: cached.address, lat: parseFloat(cached.lat), lon: parseFloat(cached.lon) })) {
           return res.status(422).json({ message: "OUTSIDE_CHICAGO" });
         }
         // Extract ZIP from address if not in cache (backwards compatibility for old entries)
@@ -3467,7 +3471,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         const result = await lookupLocation(address);
 
         // Chicago-only gate: reject addresses outside Chicago
-        if (isOutsideChicago(result.communityArea, result.formattedAddress)) {
+        if (await isOutsideChicago({ communityArea: result.communityArea, address: result.formattedAddress, lat: result.lat, lon: result.lon })) {
           return res.status(422).json({ message: "OUTSIDE_CHICAGO" });
         }
         
@@ -3493,13 +3497,14 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         });
       } catch (err: any) {
         console.error("Geocoding error:", err.message);
-        res.status(400).json({ message: err.message || "Failed to geocode address" });
+        res.status(err instanceof TownCheckError ? 503 : 400).json({ message: err.message || "Failed to geocode address" });
       }
 
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: err.errors[0].message });
       }
+      if (err instanceof TownCheckError) return res.status(503).json({ message: err.message });
       res.status(500).json({ message: "Internal server error" });
     }
   });

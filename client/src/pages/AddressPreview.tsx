@@ -14,6 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { formatAddress } from "@/lib/formatAddress";
 import { useQuery } from "@tanstack/react-query";
+import { OutsideChicago } from "@/components/OutsideChicago";
 import { ZoningLimits, ZoningSource, ZoningUses } from "@/components/report/ZoningBlocks";
 import { listingSnapshotAuthHeaders, useZoningInfo } from "@/hooks/use-runs";
 import { PropertyMap } from "@/components/PropertyMap";
@@ -142,7 +143,7 @@ export default function AddressPreview() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ address: rawAddress }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) return res.status === 422 && (await res.json().catch(() => null))?.message === 'OUTSIDE_CHICAGO' ? { outsideChicago: true } : null;
       return res.json();
     },
     enabled: !!rawAddress,
@@ -201,6 +202,7 @@ export default function AddressPreview() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
+        if (body?.message === 'OUTSIDE_CHICAGO') throw new Error('This address is outside Chicago.');
         throw new Error(body?.message || 'Could not create run');
       }
       const run = await res.json();
@@ -233,6 +235,8 @@ export default function AddressPreview() {
   };
 
   const hasGeo = !!geo?.lat;
+
+  if (geo?.outsideChicago) return <OutsideChicago address={address} onHome={() => setLocation('/')} />;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">

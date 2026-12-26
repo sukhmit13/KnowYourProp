@@ -178,7 +178,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
 
       {variant === "dark" && (
         <p className="font-body text-[13px] text-white/50 text-center mt-3 mb-0">
-          Any Chicago or Cook County address · answer in minutes
+          Any address in the City of Chicago · answer in minutes
         </p>
       )}
 

@@ -98,6 +98,7 @@ export function useCreateRun() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (body.message === 'OUTSIDE_CHICAGO') throw new OutsideChicagoError();
         throw new RunCreateError(body.message || 'Failed to create run', res.status);
       }
       forgetPin();
@@ -359,7 +360,7 @@ export function useDeleteScenario() {
 
 export class OutsideChicagoError extends Error {
   constructor() {
-    super('OUTSIDE_CHICAGO');
+    super('This address is outside Chicago. KnowYourProp only covers the City of Chicago.');
     this.name = 'OutsideChicagoError';
   }
 }

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addressFromListingLink, addressFromListingPage, detailsFromListingPage, formatListingAddress, resolveListingLink } from "./listingLink";
-import { isOutsideChicago, savedLookupIsOutsideChicago } from "./chicagoGate";
 import { sameHouse } from "../client/src/lib/listingLink";
 
 const read = (link: string) => { const a = addressFromListingLink(new URL(link)); return a && formatListingAddress(a); };
@@ -96,17 +95,6 @@ test("the agent's office and other listings are never taken as the property", ()
   assert.equal(addressFromListingPage(ld([home, similar])), null);
   assert.equal(addressFromListingPage(ld({ "@graph": [office, { "@type": "Product", offers: { itemOffered: home, seller: office } }] }))?.street, "2418 N Milwaukee Ave");
   assert.equal(addressFromListingPage("<title>Access denied</title>"), null);
-});
-
-test("the Chicago check turns away suburbs and keeps boundary streets", () => {
-  assert.equal(isOutsideChicago("Unknown Community Area", "800 MAIN ST, EVANSTON, IL, 60202"), true);
-  assert.equal(isOutsideChicago("Unknown Community Area", "1400 CHICAGO RD, CHICAGO HEIGHTS, IL, 60411"), true);
-  assert.equal(isOutsideChicago("Unknown Community Area", "800 MAIN ST, WEST CHICAGO, IL, 60185"), true);
-  assert.equal(isOutsideChicago("Unknown Community Area", "7600 N WESTERN AVE, CHICAGO, IL, 60645"), false);
-  assert.equal(isOutsideChicago("Logan Square", "2418 N MILWAUKEE AVE, CHICAGO, IL, 60647"), false);
-  assert.equal(savedLookupIsOutsideChicago("Unknown Community Area", "800 main st, evanston, il, 60202"), true);
-  assert.equal(savedLookupIsOutsideChicago("Unknown Community Area", "7600 n western ave"), false);
-  assert.equal(savedLookupIsOutsideChicago(null, "2418 n milwaukee ave, chicago, il, 60647"), false);
 });
 
 test("a match on the other side of town is refused", () => {

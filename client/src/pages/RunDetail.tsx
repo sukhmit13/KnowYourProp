@@ -103,7 +103,8 @@ import StatTile from "@/components/StatTile";
 import InsightReportSection from "@/components/InsightReportSection";
 import { CountyRecordSection } from "@/components/report/CountyRecordSection";
 import { CountyLookupStatus } from "@/components/report/CountyLookupStatus";
-import { useReportCountyRecords } from "@/hooks/use-runs";
+import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
+import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
 import { listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
@@ -3695,6 +3696,10 @@ export default function RunDetail() {
         <Button onClick={() => retryRun()} disabled={isRunFetching}>Try again</Button>
       </div>
     );
+  }
+
+  if (geocode.error instanceof OutsideChicagoError) {
+    return <OutsideChicago address={run.address} onHome={() => navigateTo('/')} />;
   }
 
   // Pre-compute address-scoped business license groups outside JSX to avoid
