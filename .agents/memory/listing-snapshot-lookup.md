@@ -30,3 +30,17 @@ Start an initial listing lookup automatically for an authenticated owner opening
 - Never call a listing "wrong" or a seller's disclosure "cleared". Listings quote earlier tax years, the county estimates lot sizes, and a sale before the listing cannot clear what the seller discloses now.
 - Redfin refuses automated reads, so pasted Redfin links are no longer scraped; details saved by older reports still show with their date.
 - No listing photos: they belong to the photographer or MLS. Link to the listing.
+
+## Header standard (user, Dec 26, 2026; fixes below not built)
+
+User: "We really have to make sure that our listing status is accurate, 100% accurate, if it's going to be at the header."
+
+Weak spots found by reading the code:
+- `readStatusCheck` proves the cited page is about this address, not that the page is current. Search results can be old copies.
+- `checkListingStatus` gives the model the last known status, and only a change gets the second check. A stale "active" that comes back "active" is accepted on one cheap answer.
+- `reconcileListing` keeps "For sale" for up to 14 days after a search finds nothing.
+- `applyStatusCheck` keeps the old price when the new check saw none, and stamps it with the new date.
+- Shared report links never recheck (`useAutoListingCheck` is off there), so they can show an old status.
+
+Proposed: the header shows a status only when it was checked within a day, was found again, two independent sources agree (web search plus RentCast sale listings), and no County deed is newer than the listing. Price only when that same check saw it. Show the date. Otherwise no box; the Active Listing section explains. Measure on addresses with known status before launch. Only a licensed MLS feed (MRED) can come close to certain.
+
