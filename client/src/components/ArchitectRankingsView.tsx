@@ -274,7 +274,7 @@ export function ArchitectRankingsView() {
           </h2>
         </div>
         <p className="text-sm text-[#8b8a84] mt-1">
-          Ranked by permit activity — last 5 years (2020–present). Source: Chicago Building Permits.
+          Ranked by permit activity — last 5 years. Source: Chicago Building Permits.
         </p>
         <div className="flex flex-wrap gap-1.5 mt-3">
           {SORT_OPTIONS.map(opt => {

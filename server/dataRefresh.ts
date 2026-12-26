@@ -21,15 +21,6 @@ const CHECK_MS = 6 * 60 * 60 * 1000; // check every 6 hours
 const g = global as any;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-function fileAgeDays(filePath: string): number {
-  try { return (Date.now() - fs.statSync(filePath).mtimeMs) / 86_400_000; }
-  catch { return Infinity; }
-}
-
-function needsRefresh(filePath: string, thresholdDays: number): boolean {
-  return fileAgeDays(filePath) > thresholdDays;
-}
-
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 // ── Cache-clear callbacks (registered by routes.ts) ────────────────────────
@@ -136,29 +127,6 @@ async function refreshHmda(): Promise<void> {
 // ══════════════════════════════════════════════════════════════════════════
 //  MAIN SCHEDULER
 // ══════════════════════════════════════════════════════════════════════════
-// ── Contractor rankings (server/data/contractors/rankings.json) ────────────
-// Rebuilt monthly by re-running the build script (fetches 5 years of permits
-// from the Chicago Data Portal). Runs async so the event loop is not blocked.
-const CONTRACTOR_RANKINGS = path.join(DATA, 'contractors', 'rankings.json');
-const CONTRACTOR_REFRESH_DAYS = 30;
-
-async function refreshContractorRankings(): Promise<void> {
-  if (!needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS)) return;
-  console.log('[data-refresh] Contractor rankings stale — rebuilding (this takes a few minutes)');
-  const { exec } = await import('child_process');
-  await new Promise<void>((resolve, reject) => {
-    exec('npx tsx scripts/build_contractor_index.ts', {
-      cwd: path.join(__dirname, '..'),
-      timeout: 30 * 60 * 1000,
-      maxBuffer: 32 * 1024 * 1024,
-    }, (err, _stdout, stderr) => {
-      if (err) return reject(new Error(`build_contractor_index failed: ${err.message} ${String(stderr).slice(0, 300)}`));
-      resolve();
-    });
-  });
-  console.log('[data-refresh] Contractor rankings rebuilt');
-}
-
 // ── ZBA resolution index (zba_cases table) ─────────────────────────────────
 // Rebuilt monthly from every dated resolution PDF currently linked by
 // chicago.gov. Attorney rankings still use a five-year query window, while
@@ -299,9 +267,6 @@ async function runAllRefreshes(): Promise<void> {
     // Annual HMDA (March+, retries every 30 days until published)
     await refreshHmda().catch(e => console.error('[hmda-refresh] error:', e.message));
 
-    // Monthly contractor rankings rebuild (5-year permit index)
-    await refreshContractorRankings().catch(e => console.error('[data-refresh] contractor-rankings error:', e.message));
-
     // Monthly ZBA attorney index rebuild (5-year ZBA resolutions)
     await refreshZbaIndex().catch(e => console.error('[data-refresh] zba-index error:', e.message));
 
@@ -336,19 +301,11 @@ export function scheduleDataRefresh(): void {
   void refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
   if (g.__dataRefreshScheduled) {
     if (!g.__dataRefreshing) {
-      const needsNow = needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS);
-      if (needsNow) {
-        console.log('[data-refresh] Hot-reload: stale files detected — refreshing');
-        runAllRefreshes();
-      } else {
-        maybeRefreshForZba();
-      }
+      maybeRefreshForZba();
     }
     return;
   }
   g.__dataRefreshScheduled = true;
-
-  const needsContractors = needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS);
 
   // Log HMDA status on startup
   const hmdaTarget = hmdaTargetYear();
@@ -365,12 +322,7 @@ export function scheduleDataRefresh(): void {
     console.log(`[hmda-refresh] ${hmdaTarget} data missing — will attempt in ~${daysLeft}d`);
   }
 
-  if (needsContractors) {
-    console.log('[data-refresh] Stale datasets found — starting refresh cycle');
-    runAllRefreshes();
-  } else {
-    maybeRefreshForZba();
-  }
+  maybeRefreshForZba();
 
   setInterval(() => {
     if (!g.__dataRefreshing) runAllRefreshes();

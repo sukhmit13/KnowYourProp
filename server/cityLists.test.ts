@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUSINESS_LISTS, dispensaryRows, sbaLinks, sortAlderpeople, sortMetra, type License } from "./cityLists";
+import { BUSINESS_LISTS, dispensaryRows, sbaLinks, sortAlderpeople, sortMetra, sortMichelin, type License } from "./cityLists";
 
 const l = (license_description: string, business_activity: string, doing_business_as_name = "X"): License => ({ license_description, business_activity, doing_business_as_name });
 const lists = (x: License) => Object.entries(BUSINESS_LISTS).filter(([, b]) => b.match(x)).map(([f]) => f.replace(".json", ""));
@@ -45,4 +45,12 @@ test("Metra months add both ways its trains are run, and a changed SBA page is r
   const rows = Array.from({ length: 24 }, (_, i) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`).flatMap((date) => [{ date, upt: "2" }, { date, upt: "3" }]);
   assert.equal((sortMetra(rows, "2026-01-01")["metra_system_ridership.json"] as any).months["2025-12"], 5);
   assert.throws(() => sbaLinks("<html>moved</html>"));
+});
+
+test("a changed Michelin award replaces the old one, and other cities are left out", () => {
+  const row = (i: number, Award: string, Location = "Chicago, IL, USA") => ({ Name: `R${i}`, Address: `${i} N. Ada St., Chicago, IL, 60607, USA`, Location, Award, Cuisine: "", Price: "$$", Latitude: "41.88", Longitude: "-87.66", Url: "https://guide.michelin.com/x" });
+  const rows = [row(0, "2 Stars"), ...Array.from({ length: 70 }, (_, i) => row(i + 1, "Selected Restaurants")), row(99, "3 Stars", "Paris, France")];
+  const { restaurants } = sortMichelin(rows, { features: [] }, "2026-01-01")["michelin.json"] as any;
+  assert.equal(restaurants.length, 71);
+  assert.deepEqual([restaurants[0].rating, restaurants[0].zip, restaurants[1].rating], ["2 Stars", "60607", "Selected"]);
 });

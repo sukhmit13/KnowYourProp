@@ -265,26 +265,18 @@ function loadAldermenData(): AldermenData {
   return {};
 }
 
-// Council-member stats (years in office, attendance) from chicago.councilmatic.org
-interface AldermanStats { name: string; yearsInOffice: string; attendance: string; councilmaticUrl?: string; }
+// Years on the Council and roll-call attendance (server/alderRecord.ts)
+interface AldermanStats { name: string; yearsInOffice: string; attendance: string; }
 let aldermenStatsData: Record<string, AldermanStats> = {};
 
 function loadAldermenStatsData(): Record<string, AldermanStats> {
-  try {
-    const filePath = path.join(dataDir, 'aldermenStats.json');
-    if (fs.existsSync(filePath)) {
-      console.log('Loading aldermen stats data');
-      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    }
-  } catch (err) {
-    console.error('Error loading aldermenStats.json:', err);
-  }
-  return {};
+  try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'alderperson_record.json'), 'utf-8')).wards; }
+  catch { return {}; }
 }
 
 export function getAldermanStatsForWard(ward: string): AldermanStats | null {
   const stats = aldermenStatsData[ward];
-  // These figures were saved for one person. They must not pass to whoever holds the seat next.
+  // These figures belong to one person. They must not pass to whoever holds the seat next.
   const last = stats?.name?.split(',')[0].trim().toLowerCase();
   const now = aldermenData[ward]?.name?.toLowerCase();
   return stats && last && now?.includes(last) ? stats : null;
@@ -300,6 +292,7 @@ export function initGIS() {
 }
 
 onListChange('aldermen.json', () => { aldermenData = loadAldermenData(); });
+onListChange('alderperson_record.json', () => { aldermenStatsData = loadAldermenStatsData(); });
 
 // Get alderman info for a ward
 export function getAldermanForWard(ward: string): AldermanInfo | null {
@@ -697,7 +690,6 @@ export async function lookupLocation(address: string): Promise<GISResult> {
           if (aldermanStats) {
             aldermanYearsInOffice = aldermanStats.yearsInOffice || null;
             aldermanAttendance = aldermanStats.attendance || null;
-            aldermanCouncilmaticUrl = aldermanStats.councilmaticUrl || null;
           }
         }
         break;

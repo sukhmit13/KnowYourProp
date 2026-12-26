@@ -1,7 +1,10 @@
 import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
+import { titleCase } from "../shared/professionalRollUp";
 import { DATA_DIR, type KeptList, type ListFile } from "./keptLists";
+import { ALDER_RECORD } from "./alderRecord";
+import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 
 const CITY = "https://data.cityofchicago.org/resource";
@@ -232,6 +235,32 @@ async function buildChargers(): Promise<Record<string, ListFile>> {
   return { "ev_stations.json": { generatedAt: new Date().toISOString(), totalStations: stations.length, stations } };
 }
 
+// ── Michelin Guide ───────────────────────────────────────────────────
+// Michelin offers no download. This open copy of its guide is rebuilt about monthly, and every row
+// links to the restaurant's own page on guide.michelin.com. Only names, places and awards are used.
+const MICHELIN = "https://raw.githubusercontent.com/ngshiheng/michelin-my-maps/main/data/michelin_my_maps.csv";
+
+export function sortMichelin(rows: Record<string, string>[], areas: any, generatedAt: string): Record<string, ListFile> {
+  const restaurants = rows.filter((r) => r.Location === "Chicago, IL, USA").map((r) => {
+    const [lat, lon] = [Number(r.Latitude), Number(r.Longitude)];
+    const area = areas.features.find((f: any) => turf.booleanPointInPolygon([lon, lat], f));
+    return {
+      name: r.Name, address: r.Address.split(",")[0].trim(), zip: r.Address.match(/\b606\d\d\b/)?.[0] ?? "", rating: r.Award.replace("Selected Restaurants", "Selected"),
+      cuisine: r.Cuisine, price: r.Price, neighborhood: area ? titleCase(area.properties.community) : "", lat, lon, url: r.Url,
+      googleUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.Name}, ${r.Address}`)}`,
+    };
+  }).filter((r) => r.lat && r.lon && r.url?.startsWith("https://guide.michelin.com/"));
+  if (restaurants.length < 60 || !restaurants.some((r) => /Star/.test(r.rating))) throw new Error(`only ${restaurants.length} Chicago restaurants in the Michelin list`);
+  return { "michelin.json": { generatedAt, restaurants } };
+}
+
+async function buildMichelin(): Promise<Record<string, ListFile>> {
+  const res = await fetch(MICHELIN, { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`Michelin list HTTP ${res.status}`);
+  const { parseCsv } = await import("./airbnbStats");
+  return sortMichelin(parseCsv(await res.text()), JSON.parse(fs.readFileSync(path.join(DATA_DIR, "chicago_community_areas.geojson"), "utf8")), new Date().toISOString());
+}
+
 // ── Alderpeople ──────────────────────────────────────────────────────
 export function sortAlderpeople(rows: any[], generatedAt: string): Record<string, ListFile> {
   const wards: Record<string, unknown> = {};
@@ -295,4 +324,7 @@ export const CITY_LISTS: KeptList[] = [
   },
   { key: "sba-links-v1", files: ["sba_config.json"], days: 7, build: buildSbaLinks },
   TAX_APPEAL_ATTORNEYS,
+  CONTRACTOR_INDEX,
+  ALDER_RECORD,
+  { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },
 ];

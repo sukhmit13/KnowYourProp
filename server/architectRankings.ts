@@ -1,4 +1,5 @@
-const FIVE_YEARS_AGO = '2020-01-01T00:00:00';
+import { fiveYearsBefore } from './contractorIndex';
+
 const BASE_URL = 'https://data.cityofchicago.org/resource/ydr8-5enu.json';
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 
@@ -55,7 +56,7 @@ export async function getArchitectRankings(): Promise<ArchitectEntry[]> {
     return architectCache.data;
   }
 
-  const archWhere = `contact_1_type in('ARCHITECT','SELF CERT ARCHITECT') AND issue_date>'${FIVE_YEARS_AGO}'`;
+  const archWhere = `contact_1_type in('ARCHITECT','SELF CERT ARCHITECT') AND issue_date>'${fiveYearsBefore()}'`;
 
   const [base, newCon, reno, sfr, mfr, com, ind, lastDates] = await Promise.all([
     soql(buildGrouped(
@@ -159,8 +160,8 @@ export async function getExpeditorRankings(): Promise<ExpeditorEntry[]> {
     return expeditorCache.data;
   }
 
-  const expWhere1 = `contact_1_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${FIVE_YEARS_AGO}'`;
-  const expWhere2 = `contact_2_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${FIVE_YEARS_AGO}'`;
+  const expWhere1 = `contact_1_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${fiveYearsBefore()}'`;
+  const expWhere2 = `contact_2_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${fiveYearsBefore()}'`;
 
   const buildExpQuery = (where: string, nameField: string, extraWhere = '') => {
     const full = extraWhere ? `${where} AND ${extraWhere}` : where;
@@ -287,7 +288,7 @@ export async function getGeneralContractorRankings(): Promise<GeneralContractorE
     return gcCache.data;
   }
 
-  const gcWhere = `contact_1_type in('CONTRACTOR-GENERAL CONTRACTOR','OWNER AS GENERAL CONTRACTOR') AND issue_date>'${FIVE_YEARS_AGO}'`;
+  const gcWhere = `contact_1_type in('CONTRACTOR-GENERAL CONTRACTOR','OWNER AS GENERAL CONTRACTOR') AND issue_date>'${fiveYearsBefore()}'`;
 
   const [base, newCon, reno, sfr, mfr, com, ind, lastDates] = await Promise.all([
     soql(buildGrouped(

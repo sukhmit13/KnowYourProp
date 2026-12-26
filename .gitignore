@@ -6,3 +6,6 @@ vite.config.ts.*
 *.tar.gzserver/cache/
 /generated-artifacts/
 /.local/cache/parcel-exemptions/
+
+# Collected by the server itself (server/contractorIndex.ts); too large to keep here.
+server/data/contractor_index.json

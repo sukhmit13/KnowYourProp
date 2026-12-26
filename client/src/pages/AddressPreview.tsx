@@ -705,7 +705,7 @@ export default function AddressPreview() {
                           {geo.aldermanAttendance && (
                             <div className="kyp-cxstat dark">
                               <span className="n" data-testid="text-alderman-attendance">{geo.aldermanAttendance}</span>
-                              <span><div className="l">Attendance</div><div className="s">this council session</div></span>
+                              <span><div className="l">Attendance</div><div className="s">City Council roll calls this term</div></span>
                             </div>
                           )}
                         </div>

@@ -195,7 +195,7 @@ export function ExpeditorRankingsView() {
           <SectionHeader
             icon={ClipboardList}
             title="Top Chicago Permit Expeditors"
-            subtitle="Ranked by permit activity — last 5 years (2020–present). Source: Chicago Building Permits."
+            subtitle="Ranked by permit activity — last 5 years. Source: Chicago Building Permits."
           />
           <div className="flex flex-wrap gap-1.5">
             {SORT_OPTIONS.map(opt => (

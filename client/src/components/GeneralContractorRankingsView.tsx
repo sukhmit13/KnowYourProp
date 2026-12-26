@@ -228,8 +228,8 @@ export function GeneralContractorRankingsView() {
             icon={Hammer}
             title="Top Chicago General Contractors"
             subtitle={search.trim()
-              ? `Matches for “${search.trim()},” ranked by matching permit work. Last 5 years (2020–present).`
-              : 'Ranked by permit activity — last 5 years (2020–present). Source: Chicago Building Permits.'}
+              ? `Matches for “${search.trim()},” ranked by matching permit work. Last 5 years.`
+              : 'Ranked by permit activity — last 5 years. Source: Chicago Building Permits.'}
           />
           <div>
             <label htmlFor="gc-search" className="font-jbmono text-[9.5px] font-bold uppercase tracking-[0.05em]" style={{ color: MUTED }}>

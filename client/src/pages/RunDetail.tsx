@@ -4870,7 +4870,7 @@ export default function RunDetail() {
                           {facts.aldermanAttendance && (
                             <div className="kyp-cxstat dark">
                               <span className="n" data-testid="text-alderman-attendance">{facts.aldermanAttendance}</span>
-                              <span><div className="l">Attendance</div><div className="s">this council session</div></span>
+                              <span><div className="l">Attendance</div><div className="s">City Council roll calls this term</div></span>
                             </div>
                           )}
                         </div>

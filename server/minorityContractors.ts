@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const FIVE_YEARS_AGO = '2020-01-01T00:00:00';
+import { fiveYearsBefore } from './contractorIndex';
+
 const BASE_URL = 'https://data.cityofchicago.org/resource/ydr8-5enu.json';
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 
@@ -79,7 +80,7 @@ export async function getMinorityContractorRankings(): Promise<MinorityContracto
     if (key) normalizedLookup.set(key, entry);
   }
 
-  const gcWhere = `contact_1_type in('CONTRACTOR-GENERAL CONTRACTOR','OWNER AS GENERAL CONTRACTOR','CONTRACTOR') AND issue_date>'${FIVE_YEARS_AGO}'`;
+  const gcWhere = `contact_1_type in('CONTRACTOR-GENERAL CONTRACTOR','OWNER AS GENERAL CONTRACTOR','CONTRACTOR') AND issue_date>'${fiveYearsBefore()}'`;
   const newConWhere = `${gcWhere} AND permit_type='PERMIT - NEW CONSTRUCTION'`;
   const renoWhere = `${gcWhere} AND permit_type='PERMIT - RENOVATION/ALTERATION'`;
 

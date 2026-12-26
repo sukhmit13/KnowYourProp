@@ -23,6 +23,9 @@ description: Which data lists refresh themselves, how, and which files still hav
 | Alderpeople | City `htai-wnw4` | 14 days |
 | Metra, all lines together | FTA `8bui-9xvu`, agency 50118, mode CR | 14 days |
 | Tax appeal attorneys | Cook County Board of Review Appeal Decision History, last six tax years | 14 days |
+| Alderperson time in office and attendance | City Clerk roll calls (`api.chicityclerkelms.chicago.gov`), current Council term; cancelled meetings and sittings without a quorum left out | 14 days |
+| Michelin Guide | Open copy of the guide on GitHub (`ngshiheng/michelin-my-maps`), rebuilt about monthly; Michelin itself offers no download. Its author publishes it for research use, so permission is the owner's call | 14 days |
+| Contractor rankings | City building permits `ydr8-5enu`, last five years | 30 days |
 | SBA file links | SBA page | 7 days |
 
 Never count licenses from the full license history (`r5kz-chrr`) by status "issued". It has a row for every license and renewal ever issued, closed businesses included.
@@ -38,9 +41,9 @@ Fix each in its section's review.
 | Transit | `metra_ridership.json` | 2018 station survey, the last one found |
 | Mortgage & Lending | `hmda_*.json` | Yearly build writes to disk only, lost on restart |
 | Schools & Childcare | `community_area_childcare.json`, `childcare_enhanced_zip.json`, `cook_zip_*.xlsx`, `chicago_capacity_by_*` | Uploaded |
-| Neighborhood & People | `languages*.json`, `vehicle_ownership.json`, `acs_community_area.json`, `area_index.json`, `community_area_elections.json`, `aldermenStats.json`, `lodes_tract.json` (2021) | Uploaded |
-| Entertainment & Culture | `chicago_jba_restaurants.json`, `chicago_michelin_restaurants.json` | Uploaded |
-| Discovery page | `minority_contractors.json` (City dataset gone), `contractors/rankings.json` (uses the file date) | Uploaded |
+| Neighborhood & People | `languages*.json`, `vehicle_ownership.json`, `acs_community_area.json`, `area_index.json`, `community_area_elections.json`, `lodes_tract.json` (2021) | Uploaded |
+| Entertainment & Culture | `chicago_jba_restaurants.json` | Uploaded |
+| Discovery page | `minority_contractors.json` (City dataset gone) | Uploaded |
 
 ## Yearly and monthly rebuilds
-HMDA, contractor rankings and the zoning attorney index still run from `runAllRefreshes` behind the `g.__dataRefreshing` guard. `onRefresh` keys left: `capacity`, `zba`.
+HMDA and the zoning attorney index still run from `runAllRefreshes` behind the `g.__dataRefreshing` guard. `onRefresh` keys left: `capacity`, `zba`.

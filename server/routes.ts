@@ -169,7 +169,7 @@ function lookupWardByCoordinates(lat: number, lon: number): {
           aldermanWardOffice: aldermanInfo?.wardOffice || null,
           aldermanYearsInOffice: aldermanStats?.yearsInOffice || null,
           aldermanAttendance: aldermanStats?.attendance || null,
-          aldermanCouncilmaticUrl: aldermanStats?.councilmaticUrl || null
+          aldermanCouncilmaticUrl: null
         };
       }
     }
@@ -6035,9 +6035,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === MICHELIN RESTAURANTS ===
 
-  const michelinRestaurants = JSON.parse(
-    fs.readFileSync(path.join(__dirname, 'data', 'chicago_michelin_restaurants.json'), 'utf-8')
-  );
+  let michelinRestaurants: any[] | undefined;
+  onListChange('michelin.json', () => { michelinRestaurants = undefined; });
+  const loadMichelin = (): any[] => michelinRestaurants ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'michelin.json'), 'utf-8')).restaurants;
 
   app.post('/api/michelin/nearby', async (req, res) => {
     try {
@@ -6048,7 +6048,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const propertyPoint = turf.point([lon, lat]);
-      const nearby = michelinRestaurants
+      const nearby = loadMichelin()
         .map((r: any) => {
           const restaurantPoint = turf.point([r.lon, r.lat]);
           const distance = turf.distance(propertyPoint, restaurantPoint, { units: 'miles' });
@@ -6065,7 +6065,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
       res.json({
         total: nearby.length,
-        citywideTotal: michelinRestaurants.length,
+        citywideTotal: loadMichelin().length,
         radiusMiles,
         restaurants: nearby
       });
@@ -7927,6 +7927,17 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     offset: z.string().regex(/^\d+$/).optional().default('0')
   });
   
+  // Read once and kept: the file is large, and it used to be read again for every search.
+  let contractorIndex: import('./contractorIndex').ContractorIndex | null | undefined;
+  onListChange('contractor_index.json', () => { contractorIndex = undefined; });
+  function loadContractorIndex() {
+    if (contractorIndex === undefined) {
+      try { contractorIndex = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'contractor_index.json'), 'utf-8')); }
+      catch { contractorIndex = null; }
+    }
+    return contractorIndex ?? null;
+  }
+
   app.get('/api/contractors', async (req, res) => {
     try {
       const parsed = contractorQuerySchema.safeParse(req.query);
@@ -7936,21 +7947,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       const { specialty, projectScope, contractorRole, propertyContext, neighborhood, search, activeOnly, sortBy, limit, offset } = parsed.data;
       
-      const rankingsPath = path.join(__dirname, 'data/contractors/rankings.json');
-      
-      if (!fs.existsSync(rankingsPath)) {
-        return res.json({
-          contractors: [],
-          total: 0,
-          specialtyCounts: {},
-          neighborhoods: [],
-          lastUpdated: null,
-          message: 'Contractor data not yet generated. Run build script to populate.'
-        });
+      const data = loadContractorIndex();
+      if (!data) {
+        return res.json({ contractors: [], total: 0, specialtyCounts: {}, neighborhoods: [], lastUpdated: null, message: 'The contractor list has not been collected yet.' });
       }
-      
-      const data = JSON.parse(fs.readFileSync(rankingsPath, 'utf-8'));
-      let contractors = [...data.contractors];
+      const { matchingWork, recentWork } = await import('./contractorIndex');
+      let contractors: any[] = [...data.contractors];
       
       // Filter by specialty — require meaningful work in the trade (primary
       // specialty, or at least 3 permits of that trade in the last 5 years),
@@ -7976,26 +7978,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       if (projectScope || contractorRole || propertyContext) {
-        const strictScope = projectScope?.endsWith('-strict') || false;
-        const scopeKey = projectScope?.replace('-strict', '');
-        const roleKey = contractorRole || '*';
-        const matchingEvidenceKeys = (c: any) => Object.keys(c.evidenceCounts || {}).filter(key => {
-          const [role, scope, context, unitRange, strictness] = key.split('|');
-          return role === roleKey &&
-            (!scopeKey || scope === scopeKey) &&
-            (!propertyContext ||
-              (propertyContext === 'one-unit-residential'
-                ? unitRange === 'one-unit'
-                : propertyContext === 'residential-1-4'
-                  ? unitRange === 'one-unit' || unitRange === 'two-four-units'
-                  : context === propertyContext)) &&
-            strictness === (strictScope ? 'strict' : 'all');
+        const workOf = matchingWork(data, {
+          scope: projectScope?.replace('-strict', ''), strict: projectScope?.endsWith('-strict'), role: contractorRole, property: propertyContext,
         });
         contractors = contractors
           .map(c => {
-            const keys = matchingEvidenceKeys(c);
-            const evidencePermits = keys.reduce((sum, key) => sum + (c.evidenceCounts?.[key] || 0), 0);
-            const values = keys.flatMap(key => c.reportedValuesByEvidence?.[key] || []).sort((a, b) => a - b);
+            const { permits: evidencePermits, costs: values } = workOf(c);
             const middle = Math.floor(values.length / 2);
             const median = values.length % 2
               ? values[middle]
@@ -8083,12 +8071,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           .slice(0, 5)
           .map(([type, count]) => ({ type, count }));
         const {
-          evidenceCounts: _evidenceCounts,
-          reportedValuesByEvidence: _reportedValuesByEvidence,
+          work: _work,
           rawContactTypeCounts: _rawContactTypeCounts,
           ...publicContractor
         } = contractor;
-        return { ...publicContractor, listedCityTypes };
+        return { ...publicContractor, listedCityTypes, recentProjects: recentWork(data, contractor) };
       });
       
       // Get unique neighborhoods from all contractors
@@ -8103,7 +8090,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         specialtyCounts: data.specialtyCounts || {},
         availableRoles: Array.from(new Set(data.contractors.flatMap((c: any) => Object.keys(c.roleCounts || {})))).sort(),
         neighborhoods: Array.from(allNeighborhoods).sort(),
-        lastUpdated: data.lastUpdated
+        lastUpdated: data.generatedAt
       });
     } catch (err) {
       console.error('Contractor API error:', err);
@@ -8111,31 +8098,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
   
-  // Get single contractor details
-  app.get('/api/contractors/:id', async (req, res) => {
-    try {
-      const { id } = req.params;
-      
-      const rankingsPath = path.join(__dirname, 'data/contractors/rankings.json');
-      
-      if (!fs.existsSync(rankingsPath)) {
-        return res.status(404).json({ error: 'Contractor data not available' });
-      }
-      
-      const data = JSON.parse(fs.readFileSync(rankingsPath, 'utf-8'));
-      const contractor = data.contractors.find((c: any) => c.id === id);
-      
-      if (!contractor) {
-        return res.status(404).json({ error: 'Contractor not found' });
-      }
-      
-      res.json(contractor);
-    } catch (err) {
-      console.error('Contractor detail error:', err);
-      res.status(500).json({ error: 'Unable to load contractor details' });
-    }
-  });
-
   // === NEW CONSTRUCTION PERMITS ===
   app.post('/api/new-construction', async (req, res) => {
     try {
@@ -8883,7 +8845,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         architects: matching.slice(offset, offset + limit),
         sortBy,
         search: search || null,
-        dataWindow: 'Last 5 Years (2020–present)',
+        dataWindow: 'Last 5 years',
         source: 'Chicago Data Portal – Building Permits (ydr8-5enu)',
       });
     } catch (err) {
@@ -8899,17 +8861,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
       const limit = Math.min(parseInt(req.query.limit as string || '100'), 200);
       const offset = parseInt(req.query.offset as string || '0');
-      const rankingsPath = path.join(__dirname, 'data/contractors/rankings.json');
+      const index = loadContractorIndex();
       let usingSearchFallback = false;
       let all: any[];
 
       try {
         all = await getGeneralContractorRankings();
       } catch (error) {
-        if (!search || !fs.existsSync(rankingsPath)) throw error;
-        const contractorIndex = JSON.parse(fs.readFileSync(rankingsPath, 'utf-8'));
-        all = (contractorIndex.contractors || [])
-          .filter((contractor: any) => contractor.totalPermits >= 3)
+        if (!search || !index) throw error;
+        all = index.contractors
           .map((contractor: any) => ({
             name: contractor.name,
             isOwnerGC: false,
@@ -8929,12 +8889,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
       if (search) {
         const indexByName = new Map<string, any>();
-        if (fs.existsSync(rankingsPath)) {
-          const contractorIndex = JSON.parse(fs.readFileSync(rankingsPath, 'utf-8'));
-          for (const contractor of contractorIndex.contractors || []) {
-            const key = String(contractor.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-            if (key) indexByName.set(key, contractor);
-          }
+        for (const contractor of index?.contractors ?? []) {
+          const key = contractor.name.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (key) indexByName.set(key, contractor);
         }
 
         all = all
@@ -8975,7 +8932,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         contractors: sorted.slice(offset, offset + limit),
         sortBy,
         search: search || null,
-        dataWindow: 'Last 5 Years (2020–present)',
+        dataWindow: 'Last 5 years',
         source: usingSearchFallback
           ? 'Chicago Building Permits local search index (ydr8-5enu)'
           : 'Chicago Data Portal – Building Permits (ydr8-5enu)',
@@ -9023,7 +8980,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         expeditors: matching.slice(offset, offset + limit),
         sortBy,
         search: search || null,
-        dataWindow: 'Last 5 Years (2020–present)',
+        dataWindow: 'Last 5 years',
         source: 'Chicago Data Portal – Building Permits (ydr8-5enu)',
       });
     } catch (err) {
@@ -9098,7 +9055,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         contractors: sorted.slice(offset, offset + limit),
         sortBy,
         ethnicities,
-        dataWindow: 'Last 5 Years (2020–present)',
+        dataWindow: 'Last 5 years',
         source: 'City of Chicago MBE/WBE/VBE/BEPD Certified Directory (March 2026)',
       });
     } catch (err) {
