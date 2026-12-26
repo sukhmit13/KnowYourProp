@@ -1,4 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
+import { DESERT_URL, ratioText } from "@shared/childcareDesert";
 import { useAuth } from "@/contexts/AuthContext";
 import { SubscriberGate } from "@/components/SubscriberGate";
 import { EthnicMortgageTrends } from "@/components/EthnicMortgageTrends";
@@ -67,6 +68,8 @@ interface TopCommunityArea {
   licensedSlots: number;
   childrenPerSlot: number | null;
   status: string;
+  sources: { childrenSource: string; childrenYear: string; childcareSource: string; childcareYear: string };
+  averageCenterSlots: number;
 }
 
 interface TopZip {
@@ -75,6 +78,8 @@ interface TopZip {
   licensedSlots: number;
   childrenPerSlot: number | null;
   status: string;
+  sources: { childrenSource: string; childrenYear: string; childcareSource: string; childcareYear: string };
+  averageCenterSlots: number;
 }
 
 interface AttorneyData {
@@ -169,6 +174,8 @@ function getArdcUrl(name: string): string {
   return `https://www.iardc.org/Lawyer/Search?LastName=${encodeURIComponent(lastName)}&FirstName=${encodeURIComponent(firstName)}`;
 }
 
+const isDesert = (area: { status: string }) => area.status.startsWith('Childcare desert');
+
 function ChildcareView() {
   const { data: topCommunities, isLoading: loadingCommunities } = useTopCommunities();
   const { data: topZips, isLoading: loadingZips } = useTopZips();
@@ -185,10 +192,10 @@ function ChildcareView() {
             <CardHeader className="pb-4">
               <CardTitle className="font-jbmono text-xs font-bold uppercase tracking-[0.08em] flex items-center gap-2">
                 <Building2 className="w-5 h-5" style={{ color: '#2b3a9e' }} />
-                Community Areas with Childcare Shortage
+                Community Areas with More Children than Slots
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Areas with more children than slots (ratio &gt; 1:1)
+                Children under 5 per licensed childcare slot, highest first
               </p>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -209,11 +216,11 @@ function ChildcareView() {
                         <div className="dsc-bd">
                           <div className="dsc-nm truncate">{community.name}</div>
                           <div className="dsc-sub">{community.childrenUnder5.toLocaleString()} children · {community.licensedSlots.toLocaleString()} slots</div>
-                          <div className="dsc-bar"><span style={{ width: `${Math.max(Math.round(((community.childrenPerSlot || 0) / maxRatio) * 100), 3)}%` }} /></div>
+                          <div className="dsc-bar"><span style={{ width: `${Math.max(Math.round(((community.childrenPerSlot ?? maxRatio) / maxRatio) * 100), 3)}%` }} /></div>
                         </div>
                         <div className="dsc-right">
-                          <span className={community.status.toLowerCase().includes('desert') ? 'dsc-chip dsc-chip-amber' : 'dsc-chip'}>
-                            {community.status.toLowerCase().includes('desert') ? 'Desert' : community.status}{community.childrenPerSlot != null ? ` · ${community.childrenPerSlot.toFixed(1)}/slot` : ''}
+                          <span className={isDesert(community) ? 'dsc-chip dsc-chip-amber' : 'dsc-chip'}>
+                            {isDesert(community) ? 'Desert' : ''}{community.childrenPerSlot != null ? ` · ${ratioText(community.childrenPerSlot)}/slot` : ' · no slots'}
                           </span>
                           <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                         </div>
@@ -240,10 +247,10 @@ function ChildcareView() {
             <CardHeader className="pb-4">
               <CardTitle className="font-jbmono text-xs font-bold uppercase tracking-[0.08em] flex items-center gap-2">
                 <MapPin className="w-5 h-5" style={{ color: '#2b3a9e' }} />
-                ZIP Codes with Childcare Shortage
+                ZIP Codes with More Children than Slots
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Areas with more children than slots (ratio &gt; 1:1)
+                Children under 5 per licensed childcare slot, highest first
               </p>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -264,11 +271,11 @@ function ChildcareView() {
                         <div className="dsc-bd">
                           <div className="dsc-nm">{zip.zipCode}</div>
                           <div className="dsc-sub">{zip.childrenUnder5.toLocaleString()} children · {zip.licensedSlots.toLocaleString()} slots</div>
-                          <div className="dsc-bar"><span style={{ width: `${Math.max(Math.round(((zip.childrenPerSlot || 0) / maxRatio) * 100), 3)}%` }} /></div>
+                          <div className="dsc-bar"><span style={{ width: `${Math.max(Math.round(((zip.childrenPerSlot ?? maxRatio) / maxRatio) * 100), 3)}%` }} /></div>
                         </div>
                         <div className="dsc-right">
-                          <span className={zip.status.toLowerCase().includes('desert') ? 'dsc-chip dsc-chip-amber' : 'dsc-chip'}>
-                            {zip.status.toLowerCase().includes('desert') ? 'Desert' : zip.status}{zip.childrenPerSlot != null ? ` · ${zip.childrenPerSlot.toFixed(1)}/slot` : ''}
+                          <span className={isDesert(zip) ? 'dsc-chip dsc-chip-amber' : 'dsc-chip'}>
+                            {isDesert(zip) ? 'Desert' : ''}{zip.childrenPerSlot != null ? ` · ${ratioText(zip.childrenPerSlot)}/slot` : ' · no slots'}
                           </span>
                           <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                         </div>
@@ -297,11 +304,11 @@ function ChildcareView() {
         <div className="flex items-start gap-3">
           <Baby className="w-5 h-5 text-foreground mt-0.5 shrink-0" />
           <div>
-            <h3 className="font-display text-sm font-bold uppercase tracking-wider" data-testid="text-childcare-info-title">About Childcare Shortage Areas</h3>
+            <h3 className="font-display text-sm font-bold uppercase tracking-wider" data-testid="text-childcare-info-title">About These Lists</h3>
             <p className="text-sm text-muted-foreground mt-1 font-body">
-              Only areas with a childcare shortage are shown (more than 1 child per licensed slot). 
-              Areas with 3+ children per slot are "Childcare Deserts", 2-3 are "Underserved", and 1-2 are "Moderate Shortage". 
-              Areas at 1:1 ratio or better have adequate childcare and are not listed.
+              Listed: areas with more children under 5 than licensed full-time childcare slots.
+              "Desert" means more than 3 children per slot, the <a className="underline" href={DESERT_URL} target="_blank" rel="noopener noreferrer">Center for American Progress definition</a>. Areas with 50 or fewer children under 5 are left out.
+              {topZips?.[0] && <> Slots: {topZips[0].sources.childcareSource}, {topZips[0].sources.childcareYear}. Children: {topZips[0].sources.childrenSource}, {topZips[0].sources.childrenYear}.</>}
             </p>
           </div>
         </div>
@@ -321,7 +328,7 @@ function ChildcareView() {
               Chicago Day Care Needs Estimator
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Estimated new daycares needed in top shortage areas to reach 1:1 child-to-slot ratio
+              New centers it would take for one slot per child in the areas listed above
             </p>
           </CardHeader>
           <CardContent>
@@ -330,7 +337,7 @@ function ChildcareView() {
                 <Skeleton className="h-24 w-full" />
               </div>
             ) : (() => {
-              const avgDaycareCapacity = 78;
+              const avgDaycareCapacity = topCommunities?.[0]?.averageCenterSlots ?? topZips?.[0]?.averageCenterSlots ?? 0;
               
               const communityTotals = topCommunities?.reduce((acc, c) => ({
                 children: acc.children + c.childrenUnder5,
@@ -354,7 +361,7 @@ function ChildcareView() {
                   <div className="space-y-4">
                     <h4 className="text-sm font-semibold flex items-center gap-2">
                       <Building2 className="w-4 h-4" />
-                      By Community Areas (Top 10 Shortage)
+                      By Community Areas
                     </h4>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="dsc-et">
@@ -387,7 +394,7 @@ function ChildcareView() {
                   <div className="space-y-4">
                     <h4 className="text-sm font-semibold flex items-center gap-2">
                       <MapPin className="w-4 h-4" />
-                      By ZIP Codes (Top 10 Shortage)
+                      By ZIP Codes
                     </h4>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="dsc-et">

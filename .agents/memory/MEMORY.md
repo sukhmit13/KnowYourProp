@@ -58,7 +58,7 @@
 - [County record evidence](county-record-evidence.md) — assessor-record facts stay separate from commercial valuation-model inputs; unit splits show only what county totals support.
 - [Public page availability](public-page-availability.md) — serve public production documents/assets before database-backed sessions; keep API requests on the auth stack.
 - [Development report parity](development-report-parity.md) — published history is canonical for previewing; report IDs can conflict across databases, and publishing code does not sync rows.
-- [CPS school assignment evidence](cps-school-assignment.md) — nearby schools with attendance boundaries are not proof of which school serves the address; avoid assignment claims until polygon containment is checked.
+- [CPS school assignment evidence](cps-school-assignment.md) — assigned schools come from the newest CPS boundary maps, found by name each year; no ratings since 2023.
 - [Mortgage market view context](mortgage-market-view-context.md) — closed-loan view retains one application-level denial-reasons chart with its own explicit denominator.
 - [Publisher icon vetting](publisher-icon-vetting.md) — redirects can return another brand's favicon; verify app name/seller before using higher-resolution publisher artwork.
 - [Business license evidence](business-license-evidence.md) — ISSUE excludes renewals but does not prove a new business opening; issuance status is not proof of current operation.
@@ -79,3 +79,4 @@
 - [Shared source reuse](shared-source-reuse.md) — minimize repeated retrievals across users, including free APIs; freshness should vary by source.
 - [Report reliability alerts](report-reliability-alerts.md) — notify the operator about production retrieval failures; a working homepage is not proof of a complete report.
 - [Address-specific grants](address-specific-grants.md) — local opportunities require actual district/corridor matches; utility participation and remaining allocations stay unconfirmed.
+- [Childcare supply and the desert line](childcare-supply.md) — slots from Illinois Action for Children; more than 3 children per slot is the only published cut-off.

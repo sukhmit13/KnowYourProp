@@ -1928,6 +1928,7 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-bands{display:grid;gap:8px;margin:13px 0 0}
 .kyp-bands.b4{grid-template-columns:repeat(4,1fr)}
 .kyp-bands.b3{grid-template-columns:repeat(3,1fr)}
+.kyp-bands.b2{grid-template-columns:repeat(2,1fr)}
 .kyp-band .bar{height:9px;border-radius:999px;background:#dcd8cd}
 .kyp-band .bl{font-family:var(--kyp-mono);font-size:9.5px;font-weight:700;letter-spacing:.04em;
   text-transform:uppercase;color:var(--kyp-muted);margin-top:8px;text-align:center;line-height:1.35}
@@ -1938,6 +1939,8 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-band.on.watch .bl{color:var(--kyp-orangeInk)}
 .kyp-band.on.no .bar{background:var(--kyp-bad)}
 .kyp-band.on.no .bl{color:var(--kyp-bad)}
+.kyp-band.on.ctx .bar{background:var(--kyp-slate)}
+.kyp-band.on.ctx .bl{color:var(--kyp-ink)}
 .kyp-bandfoot{font-size:11.5px;color:var(--kyp-ink2);margin-top:12px;line-height:1.55}
 .kyp-bandfoot b{color:var(--kyp-ink);font-weight:600}
 

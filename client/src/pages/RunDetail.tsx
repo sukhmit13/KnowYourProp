@@ -31,7 +31,6 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { levelRating, closestSchool, ratingScore, ratingTier } from "@/lib/schoolsDisplay";
 import { useListingSnapshot, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useProximityData, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useNewsTakeaway, useGenerateNewsTakeaway, useNeighborhoodNewsTakeaway, useGenerateNeighborhoodNewsTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNewConstruction, useNearbyNewConstruction, useNearbyBusinessLicenses, useNearbyArtGalleries, useAddressNews, useNeighborhoodNews, useCorridorNews, useVacantBuildingsNearby, useMortgageRate, useToggleFavorite, useHmdaStats, useUpcomingDevelopments, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
@@ -94,6 +93,7 @@ import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { hasUsePanel, officialUse, savedUse, useCategory } from "@shared/projectUses";
 import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
+import { ratioText } from "@shared/childcareDesert";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
@@ -3007,7 +3007,7 @@ export default function RunDetail() {
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
-    "Schools and attendance evidence": { schoolsData, takeaway: (run as any)?.schoolsTakeaway },
+    "Schools and attendance evidence": { schoolsData },
     "Childcare access, demand and capacity": { childcareData, communityChildcareData, childcareEnhancedData, childcareEnhancedZipData, childcareCapacityData, childcareCapacityZipData, nearbyDayCaresData },
     "Grocery access": { groceryData, communityGroceryData },
     "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData },
@@ -3867,7 +3867,7 @@ export default function RunDetail() {
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
-    schools: { title: "Schools & Childcare", summary: "Nearby childcare resources and CPS schools within 1.5 miles.", info: ["INCCRRA childcare supply", "Chicago Public Schools", "Attendance boundaries are not yet checked against this address"] },
+    schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["Illinois Action for Children childcare supply", "Chicago Public Schools", "Attendance areas checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
     historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
     countyRecord: { title: "Parcel & Building Details", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
@@ -5988,7 +5988,7 @@ export default function RunDetail() {
                   const totalChildren = accessData.childrenUnder5;
                   const totalSlots = accessData.licensedSlots;
                   const childrenPerSlot = totalSlots > 0 ? totalChildren / totalSlots : 0;
-                  const avgCapacity = 78;
+                  const avgCapacity = accessData.averageCenterSlots;
 
                   // 1:1 ratio calculation (1 slot per child)
                   const gap1to1 = totalChildren - totalSlots;
@@ -6019,7 +6019,7 @@ export default function RunDetail() {
                         <div className="bg-secondary rounded-xl border border-border p-3 text-center">
                           <p className="text-xs font-jbmono text-muted-foreground uppercase font-semibold">Children per Slot</p>
                           <p className="text-xl font-bold text-foreground">
-                            {childrenPerSlot > 0 ? childrenPerSlot.toFixed(1) : 'N/A'}
+                            {childrenPerSlot > 0 ? ratioText(childrenPerSlot) : 'N/A'}
                           </p>
                         </div>
                       </div>
@@ -6081,7 +6081,7 @@ export default function RunDetail() {
                     </div>
                   );
                 })()}
-                <div className="kyp-src">Model only: scenario targets use the displayed 1:1, 1:1.5, and 1:1.75 ratios and an app-set planning assumption of 78 children per site. Formula: positive target-slot gap ÷ 78. This is not a licensed-capacity determination. Inputs are the selected ZIP or community-area access estimates.</div>
+                <div className="kyp-src">Model only: scenario targets use the displayed 1:1, 1:1.5, and 1:1.75 ratios and the average slots in a Chicago childcare center (Illinois Action for Children). Formula: positive target-slot gap ÷ that average. This is not a licensed-capacity determination. Inputs are the selected ZIP or community-area access estimates.</div>
               </div>
           </div>
           )}
@@ -8825,42 +8825,33 @@ export default function RunDetail() {
                               ...(schoolsData?.elementary ?? []).map((s: any) => s.schoolId),
                               ...(schoolsData?.high ?? []).map((s: any) => s.schoolId),
                             ]);
-                            const bySort = (a: any, b: any) => ratingScore(b.overallRating) - ratingScore(a.overallRating) || (a.distanceMiles ?? 9e9) - (b.distanceMiles ?? 9e9);
+                            const bySort = (a: any, b: any) => (a.distanceMiles ?? 9e9) - (b.distanceMiles ?? 9e9);
+                            const zones: any[] | undefined = schoolsData?.zones;
                             const elem = [...(schoolsData?.elementary ?? [])].sort(bySort);
                             const middle = [...((schoolsData?.middle ?? []).filter((s: any) => !otherIds.has(s.schoolId)))].sort(bySort);
                             const high = [...(schoolsData?.high ?? [])].sort(bySort);
                             const radius = schoolsData?.radiusMiles ?? 1.5;
                             const dcData = areaViewMode === 'zip' ? childcareData : communityChildcareData;
-                            const cps = dcData?.childrenPerSlot ?? null;
-                            const noSlotsDesert = dcData != null && cps == null && dcData.status === 'desert';
-                            const dcCat: 'desert' | 'underserved' | 'adequate' | 'plentiful' | null =
-                              cps != null ? (cps > 3.0 ? 'desert' : cps >= 1.5 ? 'underserved' : cps >= 1.0 ? 'adequate' : 'plentiful') : noSlotsDesert ? 'desert' : null;
-                            const dcGap = dcData ? Math.round(dcData.childrenUnder5 / 1.5 - dcData.licensedSlots) : 0;
                             const schoolSubsections = buildSubsectionNumbers([
                               ['childcare', true],
+                              ['neighborhood', !!zones],
                               ['elementary', elem.length > 0],
                               ['middle', middle.length > 0],
                               ['high', high.length > 0],
                             ]);
-                            const lvlClass = (r?: string) => { const t = ratingTier(r); return t === 'good' ? '' : t === 'caution' ? ' cau' : t === 'bad' ? ' bad' : ' neu'; };
                             const schoolRow = (school: any) => (
                               <div key={school.schoolId} className="srow step23-list-row" data-testid={`card-school-${school.schoolId}`}>
                                 <a className="step23-name" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.name + ' Chicago IL')}`} target="_blank" rel="noopener noreferrer" data-testid={`link-school-${school.schoolId}`}>{school.name}</a>
-                                {school.overallRating && <span className={`lvl${lvlClass(school.overallRating)}`} data-testid={`badge-school-rating-${school.schoolId}`}>{school.overallRating}</span>}
-                                <span className={`acc ${school.attendanceBoundary ? 'boundary' : 'enroll'}`}>{school.attendanceBoundary ? 'Boundary' : 'Open enrollment'}</span>
-                                {school.gradesOffered && <span className="step23-meta">Grades {school.gradesOffered}</span>}
+                                <span className={`acc ${school.attendanceBoundary ? 'boundary' : 'enroll'}`}>{school.servesAddress ? 'Serves this address' : school.attendanceBoundary ? 'Attendance area' : 'No attendance area'}</span>
+                                {school.gradesOffered && <span className="step23-meta">Grades {school.gradesOffered}{school.studentCount ? ` · ${school.studentCount.toLocaleString()} students` : ''}</span>}
                                 <span className="step23-distance">{school.distanceMiles?.toFixed(2) ?? '—'} mi</span>
                               </div>
                             );
                             return (
                               <div className="schbox" id="print-section-schools-daycare" data-testid="section-schools-daycare">
                                 <div className="kyp-blocks hero" data-testid="schools-childcare-facts">
-                                  <div className={`kyp-block ${dcCat === 'desert' ? 'red' : dcCat === 'underserved' ? 'orange' : dcCat ? 'grn' : 'ind'}`}>
-                                    <div className="bv">{cps != null ? cps.toFixed(1) : dcData?.status === 'desert' ? '0 slots' : '—'}</div>
-                                    <div><div className="bl">Children under 5 per licensed slot</div><div className="bd">ZIP {facts?.zipCode || 'unavailable'} · INCCRRA band: {dcCat || 'not available'}</div></div>
-                                  </div>
-                                  <div className="kyp-block dark"><div className="bv">{elem.length}</div><div><div className="bl">Elementary within {radius} mi</div><div className="bd">{elem.filter((s: any) => s.attendanceBoundary).length} attendance boundary · {elem.filter((s: any) => !s.attendanceBoundary).length} open enrollment</div></div></div>
-                                  <div className="kyp-block dark"><div className="bv">{high.length}</div><div><div className="bl">High schools within {radius} mi</div><div className="bd">{high.filter((s: any) => s.attendanceBoundary).length} with an attendance boundary in this radius</div></div></div>
+                                  <div className="kyp-block dark"><div className="bv">{elem.length}</div><div><div className="bl">Elementary within {radius} mi</div><div className="bd">{elem.filter((s: any) => s.attendanceBoundary).length} with an attendance area</div></div></div>
+                                  <div className="kyp-block dark"><div className="bv">{high.length}</div><div><div className="bl">High schools within {radius} mi</div><div className="bd">{high.filter((s: any) => s.attendanceBoundary).length} with an attendance area</div></div></div>
                                 </div>
                                 {/* ---- Day Care ---- */}
                                 <div className="subwrap" id="daycare">
@@ -8883,15 +8874,27 @@ export default function RunDetail() {
                                   <p className="text-sm text-muted-foreground mt-5">Geocoding required to find nearby schools.</p>
                                 ) : isSchoolsError || !schoolsData ? (
                                   <p className="text-sm text-muted-foreground mt-5">Unable to load nearby schools. School coverage is unknown, not zero.</p>
-                                ) : elem.length + middle.length + high.length === 0 ? (
+                                ) : elem.length + middle.length + high.length + (zones?.length ?? 0) === 0 ? (
                                   <p className="text-sm text-muted-foreground mt-5">No CPS schools found within {radius} miles.</p>
                                 ) : (
                                   <>
-                                    {/* ---- Elementary list ---- */}
+                                    {zones && (
+                                      <div className="subwrap" id="neighborhoodschools">
+                                        <KypSubhead subsection={schoolSubsections.neighborhood}><span className="lbl">Neighborhood schools</span><span className="ct">attendance areas holding this address</span></KypSubhead>
+                                        {zones.length ? zones.map((z) => (
+                                          <div key={z.schoolId + z.level} className="srow step23-list-row" data-testid={`row-neighborhood-school-${z.schoolId}`}>
+                                            <a className="step23-name" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(z.name + ' Chicago IL')}`} target="_blank" rel="noopener noreferrer">{z.name}</a>
+                                            <span className="step23-meta">Serves grades {z.grades}</span>
+                                            <span className="step23-distance">{z.distanceMiles?.toFixed(2) ?? '—'} mi</span>
+                                          </div>
+                                        )) : <div className="kyp-status-empty" role="status">No CPS attendance area holds this address.</div>}
+                                      </div>
+                                    )}
+
                                     {elem.length > 0 && (
                                       <div className="subwrap" id="elementary">
                                         <KypSubhead subsection={schoolSubsections.elementary}><span className="lbl">Elementary</span><span className="ct">{elem.length} within {radius} mi</span></KypSubhead>
-                                        <div><div>{elem.map((s: any) => schoolRow(s))}</div></div>
+                                        <Long items={elem} noun="elementary schools">{(s: any) => schoolRow(s)}</Long>
                                       </div>
                                     )}
 
@@ -8899,7 +8902,7 @@ export default function RunDetail() {
                                     {middle.length > 0 && (
                                       <div className="subwrap" id="middleschools">
                                         <KypSubhead subsection={schoolSubsections.middle}><span className="lbl">Middle</span><span className="ct">{middle.length} within {radius} mi</span></KypSubhead>
-                                        <div><div>{middle.map((s: any) => schoolRow(s))}</div></div>
+                                        <Long items={middle} noun="middle schools">{(s: any) => schoolRow(s)}</Long>
                                       </div>
                                     )}
 
@@ -8907,12 +8910,12 @@ export default function RunDetail() {
                                     {high.length > 0 && (
                                       <div className="subwrap" id="highschools">
                                         <KypSubhead subsection={schoolSubsections.high}><span className="lbl">High schools</span><span className="ct">{high.length} within {radius} mi</span></KypSubhead>
-                                        <div><div>{high.map((s: any) => schoolRow(s))}</div></div>
+                                        <Long items={high} noun="high schools">{(s: any) => schoolRow(s)}</Long>
                                       </div>
                                     )}
 
                                     <div className="kyp-src">
-                                      Within {radius} mi · Source: {schoolsData?.dataSource} · <b>Boundary</b> = the school has an attendance area, not that this address falls inside it; address-level assignment has not been checked. <b>Open Enrollment</b> = application / lottery. Ratings are CPS School Quality Rating Policy (SQRP) levels — Level 1+ highest, then Level 1.
+                                      Straight-line distance, nearest first. Source: {schoolsData?.dataSource}{schoolsData?.years ? <>: attendance areas {schoolsData.years.high}, open schools {schoolsData.years.locations}, grades and enrollment {schoolsData.years.profiles}</> : null}. A school with an attendance area takes the students who live in it. Schools with <b>no attendance area</b> admit by application or placement. CPS no longer rates its schools. Confirm a seat with CPS before relying on it.
                                     </div>
                                   </>
                                 )}

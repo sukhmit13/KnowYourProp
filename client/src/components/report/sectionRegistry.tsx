@@ -51,7 +51,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     info: ["Nearest park, hospital, university and stadium", "Nearest highway, bike trail and lake", "Vacant buildings, land and foreclosures"] },
   schools: { id: "schools", anchorId: "print-section-schools-daycare", title: "Schools & Childcare",
     summary: "Licensed childcare supply and CPS schools within the nearby search radius.",
-    info: ["Childcare supply by ZIP or neighborhood", "Elementary, middle and high schools within 1.5 miles", "Attendance-boundary status of each school, not address assignment"] },
+    info: ["Childcare supply by ZIP or neighborhood", "Elementary, middle and high schools within 1.5 miles", "The neighborhood schools whose attendance areas hold this address"] },
   entCulture: { id: "entCulture", anchorId: "print-section-entertainment-culture", title: "Entertainment & Culture",
     summary: "Michelin and James Beard dining, murals, landmarks and galleries within a mile.",
     info: ["Michelin Guide and James Beard restaurants", "Registered murals and architectural landmarks", "Licensed art galleries"] },

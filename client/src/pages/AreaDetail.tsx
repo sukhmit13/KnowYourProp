@@ -29,7 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { hasUsePanel } from "@shared/projectUses";
 import { Sidebar } from "@/components/Sidebar";
 import { AreaMap } from "@/components/AreaMap";
-import { useBusinessUses, useGroceryAccess, useCommunityAreaGroceryAccess, useEVRegistrations, useGasStationsByZip, useEVStationsByZip, useCoffeeShopsByZip, useHotelsByZip, useRestaurantsByZip, useBarsByZip, useLiquorStoresByZip, useDayCareByZip, useMassageSpaByZip, useAutoRepairByZip, usePetStoresByZip, useVetClinicsByZip, useNightclubsByZip, useEventVenuesByZip, useBreweriesByZip, useCannabisDispensariesByZip, useChildcareCapacity, useChildcareCapacityZip, useChildcareEnhancedData, useChildcareEnhancedZipData } from "@/hooks/use-runs";
+import { useBusinessUses, useGroceryAccess, useCommunityAreaGroceryAccess, useEVRegistrations, useGasStationsByZip, useEVStationsByZip, useCoffeeShopsByZip, useHotelsByZip, useRestaurantsByZip, useBarsByZip, useLiquorStoresByZip, useDayCareByZip, useMassageSpaByZip, useAutoRepairByZip, usePetStoresByZip, useVetClinicsByZip, useNightclubsByZip, useEventVenuesByZip, useBreweriesByZip, useCannabisDispensariesByZip, useChildcareEnhancedData, useChildcareEnhancedZipData } from "@/hooks/use-runs";
 import { Users, Award, CheckCircle2, Calculator } from "lucide-react";
 import { Leaf } from "lucide-react";
 import { Coffee, Hotel, UtensilsCrossed, Beer, Wine, Sparkles, Wrench, PawPrint, Stethoscope, Music, PartyPopper, Factory } from "lucide-react";
@@ -48,6 +48,7 @@ interface ChildcareData {
     childcareSource: string;
     childcareYear: string;
   };
+  averageCenterSlots: number;
 }
 
 interface SBIFZone {
@@ -210,12 +211,6 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
   );
 
   // Childcare capacity data - for detailed demographics
-  const { data: childcareCapacityData, isLoading: isLoadingCapacity } = useChildcareCapacity(
-    isChildcare && type === 'community' ? communityArea : undefined
-  );
-  const { data: childcareCapacityZipData, isLoading: isLoadingCapacityZip } = useChildcareCapacityZip(
-    isChildcare && type === 'zip' ? zipCode : undefined
-  );
   const { data: childcareEnhancedData, isLoading: isLoadingEnhanced } = useChildcareEnhancedData(
     isChildcare && type === 'community' ? communityArea : undefined
   );
@@ -505,7 +500,7 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                         <div className="text-xs text-muted-foreground space-y-1 pt-2">
                           <p>Children data: {data.childcare.sources.childrenSource} ({data.childcare.sources.childrenYear})</p>
                           <p>Childcare data: {data.childcare.sources.childcareSource} ({data.childcare.sources.childcareYear})</p>
-                          <p className="italic">Thresholds: &gt;3.0 = Childcare desert; 1.5-3.0 = Underserved; &lt;1.5 = Adequate</p>
+                          <p className="italic">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress)</p>
                         </div>
                       </div>
                     ) : (
@@ -631,15 +626,8 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    {(isLoadingEnhanced || isLoadingEnhancedZip || isLoadingCapacity || isLoadingCapacityZip) ? (
-                      <div className="space-y-3">
-                        <Skeleton className="h-24 w-full" />
-                      </div>
-                    ) : (() => {
-                      const enhancedData = type === 'zip' ? childcareEnhancedZipData : childcareEnhancedData;
-                      const capacityData = type === 'zip' ? childcareCapacityZipData : childcareCapacityData;
-                      
-                      if (!enhancedData || !capacityData) {
+                    {(() => {
+                      if (!data.childcare) {
                         return (
                           <div className="text-center py-6 text-muted-foreground">
                             <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-50" />
@@ -648,10 +636,8 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                         );
                       }
                       
-                      const childrenUnder5 = enhancedData.childrenUnder5;
-                      const totalSlots = capacityData.total_capacity;
+                      const { childrenUnder5, licensedSlots: totalSlots, averageCenterSlots: avgDaycareCapacity } = data.childcare;
                       const gap = childrenUnder5 - totalSlots;
-                      const avgDaycareCapacity = 78;
                       const estimatedDaycaresNeeded = gap > 0 ? Math.ceil(gap / avgDaycareCapacity) : 0;
                       const currentRatio = totalSlots > 0 ? (childrenUnder5 / totalSlots).toFixed(2) : 'N/A';
                       
@@ -684,7 +670,7 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                                 <div>
                                   <div className="text-sm font-semibold text-background">Estimated Daycares Needed</div>
                                   <p className="text-xs text-background/70 mt-1">
-                                    Based on avg. capacity of 78 children per daycare
+                                    Based on {avgDaycareCapacity} slots, the average Chicago center
                                   </p>
                                 </div>
                                 <div className="text-4xl font-bold text-background" data-testid="text-daycares-needed">
@@ -700,9 +686,9 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                               <div className="flex items-center gap-3">
                                 <CheckCircle2 className="w-8 h-8 text-foreground" />
                                 <div>
-                                  <div className="text-sm font-semibold text-foreground">Adequate Capacity</div>
+                                  <div className="text-sm font-semibold text-foreground">At Least One Slot per Child</div>
                                   <p className="text-xs text-muted-foreground mt-1">
-                                    This area has sufficient childcare slots for children under 5
+                                    This area has as many licensed slots as children under 5
                                   </p>
                                 </div>
                               </div>
@@ -710,8 +696,8 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                           )}
                           
                           <p className="text-xs text-muted-foreground">
-                            Formula: (Children under 5 - Total slots) ÷ 78 = Estimated daycares needed<br/>
-                            <span className="italic">78 is the average daycare capacity in Chicago</span>
+                            Formula: (Children under 5 - Total slots) ÷ {avgDaycareCapacity} = Estimated daycares needed<br/>
+                            <span className="italic">{avgDaycareCapacity} is the average center in Chicago: {data.childcare.sources.childcareSource}, {data.childcare.sources.childcareYear}</span>
                           </p>
                         </div>
                       );

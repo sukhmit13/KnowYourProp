@@ -1036,9 +1036,9 @@ export default function Home() {
         ) : (
           <section ref={heroRef} className="hero-stage z-10 w-full">
             <div className="float-card float-f1" data-rot="-4" data-depth="0.30" aria-hidden="true">
-              <div className="lbl">Childcare demand · 60660</div>
-              <div className="big">3.2</div>
-              <div className="delta down">Childcare desert — 476 slots, 1,502 kids</div>
+              <div className="lbl">Childcare demand · 60641</div>
+              <div className="big">4.0</div>
+              <div className="delta down">Childcare desert — 1,103 slots, 4,383 kids</div>
             </div>
             <div className="float-card float-f2 c-green" data-rot="3.5" data-depth="0.20" aria-hidden="true">
               <div className="ins"><span className="mk"></span><div><div className="tt">Retail-corridor incentives available</div><div className="sm">SBIF authorized · NMTC deep distress · Class 7 zone.</div></div></div>

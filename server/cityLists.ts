@@ -5,10 +5,12 @@ import { titleCase } from "../shared/professionalRollUp";
 import { DATA_DIR, type KeptList, type ListFile } from "./keptLists";
 import { ALDER_RECORD } from "./alderRecord";
 import { AREA_INDEX } from "./areaIndex";
+import { CHILDCARE_SUPPLY } from "./childcareSupply";
 import { COMMUNITY_PROFILE } from "./communityProfile";
 import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { ELECTIONS } from "./elections";
 import { LODES } from "./lodes";
+import { CPS_SCHOOLS } from "./schoolsNearby";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 import { ZIP_LANGUAGES } from "./zipLanguages";
 
@@ -335,6 +337,8 @@ export const CITY_LISTS: KeptList[] = [
   ZIP_LANGUAGES,
   LODES,
   AREA_INDEX,
+  CPS_SCHOOLS,
+  CHILDCARE_SUPPLY,
   ELECTIONS,
   { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },
 ];

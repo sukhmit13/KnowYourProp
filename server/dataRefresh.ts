@@ -23,13 +23,6 @@ const g = global as any;
 // ── Helpers ────────────────────────────────────────────────────────────────
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-// ── Cache-clear callbacks (registered by routes.ts) ────────────────────────
-const callbacks: Record<string, Array<() => void>> = { capacity: [], zba: [] };
-export function onRefresh(key: 'capacity' | 'zba', cb: () => void) {
-  callbacks[key]?.push(cb);
-}
-function fire(key: string) { (callbacks[key] ?? []).forEach(cb => { try { cb(); } catch {} }); }
-
 // Citywide lists: businesses, groceries, chargers, alderpeople, mortgage records and the rest of CITY_LISTS.
 // Each decides for itself whether it is due, from the date inside the list (see keptLists.ts).
 let listsPending: Promise<void> | null = null;
@@ -122,7 +115,6 @@ export async function importZbaSnapshot(): Promise<boolean> {
     completedAt: new Date(),
   } as any);
   console.log('[data-refresh] ZBA snapshot imported');
-  fire('zba');
   return true;
 }
 
@@ -157,7 +149,6 @@ async function refreshZbaIndex(): Promise<void> {
     });
   });
   console.log('[data-refresh] ZBA attorney index rebuilt');
-  fire('zba');
 }
 
 async function refreshDemographicSources(): Promise<void> {

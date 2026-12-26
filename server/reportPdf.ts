@@ -361,8 +361,7 @@ function tag(text: string, cls: string): string {
 function schoolRows(list: CpsSchool[], max: number): string {
   return list.slice(0, max).map((s) => `
       <tr>
-        <td>${esc(s.name)}${s.attendanceBoundary ? ' ' + tag('Boundary', 'tg-bd') : ''}</td>
-        <td>${s.overallRating ? tag(s.overallRating, 'tg-lv') : '—'}</td>
+        <td>${esc(s.name)}${s.servesAddress ? ' ' + tag('Serves this address', 'tg-bd') : ''}</td>
         <td>${esc(s.gradesOffered || '—')}</td>
         <td>${s.distanceMiles != null ? s.distanceMiles.toFixed(2) + ' mi' : '—'}</td>
       </tr>`).join('');
@@ -753,7 +752,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   // Childcare copy honors the server contract: childrenPerSlot === null with
   // status 'desert' means zero licensed slots; null with 'unknown' = no data.
   const ccLine = !cc ? null
-    : cc.status === 'unknown' ? 'Childcare data unavailable for this community area.'
+    : cc.status === 'unknown' ? `${cc.statusLabel}: ${fmtNum(cc.childrenUnder5)}.`
     : cc.childrenPerSlot === null
       ? `${cc.statusLabel} — no licensed childcare slots for ${fmtNum(cc.childrenUnder5)} children under 5.`
       : `${cc.statusLabel} — ${cc.childrenPerSlot} children under 5 per licensed slot (${fmtNum(cc.childrenUnder5)} children, ${fmtNum(cc.licensedSlots)} slots: ${fmtNum(cc.centerSlots)} center + ${fmtNum(cc.familyHomeSlots)} family home).`;
@@ -762,13 +761,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Schools &amp; Childcare</h2>
     ${sch ? `
     <p class="body-p">${sch.total} CPS schools within ${sch.radiusMiles} miles.</p>
-    ${sch.elementary.length ? `<h3 class="sub-h">Elementary</h3><table class="dt"><thead><tr><th>School</th><th>Rating</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, 8)}</tbody></table>` : ''}
-    ${sch.middle.length ? `<h3 class="sub-h">Middle</h3><table class="dt"><thead><tr><th>School</th><th>Rating</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, 6)}</tbody></table>` : ''}
-    ${sch.high.length ? `<h3 class="sub-h">High School</h3><table class="dt"><thead><tr><th>School</th><th>Rating</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, 8)}</tbody></table>` : ''}
-    <p class="fn">“Boundary” marks schools with an attendance boundary near this address — confirm assignment with CPS. Source: ${esc(sch.dataSource)}.</p>`
+    ${sch.elementary.length ? `<h3 class="sub-h">Elementary</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, 8)}</tbody></table>` : ''}
+    ${sch.middle.length ? `<h3 class="sub-h">Middle</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, 6)}</tbody></table>` : ''}
+    ${sch.high.length ? `<h3 class="sub-h">High School</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, 8)}</tbody></table>` : ''}
+    <p class="fn">“Serves this address” marks schools whose CPS attendance area holds this address. Nearest first. Source: ${esc(sch.dataSource)}.</p>`
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
-    ${ccLine ? `<p class="body-p">${esc(ccLine)}</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
+    ${ccLine ? `<p class="body-p">${esc(ccLine)}</p><p class="fn">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress). Slots: ${esc(cc!.sources.childcareSource)}, ${esc(cc!.sources.childcareYear)}. Children: ${esc(cc!.sources.childrenSource)}, ${esc(cc!.sources.childrenYear)}.</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
   </section>` });
 
   // --- Incentives & grants (one availability hierarchy, matching the web report) ---

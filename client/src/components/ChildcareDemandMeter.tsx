@@ -1,7 +1,8 @@
 import React from "react";
+import { DESERT_RATIO, DESERT_URL, ratioText, type ChildcareStatus } from "@shared/childcareDesert";
 
 interface ChildcareData {
-  status: string;
+  status: ChildcareStatus;
   statusLabel: string;
   zipCode?: string;
   childrenUnder5: number;
@@ -9,7 +10,9 @@ interface ChildcareData {
   childrenPerSlot: number | null;
   centerSlots: number;
   familyHomeSlots: number;
-  refreshWarning?: string;
+  schoolAgeSlots?: number;
+  centers?: number;
+  centersReportingAges?: number;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -17,32 +20,6 @@ interface ChildcareData {
     childcareYear: string;
   };
 }
-
-// Single computed classification drives BOTH the status badge and the active
-// track segment — they can never disagree.
-// Ratio = children under 5 per licensed slot, so lower = better.
-type DcCategory = 'desert' | 'underserved' | 'adequate' | 'plentiful';
-
-function classify(cps: number): DcCategory {
-  if (cps > 3.0) return 'desert';
-  if (cps >= 1.5) return 'underserved';
-  if (cps >= 1.0) return 'adequate';
-  return 'plentiful';
-}
-
-const CATEGORY_META: Record<DcCategory, { label: string; badge: 'good' | 'caution' | 'bad' }> = {
-  desert: { label: 'Childcare desert', badge: 'bad' },
-  underserved: { label: 'Underserved', badge: 'caution' },
-  adequate: { label: 'Adequate', badge: 'good' },
-  plentiful: { label: 'Plentiful', badge: 'good' },
-};
-
-const TRACK: Array<{ key: DcCategory; label: string; range: string }> = [
-  { key: 'desert', label: 'Childcare desert', range: '>3.0' },
-  { key: 'underserved', label: 'Underserved', range: '1.5–3.0' },
-  { key: 'adequate', label: 'Adequate', range: '1.0–1.5' },
-  { key: 'plentiful', label: 'Plentiful', range: '<1.0' },
-];
 
 export function ChildcareDemandMeter({
   data,
@@ -56,38 +33,19 @@ export function ChildcareDemandMeter({
   showInterpretation?: boolean;
 }) {
   const cps = data.childrenPerSlot;
-  // Server contract (server/childcare.ts):
-  //  - cps is a finite number (incl. 0 when no children but slots exist) → classify by ratio
-  //  - cps === null with status 'desert' → children exist but ZERO licensed slots (worst case)
-  //  - cps === null with status 'unknown' → genuinely no data
-  const noSlotsDesert = cps == null && data.status === 'desert';
-  const category: DcCategory | null =
-    cps != null ? classify(cps) : noSlotsDesert ? 'desert' : null;
-  const meta = category ? CATEGORY_META[category] : null;
-
-  // Slot gap to reach the adequate threshold (1.5 children per slot)
-  const targetSlots = Math.ceil(data.childrenUnder5 / 1.5);
-  const gap = Math.max(0, targetSlots - data.licensedSlots);
-  const ratioTone = !showInterpretation
-    ? 'slate'
-    : category === 'desert'
-    ? 'red'
-    : category === 'underserved'
-      ? 'orange'
-      : category
-        ? 'grn'
-        : 'ind';
-  const ratioLabel = cps == null
-    ? noSlotsDesert ? 'No licensed slots' : 'Ratio unavailable'
-    : `${cps.toFixed(1)}`;
+  const desert = data.status === "desert";
+  const sides = [
+    { key: "desert", label: "Childcare desert", range: `more than ${DESERT_RATIO}`, tone: "no", on: desert },
+    { key: "not_desert", label: "Not a childcare desert", range: `${DESERT_RATIO} or fewer`, tone: "ctx", on: data.status === "not_desert" },
+  ];
 
   return (
     <div data-testid="childcare-demand-meter">
       <div className="kyp-blocks hero">
-        <div className={`kyp-block ${ratioTone}`}>
-          <div className="bv">{ratioLabel}</div>
+        <div className={`kyp-block ${showInterpretation && desert ? 'red' : 'slate'}`}>
+          <div className="bv">{cps != null ? ratioText(cps) : data.licensedSlots === 0 ? 'No slots' : '—'}</div>
           <div className="bl">Children per licensed slot</div>
-          {showInterpretation && meta && <div className="bd">{meta.label}</div>}
+          {showInterpretation && <div className="bd">{data.statusLabel}</div>}
         </div>
         <div className="kyp-block slate">
           <div className="bv">{data.licensedSlots.toLocaleString()}</div>
@@ -102,32 +60,24 @@ export function ChildcareDemandMeter({
         </div>
       </div>
 
-      {showInterpretation && (
-        <>
-          <div className="kyp-bands b4">
-            {TRACK.map(seg => (
-              <div key={seg.key} className={`kyp-band ${seg.key === "desert" ? "no" : seg.key === "underserved" ? "watch" : "ok"}${category === seg.key ? " on" : ""}`}>
-                <div className="bar" />
-                <div className="bl">{seg.label}</div>
-                <div className="br">{seg.range}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="kyp-bandfoot">
-            {gap > 0
-              ? <>Slot gap to the 1.5-children-per-slot threshold: <b>{gap.toLocaleString()} additional licensed slots</b> (target {targetSlots.toLocaleString()}).</>
-              : <>1.5-children-per-slot threshold met: {data.licensedSlots.toLocaleString()} licensed slots (target {targetSlots.toLocaleString()}).</>}
-          </div>
-        </>
+      {showInterpretation && data.status !== "unknown" && (
+        <div className="kyp-bands b2">
+          {sides.map((side) => (
+            <div key={side.key} className={`kyp-band ${side.tone}${side.on ? " on" : ""}`}>
+              <div className="bar" />
+              <div className="bl">{side.label}</div>
+              <div className="br">{side.range} children per slot</div>
+            </div>
+          ))}
+        </div>
       )}
       <div className="kyp-src">
         Area: {locationLabel || "unavailable"}.
-        {showInterpretation && <> The four band thresholds are the published childcare-access thresholds.</>}
-        {showInterpretation && noSlotsDesert && <> Children are counted but licensed slots are zero; the area is classified as a desert without assigning a zero ratio.</>}
-        {showInterpretation && supplyRank && <> Rank compares the children-under-5 counts in the selected geography's childcare-access snapshot, not the separate enhanced demographic extract.</>}
-        {" "}Sources: {data.sources.childrenSource} {data.sources.childrenYear} · {data.sources.childcareSource} {data.sources.childcareYear}.
-        {" "}Reported licensed capacity is not vacant seats. INCCRRA session coverage can be incomplete; age-group capacities must not be summed to infer licensed total capacity. {data.refreshWarning}
+        {showInterpretation && <> The line at {DESERT_RATIO} is the <a href={DESERT_URL} target="_blank" rel="noopener noreferrer">Center for American Progress definition</a> — first applied to census tracts and, since 2026, to a 20-minute drive around each family. This is one whole {data.zipCode ? "ZIP" : "neighborhood"}, so nearby areas can change the picture.</>}
+        {showInterpretation && supplyRank && <> Rank compares counts of children under 5.</>}
+        {" "}Slots are in licensed full-time programs and are not openings; part-day programs are not counted.
+        {!!data.schoolAgeSlots && <> Left out: {data.schoolAgeSlots.toLocaleString()} before- and after-school slots, as reported by {data.centersReportingAges} of {data.centers} centers.</>}
+        {" "}Sources: slots, {data.sources.childcareSource}, {data.sources.childcareYear}; children, {data.sources.childrenSource}, {data.sources.childrenYear}.
       </div>
     </div>
   );

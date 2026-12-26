@@ -6,18 +6,18 @@ import { load } from "cheerio";
 import { buildDaycareTargets, daycareSupplyRankMatches, DaycareAnalysis } from "./DaycareAnalysis";
 
 test("daycare slot targets retain the three ratio calculations and only estimate added centers for positive gaps", () => {
-  const targets = buildDaycareTargets(300, 100);
+  const targets = buildDaycareTargets(300, 100, 78);
   assert.deepEqual(targets.map(({ ratio, slotGap, centers }) => ({ ratio, slotGap, centers })), [
     { ratio: 1, slotGap: 200, centers: 3 },
     { ratio: 1.5, slotGap: 100, centers: 2 },
     { ratio: 1.75, slotGap: 72, centers: 1 },
   ]);
-  assert.deepEqual(buildDaycareTargets(100, 100).map(({ slotGap, centers }) => ({ slotGap, centers })), [
+  assert.deepEqual(buildDaycareTargets(100, 100, 78).map(({ slotGap, centers }) => ({ slotGap, centers })), [
     { slotGap: 0, centers: 0 },
     { slotGap: 0, centers: 0 },
     { slotGap: 0, centers: 0 },
   ]);
-  assert.deepEqual(buildDaycareTargets(100, 66).map(({ ratio, targetSlots, slotGap, centers }) => ({ ratio, targetSlots, slotGap, centers })), [
+  assert.deepEqual(buildDaycareTargets(100, 66, 78).map(({ ratio, targetSlots, slotGap, centers }) => ({ ratio, targetSlots, slotGap, centers })), [
     { ratio: 1, targetSlots: 100, slotGap: 34, centers: 1 },
     { ratio: 1.5, targetSlots: 67, slotGap: 1, centers: 1 },
     { ratio: 1.75, targetSlots: 58, slotGap: 0, centers: 0 },
@@ -65,8 +65,9 @@ test("daycare field map keeps the always-present site form, omits unknown outdoo
       scope="zip"
       onScopeChange={() => {}}
       areaData={{
-        status: "underserved",
-        statusLabel: "Underserved",
+        status: "not_desert",
+        statusLabel: "Not a childcare desert",
+        averageCenterSlots: 76,
         childrenUnder5: 100,
         licensedSlots: 66,
         childrenPerSlot: 1.5,

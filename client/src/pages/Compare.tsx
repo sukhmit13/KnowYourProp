@@ -1,4 +1,5 @@
 import { developmentPotential } from "@/lib/developmentPotential";
+import { ratioText } from "@shared/childcareDesert";
 import { aduAnswer } from "@/components/report/DevelopmentPotentialSection";
 import { useState, useEffect, useMemo } from "react";
 import { historicBadge, historicTakeaway } from "@shared/historicStatus";
@@ -419,13 +420,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('upcomingDevelopments') ? (facts?.communityArea || undefined) : undefined
   );
 
-  const getChildcareServiceLevel = (childrenPerSlot: number | null | undefined) => {
-    if (childrenPerSlot === null || childrenPerSlot === undefined) return null;
-    if (childrenPerSlot > 3.0) return { label: 'Childcare Desert', color: '' };
-    if (childrenPerSlot >= 1.5) return { label: 'Underserved', color: '' };
-    return { label: 'Adequate', color: '' };
-  };
-
   const buildingSqFt = runData?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0;
   const landSqFt = runData?.manualLandSqFt || propertyTaxData?.landSquareFeet || pinLookupData?.commercialData?.landSf || 0;
   const stories = (runData?.manualStories ? parseFloat(String(runData.manualStories)) : null) || propertyTaxData?.stories || 1;
@@ -744,16 +738,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 {isLoadingChildcare ? (
                   <Skeleton className="h-6 w-full" />
                 ) : childcareData ? (
-                  (() => {
-                    const serviceLevel = getChildcareServiceLevel(childcareData.childrenPerSlot);
-                    return serviceLevel ? (
-                      <Badge className={`${serviceLevel.color} text-xs`}>
-                        {serviceLevel.label}
-                      </Badge>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">No status available</p>
-                    );
-                  })()
+                  <Badge className="text-xs">{childcareData.statusLabel}</Badge>
                 ) : (
                   <p className="text-xs text-muted-foreground">No data available</p>
                 )}
@@ -775,7 +760,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   const totalChildren = accessData.childrenUnder5;
                   const totalSlots = accessData.licensedSlots;
                   const childrenPerSlot = totalSlots > 0 ? totalChildren / totalSlots : 0;
-                  const avgCapacity = 78;
+                  const avgCapacity = accessData.averageCenterSlots;
                   
                   const gap1to1 = totalChildren - totalSlots;
                   const daycares1to1 = gap1to1 > 0 ? Math.ceil(gap1to1 / avgCapacity) : 0;
@@ -801,8 +786,8 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         </div>
                         <div className="flex justify-between">
                           <span>Children per Slot:</span>
-                          <span className={`font-bold ${childrenPerSlot > 3 ? 'text-muted-foreground' : childrenPerSlot >= 1.5 ? 'text-muted-foreground' : 'text-foreground'}`}>
-                            {childrenPerSlot > 0 ? childrenPerSlot.toFixed(1) : 'N/A'}
+                          <span className={"font-bold text-foreground"}>
+                            {childrenPerSlot > 0 ? ratioText(childrenPerSlot) : 'N/A'}
                           </span>
                         </div>
                       </div>
@@ -826,7 +811,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                           </p>
                         </div>
                       </div>
-                      <p className="text-[10px] text-muted-foreground text-center">Daycares needed (avg 78 capacity)</p>
+                      <p className="text-[10px] text-muted-foreground text-center">Daycares needed (avg {avgCapacity} slots each)</p>
                     </div>
                   );
                 })()}

@@ -141,31 +141,3 @@ export async function getIECAMCommunity(name: string) {
   const row = snapshot.demographics.find(r => normalizeCommunity(r.area_name) === key);
   return row ? childcareFromIECAM(row, snapshot) : null;
 }
-export async function getIECAMCapacity(name: string) {
-  const snapshot = await refreshIECAM();
-  const row = snapshot.capacity.find(r => normalizeCommunity(r.area_name) === normalizeCommunity(name));
-  if (!row) return null;
-  return {
-    community_area: row.area_name,
-    num_centers: sourceNumber(row.lcc_sites), num_family_homes: sourceNumber(row.lfcc_sites),
-    center_capacity_0_23mo: sourceNumber(row.lcc_cap_6_23),
-    center_capacity_2yr: sourceNumber(row.lcc_cap_24_35),
-    center_capacity_3_K: sourceNumber(row.lcc_cap_3_4_5),
-    center_total_capacity: sourceNumber(row.lcc_cap_total),
-    family_capacity_0_23mo: sourceNumber(row.lfcc_cap_6_23),
-    family_capacity_2yr: sourceNumber(row.lfcc_cap_24_35),
-    family_capacity_3_K: sourceNumber(row.lfcc_cap_3_4_5),
-    family_total_capacity: sourceNumber(row.lfcc_cap_total),
-    total_providers: sumObserved(row.lcc_sites, row.lfcc_sites),
-    capacity_0_23mo: sumObserved(row.lcc_cap_6_23, row.lfcc_cap_6_23),
-    capacity_2yr: sumObserved(row.lcc_cap_24_35, row.lfcc_cap_24_35),
-    capacity_3_K: sumObserved(row.lcc_cap_3_4_5, row.lfcc_cap_3_4_5),
-    total_capacity: sumObserved(row.lcc_cap_total, row.lfcc_cap_total),
-    capacity_0_2_total: sumObserved(row.lcc_cap_6_23, row.lfcc_cap_6_23, row.lcc_cap_24_35, row.lfcc_cap_24_35),
-    avg_center_size: row.lcc_sites > 0 ? Math.round(row.lcc_cap_total / row.lcc_sites) : null,
-    avg_family_home_size: row.lfcc_sites > 0 ? Math.round(row.lfcc_cap_total / row.lfcc_sites) : null,
-    centerSlots: sourceNumber(row.lcc_cap_total)!, familyHomeSlots: sourceNumber(row.lfcc_cap_total)!,
-    dataYear: snapshot.capacityYear, source: "INCCRRA via IECAM Data Hub",
-    retrievedAt: snapshot.retrievedAt, refreshWarning: snapshot.refreshWarning,
-  };
-}

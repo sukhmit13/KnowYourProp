@@ -10,7 +10,7 @@ import { MONTHLY_DAYS, remember } from './sharedCache';
 const reuse = <T>(instructions: string, facts: unknown, write: () => Promise<T>): Promise<T> =>
   remember('ai-writeup', [process.env.REPORT_MODEL ?? '', instructions, facts], MONTHLY_DAYS, write);
 
-export type TakeawaySection = 'crime' | 'transit' | 'schools' | 'hmda';
+export type TakeawaySection = 'crime' | 'transit' | 'hmda';
 
 export interface TakeawayBullet {
   text: string;
@@ -59,18 +59,6 @@ Self-check before returning: (a) zero characterizing/demographic language, ranki
 6. More transit access skews positive, but a quiet stop is not "bad" — describe low ridership or long walks neutrally, never as a defect.
 7. Descriptive first. At most one brief, grounded practical implication that follows directly from the data; no advice beyond that.
 8. Tone: plain, confident, concise. No hedging, no marketing language. Bold each figure in \`text\` with markdown (e.g. **9-min**, **#29 of 127**).
-9. Output ONLY the JSON object: { "headline": string, "bullets": [ { "text": string, "favor": "good"|"neutral"|"bad", "metric": string } ] }. Nothing else.`,
-
-  schools: `You write the one-paragraph "Takeaway" for the Schools section of a real-estate property report. You are given a JSON object with pre-computed school facts for one Chicago address — per-level verdicts (elementary / high school), the ASSIGNED boundary school for each level, its CPS quality rating (Level 1+ is best, Level 3 is lowest), counts of nearby schools, and distances. INTERPRET it into a short, grounded read — do not restate it, and do not calculate anything. Rules:
-
-1. Use ONLY numbers that appear in the provided JSON, copied EXACTLY as given. Never compute, estimate, convert, rescale, or round a figure. A single number not present verbatim in the JSON voids the whole output.
-2. Never invent facts or context beyond the JSON. Don't name schools, programs, or ratings not present. CPS "Level" ratings are quality tiers — never call them grade levels.
-3. Write EXACTLY 2 to 4 bullets — never more than 4. Every bullet must cite a specific figure from the data, and its \`metric\` field must be the EXACT JSON path of that figure in the data object (e.g. "elementary" or "high") — never a prose name. A bullet with an invalid \`metric\` path is discarded, so copy the path from the JSON keys.
-4. Do NOT decide favorability yourself. The data carries \`favor\`/verdict values computed in code — set each bullet's \`favor\` to the value given for the metric it cites.
-5. The assigned (boundary) school is the default a family gets — lead each level's bullet with it; open-enrollment options are secondary context (they require application/lottery).
-6. A Level 2 school is below-average, not failing — describe middling ratings factually, never as a defect. Never issue a bare verdict like "great schools" or "bad schools".
-7. Descriptive first. At most one brief, grounded practical implication that follows directly from the data; no advice beyond that.
-8. Tone: plain, confident, concise. No hedging, no marketing language. Bold each figure and rating in \`text\` with markdown (e.g. **Level 1+**, **0.21 mi**).
 9. Output ONLY the JSON object: { "headline": string, "bullets": [ { "text": string, "favor": "good"|"neutral"|"bad", "metric": string } ] }. Nothing else.`,
 
   hmda: `You write the "Takeaway" for the Local Mortgage Market Activity section of a property-intelligence report. The section summarizes HMDA home-lending data for the census tract around a subject property, plus a benchmark of today's mortgage rate. Turn the JSON input into one headline and short plain-English bullets a non-expert buyer or owner can act on. Rules:

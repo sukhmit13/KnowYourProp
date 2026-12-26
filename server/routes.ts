@@ -1,6 +1,6 @@
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
 import { getOfficialACS, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
-import { refreshIECAM, childcareFromIECAM, getIECAMCapacity, normalizeCommunity } from "./iecamRefresh";
+import { refreshIECAM, childcareFromIECAM, normalizeCommunity } from "./iecamRefresh";
 import { getOfficialCCAP } from "./ccapRefresh";
 
 import type { Express, Request, Response, NextFunction } from "express";
@@ -20,7 +20,7 @@ import { getZoningInfo, heightText } from "@shared/zoningData";
 import { zoningAnswer } from "@shared/specialDistricts";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
-import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages } from "./childcare";
+import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages, getZipChildcareShortages } from "./childcare";
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
@@ -464,7 +464,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
           lines.push(`  Status: ${cc.statusLabel}`);
           lines.push(`  Children Under 5: ${cc.childrenUnder5.toLocaleString()}`);
           lines.push(`  Licensed Slots: ${cc.licensedSlots.toLocaleString()} (${cc.centerSlots} center, ${cc.familyHomeSlots} home-based)`);
-          if (cc.childrenPerSlot !== null) lines.push(`  Children Per Slot: ${cc.childrenPerSlot} (>3.0 = childcare desert)`);
+          if (cc.childrenPerSlot !== null) lines.push(`  Children Per Slot: ${cc.childrenPerSlot} (more than 3 = childcare desert, Center for American Progress; no other cut-off is published, so do not call an area underserved or adequate)`);
         } else {
           lines.push(
             `\nCHILDCARE ACCESS (ZIP ${geo.zipCode}): [EXTRACTION FAILED — no childcare data could be read for this ZIP. Do not state or imply anything about childcare supply or demand.]`
@@ -1348,7 +1348,6 @@ export async function registerRoutes(
 ): Promise<Server> {
   // Initialize GIS data, childcare data, grocery data, polygon data, and transit data
   initGIS();
-  void loadChildcareData();
   initGroceryData();
   loadPolygonData();
   initTransit().catch(err => console.error('Transit init error:', err));
@@ -2093,126 +2092,6 @@ export async function registerRoutes(
       return res.status(502).json({ message: 'Takeaway generation failed' });
     } finally {
       transitTakeawayInFlight.delete(run.id);
-    }
-  });
-
-  const schoolsTakeawayInFlight = new Set<number>();
-
-  app.get('/api/runs/:id/schools-takeaway', async (req, res) => {
-    const run = await loadOwnedRun(req, res);
-    if (!run) return;
-    return res.json((run as any).schoolsTakeaway ?? null);
-  });
-
-  app.post('/api/runs/:id/schools-takeaway', async (req, res) => {
-    if (rejectCrossOrigin(req, res)) return;
-    const run = await loadOwnedRun(req, res);
-    if (!run) return;
-    // Trigger-only: every figure is derived server-side from the run's address.
-    let lat: number | null = null, lng: number | null = null;
-    const cachedGeo = await storage.getGeocode(run.address).catch(() => undefined);
-    if (cachedGeo?.lat && cachedGeo?.lon) {
-      lat = Number(cachedGeo.lat); lng = Number(cachedGeo.lon);
-    } else {
-      const geo = await lookupLocation(run.address).catch(() => null);
-      if (geo?.lat && geo?.lon) { lat = geo.lat; lng = geo.lon; }
-    }
-    if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return res.status(400).json({ message: 'Could not geocode this address for schools data' });
-    }
-    const { getNearbySchools } = await import('./schoolsNearby');
-    let schools: any;
-    try {
-      schools = await getNearbySchools(lat, lng, 1.5);
-    } catch {
-      return res.status(503).json({ message: 'Schools data unavailable' });
-    }
-
-    // Mirror the client's display rules exactly (schoolsDisplay.ts):
-    const RATING_SCORE: Record<string, number> = { 'Level 1+': 5, 'Level 1': 4, 'Level 2+': 3, 'Level 2': 2, 'Level 3': 1 };
-    const score = (r?: string) => (r ? RATING_SCORE[r] ?? 0 : 0);
-    // K–8 dedupe: drop "middle" entries that are the same schools re-listed.
-    const otherIds = new Set<string>([...(schools.elementary ?? []), ...(schools.high ?? [])].map((s: any) => s.schoolId));
-    const middle = (schools.middle ?? []).filter((s: any) => !otherIds.has(s.schoolId));
-    const closest = (list: any[]) => list.length ? list.reduce((a, b) => ((a.distanceMiles ?? Infinity) <= (b.distanceMiles ?? Infinity) ? a : b)) : null;
-    // Verdict weighs the assigned (closest boundary) school heavily — it's the default.
-    const verdict = (list: any[]): { label: string; favor: string; assigned: any } | null => {
-      const rated = list.filter((s: any) => score(s.overallRating) > 0);
-      if (rated.length === 0) return null;
-      const strong = rated.filter((s: any) => score(s.overallRating) >= 4).length;
-      const weak = rated.filter((s: any) => score(s.overallRating) <= 2).length;
-      const assigned = closest(list.filter((s: any) => s.attendanceBoundary));
-      const aScore = assigned ? score(assigned.overallRating) : 0;
-      if (aScore >= 4 && strong >= 2) return { label: 'Strong', favor: 'good', assigned };
-      if (aScore === 1 && strong < 2) return { label: 'Limited', favor: 'bad', assigned };
-      if (aScore > 0) return { label: 'Mixed', favor: 'neutral', assigned };
-      if (strong * 2 > rated.length) return { label: 'Strong', favor: 'good', assigned };
-      if (weak * 2 > rated.length) return { label: 'Limited', favor: 'bad', assigned };
-      return { label: 'Mixed', favor: 'neutral', assigned };
-    };
-    const levelBlock = (list: any[]) => {
-      if (!list.length) return null;
-      const v = verdict(list);
-      const near = closest(list);
-      return {
-        verdict: v ? v.label : null,
-        schoolsNearby: list.length,
-        assigned: v?.assigned ? {
-          name: v.assigned.name,
-          cpsRating: v.assigned.overallRating ?? null,
-          miles: v.assigned.distanceMiles != null ? Number(v.assigned.distanceMiles.toFixed(2)) : null,
-        } : null,
-        closest: near ? {
-          name: near.name,
-          miles: near.distanceMiles != null ? Number(near.distanceMiles.toFixed(2)) : null,
-        } : null,
-        favor: v ? v.favor : 'neutral',
-      };
-    };
-    // Note: run.address is deliberately excluded — numbers inside it would be
-    // whitelisted by the string-number tracing and weaken anti-fabrication.
-    const takeawayData: any = {
-      radiusMiles: schools.radiusMiles,
-      elementary: levelBlock(schools.elementary ?? []),
-      middle: middle.length ? levelBlock(middle) : null,
-      high: levelBlock(schools.high ?? []),
-    };
-    if (!takeawayData.elementary && !takeawayData.middle && !takeawayData.high) {
-      return res.status(404).json({ message: 'No schools found within the radius' });
-    }
-
-    const { createHash } = await import('crypto');
-    const dataHash = createHash('sha256').update(JSON.stringify(takeawayData)).digest('hex').slice(0, 24);
-    const cached = (run as any).schoolsTakeaway;
-    if (cached && cached.dataHash === dataHash && cached.headline) return res.json(cached);
-    if (cached?.generatedAt && Date.now() - new Date(cached.generatedAt).getTime() < 10 * 60 * 1000) {
-      return res.json(cached);
-    }
-    if (schoolsTakeawayInFlight.has(run.id)) {
-      return res.status(409).json({ message: 'Takeaway generation already running for this report.' });
-    }
-    schoolsTakeawayInFlight.add(run.id);
-    try {
-      const { generateTakeaway } = await import('./takeaway');
-      const metricFavors: Record<string, string> = {
-        ...(takeawayData.elementary ? { 'elementary': takeawayData.elementary.favor } : {}),
-        ...(takeawayData.middle ? { 'middle': takeawayData.middle.favor } : {}),
-        ...(takeawayData.high ? { 'high': takeawayData.high.favor } : {}),
-      };
-      const result = await generateTakeaway('schools', takeawayData, metricFavors);
-      const takeaway = result ? {
-        headline: result.headline,
-        bullets: result.bullets.map(b => ({ tone: b.favor === 'neutral' ? 'neu' : b.favor, text: b.text, metric: b.metric })),
-        dataHash,
-        generatedAt: new Date().toISOString(),
-      } : { headline: null, bullets: [], dataHash, generatedAt: new Date().toISOString() };
-      await storage.saveSchoolsTakeaway(run.id, takeaway);
-      return res.json(takeaway);
-    } catch (err) {
-      console.error('[SCHOOLS TAKEAWAY] Generation failed:', err);
-      return res.status(502).json({ message: 'Takeaway generation failed' });
-    } finally {
-      schoolsTakeawayInFlight.delete(run.id);
     }
   });
 
@@ -3044,7 +2923,7 @@ export async function registerRoutes(
           "Saved insight report": run.insightReportContent,
           "Saved section takeaways": {
             crime: run.crimeTakeaway, transit: run.transitTakeaway,
-            schools: run.schoolsTakeaway, mortgageMarket: run.hmdaTakeaway,
+            mortgageMarket: run.hmdaTakeaway,
             propertyNews: run.newsTakeaway, neighborhoodNews: run.neighborhoodNewsTakeaway,
           },
           "Scenarios": run.scenarios,
@@ -3902,97 +3781,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // === CHILDCARE CAPACITY DATA ===
-  
-  let capacityCcaData: any[] | null = null;
-  let capacityZipData: any[] | null = null;
-  
-  function loadCapacityCcaData(): any[] {
-    if (capacityCcaData) return capacityCcaData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'chicago_capacity_by_cca.json');
-      if (fs.existsSync(dataPath)) {
-        capacityCcaData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded childcare capacity data for ${capacityCcaData?.length || 0} community areas`);
-      }
-    } catch (err) {
-      console.error('Error loading childcare capacity CCA data:', err);
-    }
-    return capacityCcaData || [];
-  }
-  
-  function loadCapacityZipData(): any[] {
-    if (capacityZipData) return capacityZipData;
-    try {
-      const dataPath = path.join(__dirname, 'data', 'chicago_capacity_by_zip.json');
-      if (fs.existsSync(dataPath)) {
-        capacityZipData = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-        console.log(`Loaded childcare capacity data for ${capacityZipData?.length || 0} ZIP codes`);
-      }
-    } catch (err) {
-      console.error('Error loading childcare capacity ZIP data:', err);
-    }
-    return capacityZipData || [];
-  }
-  
-  // Calculate citywide CCAP stats from CCA data
-  app.get('/api/childcare-capacity/:communityArea', async (req, res) => {
-    const communityArea = decodeURIComponent(req.params.communityArea);
-    if (!communityArea) {
-      return res.status(400).json({ message: "Community area name required" });
-    }
-    
-    const data = loadCapacityCcaData();
-    const areaData = data.find((d: any) => 
-      d.community_area.toLowerCase() === communityArea.toLowerCase() ||
-      d.community_area.toUpperCase() === communityArea.toUpperCase()
-    );
-    
-    if (!areaData) {
-      return res.status(404).json({ message: "No childcare capacity data available for this community area" });
-    }
-    
-    // Add citywide comparison
-    const [capacity, ccap] = await Promise.all([
-      getIECAMCapacity(communityArea).catch(() => null),
-      getOfficialCCAP("cca", communityArea).catch(() => null),
-    ]);
-    // Quality remains a separately dated FY2024 measure; do not relabel it with the capacity year.
-    res.json({
-      ...areaData, ...(capacity ?? {}), ...(ccap ?? {
-        ccap_children_total: null, pct_slots_ccap: null, citywide_pct_ccap: null, citywide_ccap_children: null,
-        ccapRefreshWarning: "Verified CCAP source unavailable; no zero substituted.",
-      }),
-      capacityYear: capacity?.dataYear ?? 2024,
-      capacitySource: capacity?.source ?? "INCCRRA via FY2024 workbook",
-      qualityYear: 2024,
+  // === CHILD CARE ASSISTANCE (CCAP) ===
+  // The slot counts these addresses used to carry were an uploaded 2024 copy; supply comes from /api/childcare.
+  const ccapFor = async (kind: "cca" | "zip", id: string, res: Response) => {
+    const ccap = await getOfficialCCAP(kind, id).catch(() => null);
+    res.json(ccap ?? {
+      ccap_children_total: null, pct_slots_ccap: null, citywide_pct_ccap: null, citywide_ccap_children: null,
+      ccapRefreshWarning: "Verified CCAP source unavailable; no zero substituted.",
     });
-  });
-  
+  };
+  app.get('/api/childcare-capacity/:communityArea', (req, res) => ccapFor("cca", req.params.communityArea, res));
   app.get('/api/childcare-capacity-zip/:zipCode', async (req, res) => {
-    const zipCode = req.params.zipCode;
-    if (!zipCode || !/^\d{5}$/.test(zipCode)) {
-      return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
-    }
-    
-    const data = loadCapacityZipData();
-    const zipData = data.find((d: any) => d.zip_code === zipCode);
-    
-    if (!zipData) {
-      return res.status(404).json({ message: "No childcare capacity data available for this ZIP code" });
-    }
-    
-    // Add citywide comparison
-    const ccap = await getOfficialCCAP("zip", zipCode).catch(() => null);
-    res.json({
-      ...zipData, ...(ccap ?? {
-        ccap_children_total: null, pct_slots_ccap: null, citywide_pct_ccap: null, citywide_ccap_children: null,
-        ccapRefreshWarning: "Verified CCAP source unavailable; no zero substituted.",
-      }),
-      capacityYear: 2024, capacitySource: "INCCRRA via FY2024 ZIP workbook",
-      capacityRefreshWarning: "No newer comparable ZIP capacity export verified; FY2024 snapshot retained.",
-      qualityYear: 2024,
-    });
+    if (!/^\d{5}$/.test(req.params.zipCode)) return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
+    await ccapFor("zip", req.params.zipCode, res);
   });
 
   // === LANGUAGE DATA ===
@@ -4229,13 +4030,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     console.log('[ridership] In-memory cache cleared — will reload from updated files');
   });
 
-  // Register data-refresh callbacks for other in-memory caches
-  const { onRefresh } = await import('./dataRefresh.js');
-  onRefresh('capacity', () => {
-    capacityCcaData = null;
-    capacityZipData = null;
-    console.log('[data-refresh] Childcare capacity cache cleared — will reload from updated files');
-  });
   const { clearSBACache } = await import('./sbaLoans.js');
   const { onListChange, DATA_DIR } = await import('./keptLists.js');
   onListChange('sba_config.json', clearSBACache);
@@ -7113,30 +6907,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
   
-  // Get top 10 ZIPs by childcare need
+  // ZIPs with more children under 5 than licensed slots
   app.get('/api/discovery/top-zips', async (req, res) => {
     try {
-      const zipChildcareList: Array<{ zipCode: string; childrenUnder5: number; licensedSlots: number; childrenPerSlot: number | null; status: string }> = [];
-      
-      // Use existing childcare data for ZIP codes
-      for (const zipCode of Object.keys(areaIndex()?.byZip || {})) {
-        const childcareData = await getChildcareAccess(zipCode);
-        if (childcareData && childcareData.childrenUnder5 > 0) {
-          zipChildcareList.push({
-            zipCode,
-            childrenUnder5: childcareData.childrenUnder5,
-            licensedSlots: childcareData.licensedSlots,
-            childrenPerSlot: childcareData.childrenPerSlot,
-            status: childcareData.statusLabel
-          });
-        }
-      }
-      
-      const ranked = zipChildcareList
-        .filter(item => item.childrenPerSlot !== null && item.childrenPerSlot > 1)
-        .sort((a, b) => (b.childrenPerSlot || 0) - (a.childrenPerSlot || 0));
-      
-      res.json(ranked);
+      res.json(await getZipChildcareShortages());
     } catch (err) {
       console.error('Discovery top ZIPs error:', err);
       res.status(500).json({ message: 'Failed to fetch top ZIPs' });
@@ -7168,6 +6942,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           childrenPerSlot: childcareData.childrenPerSlot,
           status: childcareData.status,
           statusLabel: childcareData.statusLabel,
+          averageCenterSlots: childcareData.averageCenterSlots,
           sources: childcareData.sources
         } : null,
         sbifZones: areaData?.sbifZones || [],
@@ -7258,6 +7033,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           childrenPerSlot: childcareData.childrenPerSlot,
           status: childcareData.status,
           statusLabel: childcareData.statusLabel,
+          averageCenterSlots: childcareData.averageCenterSlots,
           sources: childcareData.sources
         } : null,
         sbifZones: (areaData as any)?.sbifZones || [],

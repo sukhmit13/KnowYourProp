@@ -484,8 +484,12 @@ interface CommunityAreaChildcareData {
   centerSlots: number;
   familyHomeSlots: number;
   childrenPerSlot: number | null;
-  status: 'desert' | 'underserved' | 'adequate' | 'unknown';
+  status: import('@shared/childcareDesert').ChildcareStatus;
   statusLabel: string;
+  schoolAgeSlots: number;
+  centers: number;
+  centersReportingAges: number;
+  averageCenterSlots: number;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -3995,50 +3999,6 @@ export function useGenerateTransitTakeaway(runId: number | null | undefined) {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['/api/runs', runId, 'transit-takeaway'], data);
-    },
-  });
-}
-
-export interface SchoolsTakeaway {
-  headline: string | null; // null = generation failed validation; render nothing
-  bullets: { tone: 'good' | 'neu' | 'bad'; text: string; metric?: string }[];
-  dataHash: string;
-  generatedAt: string;
-}
-
-export function useSchoolsTakeaway(runId: number | null | undefined) {
-  return useQuery<SchoolsTakeaway | null>({
-    queryKey: ['/api/runs', runId, 'schools-takeaway'],
-    enabled: !!runId,
-    queryFn: async () => {
-      const res = await fetch(`/api/runs/${runId}/schools-takeaway`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useGenerateSchoolsTakeaway(runId: number | null | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      // Trigger-only: the server derives all schools figures itself from the run's address.
-      const res = await fetch(`/api/runs/${runId}/schools-takeaway`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.message || 'Takeaway generation failed');
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.setQueryData(['/api/runs', runId, 'schools-takeaway'], data);
     },
   });
 }

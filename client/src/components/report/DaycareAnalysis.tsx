@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { computeDaycareScenarios, formatNumberInput } from "@/lib/valuation";
 import { KypSubhead, buildSubsectionNumbers } from "./AccordionSection";
+import { centersNeeded, ratioText } from "@shared/childcareDesert";
 import { validateSiteDetails } from "./siteDetailsValidation";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import {
@@ -13,11 +14,10 @@ import {
 
 type Scope = "zip" | "community";
 
-export function buildDaycareTargets(children: number, slots: number) {
+export function buildDaycareTargets(children: number, slots: number, slotsPerCenter: number) {
   return [1, 1.5, 1.75].map((ratio) => {
-    const targetSlots = Math.ceil(children / ratio);
-    const slotGap = Math.max(0, targetSlots - slots);
-    return { ratio, targetSlots, slotGap, hasGap: slotGap > 0, centers: slotGap > 0 ? Math.ceil(slotGap / 78) : 0 };
+    const need = centersNeeded(children, slots, ratio, slotsPerCenter);
+    return { ratio, ...need, hasGap: need.slotGap > 0 };
   });
 }
 
@@ -167,7 +167,7 @@ export function DaycareAnalysis({
   }, [runId, buildingSqFt, landSqFt, stories]);
   const currentArea = scope === "zip" ? `ZIP ${zipCode || "unavailable"}` : communityArea || "Community area unavailable";
   const capacityValues = capacityData || {};
-  const targets = areaData ? buildDaycareTargets(areaData.childrenUnder5, areaData.licensedSlots) : [];
+  const targets = areaData ? buildDaycareTargets(areaData.childrenUnder5, areaData.licensedSlots, areaData.averageCenterSlots) : [];
   const hasBuildingArea = typeof buildingSqFt === "number" && Number.isFinite(buildingSqFt) && buildingSqFt > 0;
   const hasLandArea = typeof landSqFt === "number" && Number.isFinite(landSqFt) && landSqFt >= 0;
   const hasStories = typeof stories === "number" && Number.isFinite(stories) && stories > 0;
@@ -362,7 +362,7 @@ export function DaycareAnalysis({
             <ProjectUseCountBlocks counts={[
               { value: areaData.childrenUnder5, label: "Children under 5" },
               { value: areaData.licensedSlots, label: "Total licensed slots" },
-              { value: areaData.childrenPerSlot == null ? null : Number(areaData.childrenPerSlot).toFixed(1), label: "Children per licensed slot", text: true },
+              { value: areaData.childrenPerSlot == null ? null : ratioText(Number(areaData.childrenPerSlot)), label: "Children per licensed slot", text: true },
             ]} />
             <div className="kyp-blocks">
               {targets.map(({ ratio, targetSlots, slotGap, hasGap, centers }) => (
@@ -375,7 +375,7 @@ export function DaycareAnalysis({
                 </div>
               ))}
             </div>
-            <Evidence>Area: {currentArea}. Target slots are the ceiling of children under 5 divided by the selected children-per-slot ratio. Slot gap = target slots − current licensed slots; center estimate = ceiling of positive slot gap ÷ 78, using the existing 78-slot planning assumption. The ratios are planning scenarios, not DCFS standards. Counts use the same childcare supply record as 17.1.</Evidence>
+            <Evidence>Area: {currentArea}. Target slots are the ceiling of children under 5 divided by the selected children-per-slot ratio. Slot gap = target slots − current licensed slots; center estimate = ceiling of positive slot gap ÷ {areaData.averageCenterSlots}, the average slots in a Chicago center ({areaData.sources.childcareSource}, {areaData.sources.childcareYear}). The ratios are planning scenarios, not DCFS standards. Counts use the same childcare supply record as 17.1.</Evidence>
           </>
         ) : <div className="kyp-status-empty" role="status">Slot gap estimates are unavailable without childcare supply records.</div>}
         </div>
