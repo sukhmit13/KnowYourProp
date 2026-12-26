@@ -27,3 +27,10 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - Asked where new businesses belong, since "Corridor Intelligence" reads as if it covers them too, and what is easiest to communicate to a user.
 - Not happy with the momentum score: feeds overlap and different publications may cover the same topic. What matters is reading the articles, extracting the trends and connecting them to the use of the property or space.
 - Does not like the name "Proximity"; wants that section looked at too.
+
+## Zoning applications (checked December 26, 2026; not built)
+- **User:** nearby construction must also show proposed projects and zoning applications, as good and as quick as the sites that track them.
+- Nearby Development reads Plan Commission pages, Zoning Board agendas, permits and news. It does not read the City Clerk's rezoning filings, although Zoning History already keeps them (`server/zoningCases`): 702 pending, 664 with coordinates, 569 with from/to zones, 358 with the applicant's own statement.
+- The Clerk listed 370 zoning reclassification records for 2026. Its newest was introduced December 22 and was already in the list on December 26.
+- The kept list is only rechecked every 14 days (`DEFAULT_DAYS` in `zoningCases/refresh.ts`). A daily check of the current year is 4 pages.
+- "Pending" includes old filings that never got a vote. Show the filing date and do not present them as active.
