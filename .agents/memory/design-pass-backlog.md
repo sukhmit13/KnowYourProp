@@ -116,3 +116,8 @@ The owner wants one consistent card system. They named this as a problem across 
 ## Feedback to design for
 - **User:** people who tried the site say it has too much data, is overwhelming and maybe too busy. The interface may need to be redone. Keep it easy, user-friendly and built around the person's workflow.
 - The order the user wants: address, a couple of questions, the one-page Insight Report, then the sections as evidence. See `insight-report-context.md` sections 11 and 13.
+
+## Section eye and drag controls
+- **User:** does not understand what the eye does, since the section "just stays in place".
+- Today: the eye closes a section and dims its row to 45%. The row keeps its place and number, and its data still loads. When printed, the dimmed heading can still appear without its contents, although Print Settings still lists the section as included. Order and hidden sections are kept per report in that browser only, so another device, a shared link and the Insight Report do not know about them.
+- Proposed, not approved: replace the eye with "Remove from my report", which takes the section off the page and the printout, with a "Removed sections" list at the bottom to bring it back. Save it with the report. Best designed with the funnel, which should choose the starting order.
