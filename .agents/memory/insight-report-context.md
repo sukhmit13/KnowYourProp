@@ -134,3 +134,9 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - For the Insight Report this gives a chain: citation, hearing, fine, recorded lien, later sale or loan.
 - To verify on the live site: real recorded City orders. The Recorder could not be read from the test machine, so the docket number was tested with made-up filings against real City records.
 
+
+## 10. Daytime economy before and after COVID
+- **User:** "We kind of need a pre-COVID, post-COVID perspective on everything in life now, but especially this." Trends start at 2019 where the source goes back that far.
+- `server/lodes.ts` keeps every year from 2019 for each Cook County tract, with all twenty of the Census Bureau's industries. Each year counts people employed at the start of April, so 2019 is before the pandemic, 2020 is its first weeks, and 2020 and 2021 are the low years for the county. A trend that starts in 2021 overstates growth.
+- The counts are partly modeled for privacy. Small moves, and percentages on small counts, should not become findings.
+- For the Insight Report: which industries grew or left the tract since 2019, set beside transit ridership, permits and sales over the same years.

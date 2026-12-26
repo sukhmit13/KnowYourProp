@@ -59,3 +59,8 @@ UI/UX pass follows once every section is done.
 - The header badge gives a verdict ("Moderate access"). Settle with the section one-liner idea.
 - The first glance card repeats bus information in three lines while the other two have two.
 - Phone: number blocks stack full width and make a very long section; the report assistant button covers the traffic block.
+
+## Neighborhood & People: Daytime Economy (noted, not fixed)
+- "Jobs by Industry" renders its chart title larger than the other chart titles in the same panel, because it is a paragraph and picks up the section's paragraph size.
+- On a phone the industry name takes most of the row, leaving a very short bar.
+- On a phone the change table scrolls sideways, with no hint that more columns follow.

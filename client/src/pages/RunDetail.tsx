@@ -13,6 +13,8 @@ import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberCont
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
+import { DaytimeTrend, IndustryBars } from "@/components/report/DaytimeTrend";
+import { industryRows, PERCENT_FROM } from "@shared/tractJobs";
 import { DevelopmentSection } from "@/components/report/DevelopmentSection";
 import { ProfessionalRecordSection } from "@/components/report/ProfessionalRecordSection";
 import type { ProfessionalRecord } from "@shared/professionalRecord";
@@ -10901,30 +10903,21 @@ export default function RunDetail() {
                             )}
                           </div>
                           {/* Industry breakdown */}
-                          {(lodesData.retailJobs > 0 || lodesData.healthcareJobs > 0 || lodesData.foodServiceJobs > 0 || lodesData.artsEntertainmentJobs > 0) && (
-                            <div>
-                              <p className="kyp-charttitle">Jobs by Industry · Tract</p>
-                              <div>
-                                {[
-                                  { label: 'Healthcare & Social Assistance', value: lodesData.healthcareJobs },
-                                  { label: 'Food Service & Accommodation', value: lodesData.foodServiceJobs },
-                                  { label: 'Retail Trade', value: lodesData.retailJobs },
-                                  { label: 'Arts & Entertainment', value: lodesData.artsEntertainmentJobs },
-                                ].filter(r => r.value > 0).sort((a, b) => b.value - a.value).map(({ label, value }) => {
-                                  const maxVal = Math.max(lodesData!.healthcareJobs, lodesData!.foodServiceJobs, lodesData!.retailJobs, lodesData!.artsEntertainmentJobs);
-                                  const pct = maxVal > 0 ? (value / maxVal) * 100 : 0;
-                                  return (
-                                    <div key={label} className="kyp-hbar wide" title={`${label}: ${value.toLocaleString()} jobs`}>
-                                      <span className="hl">{label}</span>
-                                      <div className="htrack"><i className="ind" style={{ width: `${pct}%` }}><span className="hbar-count">{value.toLocaleString()}</span></i></div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
+                          {(() => {
+                            // Reports saved before every industry was kept have four of them.
+                            const rows = (lodesData.years?.length
+                              ? industryRows(lodesData.years).map(({ label, counts }) => ({ label, value: counts[counts.length - 1] }))
+                              : [
+                                { label: 'Healthcare & social assistance', value: lodesData.healthcareJobs },
+                                { label: 'Hotels & food service', value: lodesData.foodServiceJobs },
+                                { label: 'Retail trade', value: lodesData.retailJobs },
+                                { label: 'Arts, entertainment & recreation', value: lodesData.artsEntertainmentJobs },
+                              ].sort((a, b) => b.value - a.value)).filter((r) => r.value > 0);
+                            return rows.length > 0 && <IndustryBars rows={rows} />;
+                          })()}
+                          <DaytimeTrend years={lodesData.years} />
                           <div className="kyp-src">
-                            Describes Census Tract {facts?.tractGeoid || "unavailable"}, not this address. Source: U.S. Census Bureau LEHD Origin-Destination Employment Statistics (LODES8), {lodesData.dataYear ?? 2021}. WAC = workers at workplace; RAC = workers at home.
+                            Describes Census Tract {facts?.tractGeoid || "unavailable"}, not this address. Source: U.S. Census Bureau LEHD Origin-Destination Employment Statistics (LODES8), {lodesData.dataYear ?? 2021}. {!!lodesData.years?.length && <>Each year counts people employed at the start of April, so {lodesData.years[0].year} is before the pandemic and 2020 falls in its first weeks. The Bureau partly models these counts to protect privacy, so small changes may not be real. Percentages are left out where the starting count is under {PERCENT_FROM}.</>}
                           </div>
                         </div>
                       ) : <p className="text-sm text-muted-foreground">Daytime employment data unavailable.</p>}

@@ -7,6 +7,7 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { industryRows } from "@shared/tractJobs";
 import { countyUnits } from '@shared/propertyUnits';
 import { demolitionDelay, historicTakeaway, isHistoricStatus } from "../shared/historicStatus";
 import { ASSESSOR_APPEALS_SINCE, assessorOutcome, type AssessorAppeal } from '@shared/assessorAppeals';
@@ -742,7 +743,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h3 class="sub-h">Senior Population</h3>
     ${d.seniors ? `<p class="body-p">${esc(String(d.seniors.pct65Plus ?? 'Unavailable'))}% of residents are 65+ (${fmtNum(d.seniors.population65Plus)} of ${fmtNum(d.seniors.totalPopulation)}); ${d.seniors.pctSeniorsLivingAlone == null ? 'seniors living alone unavailable from this community-area source' : `${esc(String(d.seniors.pctSeniorsLivingAlone))}% of seniors live alone`}.</p><p class="src">Source: ${esc(d.seniors.source ?? '')}; ACS ${d.seniors.dataYear! - 4}–${d.seniors.dataYear}. Population estimates do not establish assisted-living demand. ${esc(d.seniors.refreshWarning ?? '')}</p>` : '<p class="unavail">Verified senior population data unavailable.</p>'}
     <h3 class="sub-h">Local Employment (Census LODES)</h3>
-    ${d.lodes ? `<p class="body-p">${fmtNum(d.lodes.workersInTract)} people work in this census tract. Jobs by sector: healthcare ${fmtNum(d.lodes.healthcareJobs)} • food service ${fmtNum(d.lodes.foodServiceJobs)} • retail ${fmtNum(d.lodes.retailJobs)} • arts &amp; entertainment ${fmtNum(d.lodes.artsEntertainmentJobs)}. ${fmtNum(d.lodes.highEarners)} of those jobs pay more than $3,333 a month. Data year ${esc(String(d.lodes.dataYear ?? 2021))}.</p>` : '<p class="unavail">Employment data unavailable for this tract.</p>'}
+    ${d.lodes ? `<p class="body-p">${fmtNum(d.lodes.workersInTract)} people work in this census tract. Jobs by industry: ${d.lodes.years?.length ? industryRows(d.lodes.years).filter((r) => r.counts[r.counts.length - 1] > 0).map((r) => `${esc(r.label)} ${fmtNum(r.counts[r.counts.length - 1])}`).join(' • ') : `healthcare ${fmtNum(d.lodes.healthcareJobs)} • food service ${fmtNum(d.lodes.foodServiceJobs)} • retail ${fmtNum(d.lodes.retailJobs)} • arts &amp; entertainment ${fmtNum(d.lodes.artsEntertainmentJobs)}`}. ${fmtNum(d.lodes.highEarners)} of those jobs pay more than $3,333 a month. Data year ${esc(String(d.lodes.dataYear ?? 2021))}.</p>${d.lodes.years?.length ? `<p class="body-p">Jobs here by year: ${d.lodes.years.map((y: any) => `${y.year} ${fmtNum(y.workersInTract)}`).join(' • ')}. Residents working: ${d.lodes.years.map((y: any) => `${y.year} ${fmtNum(y.residentsWhoWork)}`).join(' • ')}. Counted at the start of April each year.</p>` : ''}` : '<p class="unavail">Employment data unavailable for this tract.</p>'}
     <h3 class="sub-h">Political Profile</h3>
     ${d.elections ? (() => {
       const races: string[] = [];

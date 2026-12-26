@@ -69,6 +69,7 @@ import { savedUse } from "@shared/projectUses";
 import { isEntityType } from "@shared/incentiveRules";
 import { getVehicleOwnership, getSeniorsData } from "./localDemographics";
 import { tractJobs } from "./lodes";
+import { industryRows } from "@shared/tractJobs";
 import { areaIndex } from "./areaIndex";
 import { getHmdaRankings } from "./hmdaRankings";
 import { resolveUserFromToken } from "./auth";
@@ -2654,6 +2655,9 @@ export async function registerRoutes(
           retail_jobs: t.retailJobs,
           food_service_jobs: t.foodServiceJobs,
           healthcare_jobs: t.healthcareJobs,
+          counted: 'people employed at the start of April each year',
+          by_year: t.years.map((y) => ({ year: y.year, jobs: y.workersInTract, employed_residents: y.residentsWhoWork })),
+          largest_industries: industryRows(t.years).slice(0, 8).map((row) => ({ industry: row.label, [t.years[0].year]: row.counts[0], [t.dataYear]: row.counts[row.counts.length - 1] })),
         };
       }
     }

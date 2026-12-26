@@ -3877,6 +3877,8 @@ export interface LodesData {
   healthcareJobs: number;
   artsEntertainmentJobs: number;
   foodServiceJobs: number;
+  /** Missing from reports saved before the yearly counts were kept. */
+  years?: import("@shared/tractJobs").JobYear[];
 }
 
 export function useLodesData(tractGeoid: string | null | undefined) {
