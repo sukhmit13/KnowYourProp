@@ -52,3 +52,8 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 4. Vacant land: no building sections; Developer order; ask what they plan to build.
 5. A condo unit: association limits, no lot-size figures for one unit.
 6. A space too small for the use. 7. Liquor limits. 8. City-owned or tax-exempt property. 9. Someone who already owns it (insight-report-context section 15).
+
+## Section picker in the funnel (user's idea, December 26, 2026; not built)
+- **User:** after they answer "owner, single family", a pop-up lists every section: "Here are the sections that we recommend. You can check others if you feel like they're important information for you." The picks feed the Insight Report, "75, 80% of the way there".
+- This replaces hiding sections on our own guess. The per-reader orders decide what is recommended.
+- Proposed, not approved: about ten checked, the rest behind one "Add more" line; one tap accepts; the choice can be changed on the report; a warning in an unchecked section always shows; paid lookups for unchecked sections wait until opened.
