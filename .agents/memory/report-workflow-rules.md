@@ -39,3 +39,16 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - Someone who removed either old section from a report or a shared link keeps it out (`REMOVABLE_PARTS` in RunDetail.tsx).
 - Recommended, not built: retire Corridor Intelligence after In the News; hide Development Potential for condo units, SBA loans for homes; a Developer order led by Zoning; Neighborhood & People about 9th for investors, businesses and commercial.
 - **Childcare stays in both places (user, December 2026):** the numbers in Schools & Childcare are "just kind of general data"; the ones in Project Use are "about a business". At a home, the Project Use daycare data does not apply "unless they're trying to open up a home daycare".
+
+## Hiding sections by reader: on hold (user, December 2026)
+- "I don't want to make this decision yet." A hide list was shown per reader; nothing was built. Reorder the 23 sections first.
+- Business License History is "a good indicator for justifying our rent in a location", so do not treat it as filler.
+- Mortgage & Lending and Valuation hold average prices that a renter or owner can use: "Maybe we need to think about those takeaways as well before we get rid of it."
+
+## Other mismatches to handle like the St. Louis house (listed for the user, not approved)
+1. A reader's answer that does not fit the building (renting an apartment where the record shows no homes).
+2. The same use already licensed there: say so before asking for a zoning change.
+3. A lapsed storefront on a residential lot (18-month clause, 17-15-0304, still to be confirmed).
+4. Vacant land: no building sections; Developer order; ask what they plan to build.
+5. A condo unit: association limits, no lot-size figures for one unit.
+6. A space too small for the use. 7. Liquor limits. 8. City-owned or tax-exempt property. 9. Someone who already owns it (insight-report-context section 15).
