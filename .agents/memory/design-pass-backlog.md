@@ -196,3 +196,11 @@ The owner wants one consistent card system. They named this as a problem across 
 - Section headers on a phone: the dark status badge covers the section name, and the one-line summary is squeezed into a one-word-wide column (seen on Active Listing at 390 px).
 - Phone width (390): a long section badge covers the section title and squeezes the one-liner to one word per line. Seen on Business License History.
 - Business License History: the section title says "at This Address" but the parcel's other addresses are searched too.
+
+## Maps (observed December 26, 2026; proposals, nothing approved or built)
+- **User:** "is there anything else that we can do aesthetically, from the map perspective". They also offered a competitor report to compare against (spot gaps, never copy).
+- Report has one map (`PropertyMap.tsx`, Mapbox `streets-v12`). It draws up to five overlapping outlines at once (ZIP red, community area blue, neighborhood green, ward purple, tract black), opens zoomed out to fit whole areas, and never draws the lot or the building. No section has a map of its own. The area page uses a different map (`AreaMap.tsx`, Leaflet with another tile style). The print page has a third style (`light-v11`).
+- Proposed: open at the lot with its boundary and building outline; muted base style in site colors; one outline at a time, picked by the reader, area outlines off at first; one shared map style on every page.
+- Proposed small section maps, only where location is the finding: Nearby Construction, What's Nearby, Transit, Zoning. Closed or loaded only when opened, so load time does not grow. The list stays the source of the facts.
+- **3D idea (user):** a simple 3D model for Development Potential, "adding an addition or things like that... Maybe that's something that we add later on if it'll make the report more effective." Later, after the sections.
+- 3D data check: City Building Footprints (`syp8-uezg`) has 820,456 active outlines, last edited August 2015; only 427,924 (52%) have a story count. Both buildings at 522 N Claremont are outlined but with no stories. So outlines are usable with a date label, but heights need another source (County stories, or left out). Never draw a guessed height. Label the block as the zoning limit, not a design.
