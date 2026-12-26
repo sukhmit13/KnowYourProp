@@ -1,14 +1,16 @@
 ---
-name: Safety & Crime review findings
-description: What is wrong in the Safety & Crime section, found December 26, 2026, not fixed yet.
+name: Safety & Crime
+description: How the crime figures are made, and the mistakes they replaced (rebuilt December 26, 2026).
 ---
 
-- The breakdown by type asks the City for only the ten largest types. Homicide, sexual assault and robbery are often outside the ten, so they vanish and the "violent" count is too low. 2825 W Walnut, quarter mile: 18 types, 252 incidents; the ten shown cover 232 and hide 6 robberies, 3 sexual assaults and 2 homicides.
-- Everything not on the violent list is called "property", including narcotics and weapons. The City gives an FBI code per incident. Violent index: 01A, 02, 03, 04A, 04B. Property index: 05, 06, 07, 09. Simple assault and battery (08A, 08B) are neither.
-- A failed lookup returns zero incidents, and the page shows zero.
-- The area ranking uses the last full calendar year, so in December it is a year old. Use the latest 12 full months.
-- Population for the rates comes from an uploaded file.
-- Locations are published to the block only, so a 250-foot circle is approximate. Compare with the report's own block.
-- The City file leaves out the latest seven days. Show the dates covered.
-- Four City requests per address and none are shared. One request for the quarter mile can answer both circles.
-- "Safer than X%" and tier words are verdicts. Say "lower rate than X% of community areas".
+`server/crime.ts` makes every figure. `shared/crime.ts` is the shape; `CrimeSection.tsx` shows it.
+
+- **Around an address:** one request for every report within a quarter mile (`x2n5-8w5q`, one rolling year). All types are counted.
+- **On this block:** matched by block name, not distance. The City publishes "028XX W WALNUT ST" and moves the map point, so the old 250-foot circle was a guess. The City also mixes capitals in block names, so an exact-text query undercounts.
+- **Violent / property:** by FBI code, never by type name. Violent: 01A, 02, 03, 04A, 04B. Property: 05, 06, 07, 09. Simple assault and battery (08A, 08B) are neither and show as "other".
+- **Community areas:** kept list `crime_by_area.json`, 14 days. Latest 12 finished months and the same months of every year from 2019. Rates use the newest Census five-year population in `community_profile.json`.
+- A failed lookup answers 503 and the page says it could not be checked. It never shows zero.
+- No green or red for a rate, and never "safer than X%": no authority publishes a cut-off. Say "lower than X% of community areas".
+- Saved reports with the old figures (`crimesByType`, `cityMedianCount`) and old AI headlines (no `sourceVersion: 3`) are looked up again.
+
+What was wrong before: only the ten commonest types were asked for, so homicides, robberies and sexual assaults often vanished; everything not on the violent list was called property, narcotics and weapons included; simple battery counted as violent; the ranking used last calendar year; failures showed as zero.

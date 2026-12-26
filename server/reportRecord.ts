@@ -113,6 +113,8 @@ export function isFinished(body: any): boolean {
   if ("avg_dem_margin" in body || "linguisticDiversity" in body || "autoDependencyLevel" in body) return false;
   // Reports saved before then also hold retired school ratings with shortened lists, and childcare bands nobody publishes.
   if (("elementary" in body && !("zones" in body)) || ("centerSlots" in body && !("olderOnlySlots" in body))) return false;
+  // And crime counts limited to the ten commonest types, which left out homicides and robberies, with last calendar year's ranking.
+  if ("cityMedianCount" in body || "crimesByType" in (body.quarterMile ?? {})) return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

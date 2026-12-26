@@ -1,3 +1,4 @@
+import { CHICAGO_ZIPS } from "../shared/chicagoZips";
 import fs from "node:fs";
 import path from "node:path";
 import { DEMOGRAPHICS_DIRECTORY, latestACSYear, sourceNumber, sumObserved, type RawACS } from "./officialDemographics";
@@ -94,16 +95,8 @@ async function snapshot(kind: "zip" | "city", geoid: string): Promise<Snapshot> 
   pending.set(key, work);
   return work;
 }
-function cohortZIPs(): string[] {
-  // Identifiers only; never read any generated senior counts.
-  try {
-    return Array.from(new Set<string>(JSON.parse(fs.readFileSync(
-      path.join(DEMOGRAPHICS_DIRECTORY, "childcare_enhanced_zip.json"), "utf8"))
-      .map((r: any) => String(r.zipCode)).filter((id: string) => /^\d{5}$/.test(id))));
-  } catch { return []; }
-}
 export function rankSeniorZIP(zip: string, year: number, rate: number | null) {
-  const ids = cohortZIPs(), rows = ids.map(id => saved("zip", id));
+  const ids = CHICAGO_ZIPS, rows = ids.map(id => saved("zip", id));
   if (rate == null || !ids.includes(zip) || !ids.length ||
       rows.some(row => !row || row.dataYear !== year)) return { citywideRank: null, rankDescription: null };
   const rates = rows.map(row => seniorFromACS(row!.raw).pctSeniorsLivingAlone);
@@ -133,7 +126,7 @@ export async function refreshSeniorZIPs() {
   if (Date.now() - cohortAttempt < DAY) return;
   cohortAttempt = Date.now();
   cohortPending = (async () => {
-    const ids = cohortZIPs();
+    const ids = CHICAGO_ZIPS;
     let next = 0;
     await Promise.all(Array.from({ length: 3 }, async () => {
       while (next < ids.length) {

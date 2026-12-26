@@ -426,8 +426,8 @@ function ChildcareView() {
               );
             })()}
             <p className="text-xs text-muted-foreground mt-4 pt-3 border-t">
-              Formula: (Children under 5 - Total slots) ÷ 78 = Estimated daycares needed<br/>
-              <span className="italic">78 is the average daycare capacity in Chicago. Based on Top 10 shortage areas only.</span>
+              Formula: (Children under 5 - Total slots) ÷ {topCommunities?.[0]?.averageCenterSlots ?? topZips?.[0]?.averageCenterSlots} = Estimated daycares needed<br/>
+              <span className="italic">That is the average number of slots at a Chicago daycare center. Based on Top 10 shortage areas only.</span>
             </p>
           </CardContent>
         </Card>
@@ -827,14 +827,14 @@ function RankingsView({ type }: { type: string }) {
           <div>
             <h3 className="font-display text-sm font-bold uppercase tracking-wider">About {config.title} Data</h3>
             <p className="text-sm text-muted-foreground mt-1 font-body">
-              {type === 'evs' && 'EV registration data sourced from Illinois Secretary of State monthly reports. Shows registered electric vehicles as of January 2026.'}
+              {type === 'evs' && 'EV registration data sourced from Illinois Secretary of State monthly reports. Shows the newest report we have.'}
               {type === 'ev-stations' && 'EV charging station data from Chicago Data Portal. Includes public charging locations with Level 2 and DC fast chargers.'}
               {type === 'hotels' && 'Hotel data from Chicago business licenses. Includes all licensed hotel establishments in the city.'}
               {type === 'grocery' && 'Supermarkets and grocery stores from the USDA SNAP Retailer Locator. Convenience stores are not counted.'}
               {type === 'coffee' && 'Coffee shop and cafe data from Chicago business licenses. Includes cafes, coffee shops, and similar establishments.'}
               {type === 'gas-stations' && 'Gas station data from Chicago business licenses. Includes all licensed filling stations in the city.'}
               {type === 'sbif' && 'SBIF (Small Business Improvement Fund) operates within TIF districts. Areas are ranked by number of overlapping TIF zones.'}
-              {type === 'nmtc' && 'NMTC (New Markets Tax Credit) eligibility is estimated by census tract coverage. Higher percentages indicate greater likelihood of qualifying.'}
+              {type === 'nmtc' && 'The share of census tracts in each area that qualify for New Markets Tax Credits, from the CDFI Fund\'s own tract list.'}
             </p>
           </div>
         </div>

@@ -1889,10 +1889,7 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                           <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
                           <div className="text-xs text-muted-foreground space-y-1">
                             <p>
-                              <strong>Estimate:</strong> NMTC coverage shown is an estimate based on area demographics and historical eligibility patterns.
-                            </p>
-                            <p>
-                              NMTC eligibility is tract-based. Individual projects must verify tract-level eligibility using official <a href="https://www.cdfifund.gov/mapping-system" target="_blank" rel="noopener noreferrer" className="underline font-medium">CDFI Fund CIMS data</a>.
+                              Counted from the CDFI Fund's own list of qualifying census tracts. Eligibility goes by tract, so confirm a project's own tract in the <a href="https://www.cdfifund.gov/mapping-system" target="_blank" rel="noopener noreferrer" className="underline font-medium">CDFI Fund CIMS data</a>.
                             </p>
                           </div>
                         </div>

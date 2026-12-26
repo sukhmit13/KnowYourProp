@@ -1,3 +1,4 @@
+import type { AreaCrime, NearbyCrime } from "@shared/crime";
 import type { AreaLanguages, CommunityLanguages, CommunityVehicles } from "@shared/communityProfile";
 import type { AreaElections } from "@shared/elections";
 import type { HmdaRates, HmdaYearRate } from "@shared/hmda";
@@ -2565,63 +2566,28 @@ export function useCombinedPermitViolations(
   });
 }
 
-// Crime Statistics
-export interface CrimeStatsRadius {
-  totalCrimes: number;
-  crimesByType: Record<string, number>;
-  timeframe: string;
-  radius: string;
-  apiError?: boolean;
-}
-
-interface CrimeStats {
-  nearby: CrimeStatsRadius;
-  quarterMile: CrimeStatsRadius;
-}
-
-export function useCrimeStats(lat: number | null | undefined, lng: number | null | undefined) {
-  return useQuery<CrimeStats | null>({
-    queryKey: ['/api/crime-stats', lat, lng, CACHE_VERSION],
+// Crime reports
+export function useCrimeStats(lat: number | null | undefined, lng: number | null | undefined, address?: string | null) {
+  return useQuery<NearbyCrime | null>({
+    queryKey: ['/api/crime-stats', lat, lng, address ?? null, CACHE_VERSION],
     enabled: lat != null && lng != null && !isNaN(lat) && !isNaN(lng),
     queryFn: async () => {
-      if (lat == null || lng == null) return null;
-      const res = await fetch(`/api/crime-stats?lat=${lat}&lng=${lng}`);
-      if (!res.ok) return null;
-      return res.json();
+      const params = new URLSearchParams({ lat: String(lat), lng: String(lng), ...(address ? { address } : {}) });
+      const res = await fetch(`/api/crime-stats?${params}`);
+      return res.ok ? res.json() : null;
     },
     staleTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
   });
 }
 
-interface CrimeCategoryRanking {
-  count: number;
-  ratePer1000: number | null;
-  saferThanPercent: number;
-  tier: string;
-}
-
-interface CrimeTractRanking {
-  tractCount: number;
-  saferThanPercent: number;
-  cityMedianCount: number;
-  totalTracts: number;
-  tier: string;
-  population?: number | null;
-  perCapita?: boolean;
-  violent?: CrimeCategoryRanking;
-  property?: CrimeCategoryRanking;
-  trend?: { years: { year: number; count: number }[]; yoyPercent: number | null; threeYearPercent: number | null } | null;
-}
-
 export function useCrimeTractRanking(communityArea: string | null | undefined) {
-  return useQuery<CrimeTractRanking | null>({
+  return useQuery<AreaCrime | null>({
     queryKey: ['/api/crime-tract-ranking', communityArea],
     enabled: !!communityArea && communityArea.length >= 3,
     queryFn: async () => {
       const res = await fetch(`/api/crime-tract-ranking?communityArea=${encodeURIComponent(communityArea!)}`);
-      if (!res.ok) return null;
-      return res.json();
+      return res.ok ? res.json() : null;
     },
     staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,

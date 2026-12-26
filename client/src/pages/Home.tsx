@@ -130,7 +130,7 @@ const REPORT_FEATURES = [
     icon: TrendingUp,
     title: "Market Intelligence",
     items: [
-      { bold: "Crime Statistics", rest: "incident counts at 250 ft, 500 ft, and 1 mile" },
+      { bold: "Crime Statistics", rest: "reports on the block, within a quarter mile, and by community area" },
       { bold: "New Construction", rest: "activity within 1 mile" },
       { bold: "Business Licenses", rest: "new licenses issued nearby" },
       { bold: "Corridor Analysis", rest: "development activity on nearby corridors" },

@@ -1,3 +1,4 @@
+import { CRIME_BY_AREA } from "./crime";
 import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
@@ -338,6 +339,7 @@ export const CITY_LISTS: KeptList[] = [
   ZIP_LANGUAGES,
   LODES,
   AREA_INDEX,
+  CRIME_BY_AREA,
   CPS_SCHOOLS,
   CHILDCARE_CHILDREN, CHILDCARE_PROVIDERS,
   ELECTIONS,

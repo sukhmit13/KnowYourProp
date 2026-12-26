@@ -62,6 +62,8 @@ import { ComparableSalesView } from "@/components/ComparableSalesView";
 import { IncentiveCheckerCards, checkerAvail, checkerTypeGroup } from "@/components/IncentivesCheckerSection";
 import { INC_STATE, IncentiveTypeLabel, IncentiveTifChip as SectionDetailChip } from "@/components/incentivePrimitives";
 import { IncentiveCard } from "@/components/IncentiveCard";
+import { CrimeSection } from "@/components/report/CrimeSection";
+import { comparedWithAreas } from "@shared/crime";
 import { NearbyCenters } from "@/components/NearbyCenters";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
@@ -1373,7 +1375,6 @@ export default function RunDetail() {
     if (id !== null && id !== prevIdRef.current) {
       const cached = sectionCacheRef.current[id];
       setSectionStates(cached ? { ...cached } : { ...DEFAULT_SECTION_STATES });
-      setCrimeRadius('quarterMile');
       setLicenseFilter(null);
       setShowAllBiz(false);
     }
@@ -1400,14 +1401,6 @@ export default function RunDetail() {
   const setIsRecentLicensesSectionOpen = useCallback((v: boolean) => setSectionOpen('recentLicenses', v), [setSectionOpen]);
   const isParcelSectionOpen = sectionStates.parcel;
   const setIsParcelSectionOpen = useCallback((v: boolean) => setSectionOpen('parcel', v), [setSectionOpen]);
-  const [crimeRadius, setCrimeRadius] = useState<'nearby' | 'quarterMile'>('quarterMile');
-  // Favorability tier for crime badges/rank tiles: color follows the data, never blanket-red
-  const crimeFavor = (saferThanPercent: number) => saferThanPercent >= 75 ? 'good' : saferThanPercent >= 30 ? 'neu' : 'bad';
-  // ONE crime verdict scale (hybrid) — green (safe) → orange (watch) → red (bad). Tune the two cutoffs here.
-  // ≥50 = at/above city median → green · 30–49 = below median → orange · <30 = bottom third → red
-  const crimeTier = (p: number) => p >= 50 ? 'good' : p >= 30 ? 'att' : 'bad';
-  const tierFill = (t: string) => t === 'good' ? 'var(--kyp-green)' : t === 'att' ? 'var(--kyp-orange)' : 'var(--kyp-bad)';
-  const tierBlock = (t: string) => t === 'good' ? 'grn' : t === 'att' ? 'orange' : 'red';
   const isTodSectionOpen = sectionStates.tod;
   const setIsTodSectionOpen = useCallback((v: boolean) => setSectionOpen('tod', v), [setSectionOpen]);
   const isSbifSectionOpen = sectionStates.sbif;
@@ -1451,7 +1444,6 @@ export default function RunDetail() {
 
 
   // AI takeaway bullets carry a code-validated `metric` — map it to the evidence anchor
-  const crimeMetricAnchor = (m?: string) => !m ? undefined : (m.startsWith('ranks.') || m.startsWith('trend')) ? 'crime-area-ranking' : 'crime-breakdown';
   const transitMetricAnchor = (m?: string) => m ? 'transit-glance' : undefined;
   const schoolsMetricAnchor = (m?: string) => m ? 'print-section-schools-daycare' : undefined;
   // Only the lenders bullet deep-links (per spec); other HMDA bullets carry no chip.
@@ -2886,9 +2878,10 @@ export default function RunDetail() {
   // Crime statistics hook - uses geocoded lat/lng from geocode.data
   const { data: crimeData, isLoading: isLoadingCrime } = useCrimeStats(
     geocode.data?.lat,
-    geocode.data?.lon
+    geocode.data?.lon,
+    run?.address
   );
-  const { data: crimeTractData } = useCrimeTractRanking(facts?.communityArea);
+  const { data: crimeTractData, isLoading: isLoadingCrimeArea } = useCrimeTractRanking(facts?.communityArea);
 
   // Cached AI "Takeaway" for the crime section — generated once per run when the
   // crime data is in; server skips the model call when the data hash is unchanged.
@@ -2896,7 +2889,7 @@ export default function RunDetail() {
   const generateCrimeTakeaway = useGenerateCrimeTakeaway(id);
   const crimeTakeawayAttemptedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!id || !crimeTakeawayFetched || !crimeData?.nearby || !crimeData?.quarterMile || !crimeTractData?.violent || !crimeTractData?.property) return;
+    if (!id || !crimeTakeawayFetched || !crimeData || !crimeTractData) return;
     if (crimeTakeawayAttemptedRef.current === id) return;
     crimeTakeawayAttemptedRef.current = id;
     generateCrimeTakeaway.mutate(); // trigger-only; server derives all data
@@ -3154,17 +3147,16 @@ export default function RunDetail() {
     }
 
     // Crime
-    if (crimeData?.nearby || crimeData?.quarterMile) {
-      lines.push(`\nCRIME (12-month window):`);
-      if (crimeData.nearby?.totalCrimes != null) lines.push(`  Within 250ft: ${crimeData.nearby.totalCrimes.toLocaleString()} incidents`);
-      if (crimeData.quarterMile?.totalCrimes != null) lines.push(`  Within ¼ mi: ${crimeData.quarterMile.totalCrimes.toLocaleString()} incidents`);
-      if (crimeData.quarterMile?.crimesByType) {
-        const topTypes = Object.entries(crimeData.quarterMile.crimesByType).slice(0, 3).map(([t, c]) => `${t}: ${c}`).join(', ');
-        if (topTypes) lines.push(`  Top crime types (¼mi): ${topTypes}`);
-      }
-      if (crimeTractData?.violent && crimeTractData?.property) {
-        lines.push(`  Area safety (per 1,000 residents): violent crime safer than ${crimeTractData.violent.saferThanPercent}% of community areas (${crimeTractData.violent.tier}); property crime safer than ${crimeTractData.property.saferThanPercent}% (${crimeTractData.property.tier})${crimeTractData.trend?.yoyPercent != null ? `; trend ${crimeTractData.trend.yoyPercent <= 0 ? 'down' : 'up'} ${Math.abs(crimeTractData.trend.yoyPercent)}% year-over-year` : ''}`);
-      } else if (crimeTractData?.saferThanPercent != null) lines.push(`  Area safety: safer than ${crimeTractData.saferThanPercent}% of Chicago community areas (${crimeTractData.tier})`);
+    if (crimeData) {
+      lines.push(`\nCRIME (reports from ${crimeData.from} to ${crimeData.to}):`);
+      if (crimeData.block) lines.push(`  On the ${crimeData.block.name}: ${crimeData.block.total.toLocaleString()}`);
+      const near = crimeData.quarterMile;
+      lines.push(`  Within ¼ mi: ${near.total.toLocaleString()} (violent ${near.violent}, property ${near.property}, other ${near.other})`);
+      lines.push(`  By type (¼mi): ${near.types.map((t) => `${t.type}: ${t.count}`).join(', ')}`);
+    }
+    if (crimeTractData) {
+      const rate = (d: typeof crimeTractData.violent) => `${d.per1000} per 1,000 residents (Chicago ${d.cityPer1000}), ${comparedWithAreas(d)}`;
+      lines.push(`  ${crimeTractData.communityArea}, 12 months to ${crimeTractData.to}: violent crime ${rate(crimeTractData.violent)}; property crime ${rate(crimeTractData.property)}`);
     }
 
     // Transit
@@ -3841,7 +3833,7 @@ export default function RunDetail() {
     transitTakeaway,
     transitData,
     crimeTakeaway,
-    crimeTractData: crimeTractData as any,
+    crimeTractData,
     hmdaTakeaway,
     compsData,
     effectiveCompatibility,
@@ -4186,7 +4178,8 @@ export default function RunDetail() {
     incentives: { loading: isLoadingIncentives || isLoadingLocationIncentives, checked: headerHasCoordinates,
       hasData: !!incentivesData || !!locationIncentivesData, emptyLabel: "Eligibility to confirm" },
     transit: { loading: isLoadingTransit, checked: headerHasCoordinates, hasData: !!transitData, emptyLabel: "Status not verified" },
-    crime: { loading: isLoadingCrime, checked: headerHasCoordinates, hasData: !!crimeData || !!crimeTractData, emptyLabel: "Comparison unavailable" },
+    crime: { loading: isLoadingCrime && !crimeTractData, checked: headerHasCoordinates, hasData: !!crimeData || !!crimeTractData,
+      label: crimeTractData ? `${crimeTractData.violent.per1000} violent per 1,000` : crimeData ? `${crimeData.quarterMile.total.toLocaleString()} reports within ¼ mi` : undefined, emptyLabel: "Could not be checked" },
     businessLicenses: { loading: isLoadingBizLicenseHistory, hasData: !!bizLicenseHistoryData, emptyLabel: "Status not verified" },
     valuation: { hasData: true, label: valuationMetricBadge, emptyLabel: "Inputs needed" },
     listing: {
@@ -9423,133 +9416,8 @@ export default function RunDetail() {
 
           <AccordionSection {...accProps("crime")}>
             <div id="print-section-crime">
-                      <div>
-                      {isLoadingCrime ? (
-                        <div className="space-y-2">
-                          <Skeleton className="h-4 w-3/4" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      ) : crimeData && crimeData.nearby && crimeData.quarterMile ? (
-                        <div className="kyp-sec">
-                          <div className="kyp-content">
-                            {(() => {
-                              const CLIENT_VIOLENT = new Set(['HOMICIDE', 'CRIMINAL SEXUAL ASSAULT', 'CRIM SEXUAL ASSAULT', 'ROBBERY', 'ASSAULT', 'BATTERY', 'KIDNAPPING', 'HUMAN TRAFFICKING', 'SEX OFFENSE']);
-                              const isViol = (t: string) => CLIENT_VIOLENT.has(t.toUpperCase());
-                              const selected = crimeRadius === 'nearby' ? crimeData.nearby : crimeData.quarterMile;
-                              const radiusLabel = crimeRadius === 'nearby' ? '250 ft' : 'quarter mile';
-                              const ranked = Object.entries(selected.crimesByType).sort(([, a], [, b]) => Number(b) - Number(a));
-                              const max = Number(ranked[0]?.[1] || 1);
-                              const violCount = ranked.filter(([t]) => isViol(t)).reduce((s, [, c]) => s + Number(c), 0);
-                              const violNames = ranked.filter(([t]) => isViol(t)).map(([t]) => t.toLowerCase()).join(', ');
-                              const qm = crimeData.quarterMile.totalCrimes, nb = crimeData.nearby.totalCrimes;
-                              const violPct = Math.round((violCount / Math.max(1, selected.totalCrimes)) * 100);
-                              const blk = crimeTractData?.violent ? tierBlock(crimeTier(crimeTractData.violent.saferThanPercent)) : 'slate';
-                              return (
-                                <div id="crime-breakdown">
-                                  <KypSubhead subsection={1}><span className="lbl">Around this address</span><span className="ct">trailing 12 mo</span><span className="rule" /></KypSubhead>
-                                  <div>
-                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 6 }}>
-                                    <button type="button" className={`kyp-block count ${blk}`} data-testid="crime-radius-250ft" aria-pressed={crimeRadius === 'nearby'} onClick={() => setCrimeRadius('nearby')}
-                                         style={{ cursor: 'pointer', border: 'none', textAlign: 'left', font: 'inherit', boxShadow: crimeRadius === 'nearby' ? '0 0 0 2px var(--kyp-indigoL)' : 'none' }}>
-                                      <div className="bv">{nb.toLocaleString()}</div><div><div className="bl">Within 250 ft · my block</div><div className="bd">trailing 12 months</div></div>
-                                    </button>
-                                    <button type="button" className={`kyp-block count ${blk}`} data-testid="crime-radius-quarter" aria-pressed={crimeRadius === 'quarterMile'} onClick={() => setCrimeRadius('quarterMile')}
-                                         style={{ cursor: 'pointer', border: 'none', textAlign: 'left', font: 'inherit', boxShadow: crimeRadius === 'quarterMile' ? '0 0 0 2px var(--kyp-indigoL)' : 'none' }}>
-                                      <div className="bv">{qm.toLocaleString()}</div><div><div className="bl">Within quarter mile</div><div className="bd">trailing 12 months</div></div>
-                                    </button>
-                                  </div>
-                                  {ranked.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">No incidents within {radiusLabel} in the last 12 months.</p>
-                                  ) : (<>
-                                    <div className="kyp-charttitle">Breakdown by type · {radiusLabel}</div>
-                                    <div className="kyp-leg">
-                                      <span className="kyp-lg"><span className="ln" style={{ background: 'var(--kyp-indigoL)' }} />Property / petty</span>
-                                      <span className="kyp-lg"><span className="ln" style={{ background: 'var(--kyp-bad)' }} />Violent</span>
-                                    </div>
-                                    {ranked.map(([type, count]) => {
-                                      const cat = isViol(type) ? 'red' : 'ind';
-                                      return (
-                                        <div className="kyp-hbar" key={type} title={`${type}: ${count}`}>
-                                          <span className="hl"><span className={`tick ${cat}`} />{type.charAt(0) + type.slice(1).toLowerCase()}</span>
-                                          <span className="htrack"><i className={cat} style={{ width: `${(Number(count) / max) * 100}%` }}><b className="hbar-count">{count}</b></i></span>
-                                        </div>
-                                      );
-                                    })}
-                                    <div className="kyp-hsum">Violent types{violNames ? ` (${violNames})` : ''} make up <b>{violCount} of {selected.totalCrimes.toLocaleString()}</b> incidents — about <b>{violPct}%</b>.</div>
-                                  </>)}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-
-                            {crimeTractData?.violent && crimeTractData?.property && (
-                              <div id="crime-area-ranking" data-testid="crime-area-ranking">
-                                <KypSubhead subsection={2}>
-                                  <span className="lbl">{facts?.communityArea ? `${facts.communityArea} community area` : 'Community area'}</span>
-                                  <span className="ct">per capita · last full year</span><span className="rule" />
-                                </KypSubhead>
-                                <div>
-                                {[
-                                  { key: 'violent', label: 'Violent crime · per 1,000 residents', d: crimeTractData.violent },
-                                  { key: 'property', label: 'Property & other crime · per 1,000 residents', d: crimeTractData.property },
-                                ].map(({ key, label, d }) => {
-                                  const t = crimeTier(d.saferThanPercent);
-                                  return (
-                                    <div className="kyp-cmp" key={key}>
-                                      <div className="kyp-cmptop"><span className="kyp-cmplab">{label}</span><span className={`kyp-pill ${t}`} data-testid={`crime-status-badge-${key}`}>{d.tier} · safer than {d.saferThanPercent}%</span></div>
-                                      <div className="kyp-track">
-                                        <div className="fill" style={{ width: `${d.saferThanPercent}%`, background: tierFill(t) }} />
-                                        <div className="tick" style={{ left: '50%' }}><span className="tlab">City median</span></div>
-                                      </div>
-                                      {d.ratePer1000 != null && <div className="kyp-cap"><b>{d.ratePer1000} {key === 'violent' ? 'violent' : 'property'} crimes per 1,000 residents</b> — safer than {d.saferThanPercent}% of all Chicago community areas.</div>}
-                                    </div>
-                                  );
-                                })}
-                                {crimeTractData.trend && crimeTractData.trend.years.length >= 2 && (() => {
-                                  const years = crimeTractData.trend!.years;
-                                  const yoy = crimeTractData.trend!.yoyPercent;
-                                  const threeYr = crimeTractData.trend!.threeYearPercent;
-                                  const maxCount = Math.max(...years.map(y => y.count), 1);
-                                  const falling = yoy != null && yoy <= 0;
-                                  return (
-                                    <div className={`kyp-ytrend${falling ? '' : ' att'}`}>
-                                      <div className="yttop">
-                                        <span className="kyp-charttitle" style={{ margin: 0 }}>All incidents · full calendar years</span>
-                                        {yoy != null && (
-                                          <span className={`kyp-pill ${falling ? 'good' : 'att'}`} data-testid="crime-status-badge-trend">
-                                            {falling ? '▼ Down' : '▲ Up'} {Math.abs(yoy)}% YoY{threeYr != null && ` · ${Math.abs(threeYr)}% since ${years[0].year}`}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="ytbars">
-                                        {years.map((y, i) => (
-                                          <div key={y.year} className={`kyp-ytcol${i === years.length - 1 ? ' cur' : ''}`}>
-                                            <span className="v">{y.count.toLocaleString()}</span>
-                                            <span className="bar" style={{ height: `${Math.max(8, Math.round((y.count / maxCount) * 100))}%` }} />
-                                            <span className="yr">{y.year}</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                                </div>
-                              </div>
-                            )}
-                            <div className="kyp-src">Source: Chicago Data Portal — crimes reported to CPD{crimeTractData?.perCapita ? ' · rates per 2023 ACS population · rankings use the last full calendar year' : ''}.</div>
-                          </div>
-                        </div>
-                      ) : (crimeData?.nearby?.apiError || crimeData?.quarterMile?.apiError) ? (
-                        <p className="text-sm text-muted-foreground flex items-center gap-1">
-                          <AlertTriangle className="w-4 h-4" />
-                          Could not fetch crime data
-                        </p>
-                      ) : !geocode.data?.lat ? (
-                        <p className="text-sm text-muted-foreground">Geocoding required for crime statistics</p>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Unable to load crime statistics</p>
-                      )}
-                      </div>
+              <CrimeSection nearby={crimeData} area={crimeTractData} communityArea={facts?.communityArea}
+                loadingNearby={isLoadingCrime || !geocode.data && !geocode.isError} loadingArea={isLoadingCrimeArea} />
             </div>
           </AccordionSection>
 

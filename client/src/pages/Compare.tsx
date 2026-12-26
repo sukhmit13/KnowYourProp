@@ -294,7 +294,8 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   
   const { data: crimeData, isLoading: isLoadingCrime } = useCrimeStats(
     visibleSections.has('crimeStats') ? facts?.lat : undefined,
-    visibleSections.has('crimeStats') ? facts?.lon : undefined
+    visibleSections.has('crimeStats') ? facts?.lon : undefined,
+    address
   );
   
   const { data: landmarkData, isLoading: isLoadingLandmark } = useLandmarkStatus(
@@ -1334,26 +1335,18 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 </h4>
                 {isLoadingCrime ? (
                   <Skeleton className="h-16 w-full" />
-                ) : crimeData?.nearby && crimeData?.quarterMile ? (
+                ) : crimeData ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-2">
-                    <div className="flex justify-between">
-                      <span>250 ft radius:</span>
-                      <span className="font-bold text-muted-foreground">{crimeData.nearby.totalCrimes.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>0.25 mi radius:</span>
-                      <span className="font-bold">{crimeData.quarterMile.totalCrimes.toLocaleString()}</span>
-                    </div>
-                    {Object.entries(crimeData.quarterMile.crimesByType).slice(0, 3).map(([type, count]) => (
-                      <div key={type} className="flex justify-between pl-2 text-muted-foreground">
-                        <span className="truncate">{type}</span>
-                        <span className="shrink-0 ml-1">{(count as number).toLocaleString()}</span>
-                      </div>
+                    {([
+                      ...(crimeData.block ? [['On this block:', crimeData.block.total]] : []),
+                      ['Within ¼ mile:', crimeData.quarterMile.total], ['Violent (¼ mile):', crimeData.quarterMile.violent], ['Property (¼ mile):', crimeData.quarterMile.property],
+                    ] as [string, number][]).map(([label, count]) => (
+                      <div key={label} className="flex justify-between"><span>{label}</span><span className="font-bold">{count.toLocaleString()}</span></div>
                     ))}
-                    <p className="text-[10px] text-muted-foreground">Last 12 months - Chicago Data Portal</p>
+                    <p className="text-[10px] text-muted-foreground">One year of reports to {crimeData.to} · City of Chicago</p>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No crime data available</p>
+                  <p className="text-xs text-muted-foreground">Crime reports could not be checked</p>
                 )}
               </div>
             )}

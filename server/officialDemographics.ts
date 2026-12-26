@@ -1,3 +1,4 @@
+import { CHICAGO_ZIPS } from "../shared/chicagoZips";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -184,15 +185,8 @@ export function acsPeriods(year: number, priorYear: number) {
   return `${priorYear - 4}–${priorYear} vs ${year - 4}–${year}`;
 }
 
-function cohortZIPs(): string[] {
-  // Only identifiers are used from the retired file, never its generated statistics.
-  try {
-    const rows = JSON.parse(fs.readFileSync(path.join(DEMOGRAPHICS_DIRECTORY, "childcare_enhanced_zip.json"), "utf8"));
-    return Array.from(new Set<string>(rows.map((r: any) => String(r.zipCode)).filter((s: string) => /^\d{5}$/.test(s))));
-  } catch { return []; }
-}
 export function verifiedZIPCohort(year: number) {
-  const ids = cohortZIPs();
+  const ids = CHICAGO_ZIPS;
   const rows = ids.map(id => readJSON<OfficialACS>(`zip-${id}.json`));
   if (!ids.length || rows.some(r => !r || r.schema !== 1 || r.dataYear !== year || r.source !== SOURCE)) return [];
   return rows.map(r => childcareFromACS(r!));
@@ -204,7 +198,7 @@ export async function warmOfficialZIPs() {
   if (Date.now() - cohortAttempt < DAY) return;
   cohortAttempt = Date.now();
   cohortPending = (async () => {
-    const ids = cohortZIPs();
+    const ids = CHICAGO_ZIPS;
     let next = 0;
     await Promise.all(Array.from({ length: 3 }, async () => {
       while (next < ids.length) {

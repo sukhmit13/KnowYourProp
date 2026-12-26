@@ -26,6 +26,7 @@ description: Which data lists refresh themselves, how, and which files still hav
 | Alderperson time in office and attendance | City Clerk roll calls (`api.chicityclerkelms.chicago.gov`), current Council term; cancelled meetings and sittings without a quorum left out | 14 days |
 | Michelin Guide | Open copy of the guide on GitHub (`ngshiheng/michelin-my-maps`), rebuilt about monthly; Michelin itself offers no download. Its author publishes it for research use, so permission is the owner's call | 14 days |
 | Contractor rankings | City building permits `ydr8-5enu`, last five years | 30 days |
+| Crime by community area | City crimes `ijzp-q8t2`, latest 12 finished months and the same months back to 2019 | 14 days |
 | SBA file links | SBA page | 7 days |
 
 Never count licenses from the full license history (`r5kz-chrr`) by status "issued". It has a row for every license and renewal ever issued, closed businesses included.
@@ -39,7 +40,6 @@ Fix each in its section's review.
 |---|---|---|
 | Transit | `metra_line_ridership.json` | May 2026. No automatic line-by-line source: metra.com and the regional hub refuse automated visits. Always show its month. The owner wants rides by line first; the all-lines total only sits under them, never alone. Next step is asking the hub for permission or a feed. |
 | Transit | `metra_ridership.json` | 2018 station survey, the last one found |
-| Neighborhood & People | `childcare_enhanced_zip.json` | Uploaded; only its list of ZIPs is still read |
 | Neighborhood & People | Mayoral results and City referendums | No automatic source: the State holds only its own elections and the City board's site refuses automated visits. The panel links to the board. |
 | Entertainment & Culture | `chicago_jba_restaurants.json` | Uploaded |
 | Discovery page | `minority_contractors.json` (City dataset gone) | Uploaded |

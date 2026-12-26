@@ -52,7 +52,8 @@ import type { PropertyContext } from "@shared/propertyContext";
 import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars } from "./ev-stations";
 import { childcareProviders, nearbyChildcare } from "./childcareProviders";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
-import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
+import { fetchPermitHistory } from "./permits";
+import { fetchAreaCrime, fetchNearbyCrime } from "./crime";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
@@ -1791,7 +1792,8 @@ export async function registerRoutes(
   app.get('/api/runs/:id/crime-takeaway', async (req, res) => {
     const run = await loadOwnedRun(req, res);
     if (!run) return;
-    return res.json((run as any).crimeTakeaway ?? null);
+    // Older write-ups used counts that left out robberies and homicides.
+    return res.json((run as any).crimeTakeaway?.sourceVersion === 3 ? (run as any).crimeTakeaway : null);
   });
 
   app.post('/api/runs/:id/crime-takeaway', async (req, res) => {
@@ -1822,31 +1824,18 @@ export async function registerRoutes(
     if (!communityArea) {
       return res.status(400).json({ message: 'No community area found for this address' });
     }
-    const [nearby, quarterMile, rankingRaw] = await Promise.all([
-      fetchCrimeStats(lat, lng, 0.0473),
-      fetchCrimeStats(lat, lng, 0.25),
-      fetchCrimeTractRanking(communityArea),
-    ]);
-    if ((nearby as any)?.apiError || (quarterMile as any)?.apiError) {
-      return res.status(503).json({ message: 'Crime data unavailable' });
-    }
-    if (!rankingRaw?.violent || !rankingRaw?.property) {
-      return res.status(503).json({ message: 'Community-area crime ranking unavailable' });
-    }
-    const crime = { nearby, quarterMile };
-    const ranking = {
-      violent: rankingRaw.violent,
-      property: rankingRaw.property,
-      trend: rankingRaw.trend ?? null,
-    };
+    let crime: Awaited<ReturnType<typeof fetchNearbyCrime>>, ranking: ReturnType<typeof fetchAreaCrime>;
+    try {
+      crime = await fetchNearbyCrime(lat, lng, run.address);
+      ranking = fetchAreaCrime(communityArea);
+    } catch { return res.status(503).json({ message: 'Crime data unavailable' }); }
+    if (!ranking) return res.status(503).json({ message: 'Community-area crime figures unavailable' });
     // Hash the server-derived inputs — regenerate only when the data changed
     const { createHash } = await import('crypto');
     const dataHash = createHash('sha256').update(JSON.stringify({
-      pv: 2, // prompt version — bump when the generation guardrails change
+      pv: 3, // prompt version — bump when the generation guardrails change
       sc: subjectIsCommercial, // commercial clause is content — regenerate if zoning status changes
-      n: crime.nearby.totalCrimes, nt: crime.nearby.crimesByType,
-      q: crime.quarterMile.totalCrimes, qt: crime.quarterMile.crimesByType,
-      v: ranking.violent, p: ranking.property, t: ranking.trend ?? null,
+      crime: { quarterMile: crime.quarterMile, block: crime.block }, ranking,
     })).digest('hex').slice(0, 24);
     const cached = (run as any).crimeTakeaway;
     // A successful takeaway with the same data is final; a failed (null-headline)
@@ -1865,63 +1854,39 @@ export async function registerRoutes(
       // Step 1 — pre-compute every figure, category, and favor in code.
       // The model phrases these facts; it never computes or supplies a number.
       const { generateTakeaway } = await import('./takeaway');
-      const { VIOLENT_TYPES } = await import('./permits');
-      const favorFromSaferThan = (pct: number) => pct >= 75 ? 'good' : pct >= 30 ? 'neutral' : 'bad';
-      const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-      const isViolent = (t: string) => VIOLENT_TYPES.has(t.toUpperCase());
-      const qmEntries = Object.entries(crime.quarterMile.crimesByType).sort(([, a], [, b]) => b - a);
-      const blockEntries = Object.entries(crime.nearby.crimesByType).sort(([, a], [, b]) => b - a);
-      const violentCount = qmEntries.filter(([t]) => isViolent(t)).reduce((s, [, c]) => s + c, 0);
-      const trendYears = ranking.trend?.years?.length ? ranking.trend.years : null;
-      const yoy = ranking.trend?.yoyPercent ?? null;
+      const { quarterMile, block } = crime, lastYear = ranking.violent.sinceLastYear;
+      const fact = (d: typeof ranking.violent) => ({
+        ratePer1000: d.per1000, cityRatePer1000: d.cityPer1000, lowerRateThanPct: d.lowerThanPercent, favor: 'neutral',
+      });
       const takeawayData = {
         address: run.address,
         communityArea: communityArea ?? undefined,
         subjectIsCommercial,
+        reportsFrom: crime.from, reportsTo: crime.to,
         local: {
-          within250ftCount: crime.nearby.totalCrimes,
-          withinQuarterMileCount: crime.quarterMile.totalCrimes,
-          topTypeBlock: blockEntries[0] ? blockEntries[0][0].toLowerCase() : null,
-          breakdownQuarterMile: qmEntries.slice(0, 12).map(([type, count]) => ({
-            type: titleCase(type), count, category: isViolent(type) ? 'violent' : 'property',
-          })),
+          onThisBlockCount: block?.total ?? null,
+          withinQuarterMileCount: quarterMile.total,
+          topTypeBlock: block?.types[0]?.type ?? null,
+          breakdownQuarterMile: quarterMile.types.slice(0, 12).map((t) => ({ type: t.type, count: t.count, category: t.group })),
           violentShare: {
-            count: violentCount,
-            total: crime.quarterMile.totalCrimes,
-            pct: Math.round((violentCount / Math.max(1, crime.quarterMile.totalCrimes)) * 100),
+            count: quarterMile.violent, total: quarterMile.total,
+            pct: Math.round((quarterMile.violent / Math.max(1, quarterMile.total)) * 100),
           },
+          propertyCount: quarterMile.property,
         },
-        ranks: {
-          violent: {
-            ratePer1000: ranking.violent.ratePer1000, saferThanPct: ranking.violent.saferThanPercent,
-            tier: ranking.violent.tier, favor: favorFromSaferThan(ranking.violent.saferThanPercent),
-          },
-          property: {
-            ratePer1000: ranking.property.ratePer1000, saferThanPct: ranking.property.saferThanPercent,
-            tier: ranking.property.tier, favor: favorFromSaferThan(ranking.property.saferThanPercent),
-          },
+        ranks: { violent: fact(ranking.violent), property: fact(ranking.property) },
+        trend: {
+          years: ranking.years.map((y) => ({ twelveMonthsEnding: y.to, reports: y.count })),
+          violentSinceLastYearPct: lastYear != null ? Math.abs(lastYear) : null,
+          violentDirection: lastYear == null ? null : lastYear < 0 ? 'down' : lastYear > 0 ? 'up' : 'unchanged',
+          favor: 'neutral',
         },
-        trend: trendYears ? {
-          years: trendYears.map((y: any) => ({ y: y.year, n: y.count })),
-          yoyPct: yoy != null ? Math.abs(yoy) : null,
-          sinceBasePct: ranking.trend?.threeYearPercent != null ? Math.abs(ranking.trend.threeYearPercent) : null,
-          direction: yoy != null ? (yoy <= 0 ? 'down' : 'up') : null,
-          favor: yoy != null ? (yoy <= 0 ? 'good' : 'bad') : 'neutral',
-        } : null,
       };
-      // Canonical metric → code-computed favor map: every bullet MUST cite one of
-      // these metrics, and its favor must equal the code-computed value.
-      const metricFavors: Record<string, string> = {
-        'ranks.violent': takeawayData.ranks.violent.favor,
-        'ranks.property': takeawayData.ranks.property.favor,
-        // Mix/character bullet is contextual per the crime-sensitivity spec ("insight") — never a favorability verdict
-        'local.violentShare': 'neutral',
-        'local.within250ftCount': 'neutral',
-        'local.withinQuarterMileCount': 'neutral',
-        'local.breakdownQuarterMile': 'neutral',
-        'local.topTypeBlock': 'neutral',
-        ...(takeawayData.trend ? { 'trend': takeawayData.trend.favor } : {}),
-      };
+      // Every bullet MUST cite one of these metrics. No authority publishes a cut-off for a good or bad crime rate, so all are neutral.
+      const metricFavors: Record<string, string> = Object.fromEntries([
+        'ranks.violent', 'ranks.property', 'local.violentShare', 'local.propertyCount', 'local.onThisBlockCount',
+        'local.withinQuarterMileCount', 'local.breakdownQuarterMile', 'local.topTypeBlock', 'trend',
+      ].map((metric) => [metric, 'neutral']));
       // Steps 2–3 — model call + deterministic validation; reject → retry once → null.
       const result = await generateTakeaway('crime', takeawayData, metricFavors);
       const takeaway = result ? {
@@ -1929,6 +1894,7 @@ export async function registerRoutes(
         // keep the client's tone vocabulary (good/neu/bad)
         bullets: result.bullets.map(b => ({ tone: b.favor === 'neutral' ? 'neu' : b.favor, text: b.text, metric: b.metric })),
         dataHash,
+        sourceVersion: 3,
         generatedAt: new Date().toISOString(),
       } : {
         // Fail closed: persist the null result (with hash) so we don't re-bill on
@@ -1936,6 +1902,7 @@ export async function registerRoutes(
         headline: null,
         bullets: [],
         dataHash,
+        sourceVersion: 3,
         generatedAt: new Date().toISOString(),
       };
       await storage.saveCrimeTakeaway(run.id, takeaway);
@@ -2923,7 +2890,7 @@ export async function registerRoutes(
           "Saved listing details": run.listingData,
           "Saved insight report": run.insightReportContent,
           "Saved section takeaways": {
-            crime: run.crimeTakeaway, transit: run.transitTakeaway,
+            crime: (run.crimeTakeaway as any)?.sourceVersion === 3 ? run.crimeTakeaway : null, transit: run.transitTakeaway,
             mortgageMarket: run.hmdaTakeaway,
             propertyNews: run.newsTakeaway, neighborhoodNews: run.neighborhoodNewsTakeaway,
           },
@@ -4754,39 +4721,25 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
     
     try {
-      // Fetch both 250 feet (~0.0473 miles) and 0.25 mile radius data
-      const [nearbyData, quarterMileData] = await Promise.all([
-        fetchCrimeStats(lat, lng, 0.0473),  // 250 feet in miles
-        fetchCrimeStats(lat, lng, 0.25)      // 0.25 miles
-      ]);
-      
-      res.json({
-        nearby: {
-          ...nearbyData,
-          radius: '250 feet'
-        },
-        quarterMile: {
-          ...quarterMileData,
-          radius: '0.25 miles'
-        }
-      });
-    } catch (error) {
-      console.error('Error fetching crime stats:', error);
-      res.status(500).json({ message: "Failed to fetch crime statistics" });
+      res.json(await fetchNearbyCrime(lat, lng, typeof req.query.address === 'string' ? req.query.address : null));
+    } catch (error: any) {
+      console.error('[crime] around an address:', error?.message);
+      res.status(503).json({ message: "Crime reports could not be checked" });
     }
   });
 
-  // === CRIME TRACT RANKING ===
+  // === COMMUNITY AREA CRIME ===
 
   app.get('/api/crime-tract-ranking', async (req, res) => {
     const communityArea = (req.query.communityArea || req.query.tract) as string;
     if (!communityArea || communityArea.length < 3) return res.status(400).json({ error: 'communityArea required' });
     try {
-      const result = await fetchCrimeTractRanking(communityArea);
-      if (!result) return res.status(503).json({ error: 'Could not fetch community area ranking' });
+      const result = fetchAreaCrime(communityArea);
+      if (!result) return res.status(404).json({ error: 'No crime figures for this community area' });
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'Failed to fetch crime ranking' });
+      console.error('[crime] community area:', (err as Error)?.message);
+      res.status(503).json({ error: 'Community area crime could not be checked' });
     }
   });
 

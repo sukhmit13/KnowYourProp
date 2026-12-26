@@ -1,3 +1,4 @@
+import { comparedWithAreas } from "@shared/crime";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { type ReactNode } from "react";
 import { type ScanSection } from "./CollapsibleSection";
@@ -39,7 +40,7 @@ export interface ScanCtx {
   transitTakeaway?: { headline?: string | null; sourceVersion?: number } | null;
   transitData?: { coverageComplete?: boolean; ctaRail?: { distance?: number | string }[]; metra?: { distance?: number | string }[]; ctaBus?: { distance?: number | string }[] } | null;
   crimeTakeaway?: { headline?: string | null } | null;
-  crimeTractData?: { violent?: { saferThanPercent?: number }; trend?: { yoyPercent?: number }; saferThanPercent?: number } | null;
+  crimeTractData?: { violent: { per1000: number; cityPer1000: number; lowerThanPercent: number } } | null;
   hmdaTakeaway?: { headline?: string | null } | null;
   compsData?: { comparables?: unknown[] } | null;
   effectiveCompatibility?: { permission?: "permitted" | "special_use" | string } | null;
@@ -171,12 +172,12 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
     verdict: { tone: "context", label: "Status unknown" },
   };
 
-  // 8 · Crime — headline + safer-than percentile
-  const safer = num(ctx.crimeTractData?.violent?.saferThanPercent) ?? num(ctx.crimeTractData?.saferThanPercent);
-  if (ctx.crimeTakeaway?.headline || safer != null) dyn.crime = {
-    takeaway: ctx.crimeTakeaway?.headline ? <span data-testid="crime-takeaway">{mdEmph(ctx.crimeTakeaway.headline)}</span> : undefined,
-    verdict: safer != null ? { tone: safer >= 50 ? "good" : "attention", label: safer >= 50 ? "Lower crime" : "Elevated crime" } : undefined,
-    hero: safer != null ? { value: `${Math.round(safer)}th`, label: "pctile" } : undefined,
+  // 8 · Crime — headline + the area's violent crime rate. A rate is context, never a verdict.
+  const violent = ctx.crimeTractData?.violent;
+  if (ctx.crimeTakeaway?.headline || violent) dyn.crime = {
+    takeaway: ctx.crimeTakeaway?.headline ? <span data-testid="crime-takeaway">{mdEmph(ctx.crimeTakeaway.headline)}</span>
+      : violent && <>Violent crime rate: {comparedWithAreas(violent)}.</>,
+    hero: violent ? { value: String(violent.per1000), label: "violent per 1,000" } : undefined,
   };
 
   // 3 · Permits & Violations — computed headline + clean/open/not-closed badge

@@ -32,7 +32,9 @@ import { nearbyChildcare } from './childcareProviders';
 import type { CheckResult } from './incentivesChecker';
 import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
-import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from './permits';
+import { fetchPermitHistory } from './permits';
+import { fetchAreaCrime, fetchNearbyCrime } from './crime';
+import { comparedWithAreas, type AreaCrime, type NearbyCrime } from '../shared/crime';
 import { getSBALoans } from './sbaLoans';
 import { getComparableSales, type CompsResult } from './comparableSales';
 import { getAirbnbStats, type AirbnbNeighborhoodStats } from './airbnbStats';
@@ -93,8 +95,8 @@ interface GatheredData {
   pinDetail: any | null;           // saleHistory / assessedValues / appealHistory / exemptionHistory
   permits: any | null;
   violations: any | null;
-  crime: any | null;
-  crimeRank: any | null;
+  crime: NearbyCrime | null;
+  crimeRank: AreaCrime | null;
   hmda: any | null;
   sba: any | null;
   comps: CompsResult | null;
@@ -271,8 +273,8 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, construction] = await Promise.all([
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
-    hasGeo ? soft((async () => record.find('/api/crime-stats', atLng)?.quarterMile ?? fetchCrimeStats(d.lat!, d.lon!))(), 'crime') : null,
-    d.communityArea ? soft(record.use('/api/crime-tract-ranking', { communityArea: d.communityArea }, () => fetchCrimeTractRanking(d.communityArea!)), 'crime ranking') : null,
+    hasGeo ? soft((async () => record.find<NearbyCrime>('/api/crime-stats', atLng) ?? fetchNearbyCrime(d.lat!, d.lon!, run.address))(), 'crime') : null,
+    d.communityArea ? soft(record.use('/api/crime-tract-ranking', { communityArea: d.communityArea }, async () => fetchAreaCrime(d.communityArea!)), 'crime ranking') : null,
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
@@ -676,16 +678,23 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
 
   // --- Crime & safety ---
   const cr = d.crime, cRank = d.crimeRank;
-  sections.push({ title: 'Crime & Safety', html: (no) => `
+  const crimeDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  sections.push({ title: 'Safety & Crime', html: (no) => `
   <section class="chap">
-    <h2 class="sec-h"><span class="sec-no">${no}</span> Crime &amp; Safety</h2>
-    ${cr && !cr.apiError ? `
+    <h2 class="sec-h"><span class="sec-no">${no}</span> Safety &amp; Crime</h2>
+    ${cr ? `
     <div class="grid3">
-      ${fact('Reported crimes', fmtNum(cr.totalCrimes), `Within ¼ mile • ${cr.timeframe ?? 'last 12 months'}`)}
-      ${cRank?.violent ? fact('Violent crime ranking', `Safer than ${cRank.violent.saferThanPercent}%`, `of community areas${cRank.perCapita ? ' per 1,000 residents' : ''} • ${cRank.violent.tier}`) : cRank ? fact('Area safety ranking', `Safer than ${cRank.saferThanPercent}%`, `of Chicago community areas • ${cRank.tier}`) : ''}
-      ${cRank?.property ? fact('Property crime ranking', `Safer than ${cRank.property.saferThanPercent}%`, `of community areas${cRank.perCapita ? ' per 1,000 residents' : ''} • ${cRank.property.tier}`) : cRank ? fact('Area incident count', fmtNum(cRank.tractCount), `City median: ${fmtNum(cRank.cityMedianCount)}`) : ''}
+      ${cr.block ? fact('Reports on this block', fmtNum(cr.block.total), cr.block.name) : ''}
+      ${fact('Reports within ¼ mile', fmtNum(cr.quarterMile.total), `${crimeDay(cr.from)} to ${crimeDay(cr.to)}`)}
+      ${fact('Of those, violent', fmtNum(cr.quarterMile.violent), `${fmtNum(cr.quarterMile.property)} property • ${fmtNum(cr.quarterMile.other)} other`)}
     </div>
-    ${cr.crimesByType && Object.keys(cr.crimesByType).length ? `<p class="body-p">Top categories: ${esc(Object.entries(cr.crimesByType as Record<string, number>).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k.toLowerCase()} ${v}`).join(' • '))}</p>` : ''}` : '<p class="unavail">Crime data unavailable for this location.</p>'}
+    ${cr.quarterMile.types.length ? `<p class="body-p">Within ¼ mile, by type: ${esc(cr.quarterMile.types.map((t) => `${t.type.toLowerCase()} ${t.count}`).join(' • '))}</p>` : ''}` : '<p class="unavail">Crime reports around this address could not be checked.</p>'}
+    ${cRank ? `
+    <div class="grid3">
+      ${([['Violent crime rate', cRank.violent], ['Property crime rate', cRank.property]] as const).map(([label, r]) => fact(label, `${r.per1000} per 1,000 residents`, `${cRank.communityArea} • Chicago ${r.cityPer1000} • ${comparedWithAreas(r)}`)).join('')}
+    </div>
+    <p class="body-p">All reports in ${esc(cRank.communityArea)}, 12 months ending ${crimeDay(cRank.to)}, and the same months in earlier years: ${cRank.years.map((y) => `${y.to.slice(0, 4)}: ${fmtNum(y.count)}`).join(' • ')}</p>` : '<p class="unavail">Community area crime figures could not be checked.</p>'}
+    <p class="body-p">Violent and property follow the FBI code the City gives each report. Simple assault and battery are counted as other. Source: City of Chicago crime reports.</p>
   </section>` });
 
   // --- Neighborhood amenities ---

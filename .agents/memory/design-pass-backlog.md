@@ -104,7 +104,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - Permits & Violations: orange and red do carry meaning here, beside dark, indigo and slate that do not.
 - Ownership & Title: the only section with a special "debt" color; the tallest cards.
 - New License Issuances: green for a count that is not a verdict; long labels wrap.
-- Safety & Crime: always red, whatever the count.
+- Safety & Crime: cards were always red, whatever the count; now slate because a rate is not a verdict. On a phone the comparison pill wraps to two lines, and the types list is long once opened.
 - Transit: see above; "2006 baseline" is green. Street traffic and the station survey have cards, L and bus ridership do not.
 - Mortgage & Market: twelve cards in five rows and three number sizes. "Originated" is green, "Denied" is slate.
 - News: red card for low activity.
