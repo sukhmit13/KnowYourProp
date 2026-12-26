@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildStats, newestDate, parseCsv, tooOld } from "./airbnbStats";
 import { fiscalYearOn, fromLayer } from "./fairMarketRents";
 import { lotAreaFrom } from "./lotArea";
-import { askRentcast, computeStats } from "./rentcast";
+import { allActiveRentals, askRentcast, computeStats } from "./rentcast";
 import { listedBuilding, restrictedPrecinct } from "./shortTermRentalRules";
 
 test("Airbnb file: quoted fields, newest release, short stays only, median of listed prices", () => {
@@ -90,4 +90,16 @@ test("a RentCast call that drops or is rate limited is tried again; a refusal is
     assert.deepEqual(await run(500, 500, 500, 200), [500, 3]);
     assert.deepEqual(await run(new Error("a"), new Error("b"), new Error("c")), ["threw", 3]);
   } finally { globalThis.fetch = real; }
+});
+
+test("crowded areas are read to the last page, once per listing, and a failed page gives no answer", async () => {
+  const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${from + i}` }));
+  const run = async (...pages: any[]) => {
+    const urls: string[] = [];
+    const found = await allActiveRentals(41.88, -87.63, 0.75, async (url) => { const p = pages[urls.push(url) - 1]; return new Response(JSON.stringify(p), { status: p ? 200 : 500 }); }).then((r) => r.length, () => "none");
+    return [found, urls.length, urls.at(-1)!.match(/offset=(\d+)/)![1]];
+  };
+  assert.deepEqual(await run(rows(0, 96)), [96, 1, "0"]);
+  assert.deepEqual(await run(rows(0, 500), rows(499, 500), rows(999, 0)), [999, 3, "1000"]);
+  assert.deepEqual(await run(rows(0, 500), null), ["none", 2, "500"]);
 });

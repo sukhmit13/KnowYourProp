@@ -2753,7 +2753,8 @@ export default function RunDetail() {
   // Only fetch Crexi commercial lease data when property is NOT purely residential zoning,
   // OR when user has selected a commercial project use.
   const isResidentialZoning = !isLoadingZoning && !!facts?.zoning && zoningInfo?.category === 'residential';
-  const shouldFetchCrexi = (!isResidentialZoning || isCommercialProjectType) && !!facts?.zipCode;
+  // Wait for the zoning answer: asking before it arrives paid for a lookup that homes never show.
+  const shouldFetchCrexi = !isLoadingZoning && (!isResidentialZoning || isCommercialProjectType) && !!facts?.zipCode;
   const { data: loopnetData, isLoading: isLoadingLoopnet } = useLoopNet(
     geocode.data?.lat,
     geocode.data?.lon,

@@ -121,6 +121,23 @@ export async function askRentcast(url: string, { totalMs = 22_000, pauseMs = 1_0
   }
 }
 
+const PAGE = 500;
+/** RentCast sends at most 500 listings at a time. Crowded areas have more, so the rest is asked for too.
+ * All pages or nothing: a median from half the listings would look complete and not be. */
+export async function allActiveRentals(lat: number, lng: number, radiusMiles: number, ask = askRentcast): Promise<any[]> {
+  const found = new Map<string, any>();
+  for (let page = 0; page < 6; page++) {
+    const res = await ask(`${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=${radiusMiles}&limit=${PAGE}&offset=${page * PAGE}&status=Active`);
+    if (!res.ok && res.status !== 404) throw new Error(`status ${res.status}`);
+    const rows = res.status === 404 ? [] : await res.json();
+    if (!Array.isArray(rows)) throw new Error('unexpected answer');
+    // A listing can slide to the next page between two requests; its id keeps it from counting twice.
+    rows.forEach((row: any, i: number) => found.set(row.id ?? `${page}:${i}`, row));
+    if (rows.length < PAGE) return Array.from(found.values());
+  }
+  throw new Error('more rentals than can be read');
+}
+
 // ---------- DB cache ----------
 
 async function getCached<T extends { fetchedAt: number }>(
@@ -309,14 +326,7 @@ async function getRentcastRadiusLocked(
 
   try {
     console.log(`[RENTCAST RADIUS] Fetching listings within ${radiusMiles}mi of ${lat},${lng} (key: ${key})`);
-    const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=${radiusMiles}&limit=500&status=Active`;
-    const res = await askRentcast(url);
-
-    if (res.status === 429) { console.warn('[RENTCAST RADIUS] Rate limit'); return fallback; }
-    if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST RADIUS] Error ${res.status}`); return fallback; }
-
-    const listings: any[] = res.status === 404 ? [] : await res.json();
-    if (!Array.isArray(listings)) return fallback;
+    const listings = await allActiveRentals(lat, lng, radiusMiles);
 
     const valid = listings.filter(l =>
       typeof l.price === 'number' && l.price >= 400 && l.price <= 15000

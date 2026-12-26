@@ -5,7 +5,7 @@
  * Architecture: fire-and-forget
  *   1. First request for a ZIP → start actor run, return status:'pending' immediately (~2s)
  *   2. Actor runs on Apify (~130s) in the background
- *   3. Frontend polls every 25s; when run completes, raw ZIP data is saved in PostgreSQL
+ *   3. Frontend polls every 10s; when run completes, raw ZIP data is saved in PostgreSQL
  *
  * Filtering / ranking:
  *   - Listings without a price are discarded
