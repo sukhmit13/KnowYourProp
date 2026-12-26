@@ -160,3 +160,11 @@ The owner wants one consistent card system. They named this as a problem across 
 - Cards in the first and third parts, a table in the second; the yearly table scrolls sideways on a phone with nothing to say so.
 - No summary cards, and the badge shows only the park distance.
 - The source text at the end is long: five paragraphs.
+
+## Overall theme (user, December 26, 2026)
+- **User:** the site is "too overwhelming and a little complicated. We need to make the UI/UX a lot easier to understand. I don't know about compacting the data, but we have to get the same information across without it being so overwhelming to read for every subset."
+- Direction given to the user: do not squeeze more into less space. Each section opens with the one thing that matters in plain words; the detail stays one click away and nothing is lost.
+
+## Header ideas (user, December 26, 2026; not approved, nothing built)
+- **User:** the header is crowded. TIF and tract do not matter "unless it's a commercial property". Maybe the second line is dynamic, or not needed, "but I like the idea".
+- Proposed: address, then one plain line (what the property is, year built, size, zoning, neighborhood). Tract leaves. TIF and Opportunity Zone show only when yes and the plan is commercial or development, with the TIF end date. Fewer buttons. Shrinks to one row on scroll. One warning only for an open problem on record.
