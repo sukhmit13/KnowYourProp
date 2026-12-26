@@ -204,3 +204,9 @@ The owner wants one consistent card system. They named this as a problem across 
 - Proposed small section maps, only where location is the finding: Nearby Construction, What's Nearby, Transit, Zoning. Closed or loaded only when opened, so load time does not grow. The list stays the source of the facts.
 - **3D idea (user):** a simple 3D model for Development Potential, "adding an addition or things like that... Maybe that's something that we add later on if it'll make the report more effective." Later, after the sections.
 - 3D data check: City Building Footprints (`syp8-uezg`) has 820,456 active outlines, last edited August 2015; only 427,924 (52%) have a story count. Both buildings at 522 N Claremont are outlined but with no stories. So outlines are usable with a date label, but heights need another source (County stories, or left out). Never draw a guessed height. Label the block as the zoning limit, not a design.
+
+## Project use for homes (found December 26, 2026; proposal, not built)
+- **User:** "does project use analysis just go out the window once it's residential, or do we still ask the question? ... you can't select single-family."
+- Cause: two lists with different names. The opening questions offer "Single-Family Residential"; the report's own picker (`ProjectTypeCombobox`, `BUSINESS_USES`) shows the City's name "Detached House" and searches only the City name, so "single family" finds nothing useful. Same for "apartment" and "condo". `INTAKE_USES` in `shared/projectUses.ts` already maps the names but the report picker does not use it.
+- For a home use, `projectAnalysisApplicable` is false (senior housing excepted), so the section has nothing to show. The answer still feeds the zoning check, incentives, Insight Report and valuation.
+- Proposed: everyday name first with the City name beside it, searchable by either; homes grouped at the top; a home version of the section in place of the competitor panels.
