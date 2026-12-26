@@ -74,3 +74,41 @@ UI/UX pass follows once every section is done.
 ## Neighborhood & People: Voting, Languages (noted, not fixed)
 - "Presidential Elections" and the ballot question title render larger than "Top Languages at Home": the paragraph issue again.
 - On a phone the citywide margin and turnout columns nearly touch.
+
+## Summary cards, whole report (surveyed December 26, 2026 on reports 204 and 9001; not fixed)
+
+The owner wants one consistent card system. They named this as a problem across the whole site.
+
+**Across all sections**
+- **Color has no single meaning.** Indigo, dark, slate, green, orange and red are used for verdicts in some sections and decoration in others. Settle this first; most of the rest follows from it.
+- **Two near-black colors** ("dark" and "slate") do the same job, often side by side.
+- **Number sizes:** 36px in most sections, 42px in Project Use, Crime and News, 46px for some cards in Property Taxes, Schools, Entertainment and Market, 35px in Market, 24px for text answers.
+- **Heights** run from 68px to 170px. **Cards per row** run from one to five.
+- **Third line of text** is missing on some cards and present on others, sometimes within one row.
+- **Missing values** show as a dash on a full-size colored card. "Unavailable", "None in the record" and a true zero look too alike.
+- **Not every section has cards**, and the rule for when to use them is only "when worth a glance".
+- **Big numbers outside cards** in Zoning, Development Potential, Permits, Transit and Market use other sizes (26 to 38px).
+- **Units** are written several ways: "734sf", "/mo", "1 MI", "WITHIN 1 MILE".
+
+**By section**
+- Active Listing, Business License History, Zoning History, Parcel & Building, Proximity, Valuation: no summary cards.
+- Zoning: "Rezoning" is red, though it is a step to take and not a failure.
+- Project Use Analysis: 42px cards with no third line.
+- Incentives: two cards carry a chip, one does not. "Not applicable" is slate here.
+- Property Taxes: first card is larger than the other two. Its long ratio label often shows only a dash.
+- Historic: four "No" cards in a row where one line would do.
+- Development Potential: dark, indigo and slate with no meaning; "Zoning maximum" and "Unused floor area" repeat one number on vacant land.
+- Rental Market and Short-Term Rental: the same three colors, used only for variety.
+- Schools & Childcare: children per licensed slot appears twice, first at 46px and again at 36px.
+- Entertainment & Culture: first card larger; "licence" should be "license".
+- Permits & Violations: orange and red do carry meaning here, beside dark, indigo and slate that do not.
+- Ownership & Title: the only section with a special "debt" color; the tallest cards.
+- New License Issuances: green for a count that is not a verdict; long labels wrap.
+- Safety & Crime: always red, whatever the count.
+- Transit: see above; "2006 baseline" is green. Street traffic and the station survey have cards, L and bus ridership do not.
+- Mortgage & Market: twelve cards in five rows and three number sizes. "Originated" is green, "Denied" is slate.
+- News: red card for low activity.
+- Corridor Intelligence: five narrow cards, often three with dashes.
+- Nearby Development: one full-width card, then two, then four. Its permit counts and Corridor's use different areas and dates, so they look like they disagree.
+- Professional Record: the date range is smaller than the numbers beside it.
+- Neighborhood & People: rows of two and four in one section; the voting label is text at 24px beside a 36px number.
