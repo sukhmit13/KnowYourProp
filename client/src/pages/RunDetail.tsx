@@ -46,7 +46,7 @@ import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
-import { buildListingChecks, classifyDisclosures, daysOnMarketVerdict, hasValidatedArmLengthSaleAfterFinding, listingClaimLabel } from "@shared/listingChecks";
+import { buildListingChecks, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
@@ -107,7 +107,7 @@ import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
 import { restaurantKey } from "@shared/restaurantName";
 import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
-import { listingAsShown, listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
+import { listingAsShown, listingNeedsRecheck, marketStatus, isOnMarket } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
 import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
@@ -4002,12 +4002,12 @@ export default function RunDetail() {
   const listingZoningMaxUnits = listingLotSize && listingZoningLotPerUnit && listingZoningLotPerUnit > 0
     ? Math.floor(listingLotSize / listingZoningLotPerUnit)
     : null;
-  const listingPermitYears = (dobDerived?.allPermits ?? [])
+  const listingPermitYears = dobDerived?.allPermits
     .map((permit: any) => new Date(permit.issueDate).getFullYear())
     .filter((year: number) => Number.isFinite(year));
   const listingChecks = listingSnapshot && listingSnapshot.status !== "not_found"
     ? buildListingChecks(listingSnapshot.claims, {
-        annualTaxes: listingParseNumber(propertyTaxData?.totalAnnualTaxAmount),
+        taxBills: taxBillRows(propertyTaxData).filter((bill) => bill.complete),
         lotSizeSf: listingLotSize,
         assessorApartments: listingApartments,
         yearBuilt: listingParseNumber(propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt),
@@ -4015,32 +4015,22 @@ export default function RunDetail() {
         permitYears: listingPermitYears,
       })
     : [];
-  const listingDisplayUnits = listingSnapshot?.unitCount && listingSnapshot.unitCount > 0
-    ? listingSnapshot.unitCount
-    : listingApartments;
-  const listingDom = listingSnapshot ? daysOnMarketVerdict(listingSnapshot.daysOnMarket, listingDisplayUnits, listingSnapshot.listedDate) : null;
-  const listingWrongChecks = listingChecks.filter((check) => check.result === "wrong");
+  const listingOnMarket = isOnMarket(market);
   const listingDiffersChecks = listingChecks.filter((check) => check.result === "differs");
-  const listingMaterialCheck = listingWrongChecks[0] ?? listingDiffersChecks[0] ?? null;
+  const listingMaterialCheck = listingDiffersChecks[0] ?? null;
   const listingTakeaway = listingChecking && !listingSnapshot ? (
     <Skeleton className="h-4 w-64" data-testid="listing-takeaway-skeleton" />
   ) : listingNeverChecked ? (
     "The listing lookup starts automatically when this report is unlocked."
   ) : listingSnapshot?.status === "not_found" ? (
-    `No public listing found on the major listing sites. Checked ${listingCheckedDate}.`
+    listingSnapshot.unverifiedUrl ? `A listing page was found, but it does not show this address. Checked ${listingCheckedDate}.` : `No public listing found on the major listing sites. Checked ${listingCheckedDate}.`
   ) : isListingSnapshotError || generateListingSnapshot.isError ? (
     "Listing check unavailable — try again."
   ) : listingSnapshot ? (
     <>
       {market?.state === 'for_sale' && listingSnapshot.listPrice != null ? `Asking $${listingSnapshot.listPrice.toLocaleString()}` : [market?.label, market?.detail].filter(Boolean).join(' · ')}
-      {market?.state.startsWith('for_') && listingDom && (listingDom.tone === "orange" || listingDom.tone === "red") ? ` — ${listingSnapshot.daysOnMarket} days unsold` : ""}
-      {listingMaterialCheck
-        ? `, ${listingClaimLabel(listingMaterialCheck.field)} ${listingMaterialCheck.result === "wrong" ? "conflicts with the public record" : "needs confirmation"}`
-        : listingChecks.length > 0 && listingChecks.every((check) => check.result === "match")
-          ? " — every claim we can check matches the record."
-          : listingChecks.length > 0
-            ? " — public-record checks are still incomplete."
-            : "."}
+      {listingOnMarket && listingSnapshot.daysOnMarket != null ? ` · ${listingSnapshot.daysOnMarket} days on market` : ""}
+      {listingOnMarket && listingDiffersChecks.length > 0 ? ` · ${listingDiffersChecks.map((check) => listingClaimLabel(check.field).toLowerCase()).join(", ")} ${listingDiffersChecks.length === 1 && listingDiffersChecks[0].field !== "annualTaxes" ? "differs" : "differ"} from public records` : ""}.
     </>
   ) : (
     "Live listing status for this address — price, status and terms."
@@ -4049,12 +4039,12 @@ export default function RunDetail() {
     ? undefined
     : listingSnapshot.status === "not_found"
       ? "UNLISTED"
-    : listingWrongChecks.length > 0
-      ? `${listingWrongChecks.length} wrong · ${listingDiffersChecks.length} to confirm`
+    : !listingOnMarket
+      ? market?.state === "sold" ? "SOLD" : "UNLISTED"
       : listingDiffersChecks.length > 0
-        ? `${listingDiffersChecks.length} to confirm`
+        ? `${listingDiffersChecks.length} differ${listingDiffersChecks.length === 1 ? "s" : ""} from records`
         : listingChecks.length > 0 && listingChecks.every((check) => check.result === "match")
-          ? "all claims check out"
+          ? "matches records"
           : undefined;
   const zoningHistorySearchStatus = zoningHistoryStatus(zoningHistoryData?.coverage, zoningHistoryView.actionCount, isZoningHistoryError);
   const zoningHistoryTakeaway = isLoadingZoningHistory ? (
@@ -4284,8 +4274,8 @@ export default function RunDetail() {
         : rowId === "listing"
         ? listingSnapshot?.status === "not_found"
           ? "indigo" as const
-          : listingWrongChecks.length > 0
-          ? "r" as const
+          : !listingOnMarket
+          ? "indigo" as const
           : listingDiffersChecks.length > 0
             ? "o" as const
             : listingChecks.length > 0 && listingChecks.every((check) => check.result === "match")
@@ -4297,7 +4287,7 @@ export default function RunDetail() {
           ? "indigo" as const
           : undefined,
       collapsible: rowId === "listing"
-        ? listingSnapshot?.status !== "not_found"
+        ? listingSnapshot?.status !== "not_found" || !!listingSnapshot.unverifiedUrl
         : rowId === "businessLicenses"
           ? isLoadingBizLicenseHistory || bizLicenseGroups.length > 0
           : true,
@@ -5316,18 +5306,7 @@ export default function RunDetail() {
                     )}
 
                     {listingSnapshot && (() => {
-                      const violationDates = ((violationsData as any)?.violations ?? [])
-                        .map((violation: any) => new Date(violation.violationDate || violation.date || violation.openDate).getTime())
-                        .filter((time: number) => Number.isFinite(time));
-                      const latestFinding = violationDates.length ? Math.max(...violationDates) : null;
-                      const validatedArmLengthSale = latestFinding !== null
-                        && hasValidatedArmLengthSaleAfterFinding(saleDerivation?.journey, latestFinding);
-                      const disclosures = listingSnapshot.status === 'not_found'
-                        ? []
-                        : classifyDisclosures(listingSnapshot.disclosures, {
-                            hasArmLengthSaleAfterFinding: validatedArmLengthSale,
-                            hasPermittedWorkAfterFinding: false,
-                          });
+                      const disclosures = listingSnapshot.status === 'not_found' ? [] : listingSnapshot.disclosures;
                       const checkedDate = listingSnapshot.checkedAt && !Number.isNaN(new Date(listingSnapshot.checkedAt).getTime())
                         ? new Date(listingSnapshot.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                         : 'date unavailable';
@@ -5337,7 +5316,7 @@ export default function RunDetail() {
                       const subsectionNumbers = buildSubsectionNumbers([
                         ['disclosures', disclosures.length > 0],
                         ['checks', listingChecks.length > 0],
-                        ['listing', hasRemarks || hasHighlights || Boolean(listingData)],
+                        ['listing', hasRemarks || hasHighlights || Boolean(listingData) || (!listingOnMarket && listingSnapshot.listPrice != null)],
                       ]);
                       const heroBlocks = [
                         listingSnapshot.listPrice != null,
@@ -5345,18 +5324,11 @@ export default function RunDetail() {
                         listingSnapshot.daysOnMarket != null,
                       ].filter(Boolean).length;
                       const heroLayout = heroBlocks === 1 ? 'one' : heroBlocks === 2 ? 'two' : '';
-                      const comparisonNote = listingChecks.length === 0 ? null : listingWrongChecks.length > 0
-                        ? <> <b>Red means the record settles it. Orange means it doesn’t.</b> {listingWrongChecks.map((check) => listingClaimLabel(check.field)).join(' and ')} {listingWrongChecks.length === 1 ? 'is wrong' : 'are wrong'} where the public record is authoritative. {listingDiffersChecks.length > 0 && <>{listingDiffersChecks.map((check) => listingClaimLabel(check.field)).join(' and ')} {listingDiffersChecks.length === 1 ? 'needs' : 'need'} confirmation because the listing and record measure different things. </>}Get the certificate of occupancy and the current tax bill before you price this.</>
-                        : listingDiffersChecks.length > 0
-                          ? <> <b>Red means the record settles it. Orange means it doesn’t.</b> {listingDiffersChecks.map((check) => listingClaimLabel(check.field)).join(' and ')} {listingDiffersChecks.length === 1 ? 'needs' : 'need'} confirmation: the listing and record differ, but neither alone settles the question. Get the certificate of occupancy and the current tax bill before you price this.</>
-                          : listingChecks.every((check) => check.result === 'match')
-                            ? <>Every claim we can check against a public record matches it. That is not a clean bill of health — rents, condition, and lease terms are not public.</>
-                            : null;
                       const oldListing = listingData as any;
                       const oldUnitTypes = Array.isArray(oldListing?.unitTypes) ? oldListing.unitTypes : [];
-                      const shownHighlights = listingHighlightsExpanded ? listingSnapshot.keyFacts : listingSnapshot.keyFacts.slice(0, 6);
+                      const shownHighlights = listingHighlightsExpanded ? listingSnapshot.keyFacts : listingSnapshot.keyFacts.slice(0, 5);
                       const legacyListingFacts = oldListing ? <div className="kyp-listingfacts" data-testid="legacy-listing-facts">
-                        {(listingSnapshot.status === 'not_found' || listingSnapshot.listPrice == null) && oldListing.listPrice != null && <div><span>List price</span><b>${Number(oldListing.listPrice).toLocaleString()}</b></div>}
+                        {listingSnapshot.listPrice == null && oldListing.listPrice != null && <div><span>List price{oldListing.scrapedAt ? ` on ${new Date(oldListing.scrapedAt).toLocaleDateString('en-US')}` : ' when this report was made'}</span><b>${Number(oldListing.listPrice).toLocaleString()}</b></div>}
                         {oldListing.unitCount != null && <div><span>Units</span><b>{oldListing.unitCount}</b></div>}
                         {oldListing.totalAnnualRent != null && <div><span>Annual rent</span><b>${Number(oldListing.totalAnnualRent).toLocaleString()}/yr</b></div>}
                         {oldListing.totalMonthlyRent != null && <div><span>Monthly rent</span><b>${Number(oldListing.totalMonthlyRent).toLocaleString()}/mo</b></div>}
@@ -5369,59 +5341,52 @@ export default function RunDetail() {
                           <div className="kyp-lstat" data-testid="text-listing-currency">
                             <span className={`kyp-pill ${market?.state === 'sold' || market?.state === 'not_listed' ? 'ctx' : 'ind'}`}>{market?.label}</span>
                             {market?.detail && <span>{market.detail}</span>}
-                            <span><b>Seller-side listing claims</b>{listingSnapshot.listedDate ? ` · listed ${listingSnapshot.listedDate}` : ''} · status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
+                            <span>{listingSnapshot.status !== 'not_found' && <><b>Seller-side listing claims</b> · </>}{listingSnapshot.listedDate ? `listed ${listingSnapshot.listedDate} · ` : ''}status checked {checkedDate}{listingSnapshot.detailsCheckedAt ? ` · details read ${new Date(listingSnapshot.detailsCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
                             {listingSnapshot.sourceUrl && <a href={listingSnapshot.sourceUrl} target="_blank" rel="noopener noreferrer" data-testid="link-original-listing">{sourceLabel} ↗</a>}
                             <button type="button" className="rc no-print" disabled={listingChecking} onClick={() => generateListingSnapshot.mutate({ force: true })} data-testid="button-recheck-listing">{listingChecking ? "Checking…" : "Re-check now"}</button>
                           </div>
 
                            {listingSnapshot.status === 'not_found' ? (
                              <>
+                               {listingSnapshot.unverifiedUrl && <div className="kyp-note" data-testid="listing-unverified">The search found <a href={listingSnapshot.unverifiedUrl} target="_blank" rel="noopener noreferrer">a listing page</a>, but it does not show this address, so nothing on it is repeated here.</div>}
                                {listingSnapshot.whyHistorical && <div className="kyp-note"><b>Why this reads as historical.</b> {listingSnapshot.whyHistorical}</div>}
                                 {legacyListingFacts && <><KypSubhead subsection={subsectionNumbers.listing}><span className="lbl">What the prior listing says</span><span className="ct">saved listing details</span></KypSubhead><div>{legacyListingFacts}</div></>}
                              </>
                            ) : <>
-                             {heroBlocks > 0 && <div className={`kyp-blocks hero ${heroLayout}`} data-testid="listing-hero-facts">
+                             {listingOnMarket && heroBlocks > 0 && <div className={`kyp-blocks hero ${heroLayout}`} data-testid="listing-hero-facts">
                                {listingSnapshot.listPrice != null && <div className="kyp-block ind">
                                  <span className="bclaim">Claimed</span><div className="bv">${listingSnapshot.listPrice.toLocaleString()}</div>
-                                 <div className="bl">Asking price</div><div className="bd">No verdict — we don’t appraise; see Valuation.</div>
+                                 <div className="bl">Asking price</div>
                                </div>}
-                               {listingMaterialCheck && <div className={`kyp-block ${listingMaterialCheck.result === 'wrong' ? 'bad' : 'orange'}`}>
-                                 <span className="bclaim">Claimed · disputed</span><div className="bv">{listingMaterialCheck.claimLabel}</div>
-                                 <div className="bl">{listingClaimLabel(listingMaterialCheck.field)} — county records {listingMaterialCheck.recordLabel}</div>
-                                 <div className="bd">{listingMaterialCheck.result === 'wrong' ? 'The public record settles this conflict.' : 'The listing and record differ; neither alone settles this question.'}</div>
+                               {listingMaterialCheck && <div className="kyp-block orange">
+                                 <span className="bclaim">Claimed</span><div className="bv">{listingMaterialCheck.claimLabel}</div>
+                                 <div className="bl">{listingClaimLabel(listingMaterialCheck.field)}</div><div className="bd">{listingMaterialCheck.recordSource}: {listingMaterialCheck.recordLabel}</div>
                                </div>}
-                               {listingSnapshot.daysOnMarket != null && <div className={`kyp-block ${listingDom?.tone === 'red' ? 'bad' : listingDom?.tone === 'orange' ? 'orange' : 'ind'}`}>
-                                 <span className={`bclaim${listingDom?.tone === 'indigo' ? '' : ''}`}>Claimed{listingDom && listingDom.tone !== 'indigo' ? ' · above benchmark' : ''}</span>
-                                 <div className="bv">{listingSnapshot.daysOnMarket}</div><div className="bl">Days on market</div>
-                                 <div className="bd">{listingDom?.note ?? 'No verdict without a listing date.'}</div>
+                               {listingSnapshot.daysOnMarket != null && <div className="kyp-block ind">
+                                 <span className="bclaim">Claimed</span><div className="bv">{listingSnapshot.daysOnMarket}</div>
+                                 <div className="bl">Days on market</div>{listingSnapshot.listedDate && <div className="bd">Listed {listingSnapshot.listedDate}</div>}
                                </div>}
                              </div>}
 
-                              {disclosures.length > 0 && <><KypSubhead subsection={subsectionNumbers.disclosures}><span className="lbl">What the seller disclosed</span><span className="ct">{disclosures.length} item{disclosures.length === 1 ? '' : 's'} · {disclosures.filter((d) => d.resolution).length} resolved, {disclosures.filter((d) => !d.resolution).length} outstanding</span></KypSubhead><div>{disclosures.map((disclosure, index) => (
-                              <div key={index} className={`kyp-disc ${disclosure.kind === 'standard' ? 'noted' : disclosure.resolution ? 'cleared' : ''}`}>
-                                <span className="ic">{disclosure.resolution ? 'Cleared' : disclosure.kind === 'standard' ? 'Noted' : 'Finding'}</span>
-                                 <div className="tx"><b>{disclosure.text}</b><div>{disclosure.consequence}</div>{disclosure.resolution && <div className="kyp-resolution"><span>{disclosure.resolution.because}</span> <button type="button" onClick={() => revealAnchor('section-permits')}>See Permits &amp; Violations ↓</button></div>}</div>
-                              </div>
-                            ))}</div></>}
+                              {disclosures.length > 0 && <><KypSubhead subsection={subsectionNumbers.disclosures}><span className="lbl">What the seller disclosed</span><span className="ct">{disclosures.length} item{disclosures.length === 1 ? '' : 's'}</span></KypSubhead><div className="kyp-hl" data-testid="listing-disclosures">{disclosures.map((text, index) => <div key={index}>{text}</div>)}</div></>}
 
                               {listingChecks.length > 0 && <><KypSubhead subsection={subsectionNumbers.checks}><span className="lbl">Claims checked against the record</span><span className="ct">{listingChecks.filter((check) => check.result !== 'unavailable').length} of {listingChecks.length} checked automatically</span></KypSubhead><div>
                                {listingChecks.map((check, index) => <div className="kyp-xrow" key={`${check.field}-${index}`}>
                                  <div><span className="k">THE LISTING CLAIMS</span><div className="v">{check.claimLabel}</div></div>
                                 <div><span className="k">{check.recordSource}</span><div className={`v ${check.result === 'unavailable' ? 'na' : ''}`}>{check.recordLabel}</div>{check.note && <div className="text-xs text-muted-foreground mt-1">{check.note}</div>}</div>
-                                 <span className={`res ${check.result === 'match' ? 'ok' : check.result === 'differs' ? 'diff' : check.result === 'wrong' ? 'bad' : check.result === 'unavailable' ? 'none' : 'perm'}`}>{check.result === 'unavailable' ? "CAN'T CHECK" : check.result === 'match' ? 'MATCHES' : check.result === 'differs' ? 'DIFFERS' : check.result === 'wrong' ? 'WRONG' : 'PERMITTED'}</span>
+                                 <span className={`res ${check.result === 'match' ? 'ok' : check.result === 'differs' ? 'diff' : check.result === 'unavailable' ? 'none' : 'perm'}`}>{check.result === 'unavailable' ? "CAN'T CHECK" : check.result === 'match' ? 'MATCHES' : check.result === 'differs' ? 'DIFFERS' : check.field === 'renovationYear' ? 'PERMIT ON FILE' : 'PERMITTED'}</span>
                               </div>)}
-                               {comparisonNote && <div className="kyp-note" data-testid="listing-comparison-note">{comparisonNote}</div>}
                              </div></>}
 
-                              {(hasRemarks || hasHighlights || listingData) && <><KypSubhead subsection={subsectionNumbers.listing}><span className="lbl">What the listing says</span><span className="ct">{hasRemarks ? "the broker's own words" : ""}{hasRemarks && hasHighlights ? ' · ' : ''}{hasHighlights ? `${listingSnapshot.keyFacts.length} highlights` : ''}</span></KypSubhead><div>
+                              {subsectionNumbers.listing && <><KypSubhead subsection={subsectionNumbers.listing}><span className="lbl">{listingOnMarket ? "What the listing says" : "What the last listing said"}</span><span className="ct">{hasRemarks ? "summary of the remarks" : ""}{hasRemarks && hasHighlights ? ' · ' : ''}{hasHighlights ? `${listingSnapshot.keyFacts.length} highlights` : ''}</span></KypSubhead><div>
                                {listingSnapshot.remarksSummary && <div className="lede">{listingSnapshot.remarksSummary}</div>}
-                               {hasHighlights && <><div className="kyp-hl screen-only">{shownHighlights.map((fact, index) => <div key={index}>{fact}</div>)}</div><div className="kyp-hl print-only">{listingSnapshot.keyFacts.map((fact, index) => <div key={index}>{fact}</div>)}</div>{listingSnapshot.keyFacts.length > 6 && <button type="button" className="kyp-hlmore no-print" onClick={() => setListingHighlightsExpanded((expanded) => !expanded)}>{listingHighlightsExpanded ? 'Show fewer highlights ↑' : `Show all ${listingSnapshot.keyFacts.length} highlights →`}</button>}</>}
+                               {!listingOnMarket && listingSnapshot.listPrice != null && <div className="kyp-listingfacts"><div><span>Last asking price</span><b>${listingSnapshot.listPrice.toLocaleString()}</b></div></div>}
+                               {hasHighlights && <><div className="kyp-hl screen-only">{shownHighlights.map((fact, index) => <div key={index}>{fact}</div>)}</div><div className="kyp-hl print-only">{listingSnapshot.keyFacts.map((fact, index) => <div key={index}>{fact}</div>)}</div>{listingSnapshot.keyFacts.length > 5 && <button type="button" className="kyp-hlmore no-print" onClick={() => setListingHighlightsExpanded((expanded) => !expanded)}>{listingHighlightsExpanded ? 'Show fewer highlights ↑' : `Show all ${listingSnapshot.keyFacts.length} highlights →`}</button>}</>}
                                {legacyListingFacts}
                              </div></>}
                             {(listingSnapshot.status === 'off_market') && listingSnapshot.whyHistorical && <div className="stale" data-testid="text-why-historical"><b>Why this reads as historical:</b> {listingSnapshot.whyHistorical}</div>}
                             {(listingSnapshot.soldPrice != null && (listingSnapshot.status === 'off_market' || listingSnapshot.status === 'pending')) && <div className="stale"><b>{market?.label.startsWith('Reported') ? 'Reported sold' : 'Sold'}{listingSnapshot.soldDate ? ` ${listingSnapshot.soldDate}` : ''}:</b> ${listingSnapshot.soldPrice.toLocaleString()}</div>}
-                             <div className="kyp-note tight" data-testid="listing-seller-note"><b>This is the seller’s side.</b> Everything above is listing marketing, not official data. “Can’t check” means the public record does not expose that fact. A claim is marked <b>wrong</b> only where the public record is authoritative on that exact question.</div>
-                             {listingSnapshot.daysOnMarket != null && <div className="kyp-method"><b>How we read days on market.</b> The 46-day median and 45-day convention are citywide, all-residential benchmarks. There is no public 2–4 / 5+ unit split, and Wicker Park runs 21–35 days while New Eastside runs 28–60, so this benchmark is context rather than a verdict.</div>}
+                             <div className="kyp-note tight" data-testid="listing-seller-note"><b>This is the seller’s side.</b> Everything above is listing marketing, not official data. “Can’t check” means the public record does not expose that fact. Taxes and lot size match when they are within 1%.</div>
                             <div className="kyp-src">Source: {sourceLabel}{listingSnapshot.sourceUrl ? ` · ${listingSnapshot.sourceUrl}` : ''}</div>
                           </>}
                         </div>

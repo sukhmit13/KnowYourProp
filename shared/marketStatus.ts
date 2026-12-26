@@ -108,14 +108,16 @@ export function marketStatus(listing: any, countySales?: CountySales, now = Date
       detail: join(money(snapshot.soldPrice), !!countySales && (recorded ? "also in county sale records" : "not in county sale records yet")),
     };
   }
-  return { ...base, state: "not_listed", label: "No current listing found", detail: null };
+  return { ...base, state: "not_listed", label: snapshot.unverifiedUrl ? "Listing not confirmed" : "No current listing found", detail: null };
 }
+
+export const isOnMarket = (status: MarketStatus | null) => !!status && ["for_sale", "for_lease", "under_contract"].includes(status.state);
 
 const lastLooked = (snapshot: any) => Math.max(Date.parse(snapshot?.checkedAt ?? "") || 0, Date.parse(snapshot?.unconfirmedAt ?? "") || 0);
 
 export function listingNeedsRecheck(snapshot: any, now = Date.now()): boolean {
   const status = marketStatus(snapshot);
-  return !status || now - lastLooked(snapshot) >= LISTING_FRESH_DAYS[status.state] * DAY;
+  return !status || now - lastLooked(snapshot) >= (snapshot.unverifiedUrl ? 1 : LISTING_FRESH_DAYS[status.state]) * DAY;
 }
 
 /** The most recently looked-up answer among reports on one address. */

@@ -91,7 +91,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - **Units** are written several ways: "734sf", "/mo", "1 MI", "WITHIN 1 MILE".
 
 **By section**
-- Active Listing, Business License History, Zoning History, Parcel & Building, Proximity, Valuation: no summary cards.
+- Business License History, Zoning History, Parcel & Building, Proximity, Valuation: no summary cards.
 - Zoning: "Rezoning" is red, though it is a step to take and not a failure.
 - Project Use Analysis: 42px cards with no third line.
 - Incentives: two cards carry a chip, one does not. "Not applicable" is slate here.
@@ -112,6 +112,21 @@ The owner wants one consistent card system. They named this as a problem across 
 - Nearby Development: one full-width card, then two, then four. Its permit counts and Corridor's use different areas and dates, so they look like they disagree.
 - Professional Record: the date range is smaller than the numbers beside it.
 - Neighborhood & People: rows of two and four in one section; the voting label is text at 24px beside a 36px number.
+
+## Active Listing against other sections (noted December 26, 2026; not fixed)
+- Cards say "Claimed" in a small chip on top. No other section uses that chip.
+- The first card is larger (46px against 36px). Two cards are plain indigo; the orange one repeats a row of the table below it.
+- A gray status bar with a pill, source link and "Re-check now" opens the section. Other sections have no such bar, and theirs says "Try again" or has no button.
+- The status shows three times: section line, badge and pill. The pill is near-black when unlisted while the badge beside it is indigo.
+- Badge words are its own: "UNLISTED", "1 differs from records". Others use counts or "None found".
+- "Claims checked" rows do not name the claim ("1900" does not say "year built"); rows elsewhere have a label or a table heading.
+- Result chips (MATCHES, DIFFERS, CAN'T CHECK, PERMITTED) are a fifth chip style, wider than chips in Permits or Incentives.
+- Dates mix 2026-08-28 with Dec 26, 2026. The rest of the report writes months.
+- Long list: "Show all 7 highlights →" is a small capital-letter link here; other sections use the shared "Show all N" button (`Long.tsx`).
+- Highlights and disclosures are two-column dot lists; other sections use rows or tables.
+- A gray "This is the seller's side" box sits above the source line; other sections put the caveat in the source line. The source line prints the whole web address.
+- With no listing the section cannot be opened, but its status bar and button still show under the closed row.
+- On a phone the one-liner wraps to one word per line beside the badge, and the Report Assistant button covers the result chips.
 
 ## Feedback to design for
 - **User:** people who tried the site say it has too much data, is overwhelming and maybe too busy. The interface may need to be redone. Keep it easy, user-friendly and built around the person's workflow.

@@ -1,5 +1,6 @@
 // Status-only recheck of a listing that was already looked up in full. Between checks only
 // the status and price move, so this asks for nothing else and leaves the details alone.
+import { citedPage } from "./listingAddress";
 import { readListingJson, type ListingSnapshot } from "./listingSnapshot";
 
 const MODEL = process.env.LISTING_STATUS_MODEL || "claude-haiku-5-5";
@@ -7,6 +8,8 @@ const MODEL = process.env.LISTING_STATUS_MODEL || "claude-haiku-5-5";
 const CONFIRM_MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 const MAX_SEARCHES = 3;
 const DAY = 24 * 60 * 60 * 1000;
+/** Remarks, dues and rents of a listing still on the market are read again after this long. */
+const DETAILS_DAYS = 30;
 
 export interface ListingStatusCheck {
   status: ListingSnapshot["status"];
@@ -42,20 +45,11 @@ Reply with ONLY this JSON:
 "active" = for sale or lease now. "pending" = under contract or contingent. "off_market" = sold or withdrawn.`;
 }
 
-const page = (url: unknown) => {
-  try { const u = new URL(String(url)); return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "")).toLowerCase(); } catch { return null; }
-};
-
-/** Reads the reply. A status with no page behind it from the actual search results counts as not found. */
-export function readStatusCheck(response: any, now = new Date().toISOString()): ListingStatusCheck {
+/** Reads the reply. A status with no page about this address behind it, from the actual search results, counts as not found. */
+export function readStatusCheck(response: any, address: string, now = new Date().toISOString()): ListingStatusCheck {
   const parsed = readListingJson(response);
   if (!["active", "pending", "off_market", "not_found"].includes(parsed.status)) throw new Error(`Listing status check returned invalid status: ${parsed.status}`);
-  const found = new Set<string | null>();
-  for (const block of response.content ?? []) {
-    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) for (const result of block.content) found.add(page(result.url));
-  }
-  const cited = page(parsed.sourceUrl);
-  const backed = parsed.status !== "not_found" && cited !== null && found.has(cited);
+  const backed = parsed.status !== "not_found" && citedPage(response, parsed.sourceUrl, address) === "same";
   if (parsed.status !== "not_found" && !backed) console.warn("[LISTING STATUS] Ignored a status with no page behind it");
   const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
   return {
@@ -88,12 +82,24 @@ export async function fetchListingStatus(address: string, previous: ListingSnaps
     ...({ output_config: { effort: "low" } } as Record<string, unknown>),
   }, { timeout: 60_000, maxRetries: 1 });
   console.log(`[LISTING STATUS] ${model} "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
-  return readStatusCheck(response);
+  return readStatusCheck(response, address);
 }
+
+const day = (text: string) => Date.parse(`${text.slice(0, 10)}T00:00:00Z`);
+
+/** Counted from the listing date when the listing gives a full one; otherwise from the last count, by calendar day. */
+function daysListed(previous: ListingSnapshot, checkedAt: string): number | null {
+  const listed = /^\d{4}-\d{2}-\d{2}$/.test(previous.listedDate ?? "") ? day(previous.listedDate!) : NaN;
+  if (listed <= day(checkedAt)) return Math.round((day(checkedAt) - listed) / DAY);
+  if (previous.daysOnMarket == null) return null;
+  return previous.daysOnMarket + Math.max(0, Math.round((day(checkedAt) - day(previous.checkedAt)) / DAY));
+}
+
+export const detailsAreOld = (listing: ListingSnapshot, now = Date.now()) =>
+  now - Date.parse(listing.detailsCheckedAt ?? listing.checkedAt) >= DETAILS_DAYS * DAY;
 
 /** The saved details with today's status and price. */
 export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatusCheck): ListingSnapshot {
-  const days = Math.floor((Date.parse(check.checkedAt) - Date.parse(previous.checkedAt)) / DAY);
   const { unconfirmedAt: _confirmedAgain, ...details } = previous as ListingSnapshot & { unconfirmedAt?: string };
   return {
     ...details,
@@ -104,8 +110,7 @@ export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatus
     listPrice: check.listPrice ?? previous.listPrice,
     soldDate: check.soldDate,
     soldPrice: check.soldPrice,
-    daysOnMarket: check.status === "active" && previous.status === "active" && previous.daysOnMarket != null && days > 0
-      ? previous.daysOnMarket + days : previous.daysOnMarket,
+    daysOnMarket: check.status === "active" && previous.status === "active" ? daysListed(previous, check.checkedAt) : previous.daysOnMarket,
     // Seen for sale before it was seen sold: the sale is this property's, not a neighbor's.
     ...(["active", "pending"].includes(previous.status) || previous.wasOnMarket ? { wasOnMarket: true } : {}),
     checkedAt: check.checkedAt,

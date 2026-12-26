@@ -3786,18 +3786,10 @@ export function useListingData(runId: number | string | null | undefined) {
     queryFn: async () => {
       const res = await fetch(`/api/runs/${runId}/listing-data`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch listing data');
-      const data = await res.json();
-      // Don't treat null as a permanent result — throw so React Query retries
-      if (data === null) throw new Error('no-listing-data');
-      return data;
+      return res.json();
     },
-    staleTime: 1000 * 60 * 60 * 24 * 7, // 7 days once we have real data
-    retry: (failureCount, error: any) => {
-      // Only retry "no data yet" errors a couple times, not real errors
-      if (error?.message === 'no-listing-data') return failureCount < 2;
-      return false;
-    },
-    retryDelay: 3000,
+    staleTime: Infinity,
+    retry: false,
     refetchOnWindowFocus: false,
   });
 }
@@ -3835,6 +3827,7 @@ export interface ListingSnapshotData {
   ebitda?: number | null;
   checkedAt: string;
   detailsCheckedAt?: string;
+  unverifiedUrl?: string;
 }
 
 export function useListingSnapshot(runId: number | null | undefined, enabled = true) {

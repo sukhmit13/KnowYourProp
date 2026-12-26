@@ -51,12 +51,12 @@ import { communityProfile } from './communityProfile';
 import { getSeniorsData, type SeniorsEntry } from './localDemographics';
 import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyHotels, findNearbyGasStations, findNearbyEvStations } from './ev-stations';
 import { getNearbyBusinessLicenses } from './businessLicenses';
-import { buildListingChecks, classifyDisclosures, hasValidatedArmLengthSaleAfterFinding } from './listingChecks';
+import { buildListingChecks } from '@shared/listingChecks';
 
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
 import { incentiveContext, localApi } from './reportInputs';
-import { listingAsShown, marketStatus } from '../shared/marketStatus';
+import { listingAsShown, marketStatus, isOnMarket } from '../shared/marketStatus';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
 const __pdfDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -575,29 +575,20 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const L = listingAsShown(d.listing, d.pinDetail?.saleHistory);
   if (L) {
     const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
-      annualTaxes: d.tax?.totalAnnualTaxAmount || lastFullBill(d.tax)?.billed || null,
+      taxBills: taxBillRows(d.tax).filter((bill) => bill.complete),
       lotSizeSf: d.tax?.landSquareFeet ?? null,
       assessorApartments: countyUnits(d.tax, d.pinDetail)?.dwellings ?? null,
       yearBuilt: d.tax?.yearBuilt ?? null,
-      permitYears: (d.permits?.permits ?? []).map((p: any) => new Date(p.issueDate).getFullYear()).filter(Number.isFinite),
-    });
-    const pdfViolationDates = (d.violations?.violations ?? [])
-      .map((violation: any) => new Date(violation.violationDate || violation.date || violation.openDate).getTime())
-      .filter((time: number) => Number.isFinite(time));
-    const pdfLatestFinding = pdfViolationDates.length ? Math.max(...pdfViolationDates) : null;
-    const pdfArmLengthSale = pdfLatestFinding !== null
-      && hasValidatedArmLengthSaleAfterFinding(d.pinDetail?.saleHistory, pdfLatestFinding);
-    const pdfDisclosures = L.status === 'not_found' ? [] : classifyDisclosures(L.disclosures, {
-      hasArmLengthSaleAfterFinding: pdfArmLengthSale,
-      hasPermittedWorkAfterFinding: false,
+      permitYears: d.permits?.permits?.map((p: any) => new Date(p.issueDate).getFullYear()).filter(Number.isFinite),
     });
     const market = marketStatus(L, d.pinDetail?.saleHistory);
+    const onMarket = isOnMarket(market);
     sections.push({ title: 'Listing Status', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Listing Status</h2>
     <div class="grid3">
       ${fact('Status', market?.label ?? '—', [market?.detail, L.checkedAt ? `Checked ${new Date(L.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ') || undefined)}
-      ${fact('List price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : undefined)}
+      ${fact(onMarket ? 'List price' : 'Last asking price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', onMarket && L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : undefined)}
       ${fact('Source', L.sourceName ?? '—', L.listedDate ? `Listed ${L.listedDate}` : undefined)}
       ${L.soldPrice != null && (L.status === 'off_market' || L.status === 'pending') ? fact('Sold price', fmtMoney(L.soldPrice), L.soldDate ?? undefined) : ''}
       ${L.unitCount != null ? fact('Units', String(L.unitCount)) : ''}
@@ -607,7 +598,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${L.remarksSummary ? `<h3 class="sub-h">Listing Summary</h3><p class="body-p">${esc(L.remarksSummary)}</p>` : ''}
     ${checkRows.length ? `<h3 class="sub-h">Claims Checked Against the Record</h3><table class="dt"><thead><tr><th>Claim</th><th>Record</th><th>Result</th></tr></thead><tbody>${checkRows.map((check) => `<tr><td>${esc(check.claimLabel)}</td><td>${esc(check.recordLabel)}${check.note ? `<br><small>${esc(check.note)}</small>` : ''}</td><td>${esc(check.result)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${L.keyFacts?.length ? `<h3 class="sub-h">Key Facts</h3><ul class="bl">${L.keyFacts.slice(0, 10).map((f: string) => `<li>${esc(f)}</li>`).join('')}</ul>${L.keyFacts.length > 10 ? `<p class="fn">+${L.keyFacts.length - 10} more listing highlights in the web report.</p>` : ''}` : ''}
-    ${pdfDisclosures.length ? `<h3 class="sub-h">Seller Disclosures</h3><ul class="bl">${pdfDisclosures.map((item) => `<li><b>${esc(item.text)}</b> — ${esc(item.resolution?.because ?? item.consequence)}</li>`).join('')}</ul>` : ''}
+    ${L.status !== 'not_found' && L.disclosures?.length ? `<h3 class="sub-h">Seller Disclosures</h3><ul class="bl">${L.disclosures.map((text: string) => `<li>${esc(text)}</li>`).join('')}</ul>` : ''}
     ${L.rentRoll?.length ? `
     <h3 class="sub-h">Rent Roll</h3>
     <table class="dt">

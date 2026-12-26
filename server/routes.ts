@@ -1621,31 +1621,12 @@ export async function registerRoutes(
     res.json(updated);
   });
 
-  // GET /api/runs/:id/listing-data — Scrape and cache MLS listing details (units, rents)
+  // GET /api/runs/:id/listing-data — details read from a pasted link in older reports. Redfin refuses
+  // automated reads, so no new ones are made; the listing lookup covers pasted links too.
   app.get('/api/runs/:id/listing-data', async (req, res) => {
     const run = await loadOwnedOrSharedRun(req, res);
     if (!run) return;
-    const id = run.id;
-    // Only scrape if sourceListingUrl is an actual HTTP URL (not a plain address string)
-    const isValidUrl = run.sourceListingUrl && /^https?:\/\//i.test(run.sourceListingUrl);
-    if (!isValidUrl) return res.json(null);
-
-    // Return cached data if available
-    if ((run as any).listingData) return res.json((run as any).listingData);
-
-    // Scrape and cache
-    try {
-      const { scrapeListingUrl } = await import('./listingScraper.js');
-      const data = await scrapeListingUrl(run.sourceListingUrl);
-      if (data) {
-        await storage.updateRunListingData(id, data);
-        return res.json(data);
-      }
-      return res.json(null);
-    } catch (err) {
-      console.error('[LISTING DATA] Scrape failed:', err);
-      return res.json(null);
-    }
+    return res.json((run as any).listingData ?? null);
   });
 
   // Listing Snapshot — on-demand AI web-search lookup of the active listing.

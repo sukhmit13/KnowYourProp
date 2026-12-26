@@ -20,3 +20,13 @@ Start an initial listing lookup automatically for an authenticated owner opening
 **Why:** the user reported that Active Listing required a manual button click. Listing searches are paid AI calls, so restoring automatic initial checks must not regenerate saved snapshots or create retry loops.
 
 **How to apply:** wait for authentication and a successful saved-snapshot read, attempt once per report, preserve manual retry after failure, and bind late results to the report that started the request.
+
+## What an answer must rest on (December 2026)
+
+- Both the full lookup and the status check keep an answer only when its page came back in that same search and its link or title names this house (`server/listingAddress.ts`). Otherwise nothing is repeated; a page naming no address is offered as a link (`unverifiedUrl`).
+- The prompt used to say "prefer active" when the status could not be confirmed. That made false "For sale" answers. It now says "not_found".
+- Known gap: a corner building listed under its other street reads as another address.
+- Details (remarks, dues, rents) are read again every 30 days while on the market. Days on market count from the listing date.
+- Never call a listing "wrong" or a seller's disclosure "cleared". Listings quote earlier tax years, the county estimates lot sizes, and a sale before the listing cannot clear what the seller discloses now.
+- Redfin refuses automated reads, so pasted Redfin links are no longer scraped; details saved by older reports still show with their date.
+- No listing photos: they belong to the photographer or MLS. Link to the listing.

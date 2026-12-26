@@ -4,6 +4,7 @@
 // must label it as such. Fails loudly (throws) rather than guessing.
 
 import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
+import { citedPage } from "./listingAddress";
 
 const MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 
@@ -58,10 +59,12 @@ export interface ListingSnapshot {
   detailsCheckedAt?: string;
   /** An earlier check saw this property for sale, so a later sale is its own. */
   wasOnMarket?: boolean;
+  /** A page came up that does not name this address, so nothing on it is repeated; only the link is. */
+  unverifiedUrl?: string;
 }
 
-export function buildListingSnapshotPrompt(address: string): string {
-  return `Search the web for the current real-estate listing for this exact address:
+export function buildListingSnapshotPrompt(address: string, today = new Date().toISOString().slice(0, 10)): string {
+  return `Today is ${today}. Search the web for the current real-estate listing for this exact address:
 
 ${address}
 
@@ -101,7 +104,7 @@ Then respond with ONLY a JSON object (no markdown fences, no commentary) matchin
   "squareFeet": number | null,
   "statusLabel": "short human label, e.g. 'Active', 'Under Contract', 'Sold Jan 2026', 'Delisted', 'No listing found'",
   "sourceName": "site the info came from, e.g. 'Zillow'" | null,
-  "sourceUrl": "direct URL to the listing page" | null,
+  "sourceUrl": "direct URL to the listing page, copied exactly from your search results" | null,
   "listPrice": number | null,
   "hoaDues": {"amount": number, "frequency": "monthly" | "quarterly" | "annually", "raw": "verbatim listing text giving the recurring amount and frequency"} | null,
   "daysOnMarket": number | null,
@@ -130,9 +133,9 @@ Rules:
 - claims is a separate machine-checkable list. For every listing fact about unit count, year built, lot size in square feet, annual taxes, renovation year, or gross annual income, ALSO include a claims entry. raw MUST quote the listing sentence verbatim. Never infer or manufacture a claim; leave claims empty when the listing is silent. Keep the same fact in keyFacts.
 - unitCount / rentRoll / grossAnnualIncome / statedNoi: fill ONLY from what the LISTING states (not tax records or third-party estimates). rentRoll: one entry per unit if the listing shows per-unit beds/baths/rents (current or projected rents count — note "projected" in keyFacts if so). If the listing states annual gross income or NOI, put the numbers in grossAnnualIncome / statedNoi. Use null / [] when not published.
 - revenue, sde, and ebitda are separate annual business-listing fields, not aliases for grossAnnualIncome or statedNoi. Populate only when the listing explicitly states that annual metric; do not derive one from another. revenue must be a finite nonnegative number. SDE and EBITDA may be negative only when the listing explicitly states a loss; preserve that signed value.
-- Do NOT report "off_market"/delisted based on search-result snippets, cached previews, or aggregator pages — those are often stale. Only call a listing delisted/off-market if the CURRENT listing page itself (or the source site's own status banner on that page) confirms it. If you cannot open the listing page to confirm, and a recent listing exists, prefer "active" with a note in keyFacts that the status could not be re-verified.
+- Do NOT report "off_market"/delisted based on search-result snippets, cached previews, or aggregator pages — those are often stale. Only call a listing delisted/off-market if the CURRENT listing page itself (or the source site's own status banner on that page) confirms it. Never assume "active" either: if no page or search result shows an explicit current status for this exact address, answer "not_found" and say in whyHistorical what you did find.
 - Report only what listings actually say. Do NOT infer, estimate, or fill gaps — use null / empty arrays when the information is not shown.
-- Report "pending", or a sale (status "off_market" with soldDate), only when a page names this exact address and unit and states it. A neighbor's, another unit's or an estimated sale does not count. Pages about this address also show cards for nearby or similar homes with their own "SOLD", "Active" and price labels: check the address on the card, and take a sale only from this property's own status or sale history. soldDate and soldPrice are the closed sale, never the date or price it went under contract. If one page says active and another says pending or sold, use the one with the newest date or highest MLS number.
+- Report "pending", or a sale (status "off_market" with soldDate), only when a page names this exact address and unit and states it. A neighbor's, another unit's or an estimated sale does not count. Pages about this address also show cards for nearby or similar homes with their own "SOLD", "Active" and price labels: check the address on the card. The status, asking price, photos, remarks and facts must all be about this address, and take a sale only from this property's own status or sale history. soldDate and soldPrice are the closed sale, never the date or price it went under contract. If one page says active and another says pending or sold, use the one with the newest date or highest MLS number.
 - Always include sourceUrl when you found a listing.`;
 }
 
@@ -161,6 +164,17 @@ export function readListingJson(response: { stop_reason?: string | null; content
   throw new Error('Listing reply contained no parseable JSON object');
 }
 
+/** Nothing the AI read is kept, because its page is not shown to be about this property. */
+export function unverifiedListing(url: unknown): ListingSnapshot {
+  return {
+    status: 'not_found', statusLabel: 'No listing found', sourceName: null, sourceUrl: null, listPrice: null, daysOnMarket: null,
+    listedDate: null, soldDate: null, soldPrice: null, remarksSummary: null, disclosures: [], keyFacts: [], claims: [], whyHistorical: null,
+    unitCount: null, rentRoll: [], grossAnnualIncome: null, statedNoi: null, revenue: null, sde: null, ebitda: null,
+    checkedAt: new Date().toISOString(),
+    ...(typeof url === 'string' && /^https?:\/\//i.test(url) ? { unverifiedUrl: url } : {}),
+  };
+}
+
 export async function fetchListingSnapshot(address: string): Promise<ListingSnapshot> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -181,6 +195,11 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
   const statuses = ['active', 'pending', 'off_market', 'not_found'];
   const claimFields = ['unitCount', 'yearBuilt', 'lotSizeSf', 'annualTaxes', 'renovationYear', 'grossAnnualIncome'];
   if (!statuses.includes(parsed.status)) throw new Error(`Listing snapshot returned invalid status: ${parsed.status}`);
+  const cited = parsed.status === 'not_found' ? null : citedPage(response, parsed.sourceUrl, address);
+  if (parsed.status !== 'not_found' && cited !== 'same') {
+    console.warn(`[LISTING SNAPSHOT] Not repeated: the page ${cited === 'other' ? 'names another address' : 'could not be tied to this address'}`);
+    return unverifiedListing(cited === 'other' ? null : parsed.sourceUrl);
+  }
 
   return {
     status: parsed.status,
