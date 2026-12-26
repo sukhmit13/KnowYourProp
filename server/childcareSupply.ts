@@ -4,34 +4,32 @@ import ExcelJS from "exceljs";
 import { load } from "cheerio";
 import { CHICAGO_ZIPS } from "../shared/chicagoZips";
 import { normalizeCommunity } from "./iecamRefresh";
+import { childcareProviders, type Providers } from "./childcareProviders";
 import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptLists";
 
 /**
- * Licensed childcare slots and children under 5, by ZIP and by community area.
+ * Children under 5 and licensed childcare slots, by ZIP and by community area.
  *
- * Illinois Action for Children (IAFC) runs Cook County's childcare referral program and publishes
- * four workbooks a year on one page: slots by ZIP, slots by community area, and the Census counts
- * of children for the same two maps. The newest ones are found on that page by name, so a new
- * year is picked up without anyone uploading it.
+ * Children: Illinois Action for Children publishes the Census counts for both maps every year on one
+ * page. The newest workbooks are found there by name, so a new year needs no upload.
+ * Slots: added up from the State's own license list (childcareProviders.ts).
  */
 const PAGE = "https://www.actforchildren.org/about/research-data/data/";
-const FILE = "childcare_supply.json";
+const FILE = "childcare_children.json";
 
 export interface SupplyRow {
   childrenUnder5: number;
   centers: number;
-  /** Slots in full-time centers, less the before- and after-school ones. */
   centerSlots: number;
+  homes: number;
   homeSlots: number;
-  schoolAgeSlots: number;
-  centersReportingAges: number;
+  /** Slots in centers licensed only for ages 5 and up. Not part of centerSlots. */
+  olderOnlySlots: number;
 }
-interface Supply { slotsDate: string; childrenYear: number; averageCenterSlots: number; byZip: Record<string, SupplyRow>; byCommunity: Record<string, SupplyRow> }
-type Table = "zipSlots" | "communitySlots" | "zipChildren" | "communityChildren";
+interface Supply { checked: string; childrenYear: number; averageCenterSlots: number; byZip: Record<string, SupplyRow>; byCommunity: Record<string, SupplyRow> }
+type Table = "zipChildren" | "communityChildren";
 
 const LINKS: Record<Table, RegExp> = {
-  zipSlots: /\/Child-Care-Data-by-[^/]*Zip[^/]*?(20\d\d)[^/]*\.xlsx$/i,
-  communitySlots: /\/Child-Care-Data-by-(?:CCA|[^/]*Community-Area)[^/]*?(20\d\d)[^/]*\.xlsx$/i,
   zipChildren: /\/Census-Data-by-[^/]*Zip[^/]*?(20\d\d)[^/]*\.xlsx$/i,
   communityChildren: /\/Census-Data-by-[^/]*(?:CCA|Community-Area)[^/]*?(20\d\d)[^/]*\.xlsx$/i,
 };
@@ -86,52 +84,50 @@ function rowsBy(sheet: Sheet, id: (cell: Cell) => string | null, columns: Record
     return key && values.every(([, v]) => typeof v === "number" && v >= 0) ? [[key, Object.fromEntries(values) as Record<string, number>] as const] : [];
   }));
 }
-const SLOTS = { centers: /^Number of Full-Time Licensed Centers/i, total: /^Total Slots in these Centers/i, reporting: /^Number of Centers Reporting Slots by Age/i, schoolAge: /^School Age/i, homes: /^Daytime Slots/i };
 const CHILDREN = { age0to2: /^Age 0-2$/i, age3to4: /^Age 3-4$/i };
 const zipId = (cell: Cell) => (/^60\d{3}$/.test(String(cell ?? "")) ? String(cell) : null);
 const areaId = (cell: Cell) => (typeof cell === "string" && cell.length < 30 && !/^(total|chicago$|community)/i.test(cell) ? normalizeCommunity(cell) : null);
 
-export function sortSupply(sheets: Record<Table, Sheet>, generatedAt: string): Record<string, ListFile> {
-  const slotsDate = words(sheets.zipSlots).match(/Data are from ([A-Z][a-z]+ 20\d\d)/)?.[1];
+export function sortChildren(sheets: Record<Table, Sheet>, generatedAt: string): Record<string, ListFile> {
   const childrenYear = Number(words(sheets.zipChildren).match(/\(ACS\) (20\d\d) 5-year/)?.[1]);
-  if (!slotsDate || !words(sheets.communitySlots).includes(`Data are from ${slotsDate}`)) throw new Error("the two slot workbooks do not state the same date");
   if (!childrenYear || !words(sheets.communityChildren).includes(`(ACS) ${childrenYear} 5-year`)) throw new Error("the two child-count workbooks do not state the same year");
-
-  const join = (slots: Sheet, children: Sheet, id: typeof zipId) => {
-    const kids = rowsBy(children, id, CHILDREN);
-    return Object.fromEntries(Array.from(rowsBy(slots, id, SLOTS)).flatMap(([key, s]) => {
-      const k = kids.get(key);
-      if (!k || s.schoolAge > s.total) return [];
-      const row: SupplyRow = {
-        childrenUnder5: Math.round(k.age0to2 + k.age3to4), centers: s.centers, centerSlots: s.total - s.schoolAge,
-        homeSlots: s.homes, schoolAgeSlots: s.schoolAge, centersReportingAges: s.reporting,
-      };
-      return [[key, row]];
-    }));
-  };
-  const zips = join(sheets.zipSlots, sheets.zipChildren, zipId), byCommunity = join(sheets.communitySlots, sheets.communityChildren, areaId);
-  const byZip = Object.fromEntries(CHICAGO_ZIPS.filter((zip) => zips[zip]).map((zip) => [zip, zips[zip]]));
-  const missing = CHICAGO_ZIPS.filter((zip) => !byZip[zip]);
-  if (missing.length || Object.keys(byCommunity).length !== 77) throw new Error(`childcare supply is missing ${missing.join(", ") || "community areas"}`);
-  const areas = Object.values(byCommunity), sum = (of: (row: SupplyRow) => number) => areas.reduce((n, row) => n + of(row), 0);
-  if (sum((r) => r.centerSlots) < 30_000 || sum((r) => r.childrenUnder5) < 90_000) throw new Error("childcare supply totals are too low");
-  const averageCenterSlots = Math.round(sum((r) => r.centerSlots + r.schoolAgeSlots) / sum((r) => r.centers));
-  return { [FILE]: { generatedAt, slotsDate, childrenYear, averageCenterSlots, byZip, byCommunity } };
+  const count = (sheet: Sheet, id: typeof zipId) => Object.fromEntries(Array.from(rowsBy(sheet, id, CHILDREN), ([key, k]) => [key, Math.round(k.age0to2 + k.age3to4)]));
+  const zips = count(sheets.zipChildren, zipId), byCommunity = count(sheets.communityChildren, areaId);
+  const missing = CHICAGO_ZIPS.filter((zip) => zips[zip] == null);
+  if (missing.length || Object.keys(byCommunity).length !== 77) throw new Error(`child counts are missing ${missing.join(", ") || "community areas"}`);
+  if (Object.values(byCommunity).reduce((a, b) => a + b, 0) < 90_000) throw new Error("child counts are too low");
+  return { [FILE]: { generatedAt, childrenYear, byZip: Object.fromEntries(CHICAGO_ZIPS.map((zip) => [zip, zips[zip]])), byCommunity } };
 }
 
-export const CHILDCARE_SUPPLY: KeptList = {
-  key: "childcare-supply-v1", files: [FILE], days: 14,
+export const CHILDCARE_CHILDREN: KeptList = {
+  key: "childcare-children-v1", files: [FILE], days: 14,
   build: async () => {
     const page = await fetch(PAGE, { signal: AbortSignal.timeout(60_000) });
     if (!page.ok) throw new Error(`HTTP ${page.status} from Illinois Action for Children`);
     const links = Object.entries(supplyLinks(await page.text()));
     const sheets = await Promise.all(links.map(async ([table, url]) => [table, await readSheet(url)]));
-    return sortSupply(Object.fromEntries(sheets), new Date().toISOString());
+    return sortChildren(Object.fromEntries(sheets), new Date().toISOString());
   },
 };
 
-let held: Supply | null = null;
+type Children = { childrenYear: number; byZip: Record<string, number>; byCommunity: Record<string, number> };
+export function addSlots(children: Children, { checked, centers, homes }: Providers): Supply {
+  const start = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([key, childrenUnder5]) =>
+    [key, { childrenUnder5, centers: 0, centerSlots: 0, homes: 0, homeSlots: 0, olderOnlySlots: 0 } as SupplyRow]));
+  const byZip = start(children.byZip), byCommunity = start(children.byCommunity);
+  const rows = (p: { zip: string; area: string | null }) => [byZip[p.zip], byCommunity[p.area ?? ""]].filter(Boolean);
+  for (const c of centers) for (const row of rows(c)) {
+    if (c.olderOnly) row.olderOnlySlots += c.slots; else { row.centers++; row.centerSlots += c.slots; }
+  }
+  for (const h of homes) for (const row of rows(h)) { row.homes++; row.homeSlots += h.slots; }
+  const young = centers.filter((c) => !c.olderOnly);
+  return { checked, childrenYear: children.childrenYear, averageCenterSlots: Math.round(young.reduce((n, c) => n + c.slots, 0) / young.length), byZip, byCommunity };
+}
+
+let held: { from: Providers; supply: Supply } | null = null;
 onListChange(FILE, () => { held = null; });
 export function childcareSupply(): Supply {
-  return held ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, FILE), "utf8")) as Supply;
+  const from = childcareProviders();
+  if (held?.from !== from) held = { from, supply: addSlots(JSON.parse(fs.readFileSync(path.join(DATA_DIR, FILE), "utf8")), from) };
+  return held.supply;
 }

@@ -499,7 +499,7 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
 
                         <div className="text-xs text-muted-foreground space-y-1 pt-2">
                           <p>Children data: {data.childcare.sources.childrenSource} ({data.childcare.sources.childrenYear})</p>
-                          <p>Childcare data: {data.childcare.sources.childcareSource} ({data.childcare.sources.childcareYear})</p>
+                          <p>Childcare data: {data.childcare.sources.childcareSource} (checked {data.childcare.sources.childcareYear})</p>
                           <p className="italic">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress)</p>
                         </div>
                       </div>
@@ -697,7 +697,7 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                           
                           <p className="text-xs text-muted-foreground">
                             Formula: (Children under 5 - Total slots) ÷ {avgDaycareCapacity} = Estimated daycares needed<br/>
-                            <span className="italic">{avgDaycareCapacity} is the average center in Chicago: {data.childcare.sources.childcareSource}, {data.childcare.sources.childcareYear}</span>
+                            <span className="italic">{avgDaycareCapacity} is the average center in Chicago: {data.childcare.sources.childcareSource}, checked {data.childcare.sources.childcareYear}</span>
                           </p>
                         </div>
                       );

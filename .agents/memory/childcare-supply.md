@@ -3,12 +3,14 @@ name: Childcare supply and the desert line
 description: Where childcare slots and the childcare desert line come from, and what must not be claimed
 ---
 
-Slots and children under 5 come from Illinois Action for Children's yearly workbooks (`server/childcareSupply.ts`), found by name on their data page and checked every 14 days. The owner supplied this source; ZIPs and neighborhoods must both use it.
+Slots come from the State's daycare license list (`server/childcareProviders.ts`): the Export button on the DCFS provider lookup page returns every current license with address, ages and daytime capacity. The Census address service places them in batches of 250 (larger batches hang); County address points place the rest. Checked every 14 days. Children under 5 are Census counts from Illinois Action for Children's yearly workbooks (`server/childcareSupply.ts`).
 
-**Why:** Neighborhoods used to switch to the State data hub (IECAM), which counts far fewer centers (497 against 760). That alone labeled 16 neighborhoods deserts that are not, Lake View and Lincoln Park among them.
+**Why:** The owner asked for the most recent and most accurate source. In December 2026 the State list (778 centers, 58,735 slots by ZIP) agreed with IAFC's June 2025 count (756 and 57,263), is current, and has addresses. IAFC is a sound cross-check. The State data hub (IECAM) is not: it shows 497 centers, almost exactly the 492 that IAFC says reported slots by age.
 
-Only one cut-off is published: more than 3 young children per licensed slot (Center for American Progress). "Underserved", "adequate" and "plentiful" were the site's own and are gone; do not bring them back or call them published. `shared/childcareDesert.ts` is the only place that decides.
+Only one cut-off is published: more than 3 young children per licensed slot (Center for American Progress). "Underserved", "adequate" and "plentiful" were the site's own and are gone. `shared/childcareDesert.ts` is the only place that decides.
 
-Before- and after-school slots are left out, as that method does, but only where centers report ages, so supply is still somewhat high. Slots are not openings.
+Limits to keep stating: slots are not openings. Centers licensed only for ages 5 and up are left out, but the State does not split capacity by age, so mixed centers still count in full. Lake View, Rogers Park and New City sit close to the line.
 
-CAP's 2026 study replaced areas with a 20-minute drive around each family. It gives a better answer for one address, but needs every provider's address and capacity, which we do not have as data. The State's provider lookup (sunshine.dcfs.illinois.gov) has an Export button; whether it carries capacity is not verified.
+**Privacy:** family daycares are people's homes, and the built file is in a public repository. It holds no name, street address or phone for them, only area, a point rounded to about 100 yards, and slots. Never list them by name.
+
+CAP's 2026 study uses a 20-minute drive around each family. The page shows slots within 1 mile of the address, with no ratio, because children within a mile are not counted by any source used here.

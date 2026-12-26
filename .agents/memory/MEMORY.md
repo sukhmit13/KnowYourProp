@@ -79,4 +79,4 @@
 - [Shared source reuse](shared-source-reuse.md) — minimize repeated retrievals across users, including free APIs; freshness should vary by source.
 - [Report reliability alerts](report-reliability-alerts.md) — notify the operator about production retrieval failures; a working homepage is not proof of a complete report.
 - [Address-specific grants](address-specific-grants.md) — local opportunities require actual district/corridor matches; utility participation and remaining allocations stay unconfirmed.
-- [Childcare supply and the desert line](childcare-supply.md) — slots from Illinois Action for Children; more than 3 children per slot is the only published cut-off.
+- [Childcare supply and the desert line](childcare-supply.md) — slots from the State license list, children from the Census; family homes never named; more than 3 children per slot is the only published cut-off.

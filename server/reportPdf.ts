@@ -27,6 +27,7 @@ import { directionName } from '../shared/transit';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
 import { getNearbySchools, type NearbySchoolsResult, type CpsSchool } from './schoolsNearby';
 import { getCommunityAreaChildcareAccess } from './childcare';
+import { nearbyChildcare } from './childcareProviders';
 import type { CheckResult } from './incentivesChecker';
 import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
@@ -749,6 +750,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   // --- Schools & childcare ---
   const sch = d.schools;
   const cc = d.childcare;
+  const near = d.lat != null && d.lon != null ? nearbyChildcare(d.lat, d.lon, 1).rings[0] : null;
   // Childcare copy honors the server contract: childrenPerSlot === null with
   // status 'desert' means zero licensed slots; null with 'unknown' = no data.
   const ccLine = !cc ? null
@@ -767,7 +769,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <p class="fn">“Serves this address” marks schools whose CPS attendance area holds this address. Nearest first. Source: ${esc(sch.dataSource)}.</p>`
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
-    ${ccLine ? `<p class="body-p">${esc(ccLine)}</p><p class="fn">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress). Slots: ${esc(cc!.sources.childcareSource)}, ${esc(cc!.sources.childcareYear)}. Children: ${esc(cc!.sources.childrenSource)}, ${esc(cc!.sources.childrenYear)}.</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
+    ${ccLine ? `<p class="body-p">${esc(ccLine)}</p><p class="fn">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress). Slots: ${esc(cc!.sources.childcareSource)}, checked ${esc(cc!.sources.childcareYear)}. Children: ${esc(cc!.sources.childrenSource)}, ${esc(cc!.sources.childrenYear)}.</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
+    ${near ? `<p class="body-p">Within 1 mile of this address: ${fmtNum(near.centers)} licensed ${near.centers === 1 ? 'center' : 'centers'} with ${fmtNum(near.centerSlots)} slots, and ${fmtNum(near.homes)} family ${near.homes === 1 ? 'home' : 'homes'} with ${fmtNum(near.homeSlots)} slots.</p>` : ''}
   </section>` });
 
   // --- Incentives & grants (one availability hierarchy, matching the web report) ---

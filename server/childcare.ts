@@ -5,13 +5,13 @@ import { normalizeCommunity } from "./iecamRefresh";
 
 interface ChildcareRecord {
   childrenUnder5: number;
-  /** Center and family-home slots, less the before- and after-school ones. */
+  /** Center and family-home slots. Centers licensed only for ages 5 and up are left out. */
   licensedSlots: number;
   centerSlots: number;
   familyHomeSlots: number;
-  schoolAgeSlots: number;
+  olderOnlySlots: number;
   centers: number;
-  centersReportingAges: number;
+  homes: number;
   /** Citywide average slots in one center, for the "centers needed" estimates. */
   averageCenterSlots: number;
   childrenPerSlot: number | null;
@@ -23,15 +23,15 @@ export type ZipChildcare = ChildcareRecord & { zipCode: string };
 export type CommunityChildcare = ChildcareRecord & { communityArea: string };
 
 function record(row: SupplyRow): ChildcareRecord {
-  const { slotsDate, childrenYear, averageCenterSlots } = childcareSupply();
+  const { checked, childrenYear, averageCenterSlots } = childcareSupply();
   const licensedSlots = row.centerSlots + row.homeSlots;
   return {
     childrenUnder5: row.childrenUnder5, licensedSlots, centerSlots: row.centerSlots, familyHomeSlots: row.homeSlots,
-    schoolAgeSlots: row.schoolAgeSlots, centers: row.centers, centersReportingAges: row.centersReportingAges, averageCenterSlots,
+    olderOnlySlots: row.olderOnlySlots, centers: row.centers, homes: row.homes, averageCenterSlots,
     ...classifyChildcare(row.childrenUnder5, licensedSlots),
     sources: {
       childrenSource: "U.S. Census Bureau, American Community Survey", childrenYear: `${childrenYear - 4}–${childrenYear}`,
-      childcareSource: "Illinois Action for Children (centers) and Illinois DCFS (family homes)", childcareYear: slotsDate,
+      childcareSource: "State of Illinois daycare license list (DCFS)", childcareYear: checked,
     },
   };
 }

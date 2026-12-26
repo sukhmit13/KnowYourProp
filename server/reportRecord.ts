@@ -112,7 +112,7 @@ export function isFinished(body: any): boolean {
   // Reports saved before December 2026 hold hand-typed voting, language and vehicle figures. Those are looked up again.
   if ("avg_dem_margin" in body || "linguisticDiversity" in body || "autoDependencyLevel" in body) return false;
   // Reports saved before then also hold retired school ratings with shortened lists, and childcare bands nobody publishes.
-  if (("elementary" in body && !("zones" in body)) || ("centerSlots" in body && !("averageCenterSlots" in body))) return false;
+  if (("elementary" in body && !("zones" in body)) || ("centerSlots" in body && !("olderOnlySlots" in body))) return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

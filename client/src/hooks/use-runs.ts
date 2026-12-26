@@ -486,9 +486,9 @@ interface CommunityAreaChildcareData {
   childrenPerSlot: number | null;
   status: import('@shared/childcareDesert').ChildcareStatus;
   statusLabel: string;
-  schoolAgeSlots: number;
+  olderOnlySlots: number;
   centers: number;
-  centersReportingAges: number;
+  homes: number;
   averageCenterSlots: number;
   sources: {
     childrenSource: string;
@@ -1025,6 +1025,13 @@ export interface BusinessLocationsData {
   within3Miles?: number;
 }
 
+/** The State's licensed daycares around the address. Family homes are counted, never listed. */
+export interface NearbyDayCaresData extends Omit<BusinessLocationsData, "locations"> {
+  checked: string;
+  rings: Array<{ miles: number; centers: number; centerSlots: number; homes: number; homeSlots: number }>;
+  locations: Array<{ name: string; address: string; ages: string; slots: number; distanceMiles: number }>;
+}
+
 export type HotelsData = BusinessLocationsData;
 
 export function useHotels(lat: number | null | undefined, lon: number | null | undefined, enabled: boolean = true) {
@@ -1120,7 +1127,7 @@ export function useBars(lat: number | null | undefined, lon: number | null | und
 // ============================================
 
 export function useNearbyDayCares(lat: number | null | undefined, lon: number | null | undefined, enabled: boolean = true) {
-  return useQuery<BusinessLocationsData | null>({
+  return useQuery<NearbyDayCaresData | null>({
     queryKey: ['/api/day-care/nearby', lat, lon],
     enabled: enabled && lat !== null && lat !== undefined && lon !== null && lon !== undefined,
     staleTime: 1000 * 60 * 60,

@@ -14,6 +14,12 @@ import {
 
 type Scope = "zip" | "community";
 
+/** "6W TO 12Y" as the State writes it becomes "6 weeks to 12 years". */
+export function agesText(ages: string): string {
+  const unit: Record<string, string> = { W: "week", M: "month", Y: "year" };
+  return ages.replace(/(\d+)\s*([WMY])\b/g, (_, n, u) => `${n} ${unit[u]}${n === "1" ? "" : "s"}`).replace(/\s+TO\s+/, " to ");
+}
+
 export function buildDaycareTargets(children: number, slots: number, slotsPerCenter: number) {
   return [1, 1.5, 1.75].map((ratio) => {
     const need = centersNeeded(children, slots, ratio, slotsPerCenter);
@@ -179,7 +185,7 @@ export function DaycareAnalysis({
     name: location.name || "Name unavailable",
     address: location.address || "Address unavailable",
     distance: typeof location.distanceMiles === "number" ? location.distanceMiles : null,
-    licenseNumber: location.licenseNumber || undefined,
+    meta: [`${Number(location.slots).toLocaleString()} licensed slots`, location.ages && `Ages ${agesText(location.ages)}`].filter(Boolean),
     testId: `licensed-daycare-${index}`,
   }));
   const underFiveRank = enhancedData?.ranks?.childrenUnder5 as
@@ -499,23 +505,24 @@ export function DaycareAnalysis({
       </section>
 
       <section id="print-section-nearby-business-daycare-centers">
-        <KypSubhead subsection={subsections.licensed}><span className="lbl">Licensed Competitors</span><span className="ct">City business-license records</span></KypSubhead>
+        <KypSubhead subsection={subsections.licensed}><span className="lbl">Licensed Competitors</span><span className="ct">State daycare licenses</span></KypSubhead>
         <div>
         {isNearbyLoading ? <div className="space-y-3" aria-label="Loading licensed daycare records"><div className="h-8 w-full animate-pulse rounded-md bg-muted" /><div className="h-8 w-4/5 animate-pulse rounded-md bg-muted" /></div>
-          : isNearbyError ? <div className="kyp-status-empty" role="alert">City business-license daycare records could not be loaded.<div className="kyp-btnrow"><RetryButton onRetry={onNearbyRetry} /></div></div>
+          : isNearbyError ? <div className="kyp-status-empty" role="alert">The State daycare list could not be loaded.<div className="kyp-btnrow"><RetryButton onRetry={onNearbyRetry} /></div></div>
             : nearbyData ? (
               <>
                 <ProjectUseCountBlocks counts={[
-                  { value: nearbyData.within1Mile ?? null, label: "Within 1 mile" },
-                  { value: nearbyData.within2Miles ?? null, label: "Within 2 miles" },
-                  { value: nearbyData.within3Miles ?? nearbyData.totalFound ?? null, label: "Within 3 miles" },
+                  ...(nearbyData.rings ?? []).map((ring: any) => ({
+                    value: ring.centers, label: `Centers within ${ring.miles} ${ring.miles === 1 ? "mile" : "miles"}`,
+                    meta: `${ring.centerSlots.toLocaleString()} slots · ${ring.homes.toLocaleString()} family homes, ${ring.homeSlots.toLocaleString()} slots`,
+                  })),
                 ]} />
                 {licensedRows.length ? <LicensedBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
-                  : <div className="kyp-status-empty" role="status">No matching day-care business-license records were returned.</div>}
-                <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date and does not tell you how many children a site is licensed for.
-                  {" "}Source: City of Chicago Business Licenses r5kz-chrr, saved snapshot checked monthly, matched by location; up to 20 records within the requested radius. These records do not establish current operation, licensure or expiration. Business names link to a Google Maps search because the license records carry no Maps URLs.</Evidence>
+                  : <div className="kyp-status-empty" role="status">No licensed daycare centers within 3 miles.</div>}
+                <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date.
+                  {" "}Sources: centers, ages and slots, State of Illinois daycare license list (DCFS), checked {nearbyData.checked}; first year at the address, City of Chicago Business Licenses. Slots are the daytime number each license allows, not openings. Family homes are counted but not named.</Evidence>
               </>
-            ) : <div className="kyp-status-empty" role="status">City business-license daycare records are not available.</div>}
+            ) : <div className="kyp-status-empty" role="status">The State daycare list is not available.</div>}
         </div>
       </section>
 

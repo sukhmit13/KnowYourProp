@@ -2178,7 +2178,7 @@ export default function RunDetail() {
   const { data: restaurantsData, isLoading: isLoadingRestaurants, isError: isRestaurantsError, refetch: refetchRestaurants } = useRestaurants(facts?.lat, facts?.lon, isRestaurant);
   const { data: coffeeShopsData, isLoading: isLoadingCoffeeShops, isError: isCoffeeShopsError, refetch: refetchCoffeeShops } = useCoffeeShops(facts?.lat, facts?.lon, isCoffeeShop);
   const { data: barsData, isLoading: isLoadingBars } = useBars(facts?.lat, facts?.lon, isBar);
-  const { data: nearbyDayCaresData, isLoading: isLoadingNearbyDayCares, isError: isNearbyDayCaresError, refetch: refetchNearbyDayCares } = useNearbyDayCares(facts?.lat, facts?.lon, isDaycare);
+  const { data: nearbyDayCaresData, isLoading: isLoadingNearbyDayCares, isError: isNearbyDayCaresError, refetch: refetchNearbyDayCares } = useNearbyDayCares(facts?.lat, facts?.lon);
   const { data: evRegistrationsData, isLoading: isLoadingEvRegistrations, isError: isEvRegistrationsError, refetch: refetchEvRegistrations } = useEVRegistrations(facts?.zipCode, hasEVRegistrationPanel);
 
   // Cannabis dispensary data - uses ZIP code
@@ -3867,7 +3867,7 @@ export default function RunDetail() {
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: "Proximity", summary: "Distances and nearby property conditions around this address.", info: ["Nearby destinations", "Vacant and abandoned buildings", "Data sources and search radii"] },
-    schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["Illinois Action for Children childcare supply", "Chicago Public Schools", "Attendance areas checked against this address"] },
+    schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["State daycare licenses, by area and within a mile", "Chicago Public Schools", "Attendance areas checked against this address"] },
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
     historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
     countyRecord: { title: "Parcel & Building Details", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
@@ -6081,7 +6081,7 @@ export default function RunDetail() {
                     </div>
                   );
                 })()}
-                <div className="kyp-src">Model only: scenario targets use the displayed 1:1, 1:1.5, and 1:1.75 ratios and the average slots in a Chicago childcare center (Illinois Action for Children). Formula: positive target-slot gap ÷ that average. This is not a licensed-capacity determination. Inputs are the selected ZIP or community-area access estimates.</div>
+                <div className="kyp-src">Model only: scenario targets use the displayed 1:1, 1:1.5, and 1:1.75 ratios and the average slots in a Chicago childcare center (State license list). Formula: positive target-slot gap ÷ that average. This is not a licensed-capacity determination. Inputs are the selected ZIP or community-area access estimates.</div>
               </div>
           </div>
           )}
@@ -8858,7 +8858,7 @@ export default function RunDetail() {
                                   <KypSubhead subsection={schoolSubsections.childcare}><span className="lbl">Childcare</span><span className="ct">licensed early-childhood supply</span></KypSubhead>
                                   <div>
                                   {dcData ? (
-                                    <ChildcareDemandMeter data={dcData} locationLabel={areaViewMode === 'zip' ? `ZIP ${facts?.zipCode ?? ''}` : facts?.communityArea ?? 'Community area'} />
+                                    <ChildcareDemandMeter data={dcData} nearby={nearbyDayCaresData?.rings?.[0]} locationLabel={areaViewMode === 'zip' ? `ZIP ${facts?.zipCode ?? ''}` : facts?.communityArea ?? 'Community area'} />
                                   ) : (
                                     <div className="kyp-status-empty" role={(areaViewMode === 'zip' ? isChildcareError : isCommunityChildcareError) ? "alert" : "status"}>
                                       {(areaViewMode === 'zip' ? isLoadingChildcare : isLoadingCommunityChildcare)

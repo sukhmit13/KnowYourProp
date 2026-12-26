@@ -2394,3 +2394,4 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-removed li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--kyp-line)}
 .kyp-removed button{color:var(--kyp-indigo);font-weight:600;white-space:nowrap;padding:4px 0}
 .kyp-removed button:hover,.kyp-removed button:focus-visible{text-decoration:underline}
+.kyp-near{font-family:var(--kyp-sans, inherit);font-size:14px;line-height:1.5;margin-top:14px}

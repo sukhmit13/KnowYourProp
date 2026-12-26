@@ -68,7 +68,6 @@ let hotelData: BusinessData | null = null;
 let restaurantData: BusinessData | null = null;
 let coffeeShopData: BusinessData | null = null;
 let barData: BusinessData | null = null;
-let dayCareData: BusinessData | null = null;
 
 function loadEvStationData(): EvStationData | null {
   if (evStationData) return evStationData;
@@ -268,21 +267,8 @@ export function findNearbyBars(
   return findNearbyBusinessLocations(barData, lat, lon, radiusMiles, limit);
 }
 
-export function findNearbyDayCares(
-  lat: number, 
-  lon: number, 
-  radiusMiles: number = 3, 
-  limit: number = 20
-): { locations: NearbyBusinessLocation[]; totalFound: number; within1Mile: number; within2Miles: number; within3Miles: number } | null {
-  if (!dayCareData) {
-    dayCareData = loadBusinessData('day_care_centers.json', 'day care centers');
-  }
-  
-  return findNearbyBusinessLocations(dayCareData, lat, lon, radiusMiles, limit);
-}
-
 // A list that was just collected again replaces the copy held in memory.
 onListChange('ev_stations.json', () => { evStationData = null; });
 onListChange('restaurants.json', () => {
-  gasStationData = hotelData = restaurantData = coffeeShopData = barData = dayCareData = null;
+  gasStationData = hotelData = restaurantData = coffeeShopData = barData = null;
 });

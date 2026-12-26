@@ -10,9 +10,9 @@ interface ChildcareData {
   childrenPerSlot: number | null;
   centerSlots: number;
   familyHomeSlots: number;
-  schoolAgeSlots?: number;
+  olderOnlySlots?: number;
   centers?: number;
-  centersReportingAges?: number;
+  homes?: number;
   sources: {
     childrenSource: string;
     childrenYear: string;
@@ -26,11 +26,14 @@ export function ChildcareDemandMeter({
   locationLabel,
   supplyRank,
   showInterpretation = true,
+  nearby,
 }: {
   data: ChildcareData;
   locationLabel?: string;
   supplyRank?: string;
   showInterpretation?: boolean;
+  /** Licensed daycares within a mile of the address itself. */
+  nearby?: { centers: number; centerSlots: number; homes: number; homeSlots: number } | null;
 }) {
   const cps = data.childrenPerSlot;
   const desert = data.status === "desert";
@@ -71,13 +74,18 @@ export function ChildcareDemandMeter({
           ))}
         </div>
       )}
+      {nearby && (
+        <p className="kyp-near" data-testid="childcare-near-address">
+          Within 1 mile of this address: <b>{nearby.centers.toLocaleString()} {nearby.centers === 1 ? "center" : "centers"}</b> with {nearby.centerSlots.toLocaleString()} slots, and <b>{nearby.homes.toLocaleString()} family {nearby.homes === 1 ? "home" : "homes"}</b> with {nearby.homeSlots.toLocaleString()} slots.
+        </p>
+      )}
       <div className="kyp-src">
         Area: {locationLabel || "unavailable"}.
         {showInterpretation && <> The line at {DESERT_RATIO} is the <a href={DESERT_URL} target="_blank" rel="noopener noreferrer">Center for American Progress definition</a> — first applied to census tracts and, since 2026, to a 20-minute drive around each family. This is one whole {data.zipCode ? "ZIP" : "neighborhood"}, so nearby areas can change the picture.</>}
         {showInterpretation && supplyRank && <> Rank compares counts of children under 5.</>}
-        {" "}Slots are in licensed full-time programs and are not openings; part-day programs are not counted.
-        {!!data.schoolAgeSlots && <> Left out: {data.schoolAgeSlots.toLocaleString()} before- and after-school slots, as reported by {data.centersReportingAges} of {data.centers} centers.</>}
-        {" "}Sources: slots, {data.sources.childcareSource}, {data.sources.childcareYear}; children, {data.sources.childrenSource}, {data.sources.childrenYear}.
+        {" "}Slots are the daytime number each license allows, not openings. Some centers also use theirs for older children, and the State does not say how many.
+        {!!data.olderOnlySlots && <> Left out: {data.olderOnlySlots.toLocaleString()} slots in centers licensed only for ages 5 and up.</>}
+        {" "}Sources: slots, {data.sources.childcareSource}, checked {data.sources.childcareYear}; children, {data.sources.childrenSource}, {data.sources.childrenYear}.
       </div>
     </div>
   );

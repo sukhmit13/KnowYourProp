@@ -306,9 +306,9 @@ function ChildcareView() {
           <div>
             <h3 className="font-display text-sm font-bold uppercase tracking-wider" data-testid="text-childcare-info-title">About These Lists</h3>
             <p className="text-sm text-muted-foreground mt-1 font-body">
-              Listed: areas with more children under 5 than licensed full-time childcare slots.
+              Listed: areas with more children under 5 than licensed childcare slots.
               "Desert" means more than 3 children per slot, the <a className="underline" href={DESERT_URL} target="_blank" rel="noopener noreferrer">Center for American Progress definition</a>. Areas with 50 or fewer children under 5 are left out.
-              {topZips?.[0] && <> Slots: {topZips[0].sources.childcareSource}, {topZips[0].sources.childcareYear}. Children: {topZips[0].sources.childrenSource}, {topZips[0].sources.childrenYear}.</>}
+              {topZips?.[0] && <> Slots: {topZips[0].sources.childcareSource}, checked {topZips[0].sources.childcareYear}. Children: {topZips[0].sources.childrenSource}, {topZips[0].sources.childrenYear}.</>}
             </p>
           </div>
         </div>

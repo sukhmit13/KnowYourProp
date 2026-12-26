@@ -49,7 +49,8 @@ import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
 import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
-import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares } from "./ev-stations";
+import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars } from "./ev-stations";
+import { childcareProviders, nearbyChildcare } from "./childcareProviders";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
 import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
@@ -6126,24 +6127,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   app.get('/api/day-care/by-zip/:zipCode', async (req, res) => {
     try {
       const { zipCode } = req.params;
-      const dataPath = path.join(__dirname, 'data', 'day_care_centers.json');
-      
-      if (!fs.existsSync(dataPath)) {
-        return res.json({ zipCode, count: 0, locations: [], message: "Day care data not available" });
-      }
-      
-      const data = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
-      const allLocations = data.locations || [];
-      const locationsInZip = allLocations.filter((s: any) => s.zip === zipCode);
-      
-      res.json({
-        zipCode,
-        count: locationsInZip.length,
-        locations: locationsInZip.slice(0, 10).map((s: any) => ({
-          name: s.name,
-          address: s.address
-        }))
-      });
+      const centers = childcareProviders().centers.filter((c) => c.zip === zipCode);
+      res.json({ zipCode, count: centers.length, locations: centers.slice(0, 10).map(({ name, address }) => ({ name, address })) });
     } catch (err) {
       console.error('Day care by ZIP error:', err);
       res.status(500).json({ zipCode: req.params.zipCode, count: 0, locations: [], message: "Error" });
@@ -6533,17 +6518,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.status(400).json({ message: "lat and lon are required as numbers" });
       }
       
-      const result = findNearbyDayCares(lat, lon, radiusMiles, 20);
-      
-      if (!result) {
-        return res.json({ 
-          locations: [], 
-          totalFound: 0,
-          message: "Day care data not available"
-        });
-      }
-      
-      res.json(result);
+      res.json(nearbyChildcare(lat, lon, radiusMiles));
     } catch (err) {
       console.error('Day care lookup error:', err);
       res.status(500).json({ 

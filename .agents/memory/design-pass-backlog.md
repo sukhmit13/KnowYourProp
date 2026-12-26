@@ -99,7 +99,7 @@ The owner wants one consistent card system. They named this as a problem across 
 - Historic: four "No" cards in a row where one line would do.
 - Development Potential: dark, indigo and slate with no meaning; "Zoning maximum" and "Unused floor area" repeat one number on vacant land.
 - Rental Market and Short-Term Rental: the same three colors, used only for variety.
-- Schools & Childcare: two dark cards on top leave an empty third place; the cards under Childcare are slate. The desert label shows in the card and again in the bar below it. On phones the section summary wraps to many lines beside the count chip (every section does this).
+- Schools & Childcare: two dark cards on top leave an empty third place; the cards under Childcare are slate. The desert label shows in the card and again in the bar below it. Project Use Analysis for daycares: long uppercase chips under the three count cards. On phones the section summary wraps to many lines beside the count chip (every section does this).
 - Entertainment & Culture: first card larger; "licence" should be "license".
 - Permits & Violations: orange and red do carry meaning here, beside dark, indigo and slate that do not.
 - Ownership & Title: the only section with a special "debt" color; the tallest cards.

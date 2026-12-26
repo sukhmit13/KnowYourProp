@@ -339,9 +339,9 @@ export interface ChildcareAccessData {
   childrenPerSlot: number | null;
   status: import('./childcareDesert').ChildcareStatus;
   statusLabel: string;
-  schoolAgeSlots: number;
+  olderOnlySlots: number;
   centers: number;
-  centersReportingAges: number;
+  homes: number;
   averageCenterSlots: number;
   sources: {
     childrenSource: string;
