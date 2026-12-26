@@ -9,6 +9,7 @@ import { createInterface } from 'readline';
 import AdmZip from 'adm-zip';
 import { getOfficialAreas } from './officialAreas';
 import { parkingRelief } from '../shared/officialAreas';
+import { busRouteNumber } from '../shared/transit';
 import { MONTHLY_DAYS, getShared, putShared } from './sharedCache';
 import { usableTransitFeed, mergeTransitFeeds, skipTransitRefresh } from './transitFeedHealth';
 
@@ -18,6 +19,9 @@ const __dirname = path.dirname(__filename);
 const GTFS_CACHE_DIR = path.join(__dirname, 'data', 'gtfs');
 // How often a running server looks at the saved copy. The feeds themselves are downloaded monthly.
 const CACHE_DURATION_MS = 24 * 60 * 60 * 1000;
+
+// v2: every route at a stop is kept. The first version kept three.
+const STOPS = 'transit-stops-v2';
 
 interface Stop {
   stopId: string;
@@ -247,7 +251,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
 
   // Routes and stops are refreshed monthly. The date lives in the database: file dates
   // on the server reset with every publish, so they cannot tell how old the data is.
-  const saved = await getShared<Stop[]>('transit-stops', agency, MONTHLY_DAYS);
+  const saved = await getShared<Stop[]>(STOPS, agency, MONTHLY_DAYS);
   if (saved && usableTransitFeed(saved.body, agency)) {
     console.log(`Loaded ${saved.body.length} ${agency} stops collected ${saved.fetchedAt.slice(0, 10)}`);
     return saved.body;
@@ -368,7 +372,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
         // Use actual route_type from GTFS (1 = subway/metro, 3 = bus)
         routeType = routeTypes.has(1) ? 1 : 3;
         if (routeNames) {
-          routes = Array.from(routeNames).slice(0, 3);
+          routes = Array.from(routeNames);
         }
       } else {
         // Fallback: Rail stops typically have parent_station or are location_type=1
@@ -448,7 +452,7 @@ async function loadGTFSData(agency: 'CTA' | 'Metra', zipUrl: string): Promise<St
   }
 
   // An old copy used because the download failed is not recorded as this month's.
-  if (downloaded) await putShared('transit-stops', agency, stops);
+  if (downloaded) await putShared(STOPS, agency, stops);
 
   // Save processed stops to JSON so the next server restart can skip GTFS re-parsing
   try {
@@ -558,7 +562,28 @@ function scheduleRetry(retryCount: number) {
   }, delay);
 }
 
-export function findNearestTransit(lat: number, lon: number, maxResults: number = 5): {
+let directions: { stops: Stop[]; byRoute: Map<string, 'NS' | 'EW'> } | null = null;
+/** Which way each bus route mostly runs, from the spread of all its stops. Worked out once per stop list. */
+function routeDirections(): Map<string, 'NS' | 'EW'> {
+  if (directions?.stops === ctaStops) return directions.byRoute;
+  const box = new Map<string, { n: number; lat: [number, number]; lon: [number, number] }>();
+  for (const s of ctaStops) if (s.routeType === 3) for (const key of Array.from(new Set(s.routes.map(r => busRouteNumber(r) ?? r)))) {
+    const b = box.get(key) ?? { n: 0, lat: [Infinity, -Infinity], lon: [Infinity, -Infinity] };
+    b.n++;
+    b.lat = [Math.min(b.lat[0], s.lat), Math.max(b.lat[1], s.lat)];
+    b.lon = [Math.min(b.lon[0], s.lon), Math.max(b.lon[1], s.lon)];
+    box.set(key, b);
+  }
+  const byRoute = new Map<string, 'NS' | 'EW'>();
+  box.forEach((b, key) => {
+    const tall = (b.lat[1] - b.lat[0]) * 69, wide = (b.lon[1] - b.lon[0]) * 51.5; // miles at Chicago's latitude
+    if (b.n >= 4 && (tall || wide)) byRoute.set(key, tall >= wide ? 'NS' : 'EW');
+  });
+  directions = { stops: ctaStops, byRoute };
+  return byRoute;
+}
+
+export function findNearestTransit(lat: number, lon: number, maxResults: number = Infinity): {
   coverageComplete: true;
   ctaRail: TransitResult[];
   ctaBus: TransitResult[];
@@ -616,8 +641,7 @@ export function findNearestTransit(lat: number, lon: number, maxResults: number 
     // Process each route at this stop
     for (const routeName of stop.routes) {
       // Extract route number (e.g., "X49" from "X49 Western Express", "65" from "65 Grand")
-      const match = routeName.match(/^(X?\d+[A-Z]?)/i);
-      const routeKey = match ? match[1].toUpperCase() : routeName;
+      const routeKey = busRouteNumber(routeName) ?? routeName;
       
       if (!routeStops.has(routeKey)) {
         // Create a stop entry with just this route
@@ -632,40 +656,17 @@ export function findNearestTransit(lat: number, lon: number, maxResults: number 
   // Sort by distance (closest first)
   const nearestBusRoutes = Array.from(routeStops.values())
     .sort((a, b) => a.stop.distance - b.stop.distance)
-    .slice(0, 5); // Top 5 unique routes
+    .slice(0, maxResults);
 
-  // Derive each route's orientation (N–S vs E–W) from the geographic spread of
-  // ALL its stops citywide — a route on a N–S street spans far more latitude
-  // than longitude. Computed, never hardcoded per route.
-  const routeOrientation = (routeKey: string): 'NS' | 'EW' | undefined => {
-    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity, n = 0;
-    for (const s of ctaStops) {
-      if (s.routeType !== 3) continue;
-      let onRoute = false;
-      for (const r of s.routes) {
-        const m = r.match(/^(X?\d+[A-Z]?)/i);
-        if ((m ? m[1].toUpperCase() : r) === routeKey) { onRoute = true; break; }
-      }
-      if (!onRoute) continue;
-      n++;
-      if (s.lat < minLat) minLat = s.lat;
-      if (s.lat > maxLat) maxLat = s.lat;
-      if (s.lon < minLon) minLon = s.lon;
-      if (s.lon > maxLon) maxLon = s.lon;
-    }
-    if (n < 4) return undefined;
-    const latMiles = (maxLat - minLat) * 69;      // deg latitude → miles
-    const lonMiles = (maxLon - minLon) * 51.5;    // deg longitude → miles at ~41.9°N
-    if (latMiles === 0 && lonMiles === 0) return undefined;
-    return latMiles >= lonMiles ? 'NS' : 'EW';
-  };
   const busDirections = new Map<string, 'NS' | 'EW' | undefined>(
-    nearestBusRoutes.map(r => [r.routeKey, routeOrientation(r.routeKey)])
+    nearestBusRoutes.map(r => [r.routeKey, routeDirections().get(r.routeKey)])
   );
   const ctaBusStops = nearestBusRoutes.map(r => ({ ...r.stop, routeKey: r.routeKey }));
   
   // Find Metra stations (2 mile radius)
+  // A stop with no line is one no scheduled train serves now, such as a station closed for rebuilding.
   const metraStations = metraStops
+    .filter(s => s.routes.length > 0)
     .map(s => ({
       ...s,
       distance: haversineDistance(lat, lon, s.lat, s.lon)

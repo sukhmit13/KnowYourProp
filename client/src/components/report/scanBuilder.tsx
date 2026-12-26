@@ -164,7 +164,7 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
       ? mdEmph(ctx.transitTakeaway.headline)
       : <>{tier} access based on nearby CTA and Metra stops.</>,
     verdict: tier ? { tone: tier === "Strong" ? "good" : tier === "Limited" ? "attention" : "context", label: `${tier} access` } : undefined,
-    hero: rail?.length ? { value: String(rail.length), label: "rail stops" } : undefined,
+    hero: rail?.length ? { value: String(rail.length), label: rail.length === 1 ? "L station" : "L stations" } : undefined,
   };
   else dyn.transit = {
     takeaway: <>Transit source data is unavailable; nearby service has not been verified.</>,

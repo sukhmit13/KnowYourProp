@@ -74,6 +74,7 @@
 - [Publishing diagnostics](publishing-diagnostics.md) — distinguish build, image packaging, startup, and live errors; ignore rules alone do not prove image-size reduction.
 - [Dependency remediation](dependency-remediation.md) — the guard-only braces fork is deliberate while upstream is unpatched; both strings and AST walkers need depth limits.
 - [Transit source coverage](transit-source-coverage.md) — combined access conclusions require both agencies; unavailable feeds are not absent service, and failed refreshes retain usable cached stops.
+- [Transit and street traffic evidence](transit-evidence.md) — traffic counts are per direction and must be paired; every bus route kept; how ridership change is worked out.
 - [NMTC source access](nmtc-source-access.md) — legacy CIMS hostname failed DNS despite indexed REST listings; verify live official mapping/data access before trusting eligibility.
 - [Shared source reuse](shared-source-reuse.md) — minimize repeated retrievals across users, including free APIs; freshness should vary by source.
 - [Report reliability alerts](report-reliability-alerts.md) — notify the operator about production retrieval failures; a working homepage is not proof of a complete report.

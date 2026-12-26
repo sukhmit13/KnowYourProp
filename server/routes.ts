@@ -31,6 +31,7 @@ import { getOfficialAreas } from "./officialAreas";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { lookupChaMobilityArea } from "./chaOpportunity";
 import { checkLocationIncentives, checkMmrp } from "./locationIncentives";
+import { busRouteNumber, changeFromTwoYearsAgo } from "@shared/transit";
 import { initTransit, findNearestTransit, isTransitInitialized, checkTODStatus } from "./transit";
 import { getPropertyTax, PAGE_WAIT_MS } from "./propertyTax";
 import {
@@ -1977,8 +1978,7 @@ export async function registerRoutes(
       } catch { return null; }
     };
     const busRouteNums = nearest.ctaBus.map(s => {
-      const m = String(s.routes?.[0] ?? '').match(/^(X?\d+[A-Z]?)/i);
-      return m ? m[1].toUpperCase() : null;
+      return busRouteNumber(s.routes?.[0]);
     }).filter(Boolean);
     const [ctaRide, busRide] = await Promise.all([
       nearest.ctaRail.length ? internal('/api/cta-ridership', { stations: nearest.ctaRail.slice(0, 2) }) : null,
@@ -1994,7 +1994,7 @@ export async function registerRoutes(
     const takeawayData: any = {
       accessTier: { tier: `${accessTier} access`, favor: tierFavor },
       rail: nearestRail ? {
-        station: nearestRail.stopName.split(/[-/]/)[0].trim(),
+        station: nearestRail.stopName,
         line: nearestRail.routes?.[0] ?? null,
         walkMin: walkMin(Number(nearestRail.distance)),
         miles: Number(nearestRail.distance),
@@ -2002,7 +2002,7 @@ export async function registerRoutes(
           rank: station.weekdayRank, ofStations: station.totalStationsRanked,
           busierThanPct: pctBusier(station.weekdayRank, station.totalStationsRanked),
           avgWeekday: station.latest?.weekday ?? null,
-          trendPct3yr: station.trendPct ?? null,
+          trendPctVsTwoYearsEarlier: station.trendPct ?? null,
         } : {}),
         favor: Number(nearestRail.distance) <= 0.5 ? 'good' : 'neutral',
       } : null,
@@ -2016,8 +2016,7 @@ export async function registerRoutes(
       bus: nearest.ctaBus.length ? {
         routesNearby: nearest.ctaBus.length,
         closest: nearest.ctaBus.slice(0, 2).map(s => {
-          const m = String(s.routes?.[0] ?? '').match(/^(X?\d+[A-Z]?)/i);
-          const num = m ? m[1].toUpperCase() : '';
+          const num = busRouteNumber(s.routes?.[0]) ?? '';
           const rd = busByRoute[num];
           return {
             route: s.routes?.[0] ?? '',
@@ -2026,7 +2025,7 @@ export async function registerRoutes(
             ...(rd && rd.weekdayRank > 0 ? {
               rank: rd.weekdayRank, ofRoutes: rd.totalRoutesRanked,
               busierThanPct: pctBusier(rd.weekdayRank, rd.totalRoutesRanked),
-              trendPct3yr: rd.trendPct ?? null,
+              trendPctVsTwoYearsEarlier: rd.trendPct ?? null,
             } : {}),
           };
         }),
@@ -4598,18 +4597,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank = allLatest.findIndex(s => s.name === station.name) + 1;
         }
         
-        const recentMonths = monthsAvailable.filter(m => station.months[m]);
-        const first12 = recentMonths.slice(0, 12);
-        const last12 = recentMonths.slice(-12);
-        
-        let trendPct: number | null = null;
-        if (first12.length >= 3 && last12.length >= 3) {
-          const earlyAvg = first12.reduce((sum, m) => sum + (station.months[m]?.weekday || 0), 0) / first12.length;
-          const lateAvg = last12.reduce((sum, m) => sum + (station.months[m]?.weekday || 0), 0) / last12.length;
-          if (earlyAvg > 0) {
-            trendPct = Math.round(((lateAvg - earlyAvg) / earlyAvg) * 1000) / 10;
-          }
-        }
+        const trendPct = changeFromTwoYearsAgo(station.months, latestMonth);
         
         const monthlyData = monthsAvailable.map(m => ({
           month: m,
@@ -4819,8 +4807,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       
       const matchedRoutes: any[] = [];
       for (const routeInput of routes) {
-        const match = routeInput.match(/^(X?\d+[A-Z]?)/i);
-        const routeNum = match ? match[1].toUpperCase() : routeInput;
+        const routeNum = busRouteNumber(routeInput) ?? routeInput;
         
         const routeData = data[routeNum];
         if (!routeData) continue;
@@ -4838,18 +4825,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank = allLatest.findIndex(r => r.route === routeData.route) + 1;
         }
         
-        const recentMonths = monthsAvailable.filter(m => routeData.months[m]);
-        const first12 = recentMonths.slice(0, 12);
-        const last12 = recentMonths.slice(-12);
-        
-        let trendPct: number | null = null;
-        if (first12.length >= 3 && last12.length >= 3) {
-          const earlyAvg = first12.reduce((sum, m) => sum + (routeData.months[m]?.weekday || 0), 0) / first12.length;
-          const lateAvg = last12.reduce((sum, m) => sum + (routeData.months[m]?.weekday || 0), 0) / last12.length;
-          if (earlyAvg > 0) {
-            trendPct = Math.round(((lateAvg - earlyAvg) / earlyAvg) * 1000) / 10;
-          }
-        }
+        const trendPct = changeFromTwoYearsAgo(routeData.months, latestMonth);
         
         const monthlyData = monthsAvailable.map(m => ({
           month: m,
@@ -5076,120 +5052,24 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // === STREET TRAFFIC COUNT ===
 
-  // In-memory cache for city-wide segment rankings (refreshed every 6 hours)
-  let trafficRankCache: { rankedSegments: { segmentId: string; avgCount: number }[]; cachedAt: number } | null = null;
-
-  async function getTrafficCityRankings(): Promise<{ segmentId: string; avgCount: number }[]> {
-    const SIX_HOURS = 6 * 60 * 60 * 1000;
-    if (trafficRankCache && Date.now() - trafficRankCache.cachedAt < SIX_HOURS) {
-      return trafficRankCache.rankedSegments;
-    }
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const url = `https://data.cityofchicago.org/resource/gc7y-n4xa.json?$select=segmentid,avg(vehiclecount)%20as%20avg_count&$group=segmentid&$where=timestamp>='${thirtyDaysAgo}T00:00:00.000'&$limit=5000&$order=avg_count%20DESC`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (!resp.ok) throw new Error('Traffic ranking fetch failed');
-    const rows: any[] = await resp.json();
-    const ranked = rows.map(r => ({ segmentId: r.segmentid, avgCount: parseFloat(r.avg_count) || 0 }));
-    trafficRankCache = { rankedSegments: ranked, cachedAt: Date.now() };
-    return ranked;
-  }
-
-  function haversineFt(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 20902231; // Earth radius in feet
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(a));
-  }
-
   app.get('/api/traffic-count', async (req, res) => {
     const lat = parseFloat(req.query.lat as string);
     const lon = parseFloat(req.query.lon as string);
     if (isNaN(lat) || isNaN(lon)) return res.status(400).json({ error: 'lat and lon required' });
-
     try {
-      const delta = 0.012; // ~0.75 mile bounding box
-      // Look back up to 30 days so we always have data (dataset updates nightly, not real-time)
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 30);
-      const cutoffStr = cutoff.toISOString().split('T')[0];
-      const nearbyUrl = `https://data.cityofchicago.org/resource/gc7y-n4xa.json?$where=timestamp>='${cutoffStr}T00:00:00.000'%20AND%20midpointlat%20between%20${lat - delta}%20and%20${lat + delta}%20AND%20midpointlon%20between%20${lon - delta}%20and%20${lon + delta}&$order=timestamp%20DESC&$limit=200`;
-      const nearbyResp = await fetch(nearbyUrl, { signal: AbortSignal.timeout(10000) });
-      if (!nearbyResp.ok) throw new Error('Traffic nearby fetch failed');
-      const nearby: any[] = await nearbyResp.json();
-
-      if (!nearby.length) return res.json(null);
-
-      // Deduplicate by segmentid — keep only most recent reading per segment
-      const latestBySegment = new Map<string, any>();
-      for (const seg of nearby) {
-        const existing = latestBySegment.get(seg.segmentid);
-        if (!existing || seg.timestamp > existing.timestamp) latestBySegment.set(seg.segmentid, seg);
-      }
-      const deduped = Array.from(latestBySegment.values());
-
-      // Pick nearest segment by haversine distance
-      let nearest: any = null;
-      let nearestDist = Infinity;
-      for (const seg of deduped) {
-        const d = haversineFt(lat, lon, parseFloat(seg.midpointlat), parseFloat(seg.midpointlon));
-        if (d < nearestDist) { nearestDist = d; nearest = seg; }
-      }
-
-      // Yearly averages for this segment
-      const yearlyUrl = `https://data.cityofchicago.org/resource/gc7y-n4xa.json?$select=date_extract_y(timestamp)%20as%20year,avg(vehiclecount)%20as%20avg_count&$where=segmentid='${nearest.segmentid}'&$group=year&$order=year%20ASC`;
-      const rankingsPromise = getTrafficCityRankings();
-      rankingsPromise.catch(() => {}); // handled where it is awaited
-      const yearlyResp = await fetch(yearlyUrl, { signal: AbortSignal.timeout(10000) });
-      const yearlyRaw: any[] = yearlyResp.ok ? await yearlyResp.json() : [];
-      const yearlyAverages = yearlyRaw
-        .map(r => ({ year: parseInt(r.year), avgCount: Math.round(parseFloat(r.avg_count)) }))
-        .filter(r => !isNaN(r.year) && r.avgCount > 0);
-
-      // City-wide ranking
-      let cityRank = 0;
-      let cityTotal = 0;
-      let percentile = 0;
-      try {
-        const rankings = await rankingsPromise;
-        cityTotal = rankings.length;
-        const idx = rankings.findIndex(r => r.segmentId === nearest.segmentid);
-        if (idx >= 0) {
-          cityRank = idx + 1; // 1 = highest traffic
-          percentile = Math.round(((cityTotal - idx) / cityTotal) * 100);
-        }
-      } catch (_) {}
-
-      // Trend from first to last full year
-      let trend: 'increasing' | 'decreasing' | 'stable' = 'stable';
-      if (yearlyAverages.length >= 2) {
-        const first = yearlyAverages[0].avgCount;
-        const last = yearlyAverages[yearlyAverages.length - 1].avgCount;
-        const changePct = ((last - first) / first) * 100;
-        if (changePct >= 5) trend = 'increasing';
-        else if (changePct <= -5) trend = 'decreasing';
-      }
-
-      res.json({
-        segmentId: nearest.segmentid,
-        roadName: nearest.roadname,
-        direction: nearest.direction,
-        fromSegment: nearest.fromsegment,
-        toSegment: nearest.tosegment,
-        distanceFt: Math.round(nearestDist),
-        latestCount: parseInt(nearest.vehiclecount) || 0,
-        latestDate: nearest.timestamp?.split('T')[0] ?? null,
-        cityRank,
-        cityTotal,
-        percentile,
-        trend,
-        yearlyAverages,
-      });
+      const { streetTraffic } = await import('./streetTraffic');
+      res.json(await streetTraffic(lat, lon));
     } catch (err: any) {
       console.error('[traffic-count]', err.message);
-      res.status(500).json({ error: err.message });
+      res.status(502).json({ error: 'Traffic counts could not be reached' });
     }
   });
+
+  // Read once now, so the first person to open a report does not wait for it.
+  setTimeout(() => {
+    loadCtaRidership(); loadCtaBusRidership(); loadMetraRidership(); loadMetraLineRidership();
+    void import('./streetTraffic').then(m => m.warmStreetTraffic()).catch(err => console.warn('[traffic-count] warm-up:', err?.message));
+  }, 0);
 
   // === BUILDING PERMITS & VIOLATIONS ===
 
@@ -6376,8 +6256,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         });
       }
 
-      const result = findNearestTransit(lat, lon, 5);
-      res.json(result);
+      res.json(findNearestTransit(lat, lon));
     } catch (err) {
       console.error('Transit lookup error:', err);
       res.status(500).json({ 

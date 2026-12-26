@@ -86,6 +86,8 @@ import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { officialUse, savedUse, useCategory } from "@shared/projectUses";
+import { busRouteNumber, directionName, monthName } from "@shared/transit";
+import { Long } from "@/components/report/Long";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
@@ -1960,7 +1962,7 @@ export default function RunDetail() {
   const { data: chaOpportunityData, isLoading: isLoadingChaOpportunity } = useChaMobilityArea(facts?.lat, facts?.lon);
   const { data: locationIncentivesData, isLoading: isLoadingLocationIncentives } = useLocationIncentives(facts?.lat, facts?.lon);
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
-  const { data: trafficData, isLoading: isLoadingTraffic } = useTrafficCount(facts?.lat, facts?.lon);
+  const { data: trafficData, isLoading: isLoadingTraffic, isError: isTrafficError } = useTrafficCount(facts?.lat, facts?.lon);
   const { data: lodesData, isLoading: isLoadingLodes } = useLodesData(facts?.tractGeoid);
   const closest2CtaRail = transitData?.ctaRail?.slice(0, 2) || [];
   const { data: ctaRidershipData, isLoading: isLoadingRidership } = useCtaRidership(
@@ -2046,8 +2048,7 @@ export default function RunDetail() {
     const seen = new Set<string>();
     const result: string[] = [];
     for (const stop of (transitData?.ctaBus || [])) {
-      const match = stop.routes?.[0]?.match(/^(X?\d+[A-Z]?)/i);
-      const num = match ? match[1].toUpperCase() : null;
+      const num = busRouteNumber(stop.routes?.[0]);
       if (num && !seen.has(num)) {
         seen.add(num);
         result.push(num);
@@ -2071,7 +2072,7 @@ export default function RunDetail() {
     ['metra', !!transitData?.metra?.length],
     ['ctaBus', !!transitData?.ctaBus?.length],
     ['ctaBusRidership', !!transitData?.ctaBus?.length && !isLoadingBusRidership],
-    ['traffic', !!trafficData && !isLoadingTraffic],
+    ['traffic', facts?.lat != null],
   ]);
 
   // selectedProjectCategory must be declared before the useEffect below that references it in its CDG eligibility IIFE
@@ -9507,12 +9508,6 @@ export default function RunDetail() {
                       const nearestMetra = transitData.metra?.[0] ?? null;
                       const busStops = transitData.ctaBus || [];
                       const wm = (mi: number) => Math.max(1, Math.round(Number(mi) * 20));
-                      // Access tier — must mirror the server rule exactly:
-                      // Strong = rapid transit ≤ ~10-min walk (0.5 mi) AND 2+ bus routes ≤ ~5-min walk (0.25 mi)
-                      const rapidWithin10 = [nearestRail, nearestMetra].some(s => s && Number(s.distance) <= 0.5);
-                      const closeBusRoutes = busStops.filter(s => Number(s.distance) <= 0.25).length;
-                      const accessTier = rapidWithin10 && closeBusRoutes >= 2 ? 'Strong' : (rapidWithin10 || closeBusRoutes >= 2) ? 'Moderate' : 'Limited';
-                      const tierCls = accessTier === 'Strong' ? 'good' : accessTier === 'Moderate' ? 'neu' : 'bad';
                       const topBusDirs = busStops.slice(0, 2).map(s => s.direction).filter(Boolean);
                       const coversBoth = topBusDirs.length === 2 && topBusDirs[0] !== topBusDirs[1];
                       const dirChip = (d?: 'NS' | 'EW') => d ? (
@@ -9533,18 +9528,18 @@ export default function RunDetail() {
                             <div className="kyp-mtile" data-testid="glance-mode-bus">
                               {busStops.length ? (
                                 <>
-                                  <div className="kyp-mtw"><span className="big">{wm(busStops[0].distance)}</span><span className="u">min walk</span></div>
+                                  <div className="kyp-mtw"><span className="big">~{wm(busStops[0].distance)}</span><span className="u">min walk</span></div>
                                   <div className="kyp-mtbody">
                                     <div className="kyp-mth">CTA Bus</div>
-                                    <div className="kyp-mtn">{String(busStops[0].routes?.[0] ?? '').match(/^X?\d+[A-Z]?/i)?.[0] ?? busStops[0].routes?.[0]}{dirChip(busStops[0].direction)}</div>
+                                    <div className="kyp-mtn">{busRouteNumber(busStops[0].routes?.[0]) ?? busStops[0].routes?.[0]}{dirChip(busStops[0].direction)}</div>
                                     {busStops[1] && (
                                       <div className="kyp-mts">
-                                        Also <b>{String(busStops[1].routes?.[0] ?? '').match(/^X?\d+[A-Z]?/i)?.[0] ?? busStops[1].routes?.[0]}</b>{dirChip(busStops[1].direction)} · {wm(busStops[1].distance)} min walk
+                                        Also <b>{busRouteNumber(busStops[1].routes?.[0]) ?? busStops[1].routes?.[0]}</b>{dirChip(busStops[1].direction)} · ~{wm(busStops[1].distance)} min walk
                                       </div>
                                     )}
                                     <div className="kyp-mts">
                                       {coversBoth
-                                        ? <>Covers both <b>N–S &amp; E–W</b> travel</>
+                                        ? <><b>N–S &amp; E–W</b> · {busStops.length} routes within ½ mi</>
                                         : <>{busStops.length} route{busStops.length !== 1 ? 's' : ''} within ½ mi</>}
                                     </div>
                                   </div>
@@ -9557,10 +9552,10 @@ export default function RunDetail() {
                             <div className="kyp-mtile" data-testid="glance-mode-rail">
                               {nearestRail ? (
                                 <>
-                                  <div className="kyp-mtw"><span className="big">{wm(nearestRail.distance)}</span><span className="u">min walk</span></div>
+                                  <div className="kyp-mtw"><span className="big">~{wm(nearestRail.distance)}</span><span className="u">min walk</span></div>
                                   <div className="kyp-mtbody">
                                     <div className="kyp-mth">CTA L</div>
-                                    <div className="kyp-mtn">{nearestRail.stopName.split(/[-/]/)[0].trim()}</div>
+                                    <div className="kyp-mtn">{nearestRail.stopName}</div>
                                     <div className="kyp-mtpills">
                                       {nearestRail.routes.map((r, ri) => (
                                         <span key={ri} className="kyp-linepill" style={{ background: getRouteHexColors([r])[0] }}>{r.replace(/ Line$/i, '')} Line</span>
@@ -9577,7 +9572,7 @@ export default function RunDetail() {
                             <div className="kyp-mtile" data-testid="glance-mode-metra">
                               {nearestMetra ? (
                                 <>
-                                  <div className="kyp-mtw"><span className="big">{wm(nearestMetra.distance)}</span><span className="u">min walk</span></div>
+                                  <div className="kyp-mtw"><span className="big">~{wm(nearestMetra.distance)}</span><span className="u">min walk</span></div>
                                   <div className="kyp-mtbody">
                                     <div className="kyp-mth">Metra</div>
                                     <div className="kyp-mtn">{nearestMetra.stopName}</div>
@@ -9604,7 +9599,7 @@ export default function RunDetail() {
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.ctaRail}><span className="lbl">CTA Rail Stations</span><span className="ct">2 mi</span><span className="rule"/></KypSubhead>
                         <div className="mt-2">
                             <div className="space-y-1">
-                              {transitData.ctaRail.map((stop, idx) => (
+                              <Long items={transitData.ctaRail} noun="stations">{(stop, idx) => (
                                 <div key={idx} className="kyp-row" data-testid={`rail-station-row-${idx}`}>
                                   <span className="kyp-rbar" style={{ background: getRouteHexColors([stop.routes[0]])[0] }} />
                                   <span className="kyp-rn kyp-station-lines">
@@ -9618,7 +9613,7 @@ export default function RunDetail() {
                                   </span>
                                   <span className="kyp-rd">{stop.distance} mi</span>
                                 </div>
-                              ))}
+                              )}</Long>
                             </div>
                           </div>
                       </div>
@@ -9652,13 +9647,13 @@ export default function RunDetail() {
                                       )}
                                       {station.trendPct !== null && (
                                         <span className={`kyp-trend ${station.trendPct >= 0 ? 'up' : 'down'}`} data-testid={`badge-ridership-trend-${sIdx}`}>
-                                          {station.trendPct >= 0 ? '▲' : '▼'} {Math.abs(station.trendPct)}% · 3-yr
+                                          {station.trendPct >= 0 ? '▲' : '▼'} {Math.abs(station.trendPct)}% vs. 2 yrs earlier
                                         </span>
                                       )}
                                     </div>}
 
                                     {station.latest && ((() => {
-                                      const wd = station.latest.weekday, sa = station.latest.saturday, su = station.latest.sunday;
+                                      const wd = Math.round(station.latest.weekday), sa = Math.round(station.latest.saturday), su = Math.round(station.latest.sunday);
                                       const h = (n: number) => `${Math.max(6, Math.round((n / Math.max(wd, 1)) * 100))}%`;
                                       return (
                                         <div className="kyp-daybox">
@@ -9684,14 +9679,10 @@ export default function RunDetail() {
                                       const pos = (x: number) => `${Math.min(100, (x / scaleMax) * 100)}%`;
                                       const pctile = station.weekdayRank > 0 && station.totalStationsRanked > 0
                                         ? Math.round(((station.totalStationsRanked - station.weekdayRank) / station.totalStationsRanked) * 100) : null;
-                                      const tier = pctile == null ? null : pctile > 70 ? 'Strong' : pctile >= 30 ? 'Moderate' : 'Limited';
                                       return (
                                         <div className="kyp-cmp" data-testid={`cmp-ridership-${sIdx}`}>
                                           <div className="kyp-cmptop">
                                             <span className="kyp-cmplab">vs. all {station.totalStationsRanked || ''} L stations · weekday avg</span>
-                                            {tier && (
-                                              <span className={`kyp-pill ${tier === 'Strong' ? 'good' : 'ctx'}`}>{tier} activity</span>
-                                            )}
                                           </div>
                                           <div className="kyp-track">
                                             <div className="fill" style={{ width: pos(v) }} />
@@ -9701,26 +9692,6 @@ export default function RunDetail() {
                                           <div className="kyp-cap">
                                             <b>This station {v.toLocaleString()}</b> · Median {med.toLocaleString()} · System avg {avg.toLocaleString()}
                                             {pctile != null && <> — busier than {pctile}% of stations.</>}
-                                          </div>
-                                        </div>
-                                      );
-                                      return (
-                                        <div className="tz-cmp" data-testid={`cmp-ridership-${sIdx}`}>
-                                          <div className="tz-cmptop">
-                                            <span className="l">vs. all {station.totalStationsRanked || ''} L stations (weekday avg)</span>
-                                            {tier && (
-                                              <span className={`tz-pill ${tier === 'Strong' ? 'good' : ''}`}><span className="d" />{tier} station activity</span>
-                                            )}
-                                          </div>
-                                          <div className="tz-track">
-                                            <div className="tz-tick" style={{ left: pos(med) }} />
-                                            <div className="tz-tick" style={{ left: pos(avg) }} />
-                                            <div className="tz-mk" style={{ left: pos(v) }} />
-                                          </div>
-                                          <div className="tz-labs"><span>0</span><span>{Math.round(scaleMax).toLocaleString()}</span></div>
-                                          <div className="tz-cap">
-                                            <b>This station {v.toLocaleString()}</b> · Median {med.toLocaleString()} · System avg {avg.toLocaleString()}
-                                            {pctile != null && <> · busier than <b>{pctile}%</b> of stations</>}
                                           </div>
                                         </div>
                                       );
@@ -9740,7 +9711,7 @@ export default function RunDetail() {
                                     const point: any = { month: `${m}/${y.slice(2)}` };
                                     allStations.forEach((s: any, idx: number) => {
                                       const entry = s.monthlyData?.find((m: any) => m.month === month);
-                                      point[`station${idx}`] = entry?.weekday || 0;
+                                      point[`station${idx}`] = entry?.weekday || null; // a month with no count is a gap, not zero riders
                                     });
                                     return point;
                                   });
@@ -9773,9 +9744,6 @@ export default function RunDetail() {
                                   );
                                 })()}
 
-                                {<div className="kyp-src">
-                                    Source: CTA L Station Entries, City of Chicago Data Portal. Data as of {ctaRidershipData.systemStats?.latestMonth}. Trend based on 36-month comparison.
-                                  </div>}
                               </div>
                             ) : (
                               <p className="text-sm text-muted-foreground">
@@ -9792,7 +9760,7 @@ export default function RunDetail() {
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.metra}><span className="lbl">Metra Stations & Ridership</span><span className="ct">2 mi</span><span className="rule"/></KypSubhead>
                           <div className="mt-2">
                             <div className="space-y-1">
-                              {transitData.metra.map((stop, idx) => (
+                              <Long items={transitData.metra} noun="stations">{(stop, idx) => (
                                 <div key={idx} className="kyp-row">
                                   <span className="kyp-rbar" style={{ background: getMetraRouteHex(stop.routes[0]) }} />
                                   <span className="kyp-rn kyp-station-lines">
@@ -9806,7 +9774,7 @@ export default function RunDetail() {
                                   </span>
                                   <span className="kyp-rd">{stop.distance} mi</span>
                                 </div>
-                              ))}
+                              )}</Long>
                             </div>
                           </div>
                       </div>
@@ -9878,40 +9846,13 @@ export default function RunDetail() {
                                             const ld = lineByName.get(r)!;
                                             return (
                                               <div key={ri} className="kyp-mline" data-testid={`metra-line-row-${si}-${ri}`}>
-                                                <span><span className="kyp-linepill" style={{ background: getMetraRouteHex(r) }}>{r}</span>{" "}<b>{ld.latest.rides.toLocaleString()}</b> riders/mo</span>
+                                                <span><span className="kyp-linepill" style={{ background: getMetraRouteHex(r) }}>{r}</span>{" "}<b>{ld.latest.rides.toLocaleString()}</b> rides in {latestLabel}</span>
                                                 {ld.yoyPct != null && (
                                                   <span className={`kyp-trend ${ld.yoyPct >= 0 ? 'up' : 'down'}`}>{ld.yoyPct >= 0 ? '▲' : '▼'} {Math.abs(ld.yoyPct)}% YoY</span>
                                                 )}
                                               </div>
                                             );
                                           })}
-                                        </div>
-                                      );
-                                      return (
-                                        <div key={si} className="rounded-lg border p-3 space-y-2" style={{ borderColor: '#eae8e2', background: si === 0 ? 'var(--sb-paper, #faf9f6)' : 'transparent' }} data-testid={`metra-line-station-${si}`}>
-                                          <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-sm font-semibold" style={{ color: '#141414' }}>{s.stopName}</span>
-                                            <span className="text-xs" style={{ fontFamily: 'var(--font-jbmono)', color: '#8b8a84' }}>{s.distance} mi</span>
-                                            {sZone && (
-                                              <Badge variant="outline" className="text-xs">Zone {sZone}</Badge>
-                                            )}
-                                          </div>
-                                          <div className="space-y-1.5">
-                                            {stationLines.map((r: string, ri: number) => {
-                                              const ld = lineByName.get(r)!;
-                                              return (
-                                                <div key={ri} className="flex items-center gap-2 flex-wrap" data-testid={`metra-line-row-${si}-${ri}`}>
-                                                  <span className="transit-line-pill" style={{ background: getMetraRouteHex(r) }}>{r}</span>
-                                                  <span className="text-sm" style={{ color: '#565651' }}>{ld.latest.rides.toLocaleString()} riders/mo</span>
-                                                  {ld.yoyPct != null && (
-                                                    <Badge className="text-xs border-0" style={ld.yoyPct >= 0 ? { background: '#edf6ef', color: '#2f7d3f' } : { background: '#fbecea', color: '#b3311f' }}>
-                                                      {ld.yoyPct >= 0 ? '+' : ''}{ld.yoyPct}% YoY
-                                                    </Badge>
-                                                  )}
-                                                </div>
-                                              );
-                                            })}
-                                          </div>
                                         </div>
                                       );
                                     })}
@@ -9926,7 +9867,7 @@ export default function RunDetail() {
                                           <XAxis dataKey="month" tick={{ fontSize: 10, fontFamily: 'var(--font-jbmono)', fill: '#8b8a84' }} tickLine={false} axisLine={{ stroke: '#eae8e2' }} interval={3} />
                                           <YAxis tick={{ fontSize: 10, fontFamily: 'var(--font-jbmono)', fill: '#8b8a84' }} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : v} tickLine={false} axisLine={false} width={45} />
                                           <Tooltip
-                                            formatter={(value: number, name: string) => [value.toLocaleString() + ' riders', name]}
+                                            formatter={(value: number, name: string) => [value.toLocaleString() + ' rides', name]}
                                             labelFormatter={(label) => `Month: ${label}`}
                                             contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
                                           />
@@ -9941,10 +9882,6 @@ export default function RunDetail() {
 
                                   {zoneFlowNote && (<div className="kyp-zone" data-testid="text-metra-zone-flows">{zoneFlowNote}</div>)}
 
-                                  {<div className="kyp-src">
-                                      Source: RTAMS Metra Monthly Ridership by Line / by Fare Zone, updated through {latestLabel}. Metra reports ridership at the line level only — figures are total monthly rides for each line, not boardings at an individual station. Dataset at{' '}
-                                      <a href={metraLineData.meta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">rtams.org</a>.
-                                    </div>}
                                 </div>
                               );
                             })()}
@@ -9957,7 +9894,7 @@ export default function RunDetail() {
                               <div className="space-y-4">
                                 {<>
                                     {metraLineData && (
-                                      <div className="kyp-title" style={{ fontSize: 14 }}>Station-level detail <span style={{ fontWeight: 400, color: 'var(--kyp-ink2)' }}>· {metraRidershipData.surveyYear} survey — last station-level count Metra conducted</span></div>
+                                      <div className="kyp-title" style={{ fontSize: 14 }}>Station-level detail <span style={{ fontWeight: 400, color: 'var(--kyp-ink2)' }}>· {metraRidershipData.surveyYear} survey, the latest station count published</span></div>
                                     )}
                                     <div className="kyp-rhead">
                                       <span className="kyp-rname" style={{ fontSize: 15 }} data-testid="badge-metra-ridership-station">{metraRidershipData.stationName}</span>
@@ -9968,7 +9905,7 @@ export default function RunDetail() {
                                         const pct = Math.round(((metraRidershipData.boards2018 - metraRidershipData.boards2016) / metraRidershipData.boards2016) * 1000) / 10;
                                         return (
                                           <span className={`kyp-trend ${pct >= 0 ? 'up' : 'down'}`} data-testid="badge-metra-ridership-trend">
-                                            {pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}% since 2016
+                                            {pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}% 2016 to 2018
                                           </span>
                                         );
                                       })()}
@@ -10012,10 +9949,6 @@ export default function RunDetail() {
                                   );
                                 })()}
 
-                                {<div className="kyp-src">
-                                    Source: RTAMS Metra Boarding &amp; Alighting Survey ({metraRidershipData.surveyYear}) · station-level boardings for {metraRidershipData.stationName}. Latest systemwide reports at{' '}
-                                    <a href="https://metra.com/ridership-and-on-time-performance" target="_blank" rel="noopener noreferrer" className="underline">metra.com</a>.
-                                  </div>}
                               </div>
                             ) : !metraLineData ? (
                               <p className="text-sm text-muted-foreground">No ridership data available for {nearestMetraStopName}.</p>
@@ -10031,13 +9964,13 @@ export default function RunDetail() {
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.ctaBus}><span className="lbl">CTA Bus Routes</span><span className="ct">0.5 mi</span><span className="rule"/></KypSubhead>
                           <div className="mt-2">
                             <div className="space-y-1">
-                              {transitData.ctaBus.map((stop, idx) => (
+                              <Long items={transitData.ctaBus} noun="routes">{(stop, idx) => (
                                 <div key={idx} className="kyp-row">
                                   <span className="kyp-rbar" style={{ background: "var(--kyp-indigo)" }} />
                                   <span className="kyp-rn">{stop.routes[0] || stop.stopName} <span style={{ fontWeight: 400, color: "var(--kyp-ink2)" }}>at {stop.stopName}</span></span>
                                   <span className="kyp-rd">{stop.distance} mi</span>
                                 </div>
-                              ))}
+                              )}</Long>
                             </div>
                           </div>
                       </div>
@@ -10065,7 +9998,7 @@ export default function RunDetail() {
                                       )}
                                       {route.trendPct !== null && (
                                         <span className={`kyp-trend ${route.trendPct >= 0 ? 'up' : 'down'}`} data-testid={`badge-bus-ridership-trend-${rIdx}`}>
-                                          {route.trendPct >= 0 ? '▲' : '▼'} {Math.abs(route.trendPct)}% · 3-yr
+                                          {route.trendPct >= 0 ? '▲' : '▼'} {Math.abs(route.trendPct)}% vs. 2 yrs earlier
                                         </span>
                                       )}
                                     </div>}
@@ -10097,14 +10030,10 @@ export default function RunDetail() {
                                       const pos = (x: number) => `${Math.min(100, (x / scaleMax) * 100)}%`;
                                       const pctile = route.weekdayRank > 0 && route.totalRoutesRanked > 0
                                         ? Math.round(((route.totalRoutesRanked - route.weekdayRank) / route.totalRoutesRanked) * 100) : null;
-                                      const tier = pctile == null ? null : pctile > 70 ? 'Strong' : pctile >= 30 ? 'Moderate' : 'Limited';
                                       return (
                                         <div className="kyp-cmp" data-testid={`cmp-bus-ridership-${rIdx}`}>
                                           <div className="kyp-cmptop">
                                             <span className="kyp-cmplab">vs. all {route.totalRoutesRanked || ''} bus routes · weekday avg</span>
-                                            {tier && (
-                                              <span className={`kyp-pill ${tier === 'Strong' ? 'good' : 'ctx'}`}>{tier} activity</span>
-                                            )}
                                           </div>
                                           <div className="kyp-track">
                                             <div className="fill" style={{ width: pos(v) }} />
@@ -10114,26 +10043,6 @@ export default function RunDetail() {
                                           <div className="kyp-cap">
                                             <b>This route {v.toLocaleString()}</b> · Median {med.toLocaleString()} · System avg {avg.toLocaleString()}
                                             {pctile != null && <> — busier than {pctile}% of routes.</>}
-                                          </div>
-                                        </div>
-                                      );
-                                      return (
-                                        <div className="tz-cmp" data-testid={`cmp-bus-ridership-${rIdx}`}>
-                                          <div className="tz-cmptop">
-                                            <span className="l">vs. all {route.totalRoutesRanked || ''} bus routes (weekday avg)</span>
-                                            {tier && (
-                                              <span className={`tz-pill ${tier === 'Strong' ? 'good' : ''}`}><span className="d" />{tier} route activity</span>
-                                            )}
-                                          </div>
-                                          <div className="tz-track">
-                                            <div className="tz-tick" style={{ left: pos(med) }} />
-                                            <div className="tz-tick" style={{ left: pos(avg) }} />
-                                            <div className="tz-mk" style={{ left: pos(v) }} />
-                                          </div>
-                                          <div className="tz-labs"><span>0</span><span>{Math.round(scaleMax).toLocaleString()}</span></div>
-                                          <div className="tz-cap">
-                                            <b>This route {v.toLocaleString()}</b> · Median {med.toLocaleString()} · System avg {avg.toLocaleString()}
-                                            {pctile != null && <> · busier than <b>{pctile}%</b> of routes</>}
                                           </div>
                                         </div>
                                       );
@@ -10152,7 +10061,7 @@ export default function RunDetail() {
                                     const point: any = { month: `${m}/${y.slice(2)}` };
                                     allRoutes.forEach((r: any, idx: number) => {
                                       const entry = r.monthlyData?.find((m: any) => m.month === month);
-                                      point[`route${idx}`] = entry ? Math.round(entry.weekday) : 0;
+                                      point[`route${idx}`] = entry ? Math.round(entry.weekday) : null;
                                     });
                                     return point;
                                   });
@@ -10187,9 +10096,6 @@ export default function RunDetail() {
                                   );
                                 })()}
 
-                                {<div className="kyp-src">
-                                    Source: CTA Bus Ridership, City of Chicago Data Portal. Data as of {ctaBusRidershipData.systemStats?.latestMonth}. Ridership is total route-wide boardings, not specific to any individual bus stop. Trend based on 36-month comparison.
-                                  </div>}
                               </div>
                             ) : (
                               <p className="text-sm text-muted-foreground">
@@ -10201,7 +10107,7 @@ export default function RunDetail() {
                     )}
 
                     {/* Street Traffic Count */}
-                    {(isLoadingTraffic || trafficData) && (
+                    {facts?.lat != null && (
                       <div>
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.traffic}><span className="lbl">Street Traffic Volume</span><span className="rule"/></KypSubhead>
                           <div className="mt-2 pb-4">
@@ -10213,31 +10119,22 @@ export default function RunDetail() {
                               </div>
                             ) : trafficData ? (
                               <div className="space-y-4">
-                                {/* Segment info */}
-                                {<div>
-                                  <div className="kyp-title" style={{ fontSize: 15 }}>{trafficData.roadName} ({trafficData.direction}) — {trafficData.fromSegment} to {trafficData.toSegment}</div>
-                                  <div style={{ fontFamily: "var(--kyp-sans)", fontSize: 12, color: "var(--kyp-ink2)", marginTop: -8 }}>Nearest monitored segment · {trafficData.distanceFt < 5280 ? `${trafficData.distanceFt.toLocaleString()} ft away` : `${(trafficData.distanceFt / 5280).toFixed(2)} mi away`}</div>
-                                </div>}
+                                <div>
+                                  <div className="kyp-title" style={{ fontSize: 15 }}>{trafficData.roadName ?? 'Unnamed street'}{trafficData.fromSegment && trafficData.toSegment ? <> — {trafficData.fromSegment} to {trafficData.toSegment}</> : null}</div>
+                                  <div style={{ fontFamily: "var(--kyp-sans)", fontSize: 12, color: "var(--kyp-ink2)", marginTop: -8 }}>Nearest counted street · {trafficData.distanceFt < 5280 ? `${trafficData.distanceFt.toLocaleString()} ft away` : `${(trafficData.distanceFt / 5280).toFixed(2)} mi away`}</div>
+                                </div>
 
-                                {/* Key stats */}
-                                {<div className="kyp-blocks">
-                                  <div className="kyp-block ind" data-testid="card-traffic-daily"><div className="bv">{trafficData.latestCount.toLocaleString()}</div><div><div className="bl">Daily vehicles</div><div className="bd">vehicles/day</div></div></div>
-                                  <div className="kyp-block dark" data-testid="card-traffic-rank"><div className="bv">#{trafficData.cityRank > 0 ? trafficData.cityRank.toLocaleString() : '—'}</div><div><div className="bl">City rank</div><div className="bd">of {trafficData.cityTotal.toLocaleString()} segments</div></div></div>
-                                  <div className="kyp-block grn" data-testid="card-traffic-percentile"><div className="bv">{trafficData.percentile > 0 ? <>{trafficData.percentile}<span style={{ fontSize: 18 }}>th</span></> : '—'}</div><div><div className="bl">Percentile</div><div className="bd">busier than {trafficData.percentile}%</div></div></div>
-                                </div>}
+                                <div className="kyp-blocks">
+                                  <div className="kyp-block ind" data-testid="card-traffic-daily"><div className="bv">{trafficData.latestCount.toLocaleString()}</div><div><div className="bl">Vehicles per day</div><div className="bd">{trafficData.directions?.length === 2
+                                    ? <>both directions: {trafficData.directions.map((d) => `${directionName(d.direction)} ${d.count.toLocaleString()}`).join(', ')}</>
+                                    : <>{directionName(trafficData.direction)} only; the other direction is not counted or the street is one-way</>}</div></div></div>
+                                  {trafficData.cityRank > 0 && <>
+                                    <div className="kyp-block dark" data-testid="card-traffic-rank"><div className="bv">#{trafficData.cityRank.toLocaleString()}</div><div><div className="bl">City rank</div><div className="bd">of {trafficData.cityTotal.toLocaleString()} {trafficData.directions?.length === 2 ? 'streets counted both ways' : 'one-direction counts'}</div></div></div>
+                                    <div className="kyp-block slate" data-testid="card-traffic-percentile"><div className="bv">{trafficData.percentile}%</div><div><div className="bl">Busier than</div><div className="bd">of those counts</div></div></div>
+                                  </>}
+                                </div>
 
-                                {/* City comparison bar — neutral positional scale: traffic volume
-                                    isn't inherently good or bad (depends on the use case). */}
-                                {trafficData.cityRank > 0 && (
-                                  <div className="kyp-cmp" data-testid="cmp-traffic">
-                                    <div className="kyp-cmptop"><span className="kyp-cmplab">vs. all monitored segments citywide</span></div>
-                                    <div className="kyp-track"><div className="fill" style={{ width: `${Math.min(100, trafficData.percentile)}%`, background: "var(--kyp-orange)" }} />
-                                      <div className="tick" style={{ left: `${Math.min(100, trafficData.percentile)}%` }}><span className="tlab">This segment</span></div></div>
-                                    <div className="kyp-cap">Busier isn't better or worse — high-visibility retail wants traffic; quiet residential doesn't.</div>
-                                  </div>
-                                )}
-
-                                {/* Yearly trend chart */}
+                                {/* Yearly trend chart. A year needs at least half a year of counts. */}
                                 {trafficData.yearlyAverages.length >= 2 && (
                                   <div className="space-y-2 pt-2">
                                     {<div className="kyp-charttitle">Annual average daily traffic</div>}
@@ -10259,12 +10156,12 @@ export default function RunDetail() {
                                   </div>
                                 )}
 
-                                <div className="text-xs text-muted-foreground pt-2 border-t flex items-start gap-1">
-                                  <Info className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                                  <span>Source: Chicago Traffic Tracker, City of Chicago Data Portal (dataset gc7y-n4xa). Daily vehicle counts updated continuously. Ranking based on 30-day rolling average across {trafficData.cityTotal.toLocaleString()} monitored segments. Data as of {trafficData.latestDate}.</span>
-                                </div>
                               </div>
-                            ) : null}
+                            ) : isTrafficError ? (
+                              <p className="text-sm text-muted-foreground">Traffic counts could not be checked right now.</p>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">The City has no traffic camera counts within ¾ mile.</p>
+                            )}
                           </div>
                       </div>
                     )}
@@ -10274,7 +10171,14 @@ export default function RunDetail() {
                       </p>
                     )}
 
-                    <div className="kyp-src">Source: CTA and Metra GTFS feeds. Previously usable cached data may be retained during feed outages. Distances are straight-line; walk times are estimates.</div>
+                    <div className="kyp-src">
+                      Sources: stops and routes from the <a href="https://www.transitchicago.com/developers/gtfs/" target="_blank" rel="noopener noreferrer" className="underline">CTA</a> and <a href="https://metra.com/developers" target="_blank" rel="noopener noreferrer" className="underline">Metra</a> schedule files, refreshed monthly. Distances are straight-line, and walk times are estimates at 20 minutes a mile.
+                      {ctaRidershipData?.systemStats?.latestMonth && <> L ridership: <a href="https://data.cityofchicago.org/d/t2rn-p8d7" target="_blank" rel="noopener noreferrer" className="underline">CTA station entries</a> through {monthName(ctaRidershipData.systemStats.latestMonth)}.</>}
+                      {ctaBusRidershipData?.systemStats?.latestMonth && <> Bus ridership: <a href="https://data.cityofchicago.org/d/bynn-gwxy" target="_blank" rel="noopener noreferrer" className="underline">CTA route totals</a> through {monthName(ctaBusRidershipData.systemStats.latestMonth)}, for the whole route rather than one stop.</>}
+                      {(ctaRidershipData || ctaBusRidershipData) && <> The change shown compares average weekdays in the latest 12 months with the same months two years earlier.</>}
+                      {metraLineData && nearestMetraStopName && <> Metra rides: <a href={metraLineData.meta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">RTAMS</a> monthly totals through {monthName(metraLineData.meta.updatedThrough)}, for the whole line rather than one station.{metraRidershipData && <> Station boardings: RTAMS {metraRidershipData.surveyYear} survey.</>}</>}
+                      {trafficData && <> Street traffic: <a href="https://data.cityofchicago.org/d/gc7y-n4xa" target="_blank" rel="noopener noreferrer" className="underline">City camera counts</a>{trafficData.latestDate && <> on {new Date(`${trafficData.latestDate}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</>}. Each count is a 30-day average.</>}
+                    </div>
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">

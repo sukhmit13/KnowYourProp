@@ -22,6 +22,7 @@ import { lastFullBill, nextChicagoReassessment, taxBillRows } from '@shared/taxB
 import { resolvePinFromAddress } from './pinResolver';
 import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
+import { directionName } from '../shared/transit';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
 import { getNearbySchools, type NearbySchoolsResult, type CpsSchool } from './schoolsNearby';
 import { getCommunityAreaChildcareAccess } from './childcare';
@@ -707,7 +708,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </table>
     <p class="fn">Restaurants, coffee, and bars counted within 1 mile; hotels, gas, and EV charging within 3 miles. Local licensed-business datasets.</p>` : '<p class="unavail">Nearby business data unavailable.</p>'}
     ${d.licenses?.licenses?.length ? `<p class="body-p">${fmtNum(d.licenses.totalCount)} businesses with new licenses within 1 mile in the past 12 months; ${fmtNum(d.licenses.licenseCount)} license issuance${d.licenses.licenseCount === 1 ? '' : 's'} recorded. New licenses do not necessarily mean new business openings.</p>` : ''}
-    ${d.traffic?.latestCount ? `<p class="body-p">Street traffic: ${fmtNum(d.traffic.latestCount)} vehicles/day${d.traffic.roadName ? ` on ${esc(d.traffic.roadName)}` : ''}${d.traffic.percentile ? ` — busier than ${esc(String(d.traffic.percentile))}% of measured Chicago segments` : ''}${d.traffic.latestDate ? ` (counted ${esc(String(d.traffic.latestDate).slice(0, 10))})` : ''}.</p>` : ''}
+    ${d.traffic?.latestCount ? `<p class="body-p">Street traffic: ${fmtNum(d.traffic.latestCount)} vehicles/day${d.traffic.roadName ? ` on ${esc(d.traffic.roadName)}` : ''}${d.traffic.directions?.length === 2 ? ' in both directions' : ` (${esc(directionName(d.traffic.direction)).toLowerCase()} only)`}${d.traffic.percentile ? ` — busier than ${esc(String(d.traffic.percentile))}% of Chicago streets counted the same way` : ''}${d.traffic.latestDate ? ` (counted ${esc(String(d.traffic.latestDate).slice(0, 10))})` : ''}.</p>` : ''}
   </section>` });
 
   // --- Location & transit ---

@@ -3855,17 +3855,18 @@ export function useZoningHistory(address: string | undefined, altAddresses?: str
 
 export interface TrafficCountData {
   segmentId: string;
-  roadName: string;
+  roadName: string | null;
   direction: string;
-  fromSegment: string;
-  toSegment: string;
+  /** Missing on reports saved before both directions were added together. */
+  directions?: { direction: string; count: number }[];
+  fromSegment: string | null;
+  toSegment: string | null;
   distanceFt: number;
   latestCount: number;
-  latestDate: string;
+  latestDate: string | null;
   cityRank: number;
   cityTotal: number;
   percentile: number;
-  trend: 'increasing' | 'decreasing' | 'stable';
   yearlyAverages: { year: number; avgCount: number }[];
 }
 

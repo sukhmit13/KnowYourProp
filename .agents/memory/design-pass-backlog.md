@@ -46,3 +46,16 @@ UI/UX pass follows once every section is done.
 ### Project Use Analysis (noted December 26, 2026; not fixed, look when that section is reviewed)
 - `RunDetail.tsx` still compares the chosen use with names the City list does not have: "Grocery Store" (the list says "Grocery Store / Supermarket"), "Hotel", "Bar / Tavern", "Auto Repair Shop", "Auto Body Shop", "School (Private)", "Senior Care Facility". Those panels may never open.
 - The intake picker and the "Change use" picker offer different lists of names.
+
+### Transit Access (noted December 26, 2026; not fixed)
+- Two list styles for the same thing: stations and routes sit in one block, their ridership in another, so each name appears twice.
+- L ridership uses a gray panel, Metra ridership a white card, the 2018 station survey and street traffic colored blocks. Four looks for the same kind of number.
+- Colored blocks carry no meaning: the 2006 Metra baseline is green, which reads as good.
+- Ridership changes are green or red pills. A rise or fall is a fact, not a verdict; the rule for rank is neutral slate.
+- The 2018 Metra survey block has no numbered subheading.
+- The Metra fare zone note is set in italics in a shaded box, unlike other notes.
+- Two bus lines share near-identical blues in the trend chart; the two Green Line stations differ only by a dashed line.
+- Median and system average labels overlap when the two are close.
+- The header badge gives a verdict ("Moderate access"). Settle with the section one-liner idea.
+- The first glance card repeats bus information in three lines while the other two have two.
+- Phone: number blocks stack full width and make a very long section; the report assistant button covers the traffic block.

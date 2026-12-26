@@ -10,7 +10,7 @@ export function usableTransitFeed(stops: unknown, agency: "CTA" | "Metra"): bool
   if (!Array.isArray(stops) || !stops.length) return false;
   if (!stops.every((s: TransitStop) => s && s.agency === agency
     && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Array.isArray(s.routes))) return false;
-  if (agency === "Metra") return true;
+  if (agency === "Metra") return stops.some((s: TransitStop) => s.routes.length > 0);
   return stops.some((s: TransitStop) => s.routeType === 1 && s.routes.length > 0)
     && stops.some((s: TransitStop) => s.routeType === 3 && s.routes.length > 0);
 }

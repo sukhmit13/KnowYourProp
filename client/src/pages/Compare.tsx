@@ -23,6 +23,7 @@ import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
 import { useCategory } from "@shared/projectUses";
+import { busRouteNumber } from "@shared/transit";
 import { ASSESSOR_APPEALS_SINCE, assessorReducedYears } from "@shared/assessorAppeals";
 import { groupLicenseEstablishments, titleCaseBusiness } from "@shared/businessLicenses";
 import {
@@ -252,8 +253,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     const seen = new Set<string>();
     const result: string[] = [];
     for (const stop of (transitData?.ctaBus || [])) {
-      const match = stop.routes?.[0]?.match(/^(X?\d+[A-Z]?)/i);
-      const num = match ? match[1].toUpperCase() : null;
+      const num = busRouteNumber(stop.routes?.[0]);
       if (num && !seen.has(num)) {
         seen.add(num);
         result.push(num);
@@ -1110,10 +1110,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                       const ctaRailStops = transitData.ctaRail?.filter(s => s.distance <= 0.5) || [];
                       const metraStops = transitData.metra?.filter(s => s.distance <= 0.5) || [];
                       
-                      const busLines = Array.from(new Set(busStops.flatMap(s => s.routes || []))).map(r => {
-                        const match = r.match(/^(X?\d+[A-Z]?)/i);
-                        return match ? match[1] : r;
-                      });
+                      const busLines = Array.from(new Set(busStops.flatMap(s => s.routes || []))).map(r => busRouteNumber(r) ?? r);
                       const ctaRailLines = Array.from(new Set(ctaRailStops.flatMap(s => s.routes || [])));
                       const metraLines = Array.from(new Set(metraStops.flatMap(s => s.routes || [])));
                       
@@ -1136,7 +1133,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                           <div className="space-y-1">
                             <div className="flex justify-between">
                               <span>CTA Bus:</span>
-                              <span className="font-medium">{busStops.length} stop{busStops.length !== 1 ? 's' : ''}</span>
+                              <span className="font-medium">{busStops.length} route{busStops.length !== 1 ? 's' : ''}</span>
                             </div>
                             {closestBus && (
                               <div className="text-muted-foreground pl-2 truncate">
