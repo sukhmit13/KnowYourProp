@@ -28,6 +28,7 @@ type GroceryRecord = {
   name: string;
   address: string;
   squareFeet: number | null;
+  storeType?: string;
   distance: number;
 };
 type GrocerySource = {
@@ -84,7 +85,7 @@ export function FoodAccessPanel({
   scope: "zip" | "community";
   areaLabel: string;
 }) {
-  if (loading) return <PanelState loading label="food access" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}; area aggregate, not a radius search`} source={data?.sources?.dataSource ?? "Chicago grocery-store snapshot; source details pending"} />;
+  if (loading) return <PanelState loading label="food access" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}; area aggregate, not a radius search`} source={data?.sources?.dataSource ?? "grocery store list, loading"} />;
   const stores = data?.stores ?? [];
   const floor = stores.reduce((sum, store) => sum + (Number.isFinite(store.squareFeet) ? store.squareFeet ?? 0 : 0), 0);
   const floorRecords = stores.filter(store => store.squareFeet != null && Number.isFinite(store.squareFeet)).length;
@@ -94,8 +95,8 @@ export function FoodAccessPanel({
   return <>
     {!data ? error ? <ErrorStatus message="Grocery store data could not be loaded." onRetry={onRetry} /> : <div className="kyp-status-empty" role="status">Grocery store data not available for this area.</div> : <>
       <div className="kyp-blocks two">
-        <div className={`kyp-block count ${bandTone}`}><div><div className="bv">{count ?? "—"}</div><div className="bl">Licensed stores · {areaLabel}</div></div></div>
-        <div className="kyp-block count slate"><div><div className="bv">{floorRecords ? floor.toLocaleString() : "—"}</div><div className="bl">Combined reported store area</div>{floorRecords > 0 && <div className="bd">sq ft · {floorRecords} of {stores.length} rows with area values</div>}</div></div>
+        <div className={`kyp-block count ${bandTone}`}><div><div className="bv">{count ?? "—"}</div><div className="bl">Grocery stores · {areaLabel}</div></div></div>
+        {floorRecords > 0 && <div className="kyp-block count slate"><div><div className="bv">{floor.toLocaleString()}</div><div className="bl">Combined reported store area</div><div className="bd">sq ft · {floorRecords} of {stores.length} rows with area values</div></div></div>}
       </div>
       <div className="kyp-bands b3" aria-label="Product planning bands">
         {[
@@ -107,7 +108,7 @@ export function FoodAccessPanel({
         </div>)}
       </div>
     </>}
-    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}; area aggregate, not a radius search. Source: {data?.sources?.dataSource ?? "source detail unavailable"}{data?.sources?.dataYear ? ` (${data.sources.dataYear})` : ""}. The square-foot field is summed only for non-null rows; reported store area is not necessarily selling floor. The 0 / 1–2 / 3+ bands are this product's planning convention, not USDA or City of Chicago food-access designations. The source's aggregate store count may differ from the returned detail rows.</div>
+    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}; area aggregate, not a radius search. Source: {data?.sources?.dataSource ?? "source detail unavailable"}{data?.sources?.dataYear ? ` (${data.sources.dataYear})` : ""}. {floorRecords > 0 && "The square-foot field is summed only for non-null rows; reported store area is not necessarily selling floor. "}The 0 / 1–2 / 3+ bands are this product's planning convention, not USDA or City of Chicago food-access designations. Convenience stores and pharmacies are not counted.</div>
   </>;
 }
 
@@ -122,17 +123,17 @@ export function GroceryLicenseList({
   areaLabel: string;
   coordinatesAvailable?: boolean;
 }) {
-  if (loading) return <PanelState loading label="licensed grocery stores" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}; area-bounded inventory`} source={data?.sources?.dataSource ?? "Chicago grocery-store snapshot; source details pending"} />;
+  if (loading) return <PanelState loading label="licensed grocery stores" scope={`${scope === "zip" ? "ZIP" : "Community area"} ${areaLabel}; area-bounded inventory`} source={data?.sources?.dataSource ?? "grocery store list, loading"} />;
   const stores = data?.stores ?? [];
   const rows: ProjectUseBusinessListRow[] = stores.map(store => ({
     name: store.name,
     address: store.address,
     distance: coordinatesAvailable && Number.isFinite(store.distance) && store.distance >= 0 ? store.distance : null,
-    meta: store.squareFeet == null ? [] : [`${store.squareFeet.toLocaleString()} sq ft · source area`],
+    meta: [store.storeType, store.squareFeet == null ? null : `${store.squareFeet.toLocaleString()} sq ft · source area`].filter((v): v is string => !!v),
   }));
   return <>
-    {error ? <ErrorStatus message="Grocery license rows could not be loaded." onRetry={onRetry} />
-      : !data ? <div className="kyp-status-empty" role="status">Grocery license rows are not available for this area.</div>
+    {error ? <ErrorStatus message="Grocery store rows could not be loaded." onRetry={onRetry} />
+      : !data ? <div className="kyp-status-empty" role="status">Grocery store rows are not available for this area.</div>
         : rows.length ? <>
           <ProjectUseCountBlocks counts={[
             { value: coordinatesAvailable ? stores.filter(store => Number.isFinite(store.distance) && store.distance >= 0 && store.distance <= 1).length : null, label: "Returned rows within 1 mile" },
@@ -141,8 +142,8 @@ export function GroceryLicenseList({
           ]} />
           <LicensedBusinessList listKey={`food-licenses-${scope}-${areaLabel}`} rows={rows} />
         </>
-          : <div className="kyp-status-empty" role="status">No licensed grocery-store rows were returned for this area.</div>}
-    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}; the listing is area-bounded, not a complete radius inventory. Source: {data?.sources?.dataSource ?? "source detail unavailable"}{data?.sources?.dataYear ? ` (${data.sources.dataYear})` : ""}. Radius blocks count valid distances among returned rows only. The aggregate store count is kept separately from this detail list, so their totals can differ. The snapshot does not confirm a current license or an open business. Names link to Google Maps search results.</div>
+          : <div className="kyp-status-empty" role="status">No grocery stores are listed for this area.</div>}
+    <div className="kyp-src">Scope: {scope === "zip" ? "ZIP" : "Community area"} {areaLabel}; the listing is area-bounded, not a complete radius inventory. Source: {data?.sources?.dataSource ?? "source detail unavailable"}{data?.sources?.dataYear ? ` (${data.sources.dataYear})` : ""}. Radius blocks count stores within this area only. The list holds stores approved to accept SNAP, so a store that does not take SNAP is missing. Names link to Google Maps search results.</div>
   </>;
 }
 
@@ -436,15 +437,4 @@ export function EVChargingTable({ stations, loading, error, onRetry }: {
     <ProjectUseBusinessList rows={rowsData} initialLimit={rowsData.length} listKey="ev-charging-stations" />
     <div className="kyp-src">Scope: deduplicated returned public charging station addresses within 3 miles; unknown, invalid, nonfinite, and negative distances are listed as unknown but excluded from radius counts. Source: U.S. Department of Energy via Chicago Data Portal. Port figures sum available source counts across distinct records; repeated station IDs are not added again. Missing counts are not confirmed zeros, and two missing values remain unknown. Distinct network, access, and confirmation values are retained as labeled row metadata. Station names link to Google Maps search results.</div>
   </>;
-}
-
-export function HotelShortTermRentalGroup({ counts }: { counts: { totalFound: number; within1Mile: number; within2Miles: number; within3Miles: number } }) {
-  return <div className="subwrap">
-    <KypSubhead><span className="lbl">Short-term rentals</span><span className="ct">{counts.totalFound.toLocaleString()} returned records</span></KypSubhead>
-    <ProjectUseCountBlocks counts={[
-      { value: counts.within1Mile, label: "Within 1 mile" },
-      { value: counts.within2Miles, label: "Within 2 miles" },
-      { value: counts.within3Miles, label: "Within 3 miles" },
-    ]} />
-  </div>;
 }

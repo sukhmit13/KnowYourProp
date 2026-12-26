@@ -823,7 +823,7 @@ function RankingsView({ type }: { type: string }) {
               {type === 'evs' && 'EV registration data sourced from Illinois Secretary of State monthly reports. Shows registered electric vehicles as of January 2026.'}
               {type === 'ev-stations' && 'EV charging station data from Chicago Data Portal. Includes public charging locations with Level 2 and DC fast chargers.'}
               {type === 'hotels' && 'Hotel data from Chicago business licenses. Includes all licensed hotel establishments in the city.'}
-              {type === 'grocery' && 'Grocery store data from Chicago Data Portal. Includes all retail food stores with valid business licenses.'}
+              {type === 'grocery' && 'Supermarkets and grocery stores from the USDA SNAP Retailer Locator. Convenience stores are not counted.'}
               {type === 'coffee' && 'Coffee shop and cafe data from Chicago business licenses. Includes cafes, coffee shops, and similar establishments.'}
               {type === 'gas-stations' && 'Gas station data from Chicago business licenses. Includes all licensed filling stations in the city.'}
               {type === 'sbif' && 'SBIF (Small Business Improvement Fund) operates within TIF districts. Areas are ranked by number of overlapping TIF zones.'}

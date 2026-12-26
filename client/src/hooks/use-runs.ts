@@ -513,6 +513,7 @@ interface GroceryStore {
   name: string;
   address: string;
   squareFeet: number | null;
+  storeType?: string;
   distance: number;
 }
 
@@ -1017,14 +1018,7 @@ export interface BusinessLocationsData {
   within3Miles?: number;
 }
 
-export interface HotelsData extends BusinessLocationsData {
-  shortTermRentals: {
-    totalFound: number;
-    within1Mile: number;
-    within2Miles: number;
-    within3Miles: number;
-  };
-}
+export type HotelsData = BusinessLocationsData;
 
 export function useHotels(lat: number | null | undefined, lon: number | null | undefined, enabled: boolean = true) {
   return useQuery<HotelsData | null>({
@@ -3067,6 +3061,8 @@ export function useMetraRidership(stationName: string | null | undefined) {
 
 export interface MetraLineRidership {
   meta: { source: string; sourceUrl: string; updatedThrough: string; zoneNotes: string };
+  /** All lines together. Newer than the line figures. Absent in reports saved before December 2026. */
+  system?: { month: string; rides: number; yearChange: number | null } | null;
   lines: { name: string; latest: { year: number; month: number; rides: number }; yoyPct: number | null; monthly: { month: string; rides: number }[] }[];
   stationZones: Record<string, number>;
   stationZonesById: Record<string, number>;

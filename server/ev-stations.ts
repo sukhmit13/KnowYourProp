@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { DATA_DIR, onListChange } from './keptLists';
 
 interface EvStation {
   id: string;
@@ -72,10 +73,10 @@ let dayCareData: BusinessData | null = null;
 function loadEvStationData(): EvStationData | null {
   if (evStationData) return evStationData;
   
-  const dataPath = path.join(process.cwd(), 'server', 'data', 'ev_stations.json');
+  const dataPath = path.join(DATA_DIR, 'ev_stations.json');
   
   if (!fs.existsSync(dataPath)) {
-    console.log('EV station data file not found. Run: npx tsx scripts/build_ev_index.ts');
+    console.log('EV station data file not found');
     return null;
   }
   
@@ -91,10 +92,10 @@ function loadEvStationData(): EvStationData | null {
 }
 
 function loadBusinessData(filename: string, label: string): BusinessData | null {
-  const dataPath = path.join(process.cwd(), 'server', 'data', filename);
+  const dataPath = path.join(DATA_DIR, filename);
   
   if (!fs.existsSync(dataPath)) {
-    console.log(`${label} data file not found. Run: npx tsx scripts/build_ev_index.ts`);
+    console.log(`${label} data file not found`);
     return null;
   }
   
@@ -215,86 +216,17 @@ export function findNearbyGasStations(
   };
 }
 
-// Check if a hotel name indicates it's a short-term rental (Airbnb, vacation rental, shared housing)
-function isShortTermRental(name: string): boolean {
-  const upperName = name.toUpperCase();
-  const shortTermPatterns = [
-    'AIRBNB',
-    'AIR BNB',
-    'VACATION',
-    'VRBO',
-    'SHARED HOUSING',
-    'SHORT TERM',
-    'SHORT-TERM',
-    'RENTAL UNIT',
-    'HOME SHARE',
-    'HOMESHARE',
-  ];
-  return shortTermPatterns.some(pattern => upperName.includes(pattern));
-}
-
-interface NearbyBusinessLocationWithType extends NearbyBusinessLocation {
-  isShortTermRental: boolean;
-}
-
-export interface HotelSearchResult {
-  locations: NearbyBusinessLocationWithType[];
-  totalFound: number;
-  within1Mile: number;
-  within2Miles: number;
-  within3Miles: number;
-  shortTermRentals: {
-    totalFound: number;
-    within1Mile: number;
-    within2Miles: number;
-    within3Miles: number;
-  };
-}
-
 export function findNearbyHotels(
   lat: number, 
   lon: number, 
   radiusMiles: number = 3, 
   limit: number = 10
-): HotelSearchResult | null {
+): { locations: NearbyBusinessLocation[]; totalFound: number; within1Mile: number; within2Miles: number; within3Miles: number } | null {
   if (!hotelData) {
     hotelData = loadBusinessData('hotels.json', 'hotels');
   }
   
-  if (!hotelData) return null;
-  
-  const locations = hotelData.locations || hotelData.stations || [];
-  
-  // Calculate distances and categorize all locations
-  const allWithDistance = locations
-    .filter(loc => loc.latitude && loc.longitude)
-    .map(loc => ({
-      ...loc,
-      distanceMiles: parseFloat(calculateDistanceMiles(lat, lon, loc.latitude, loc.longitude).toFixed(2)),
-      isShortTermRental: isShortTermRental(loc.name),
-    }))
-    .filter(loc => loc.distanceMiles <= radiusMiles)
-    .sort((a, b) => a.distanceMiles - b.distanceMiles);
-  
-  // Separate traditional hotels/motels from short-term rentals
-  const traditionalHotels = allWithDistance.filter(loc => !loc.isShortTermRental);
-  const shortTermRentals = allWithDistance.filter(loc => loc.isShortTermRental);
-  
-  return {
-    // Return only traditional hotels in the main list
-    locations: traditionalHotels.slice(0, limit),
-    totalFound: traditionalHotels.length,
-    within1Mile: traditionalHotels.filter(loc => loc.distanceMiles <= 1).length,
-    within2Miles: traditionalHotels.filter(loc => loc.distanceMiles <= 2).length,
-    within3Miles: traditionalHotels.filter(loc => loc.distanceMiles <= 3).length,
-    // Separate tally for short-term rentals
-    shortTermRentals: {
-      totalFound: shortTermRentals.length,
-      within1Mile: shortTermRentals.filter(loc => loc.distanceMiles <= 1).length,
-      within2Miles: shortTermRentals.filter(loc => loc.distanceMiles <= 2).length,
-      within3Miles: shortTermRentals.filter(loc => loc.distanceMiles <= 3).length,
-    },
-  };
+  return findNearbyBusinessLocations(hotelData, lat, lon, radiusMiles, limit);
 }
 
 export function findNearbyRestaurants(
@@ -349,15 +281,8 @@ export function findNearbyDayCares(
   return findNearbyBusinessLocations(dayCareData, lat, lon, radiusMiles, limit);
 }
 
-export function reloadStationData(): void {
-  evStationData = null;
-  gasStationData = null;
-  hotelData = null;
-  restaurantData = null;
-  coffeeShopData = null;
-  barData = null;
-  dayCareData = null;
-  loadEvStationData();
-}
-
-export function resetDaycareCache(): void { dayCareData = null; }
+// A list that was just collected again replaces the copy held in memory.
+onListChange('ev_stations.json', () => { evStationData = null; });
+onListChange('restaurants.json', () => {
+  gasStationData = hotelData = restaurantData = coffeeShopData = barData = dayCareData = null;
+});

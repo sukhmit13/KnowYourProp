@@ -9,15 +9,13 @@ import { refreshCCAP } from "./ccapRefresh";
 import { refreshSeniorCommunities } from "./seniorCommunityRefresh";
 import { refreshSeniorZIPs } from "./officialSeniors";
 import { refreshEVRegistrations } from './evRegistrations';
+import { CITY_LISTS } from './cityLists';
+import { keepCurrent } from './keptLists';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(__dirname, 'data');
 
-// ── Schedule constants ─────────────────────────────────────────────────────
-const MONTHLY_DAYS   = 90;
-const QUARTERLY_DAYS = 90;
-const WEEKLY_DAYS    = 30;
-const CHECK_MS       = 6 * 60 * 60 * 1000; // check every 6 hours
+const CHECK_MS = 6 * 60 * 60 * 1000; // check every 6 hours
 
 // ── Global singleton guard (survives tsx hot-reloads) ──────────────────────
 const g = global as any;
@@ -34,484 +32,20 @@ function needsRefresh(filePath: string, thresholdDays: number): boolean {
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-// Escape a string value for use inside a Socrata SoQL single-quoted literal
-function soql(value: string): string {
-  return value.replace(/'/g, "''");
-}
-
-async function socrataFetch(
-  dataset: string,
-  where: string,
-  select: string,
-  limit = 50_000,
-): Promise<any[]> {
-  const base = `https://data.cityofchicago.org/resource/${dataset}.json`;
-  const rows: any[] = [];
-  let offset = 0;
-  while (true) {
-    const params = new URLSearchParams({
-      '$where': where,
-      '$select': select,
-      '$limit': String(limit),
-      '$offset': String(offset),
-    });
-    const resp = await fetch(`${base}?${params}`, { signal: AbortSignal.timeout(60_000) });
-    if (!resp.ok) {
-      const body = await resp.text().catch(() => '');
-      throw new Error(`HTTP ${resp.status} from ${dataset}: ${body.substring(0, 200)}`);
-    }
-    const page: any[] = await resp.json();
-    rows.push(...page);
-    if (page.length < limit) break;
-    offset += limit;
-    await sleep(300);
-  }
-  return rows;
-}
-
-// ── Cache-clear callbacks (registered by routes.ts / grocery-stores.ts) ───
-type CbList = Array<() => void>;
-const callbacks: Record<string, CbList> = { grocery: [], capacity: [], sba: [], zba: [], daycare: [] };
-export function onRefresh(key: 'grocery' | 'capacity' | 'sba' | 'zba' | 'daycare', cb: () => void) {
+// ── Cache-clear callbacks (registered by routes.ts) ────────────────────────
+const callbacks: Record<string, Array<() => void>> = { capacity: [], zba: [] };
+export function onRefresh(key: 'capacity' | 'zba', cb: () => void) {
   callbacks[key]?.push(cb);
 }
 function fire(key: string) { (callbacks[key] ?? []).forEach(cb => { try { cb(); } catch {} }); }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  MONTHLY REFRESHES
-// ══════════════════════════════════════════════════════════════════════════
-
-// ── 1. Grocery stores (Chicago Data Portal 53t8-wyrc) ─────────────────────
-async function refreshGrocery(): Promise<void> {
-  const storesFile = path.join(DATA, 'grocery_stores.json');
-  if (!needsRefresh(storesFile, MONTHLY_DAYS)) return;
-
-  console.log('[data-refresh] Fetching grocery stores...');
-  // 53t8-wyrc is a Chicago-only dataset; no city filter needed
-  const rows = await socrataFetch(
-    '53t8-wyrc',
-    'latitude IS NOT NULL',
-    'store_name,address,zip_code,latitude,longitude,community_area,community_area_name,square_feet',
-  );
-
-  const now = new Date().toISOString();
-  const stores = rows.map((r, i) => ({
-    id: `grocery-${i}`,
-    name: (r.store_name || '').trim(),
-    address: (r.address || '').trim(),
-    city: 'Chicago',
-    state: 'IL',
-    zip: (r.zip_code || '').toString().slice(0, 5),
-    latitude: parseFloat(r.latitude),
-    longitude: parseFloat(r.longitude),
-    communityArea: r.community_area_name
-      ? String(r.community_area_name).toUpperCase()
-      : null,
-    communityAreaNumber: r.community_area ? parseInt(r.community_area, 10) : null,
-    squareFeet: r.square_feet ? parseInt(r.square_feet, 10) : null,
-    isNewStore: false,
-  })).filter(s => !isNaN(s.latitude) && !isNaN(s.longitude));
-
-  // by-ZIP index
-  const byZipMap: Record<string, any> = {};
-  for (const s of stores) {
-    const z = (s.zip || '').padStart(5, '0');
-    if (!z || z === '00000') continue;
-    if (!byZipMap[z]) byZipMap[z] = { zip: z, storeCount: 0, stores: [] };
-    byZipMap[z].storeCount++;
-    byZipMap[z].stores.push({ name: s.name, address: s.address, squareFeet: s.squareFeet });
-  }
-
-  // by-community-area index
-  const byCaMap: Record<string, any> = {};
-  for (const s of stores) {
-    const ca = s.communityArea;
-    if (!ca) continue;
-    if (!byCaMap[ca]) byCaMap[ca] = { communityArea: ca, communityAreaNumber: s.communityAreaNumber, storeCount: 0, stores: [] };
-    byCaMap[ca].storeCount++;
-    byCaMap[ca].stores.push({ name: s.name, address: s.address, squareFeet: s.squareFeet });
-  }
-
-  fs.writeFileSync(storesFile, JSON.stringify({ generatedAt: now, totalStores: stores.length, stores }));
-  fs.writeFileSync(
-    path.join(DATA, 'grocery_by_zip.json'),
-    JSON.stringify({ generatedAt: now, totalZips: Object.keys(byZipMap).length, data: byZipMap }),
-  );
-  fs.writeFileSync(
-    path.join(DATA, 'grocery_by_community_area.json'),
-    JSON.stringify({ generatedAt: now, totalCommunityAreas: Object.keys(byCaMap).length, data: byCaMap }),
-  );
-
-  console.log(`[data-refresh] Grocery done — ${stores.length} stores`);
-  fire('grocery');
-}
-
-// ── 2. Day care centers (Business Licenses r5kz-chrr) ────────────────────
-let dayCentersPending: Promise<void> | null = null;
-async function refreshDayCenters(): Promise<void> {
-  if (dayCentersPending) return dayCentersPending;
-  dayCentersPending = refreshDayCenterSnapshot().finally(() => { dayCentersPending = null; });
-  return dayCentersPending;
-}
-async function refreshDayCenterSnapshot(): Promise<void> {
-  const file = path.join(DATA, 'day_care_centers.json');
-  // Check the publisher retrieval date, not checkout/copy modification time.
-  // Restoring or publishing a file must not make an old license snapshot look fresh.
-  try {
-    const last = Date.parse(JSON.parse(fs.readFileSync(file, 'utf8')).generatedAt);
-    if (Number.isFinite(last) && last <= Date.now() && Date.now() - last < 30 * 86_400_000) return;
-  } catch {}
-
-  console.log('[data-refresh] Fetching day care centers...');
-
-  // Use OR instead of IN() to avoid quoting issues with apostrophes
-  const licWhere = [
-    "Children's Services Facility License",
-    'Day Care Center 2 - 6 Years',
-    'Day Care Center Under 2 Years',
-    'Day Care Center Under 2 and 2 - 6 Years',
-  ].map(t => `license_description='${soql(t)}'`).join(' OR ');
-
-  const rows = await socrataFetch(
-    'r5kz-chrr',
-    `city='CHICAGO' AND license_status='AAI' AND (${licWhere})`,
-    'id,doing_business_as_name,address,city,state,zip_code,latitude,longitude,community_area,community_area_name,neighborhood,license_description,license_number',
-  );
-
-  const now = new Date().toISOString();
-  const locations = rows
-    .filter(r => r.latitude && r.longitude)
-    .map(r => ({
-      id: r.id || r.license_number || '',
-      name: (r.doing_business_as_name || '').trim(),
-      address: (r.address || '').trim(),
-      city: (r.city || 'CHICAGO').trim(),
-      state: r.state || 'IL',
-      zip: (r.zip_code || '').slice(0, 5),
-      latitude: parseFloat(r.latitude),
-      longitude: parseFloat(r.longitude),
-      licenseNumber: r.license_number || '',
-      licenseDescription: r.license_description || '',
-      communityArea: r.community_area_name ? String(r.community_area_name).toUpperCase() : '',
-      neighborhood: r.neighborhood || '',
-    }));
-
-  if (locations.length < 100) throw new Error("Daycare license export incomplete; prior snapshot retained");
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ generatedAt: now, totalLocations: locations.length, locations }));
-  fs.renameSync(`${file}.tmp`, file);
-  fire('daycare');
-  console.log(`[data-refresh] Day care done — ${locations.length} locations`);
-}
-
-// ── 3. Cannabis dispensaries (Illinois IDFPR) ─────────────────────────────
-async function refreshCannabis(): Promise<void> {
-  const file = path.join(DATA, 'cannabis_dispensaries.json');
-  if (!needsRefresh(file, MONTHLY_DAYS)) return;
-
-  console.log('[data-refresh] Fetching cannabis dispensaries...');
-  try {
-    const resp = await fetch(
-      'https://data.illinois.gov/resource/kqnw-kbbf.json?$limit=500',
-      { signal: AbortSignal.timeout(30_000) }
-    );
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const rows: any[] = await resp.json();
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error('Empty or non-array response');
-
-    const byZip: Record<string, any[]> = {};
-    const now = new Date().toISOString().slice(0, 10);
-
-    for (const r of rows) {
-      const zip = (r.zip_code || r.zip || '').toString().slice(0, 5);
-      // Only include Chicago ZIP codes (606xx, 607xx, 608xx)
-      if (!/^60[678]/.test(zip)) continue;
-      if (!byZip[zip]) byZip[zip] = [];
-      byZip[zip].push({
-        name: (r.organization_name || r.name || '').trim(),
-        address: (r.street_address || r.address || '').trim(),
-        city: (r.city || 'Chicago').trim(),
-        state: r.state || 'IL',
-        zip,
-        phone: r.phone || '',
-        website: r.website || '',
-      });
-    }
-
-    const totalCount = Object.values(byZip).reduce((s, arr) => s + arr.length, 0);
-    if (totalCount === 0) throw new Error('No Chicago dispensaries found — dataset may have changed format');
-
-    fs.writeFileSync(file, JSON.stringify({
-      totalCount,
-      lastUpdated: now,
-      source: 'Illinois IDFPR via data.illinois.gov',
-      byZip,
-    }));
-    console.log(`[data-refresh] Cannabis done — ${totalCount} dispensaries`);
-  } catch (err: any) {
-    console.warn(`[data-refresh] Cannabis skip (${err.message}) — keeping existing file`);
-  }
-}
-
-// ── 4. Minority contractors (Chicago MBE/WBE) ─────────────────────────────
-async function refreshMinorityContractors(): Promise<void> {
-  const file = path.join(DATA, 'minority_contractors.json');
-  if (!needsRefresh(file, MONTHLY_DAYS)) return;
-
-  console.log('[data-refresh] Fetching minority contractors...');
-  try {
-    const resp = await fetch(
-      'https://data.cityofchicago.org/resource/qxk4-xbzn.json?$limit=10000',
-      { signal: AbortSignal.timeout(60_000) }
-    );
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const rows: any[] = await resp.json();
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error('Empty or non-array response');
-
-    const records = rows.map(r => ({
-      name: (r.company_name || r.vendor_name || r.legal_name || '').trim(),
-      certTypes: [r.mbe === 'Y' && 'MBE', r.wbe === 'Y' && 'WBE', r.vbe === 'Y' && 'VBE'].filter(Boolean) as string[],
-      ethnicity: r.ethnicity || '',
-      capability: r.capability_description || r.naics_description || '',
-      ward: r.ward || '',
-      communityArea: r.community_area || '',
-      phone: r.phone || '',
-      email: r.email || '',
-      address: (r.address || r.street_address || '').trim(),
-      city: r.city || 'Chicago',
-      state: r.state || 'IL',
-      zip: (r.zip_code || r.zip || '').toString().slice(0, 5),
-    })).filter(r => r.name);
-
-    if (records.length === 0) throw new Error('No valid records parsed');
-
-    fs.writeFileSync(file, JSON.stringify(records));
-    console.log(`[data-refresh] Minority contractors done — ${records.length} firms`);
-  } catch (err: any) {
-    console.warn(`[data-refresh] Minority contractors skip (${err.message}) — keeping existing file`);
-  }
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-//  QUARTERLY REFRESHES
-// ══════════════════════════════════════════════════════════════════════════
-
-type POISpec = {
-  file: string;
-  licenseDesc: string | string[];
-  nameFilter?: (name: string) => boolean;
-};
-
-const POI_SPECS: POISpec[] = [
-  {
-    file: 'restaurants.json',
-    licenseDesc: 'Retail Food Establishment',
-    nameFilter: (n) => {
-      const u = n.toUpperCase();
-      return !u.includes('COFFEE') && !u.includes('CAFE') && !u.includes('ROAST') &&
-             !u.includes('ESPRESSO') && !u.includes('BREW') && !u.includes('TEA HOUSE');
-    },
-  },
-  { file: 'bars.json', licenseDesc: 'Tavern' },
-  { file: 'hotels.json', licenseDesc: 'Hotel' },
-  {
-    file: 'coffee_shops.json',
-    licenseDesc: 'Retail Food Establishment',
-    nameFilter: (n) => {
-      const u = n.toUpperCase();
-      return u.includes('COFFEE') || u.includes('CAFE') || u.includes('ROAST') ||
-             u.includes('ESPRESSO') || u.includes('STARBUCKS') || u.includes('DUNKIN') ||
-             u.includes('BREW') || u.includes('BEANERY') || u.includes('CAPPUCCINO');
-    },
-  },
-  { file: 'liquor_stores.json', licenseDesc: 'Package Goods' },
-  { file: 'nightclubs.json', licenseDesc: 'Late Hour' },
-  { file: 'vet_clinics.json', licenseDesc: 'Veterinary Hospital' },
-  { file: 'massage_spas.json', licenseDesc: 'Massage Establishment' },
-  { file: 'event_venues.json', licenseDesc: 'Public Place of Amusement' },
-  {
-    file: 'breweries.json',
-    licenseDesc: 'Manufacturing Establishments',
-    nameFilter: (n) => {
-      const u = n.toUpperCase();
-      return u.includes('BREW') || u.includes('BEER') || u.includes('ALE') ||
-             u.includes('LAGER') || u.includes('MALT') || u.includes('DISTILL') ||
-             u.includes('WINERY') || u.includes('CIDER');
-    },
-  },
-  { file: 'pet_stores.json', licenseDesc: 'Pet Shop' },
-];
-
-async function refreshPOI(spec: POISpec): Promise<void> {
-  const filePath = path.join(DATA, spec.file);
-  if (!needsRefresh(filePath, QUARTERLY_DAYS)) return;
-
-  console.log(`[data-refresh] Fetching ${spec.file}...`);
-
-  const descClause = Array.isArray(spec.licenseDesc)
-    ? `(${spec.licenseDesc.map(d => `license_description='${soql(d)}'`).join(' OR ')})`
-    : `license_description='${soql(spec.licenseDesc)}'`;
-
-  const rows = await socrataFetch(
-    'r5kz-chrr',
-    `city='CHICAGO' AND license_status='AAI' AND ${descClause}`,
-    'id,doing_business_as_name,address,city,state,zip_code,latitude,longitude,community_area,community_area_name,neighborhood,license_description,license_number',
-  );
-
-  const now = new Date().toISOString();
-  let locations = rows
-    .filter(r => r.latitude && r.longitude)
-    .map(r => ({
-      id: r.id || r.license_number || '',
-      name: (r.doing_business_as_name || '').trim(),
-      address: (r.address || '').trim(),
-      city: (r.city || 'CHICAGO').trim(),
-      state: r.state || 'IL',
-      zip: (r.zip_code || '').slice(0, 5),
-      latitude: parseFloat(r.latitude),
-      longitude: parseFloat(r.longitude),
-      licenseNumber: r.license_number || '',
-      licenseDescription: r.license_description || '',
-      communityArea: r.community_area_name ? String(r.community_area_name).toUpperCase() : '',
-      neighborhood: r.neighborhood || '',
-    }));
-
-  if (spec.nameFilter) {
-    locations = locations.filter(l => spec.nameFilter!(l.name));
-  }
-
-  fs.writeFileSync(filePath, JSON.stringify({ generatedAt: now, totalLocations: locations.length, locations }));
-  console.log(`[data-refresh] ${spec.file} done — ${locations.length} locations`);
-}
-
-// ── Auto repair (LIKE query needs special handling) ───────────────────────
-async function refreshAutoRepair(): Promise<void> {
-  const filePath = path.join(DATA, 'auto_repair_shops.json');
-  if (!needsRefresh(filePath, QUARTERLY_DAYS)) return;
-
-  console.log('[data-refresh] Fetching auto_repair_shops.json...');
-  const rows = await socrataFetch(
-    'r5kz-chrr',
-    "city='CHICAGO' AND license_status='AAI' AND license_description like 'Motor Vehicle Repair%'",
-    'id,doing_business_as_name,address,city,state,zip_code,latitude,longitude,community_area,community_area_name,neighborhood,license_description,license_number',
-  );
-
-  const now = new Date().toISOString();
-  const locations = rows
-    .filter(r => r.latitude && r.longitude)
-    .map(r => ({
-      id: r.id || r.license_number || '',
-      name: (r.doing_business_as_name || '').trim(),
-      address: (r.address || '').trim(),
-      city: (r.city || 'CHICAGO').trim(),
-      state: r.state || 'IL',
-      zip: (r.zip_code || '').slice(0, 5),
-      latitude: parseFloat(r.latitude),
-      longitude: parseFloat(r.longitude),
-      licenseNumber: r.license_number || '',
-      licenseDescription: r.license_description || '',
-      communityArea: r.community_area_name ? String(r.community_area_name).toUpperCase() : '',
-      neighborhood: r.neighborhood || '',
-    }));
-
-  fs.writeFileSync(filePath, JSON.stringify({ generatedAt: now, totalLocations: locations.length, locations }));
-  console.log(`[data-refresh] auto_repair_shops.json done — ${locations.length} locations`);
-}
-
-// ── EV Stations (Chicago Data Portal fi3z-jc3f) ───────────────────────────
-async function refreshEVStations(): Promise<void> {
-  const file = path.join(DATA, 'ev_stations.json');
-  if (!needsRefresh(file, QUARTERLY_DAYS)) return;
-
-  console.log('[data-refresh] Fetching EV stations...');
-  const resp = await fetch(
-    "https://data.cityofchicago.org/resource/fi3z-jc3f.json?$limit=2000&$where=fuel_type_code='ELEC' AND status_code='E'",
-    { signal: AbortSignal.timeout(30_000) }
-  );
-  if (!resp.ok) throw new Error(`HTTP ${resp.status} from fi3z-jc3f`);
-  const rows: any[] = await resp.json();
-
-  const stations = rows
-    .filter(r => r.latitude && r.longitude)
-    .map(r => ({
-      id: r.id || r.station_id || '',
-      name: (r.station_name || '').trim(),
-      address: (r.street_address || '').trim(),
-      city: r.city || 'Chicago',
-      state: r.state || 'IL',
-      zip: (r.zip || '').slice(0, 5),
-      latitude: parseFloat(r.latitude),
-      longitude: parseFloat(r.longitude),
-      phone: r.station_phone || '',
-      accessDays: r.access_days_time || '',
-      evNetwork: r.ev_network || 'Non-Networked',
-      evLevel2Count: r.ev_level2_evse_num ? parseInt(r.ev_level2_evse_num) : null,
-      dcFastCount: r.ev_dc_fast_count ? parseInt(r.ev_dc_fast_count) : null,
-    }));
-
-  fs.writeFileSync(file, JSON.stringify({
-    generatedAt: new Date().toISOString(),
-    totalStations: stations.length,
-    stations,
-  }));
-  console.log(`[data-refresh] EV stations done — ${stations.length} stations`);
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-//  WEEKLY: SBA CSV URL auto-update
-// ══════════════════════════════════════════════════════════════════════════
-async function updateSBAUrls(): Promise<void> {
-  const configFile = path.join(DATA, 'sba_config.json');
-  if (!needsRefresh(configFile, WEEKLY_DAYS)) return;
-
-  console.log('[data-refresh] Checking SBA CSV URLs...');
-  try {
-    const existing = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
-    let changed = false;
-
-    // SBA migrated their open-data portal off CKAN in Aug 2026 — the old
-    // resource_show API is gone. The dataset page now links CSVs directly
-    // (filenames carry a quarterly "asof" date suffix), so scrape it.
-    const datasetPage = existing.datasetPage || 'https://data.sba.gov/dataset/7a-504-foia';
-    const r = await fetch(datasetPage, { signal: AbortSignal.timeout(15_000), redirect: 'follow' });
-    if (!r.ok) {
-      // Don't touch the config mtime — stay eligible for retry on next check.
-      console.warn(`[data-refresh] SBA dataset page returned HTTP ${r.status} — keeping existing URLs, will retry`);
-      return;
-    }
-    const html = await r.text();
-    let allFound = true;
-    for (const [key, pattern] of [
-      ['csv7a', /https:\/\/data\.sba\.gov\/[^"']*FOIA[_-]7a[_-]FY2020[_-]Present[^"']*\.csv/i],
-      ['csv504', /https:\/\/data\.sba\.gov\/[^"']*FOIA[_-]504[_-]FY2010[_-]Present[^"']*\.csv/i],
-    ] as [string, RegExp][]) {
-      const m = html.match(pattern);
-      if (m && m[0] !== existing[key]) {
-        console.log(`[data-refresh] SBA ${key} URL updated: ${m[0].split('/').pop()}`);
-        existing[key] = m[0];
-        changed = true;
-      } else if (!m) {
-        allFound = false;
-        console.warn(`[data-refresh] SBA ${key} link not found on dataset page — keeping existing URL, will retry`);
-      }
-    }
-    if (!allFound && !changed) {
-      // Nothing found — leave mtime untouched so the next run retries.
-      return;
-    }
-
-    existing.updatedAt = new Date().toISOString();
-    fs.writeFileSync(configFile, JSON.stringify(existing, null, 2));
-
-    if (changed) {
-      console.log('[data-refresh] SBA config updated — clearing SBA cache');
-      fire('sba');
-    } else {
-      console.log('[data-refresh] SBA URLs unchanged');
-    }
-  } catch (err: any) {
-    console.warn(`[data-refresh] SBA URL check failed: ${err.message}`);
-    try { fs.utimesSync(configFile, new Date(), new Date()); } catch {}
-  }
+// Citywide lists: businesses, groceries, dispensaries, chargers, alderpeople, Metra totals, SBA links.
+// Each decides for itself whether it is due, from the date inside the list (see keptLists.ts).
+let listsPending: Promise<void> | null = null;
+export function refreshLists(): Promise<void> {
+  return listsPending ??= (async () => {
+    for (const list of CITY_LISTS) await keepCurrent(list).catch(e => console.error(`[lists] ${list.key}:`, e.message));
+  })().finally(() => { listsPending = null; });
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -750,11 +284,11 @@ async function refreshDemographicSources(): Promise<void> {
     refreshCCAP().catch(() => console.warn("[demographics-refresh] CCAP update unavailable; verified snapshots retained")),
     refreshSeniorCommunities().catch(() => console.warn("[demographics-refresh] CMAP senior update unavailable; verified snapshots retained")),
     refreshSeniorZIPs().catch(() => console.warn("[demographics-refresh] Census senior update unavailable; verified snapshots retained")),
-    refreshDayCenters().catch(() => console.warn("[demographics-refresh] Daycare license update failed; prior snapshot retained")),
   ]);
 }
 
 async function runAllRefreshes(): Promise<void> {
+  void refreshLists();
   await refreshZoningCases().catch(e => console.error('[zoning-cases] refresh:', e.message));
   if (g.__dataRefreshing) return;
   g.__dataRefreshing = true;
@@ -762,30 +296,6 @@ async function runAllRefreshes(): Promise<void> {
     await refreshDemographicSources();
     // Its own calendar schedule is independent of other datasets' age thresholds.
     await refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
-    // Monthly
-    await refreshGrocery().catch(e => console.error('[data-refresh] grocery error:', e.message));
-    await sleep(1000);
-    await refreshDayCenters().catch(e => console.error('[data-refresh] day-care error:', e.message));
-    await sleep(1000);
-    await refreshCannabis().catch(e => console.error('[data-refresh] cannabis error:', e.message));
-    await sleep(1000);
-    await refreshMinorityContractors().catch(e => console.error('[data-refresh] contractors error:', e.message));
-    await sleep(1000);
-
-    // Quarterly POI files
-    for (const spec of POI_SPECS) {
-      await refreshPOI(spec).catch(e => console.error(`[data-refresh] ${spec.file} error:`, e.message));
-      await sleep(800);
-    }
-    await refreshAutoRepair().catch(e => console.error('[data-refresh] auto-repair error:', e.message));
-    await sleep(800);
-
-    // EV stations
-    await refreshEVStations().catch(e => console.error('[data-refresh] ev-stations error:', e.message));
-
-    // SBA URL check
-    await updateSBAUrls().catch(e => console.error('[data-refresh] SBA URL error:', e.message));
-
     // Annual HMDA (March+, retries every 30 days until published)
     await refreshHmda().catch(e => console.error('[hmda-refresh] error:', e.message));
 
@@ -820,16 +330,13 @@ function maybeRefreshForZba(): void {
 export function scheduleDataRefresh(): void {
   // Its own timers decide what is due, so this is a no-op when nothing is.
   setTimeout(refreshZoningCasesSoon, 60_000).unref();
-  // Independent of whether unrelated POI datasets are stale.
+  void refreshLists();
   void refreshDemographicSources();
   // Also catch a due monthly check on startup/hot reload when other files are fresh.
   void refreshEVRegistrations().catch(e => console.error('[ev-refresh]', e.message));
   if (g.__dataRefreshScheduled) {
     if (!g.__dataRefreshing) {
-      const needsNow =
-        needsRefresh(path.join(DATA, 'grocery_stores.json'), MONTHLY_DAYS) ||
-        needsRefresh(path.join(DATA, 'day_care_centers.json'), MONTHLY_DAYS) ||
-        needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS);
+      const needsNow = needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS);
       if (needsNow) {
         console.log('[data-refresh] Hot-reload: stale files detected — refreshing');
         runAllRefreshes();
@@ -841,11 +348,6 @@ export function scheduleDataRefresh(): void {
   }
   g.__dataRefreshScheduled = true;
 
-  const needsMonthly   = needsRefresh(path.join(DATA, 'grocery_stores.json'), MONTHLY_DAYS) ||
-                         needsRefresh(path.join(DATA, 'day_care_centers.json'), MONTHLY_DAYS);
-  const needsQuarterly = needsRefresh(path.join(DATA, 'restaurants.json'), QUARTERLY_DAYS) ||
-                         needsRefresh(path.join(DATA, 'bars.json'), QUARTERLY_DAYS);
-  const needsSBA       = needsRefresh(path.join(DATA, 'sba_config.json'), WEEKLY_DAYS);
   const needsContractors = needsRefresh(CONTRACTOR_RANKINGS, CONTRACTOR_REFRESH_DAYS);
 
   // Log HMDA status on startup
@@ -863,13 +365,10 @@ export function scheduleDataRefresh(): void {
     console.log(`[hmda-refresh] ${hmdaTarget} data missing — will attempt in ~${daysLeft}d`);
   }
 
-  if (needsMonthly || needsQuarterly || needsSBA || needsContractors) {
+  if (needsContractors) {
     console.log('[data-refresh] Stale datasets found — starting refresh cycle');
     runAllRefreshes();
   } else {
-    const groceryAge = fileAgeDays(path.join(DATA, 'grocery_stores.json'));
-    const daysLeft   = Math.max(0, Math.round(MONTHLY_DAYS - groceryAge));
-    console.log(`[data-refresh] All datasets current — next refresh in ~${daysLeft} day(s)`);
     maybeRefreshForZba();
   }
 

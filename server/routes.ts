@@ -21,7 +21,7 @@ import { zoningAnswer } from "@shared/specialDistricts";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages } from "./childcare";
-import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea, resetGroceryCache } from "./grocery-stores";
+import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
 import { buyerKeyFor, publicRunView, readReportKey, sharedKeyFor } from "./shareLinks";
@@ -48,7 +48,7 @@ import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
 import { extractPropertyContext } from "./propertyContextExtraction";
 import type { PropertyContext } from "@shared/propertyContext";
-import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares, resetDaycareCache } from "./ev-stations";
+import { findNearbyEvStations, findNearbyGasStations, findNearbyHotels, findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyDayCares } from "./ev-stations";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
 import { fetchPermitHistory, fetchCrimeStats, fetchCrimeTractRanking } from "./permits";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
@@ -4444,19 +4444,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   // Register data-refresh callbacks for other in-memory caches
   const { onRefresh } = await import('./dataRefresh.js');
-  onRefresh('grocery', () => {
-    resetGroceryCache();
-  });
   onRefresh('capacity', () => {
     capacityCcaData = null;
     capacityZipData = null;
     console.log('[data-refresh] Childcare capacity cache cleared — will reload from updated files');
   });
-  onRefresh('daycare', resetDaycareCache);
   const { clearSBACache } = await import('./sbaLoans.js');
-  onRefresh('sba', () => {
-    clearSBACache();
-  });
+  const { onListChange } = await import('./keptLists.js');
+  onListChange('sba_config.json', clearSBACache);
+  onListChange('metra_system_ridership.json', () => { metraSystem = undefined; });
 
   let ctaRidershipData: Record<string, { name: string; stationId: string; months: Record<string, { weekday: number; saturday: number; sunday: number; total: number }> }> | null = null;
   
@@ -5012,6 +5008,22 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     return metraLineRidershipData;
   }
 
+  let metraSystem: { month: string; rides: number; yearChange: number | null } | null | undefined;
+  /** Every line together, from Metra's monthly reports to the federal government. This one refreshes itself. */
+  function loadMetraSystem() {
+    if (metraSystem !== undefined) return metraSystem;
+    try {
+      const { months } = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'metra_system_ridership.json'), 'utf-8'));
+      const month = Object.keys(months).sort().pop()!;
+      const before = months[`${Number(month.slice(0, 4)) - 1}${month.slice(4)}`];
+      metraSystem = { month, rides: months[month], yearChange: before ? Math.round(((months[month] - before) / before) * 1000) / 10 : null };
+    } catch (err: any) {
+      console.error('Metra system ridership:', err.message);
+      metraSystem = null;
+    }
+    return metraSystem;
+  }
+
   app.get('/api/metra-line-ridership', async (_req, res) => {
     try {
       const data = loadMetraLineRidership();
@@ -5039,6 +5051,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
       res.json({
         meta: data.meta,
+        system: loadMetraSystem(),
         lines,
         stationZones: data.stationZones,
         stationZonesById: data.stationZonesById || {},
@@ -6317,7 +6330,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           stations: [], 
           totalFound: 0,
-          message: "EV station data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "EV station data not available."
         });
       }
       
@@ -6795,7 +6808,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           stations: [], 
           totalFound: 0,
-          message: "Gas station data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "Gas station data not available."
         });
       }
       
@@ -6825,7 +6838,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           locations: [], 
           totalFound: 0,
-          message: "Hotel data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "Hotel data not available."
         });
       }
       
@@ -6855,7 +6868,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           locations: [], 
           totalFound: 0,
-          message: "Restaurant data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "Restaurant data not available."
         });
       }
       
@@ -6885,7 +6898,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           locations: [], 
           totalFound: 0,
-          message: "Coffee shop data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "Coffee shop data not available."
         });
       }
       
@@ -6915,7 +6928,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return res.json({ 
           locations: [], 
           totalFound: 0,
-          message: "Bar data not available. Run: npx tsx scripts/build_ev_index.ts"
+          message: "Bar data not available."
         });
       }
       

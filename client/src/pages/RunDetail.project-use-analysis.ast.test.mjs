@@ -182,7 +182,7 @@ test("29c gas station has only licensed filling, infrastructure, and Google subs
   assert.deepEqual(visibleSubsections("Gas Station"), [["gasStations", 1], ["evStations", 2], ["google", 3]]);
 });
 
-test("licensed aggregates survive capped detail lists and rentals stay separate from hotel rows", () => {
+test("licensed aggregates survive capped detail lists and hotel rows hold hotels only", () => {
   const hotel = wrapperById("print-section-nearby-business-hotels");
   const gas = wrapperById("print-section-nearby-business");
   for (const [wrapper, data] of [[hotel, "hotelsData"], [gas, "gasStationsData"]]) {
@@ -191,8 +191,8 @@ test("licensed aggregates survive capped detail lists and rentals stay separate 
     }
   }
   const hotelBody = hotel.getText(source);
-  assert.ok(hotelBody.indexOf("<ProjectUseBusinessList") < hotelBody.indexOf("<HotelShortTermRentalGroup"));
-  assert.match(hotelBody, /Airbnb, vacation rentals and shared housing are excluded from the hotel-permit list/i);
+  assert.doesNotMatch(hotelBody, /shortTermRentals/);
+  assert.match(hotelBody, /Airbnb are not hotels under these licenses/i);
   assert.match(wrapperById("print-section-nearby-business-ev").getText(source), /getEVChargingSiteCount\(evStationsData\.stations\)/);
 });
 

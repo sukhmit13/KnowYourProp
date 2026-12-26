@@ -1,4 +1,4 @@
-- [Data refresh scheduler](data-refresh-scheduler.md) — unified scheduler for all static datasets; singleton guards, 6h check interval, callbacks for cache-clear.
+- [Data refresh scheduler](data-refresh-scheduler.md) — self-refreshing lists, their sources, and the files that still have no automatic source.
 - [Socrata SoQL quirks](socrata-soql-quirks.md) — field names and query pitfalls for Chicago Data Portal datasets used in this project.
 - [SBA CSV URL auto-detection](sba-url-detection.md) — sba_config.json holds live URLs; sbaLoans.ts reads them; dataRefresh.ts queries CKAN API weekly.
 - [HomeGrown program](homegrown-program.md) — City-mapped zones, not Census proxies; treat household income and five-year grant recapture separately from geography.

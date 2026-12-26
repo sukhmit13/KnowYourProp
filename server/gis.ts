@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getOfficialAreas } from './officialAreas';
+import { DATA_DIR, onListChange } from './keptLists';
 import { inOpportunityZone, tifLabel, type OfficialAreas } from '../shared/officialAreas';
 import { hasUserSpecifiedUnit, stripCensusUnitArtifact } from './utils/addressNormalize';
 import { firstGeocodeMatch } from './utils/geocodeFallback';
@@ -230,7 +231,7 @@ interface GeoConfig {
 let aldermenData: AldermenData = {};
 
 // Load GeoJSON data into memory
-const dataDir = path.join(process.cwd(), 'server', 'data');
+const dataDir = DATA_DIR;
 const geoData: GeoConfig = {};
 
 function loadGeoJSON(filename: string): FeatureCollection<Polygon | MultiPolygon> | undefined {
@@ -256,8 +257,7 @@ function loadAldermenData(): AldermenData {
     const filePath = path.join(dataDir, 'aldermen.json');
     if (fs.existsSync(filePath)) {
       console.log('Loading aldermen data');
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      return JSON.parse(raw);
+      return JSON.parse(fs.readFileSync(filePath, 'utf-8')).wards;
     }
   } catch (err) {
     console.error('Error loading aldermen.json:', err);
@@ -283,7 +283,11 @@ function loadAldermenStatsData(): Record<string, AldermanStats> {
 }
 
 export function getAldermanStatsForWard(ward: string): AldermanStats | null {
-  return aldermenStatsData[ward] || null;
+  const stats = aldermenStatsData[ward];
+  // These figures were saved for one person. They must not pass to whoever holds the seat next.
+  const last = stats?.name?.split(',')[0].trim().toLowerCase();
+  const now = aldermenData[ward]?.name?.toLowerCase();
+  return stats && last && now?.includes(last) ? stats : null;
 }
 
 // Initialize data
@@ -294,6 +298,8 @@ export function initGIS() {
   geoData.wards = loadGeoJSON('chicago_wards.geojson');
   aldermenData = loadAldermenData();
 }
+
+onListChange('aldermen.json', () => { aldermenData = loadAldermenData(); });
 
 // Get alderman info for a ward
 export function getAldermanForWard(ward: string): AldermanInfo | null {

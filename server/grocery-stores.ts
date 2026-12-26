@@ -5,12 +5,14 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { DATA_DIR, onListChange } from './keptLists';
 import * as turf from '@turf/turf';
 
 interface GroceryStoreBase {
   name: string;
   address: string;
   squareFeet: number | null;
+  storeType?: string;
 }
 
 interface GroceryStoreWithCoords extends GroceryStoreBase {
@@ -78,9 +80,9 @@ function loadGroceryData(): void {
   if (dataLoaded) return;
 
   try {
-    const zipPath = path.join(process.cwd(), 'server', 'data', 'grocery_by_zip.json');
-    const caPath = path.join(process.cwd(), 'server', 'data', 'grocery_by_community_area.json');
-    const storesPath = path.join(process.cwd(), 'server', 'data', 'grocery_stores.json');
+    const zipPath = path.join(DATA_DIR, 'grocery_by_zip.json');
+    const caPath = path.join(DATA_DIR, 'grocery_by_community_area.json');
+    const storesPath = path.join(DATA_DIR, 'grocery_stores.json');
 
     if (fs.existsSync(zipPath)) {
       const content = fs.readFileSync(zipPath, 'utf-8');
@@ -119,6 +121,16 @@ export function resetGroceryCache(): void {
   console.log('[grocery-stores] Cache cleared — will reload on next request');
 }
 
+onListChange('grocery_stores.json', resetGroceryCache);
+
+function grocerySource() {
+  const collected = groceryByZipData ? new Date(groceryByZipData.generatedAt) : null;
+  return {
+    dataSource: 'USDA SNAP Retailer Locator, supermarkets and grocery stores',
+    dataYear: collected ? `collected ${collected.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })}` : '',
+  };
+}
+
 function normalizeZip(zip: string | number): string {
   return String(zip).padStart(5, '0').substring(0, 5);
 }
@@ -143,10 +155,7 @@ export function getGroceryAccessByZip(zipCode: string, lat?: number, lon?: numbe
     return {
       storeCount: 0,
       stores: [],
-      sources: {
-        dataSource: 'Chicago Data Portal - Grocery Store Status',
-        dataYear: '2024',
-      },
+      sources: grocerySource(),
     };
   }
 
@@ -161,6 +170,7 @@ export function getGroceryAccessByZip(zipCode: string, lat?: number, lon?: numbe
         name: store.name,
         address: store.address,
         squareFeet: store.squareFeet,
+        storeType: store.storeType,
         distance: calculateDistance(lat, lon, store.latitude, store.longitude),
       }))
       .sort((a, b) => a.distance - b.distance);
@@ -175,10 +185,7 @@ export function getGroceryAccessByZip(zipCode: string, lat?: number, lon?: numbe
   return {
     storeCount: entry.storeCount,
     stores: storesWithDistance,
-    sources: {
-      dataSource: 'Chicago Data Portal - Grocery Store Status',
-      dataYear: '2024',
-    },
+    sources: grocerySource(),
   };
 }
 
@@ -196,10 +203,7 @@ export function getGroceryAccessByCommunityArea(communityArea: string, lat?: num
     return {
       storeCount: 0,
       stores: [],
-      sources: {
-        dataSource: 'Chicago Data Portal - Grocery Store Status',
-        dataYear: '2024',
-      },
+      sources: grocerySource(),
     };
   }
 
@@ -216,6 +220,7 @@ export function getGroceryAccessByCommunityArea(communityArea: string, lat?: num
         name: store.name,
         address: store.address,
         squareFeet: store.squareFeet,
+        storeType: store.storeType,
         distance: calculateDistance(lat, lon, store.latitude, store.longitude),
       }))
       .sort((a, b) => a.distance - b.distance);
@@ -230,9 +235,6 @@ export function getGroceryAccessByCommunityArea(communityArea: string, lat?: num
   return {
     storeCount: entry.storeCount,
     stores: storesWithDistance,
-    sources: {
-      dataSource: 'Chicago Data Portal - Grocery Store Status',
-      dataYear: '2024',
-    },
+    sources: grocerySource(),
   };
 }

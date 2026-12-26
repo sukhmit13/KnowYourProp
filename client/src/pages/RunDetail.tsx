@@ -99,7 +99,7 @@ import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
 import { listingNeedsRecheck, marketStatus } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
-import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
+import { EVChargingTable, EVRegistrationTrends, FoodAccessPanel, GroceryLicenseList, getEVChargingSiteCount, LicensedBusinessPanel, SeniorPopulationPanel, VehicleOwnershipPanel } from "@/components/report/ProjectUseDomainPanels";
 import { trackEvent } from "@/lib/analytics";
 import { setReportScope } from "@/lib/reportScope";
 import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, headerFarCeilingBadge, type HeaderBadgeState } from "@/lib/sectionHeaderBadges";
@@ -6298,7 +6298,7 @@ export default function RunDetail() {
 
           {isGrocery && (
             <div id="print-section-grocery-licenses">
-              <KypSubhead subsection={projectUseSubsections.groceryLicenses}><span className="lbl">Licensed Grocery Stores</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.groceryLicenses}><span className="lbl">Grocery Stores</span></KypSubhead>
               <div>
                 <GroceryLicenseList
                   data={areaViewMode === "zip" ? groceryData : communityGroceryData}
@@ -6410,17 +6410,13 @@ export default function RunDetail() {
                         name: loc.name, address: `${loc.address}${loc.neighborhood ? `, ${loc.neighborhood}` : ""}`, distance: loc.distanceMiles ?? null,
                       }))} />}
                       {!hotelsData.locations.length && <div className="kyp-status-empty" role="status">No hotel license rows were returned.</div>}
-                      {/* Rental totals have no corresponding listing rows. */}
-                      {hotelsData.shortTermRentals && (
-                        <HotelShortTermRentalGroup counts={hotelsData.shortTermRentals} />
-                      )}
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       No hotels found within 3 miles of this location.
                     </p>
                   )}
-                  <div className="kyp-src">Scope: hotel license matches within 3 miles plus records with unknown distance; unknown distances are excluded from radius counts. Source radius totals are retained even when the detail list is capped. Source: Chicago Business Licenses, Hotel permits. Airbnb, vacation rentals and shared housing are excluded from the hotel-permit list and counted separately. Short-term rental figures count matched listing records, with categories inferred heuristically from name patterns; they are not Airbnb units. Rental source details are not identified in this response. Names open Google Maps search results.</div>
+                  <div className="kyp-src">Scope: hotel license matches within 3 miles plus records with unknown distance; unknown distances are excluded from radius counts. Source radius totals are retained even when the detail list is capped. Source: City of Chicago active business licenses for hotels with 7 or more sleeping rooms. Smaller rentals such as Airbnb are not hotels under these licenses; Airbnb figures are in the Rental Market section. Names open Google Maps search results.</div>
                 </div>
             </div>
           )}
@@ -6437,7 +6433,7 @@ export default function RunDetail() {
                   error={isRestaurant ? isRestaurantsError : isCoffeeShopsError}
                   onRetry={isRestaurant ? () => refetchRestaurants() : () => refetchCoffeeShops()}
                   category={isRestaurant ? "Restaurant" : "Coffee and cafe"}
-                  source={isRestaurant ? "Chicago Business Licenses, Retail Food Establishment and Limited Business License records, filtered for restaurants" : "Chicago Business Licenses, food-establishment records filtered for coffee/cafe names"}
+                  source={isRestaurant ? "City of Chicago active food licenses for meals prepared on site" : "City of Chicago active food licenses for coffee shops and cafes"}
                   listKey={`${isRestaurant ? "restaurants" : "coffee"}-${facts?.lat}-${facts?.lon}`}
                 />
               </div>
@@ -6471,7 +6467,7 @@ export default function RunDetail() {
                       No bars/taverns found within 3 miles of this location.
                     </p>
                   )}
-                  <div className="kyp-src">Scope: tavern license rows within 3 miles plus records with unknown distance; unknown distances are excluded from radius counts. Source: Chicago Business Licenses, Tavern permits. Names open Google Maps search results.</div>
+                  <div className="kyp-src">Scope: tavern license rows within 3 miles plus records with unknown distance; unknown distances are excluded from radius counts. Source: City of Chicago active Tavern licenses. A restaurant that serves alcohol holds a different license and is not counted. Names open Google Maps search results.</div>
                 </div>
             </div>
           )}
@@ -6498,7 +6494,7 @@ export default function RunDetail() {
                       No cannabis dispensaries found in this ZIP code.
                     </p>
                   )}
-                  <div className="kyp-src">Scope: licensed dispensary records in ZIP {facts?.zipCode ?? "unavailable"}; this is not a radius count. Source: Illinois IDFPR Licensed Dispensaries. Names open Google Maps search results.</div>
+                  <div className="kyp-src">Scope: licensed dispensary records in ZIP {facts?.zipCode ?? "unavailable"}; this is not a radius count. Source: <a href="https://idfpr.illinois.gov/content/dam/soi/en/web/idfpr/forms/cannabis/all-cannabis-licenses.pdf" target="_blank" rel="noopener noreferrer" className="underline">Illinois Department of Financial and Professional Regulation</a>, active adult-use licenses. Names open Google Maps search results.</div>
                 </div>
             </div>
           )}
@@ -9830,6 +9826,14 @@ export default function RunDetail() {
                               }
                               return (
                                 <div className="space-y-4" data-testid="block-metra-line-ridership">
+                                  {metraLineData.system && (
+                                    <div className="kyp-mline" data-testid="metra-system-row">
+                                      <span>All Metra lines together: <b>{metraLineData.system.rides.toLocaleString()}</b> rides in {monthName(metraLineData.system.month)}</span>
+                                      {metraLineData.system.yearChange != null && (
+                                        <span className={`kyp-trend ${metraLineData.system.yearChange >= 0 ? 'up' : 'down'}`}>{metraLineData.system.yearChange >= 0 ? '▲' : '▼'} {Math.abs(metraLineData.system.yearChange)}% YoY</span>
+                                      )}
+                                    </div>
+                                  )}
                                   <div className="space-y-3">
                                     {stations.map((s: any, si: number) => {
                                       const stationLines = (s.routes || []).filter((r: string) => lineByName.has(r));
@@ -10176,7 +10180,7 @@ export default function RunDetail() {
                       {ctaRidershipData?.systemStats?.latestMonth && <> L ridership: <a href="https://data.cityofchicago.org/d/t2rn-p8d7" target="_blank" rel="noopener noreferrer" className="underline">CTA station entries</a> through {monthName(ctaRidershipData.systemStats.latestMonth)}.</>}
                       {ctaBusRidershipData?.systemStats?.latestMonth && <> Bus ridership: <a href="https://data.cityofchicago.org/d/bynn-gwxy" target="_blank" rel="noopener noreferrer" className="underline">CTA route totals</a> through {monthName(ctaBusRidershipData.systemStats.latestMonth)}, for the whole route rather than one stop.</>}
                       {(ctaRidershipData || ctaBusRidershipData) && <> The change shown compares average weekdays in the latest 12 months with the same months two years earlier.</>}
-                      {metraLineData && nearestMetraStopName && <> Metra rides: <a href={metraLineData.meta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">RTAMS</a> monthly totals through {monthName(metraLineData.meta.updatedThrough)}, for the whole line rather than one station.{metraRidershipData && <> Station boardings: RTAMS {metraRidershipData.surveyYear} survey.</>}</>}
+                      {metraLineData && nearestMetraStopName && <> Metra rides: <a href={metraLineData.meta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">RTAMS</a> monthly totals through {monthName(metraLineData.meta.updatedThrough)}, for the whole line rather than one station.{metraLineData.system && <> All lines together: <a href="https://data.transportation.gov/d/8bui-9xvu" target="_blank" rel="noopener noreferrer" className="underline">Federal Transit Administration</a>, reported by Metra through {monthName(metraLineData.system.month)}.</>}{metraRidershipData && <> Station boardings: RTAMS {metraRidershipData.surveyYear} survey.</>}</>}
                       {trafficData && <> Street traffic: <a href="https://data.cityofchicago.org/d/gc7y-n4xa" target="_blank" rel="noopener noreferrer" className="underline">City camera counts</a>{trafficData.latestDate && <> on {new Date(`${trafficData.latestDate}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</>}. Each count is a 30-day average.</>}
                     </div>
                   </div>

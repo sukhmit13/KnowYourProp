@@ -1,27 +1,46 @@
 ---
 name: Data refresh scheduler
-description: How the unified static-data refresh system works — schedules, guards, callbacks, and file locations.
+description: Which data lists refresh themselves, how, and which files still have no automatic source.
 ---
 
-## Pattern
-`server/dataRefresh.ts` — single file manages all auto-refresh. Same `global.__xxx` singleton guards as `ridershipRefresh.ts`:
-- `g.__dataRefreshScheduled` — set on first call to `scheduleDataRefresh()`
-- `g.__dataRefreshing` — set during an active cycle to prevent overlap
+**Owner's rule:** no section may depend on a file somebody uploads. Every list refreshes itself from its public source.
 
-Check interval: 6 hours (`setInterval`). On start, also checks immediately if any dataset is stale.
+## Kept lists
+`server/cityLists.ts` says where each list comes from. `server/keptLists.ts` keeps it current. `refreshLists()` in `dataRefresh.ts` runs at start and every 6 hours.
 
-## Schedules
-- Monthly (30 days): grocery stores (`53t8-wyrc`), day care centers (`r5kz-chrr`), cannabis (IDFPR), minority contractors (Chicago MBE/WBE)
-- Quarterly (90 days): 12 POI files (`r5kz-chrr`), EV stations (`fi3z-jc3f`)
-- Weekly (7 days): SBA CSV URL auto-detection (CKAN API)
+- A list's age is the date written **inside** it. File dates reset with every publish, so they made old lists look new.
+- A new copy goes to the shared database as well as disk. Published servers lose their disk; a restarted one restores the saved copy.
+- Read lists through `DATA_DIR`, never `process.cwd()/server/data`. The published app runs from `dist`, so the two are different folders and refreshed copies never reached the readers.
+- A failed or implausibly short download never replaces a good list.
+- Readers clear their memory with `onListChange(file, clear)`.
 
-## In-memory cache callbacks
-`onRefresh(key, cb)` — registered inside `registerRoutes()` in `routes.ts`. Keys:
-- `'grocery'` → calls `resetGroceryCache()` from `grocery-stores.ts`
-- `'capacity'` → nulls `capacityCcaData` and `capacityZipData` locals in `routes.ts`
-- `'sba'` → calls `clearSBACache()` from `sbaLoans.ts`
+| List | Source | Checked |
+|---|---|---|
+| Restaurants, coffee, bars, liquor, nightclubs, venues, breweries, hotels, vets, pet stores, massage, auto repair, gas, day care | City "Business Licenses - Current Active" `uupf-x98q` | 14 days |
+| Groceries | USDA SNAP Retailer Locator: supermarkets, super stores, grocery stores | 14 days |
+| Dispensaries | IDFPR license PDF | 14 days |
+| EV chargers | City `fi3z-jc3f` | 14 days |
+| Alderpeople | City `htai-wnw4` | 14 days |
+| Metra, all lines together | FTA `8bui-9xvu`, agency 50118, mode CR | 14 days |
+| SBA file links | SBA page | 7 days |
 
-## Wiring
-`server/index.ts` calls `scheduleDataRefresh()` after `scheduleRidershipRefresh()`.
+Never count licenses from the full license history (`r5kz-chrr`) by status "issued". It has a row for every license and renewal ever issued, closed businesses included.
 
-**Why:** Hot-reload: the `g.__dataRefreshScheduled` guard has a hot-reload branch that checks if monthly files are stale and triggers `runAllRefreshes()` without re-registering the interval.
+Also refreshing themselves: CTA ridership, zoning cases, demographics, EV registrations, fair market rents, Inside Airbnb.
+
+## Still without a safe automatic refresh
+Fix each in its section's review.
+
+| Section | File | State |
+|---|---|---|
+| Transit | `metra_line_ridership.json` | May 2026. No automatic line-by-line source: metra.com and the regional hub refuse automated visits. Always show its month. |
+| Transit | `metra_ridership.json` | 2018 station survey, the last one found |
+| Property Taxes | `tax_appeal_attorneys.json` | 2019-2024, built February 2026 |
+| Mortgage & Lending | `hmda_*.json` | Yearly build writes to disk only, lost on restart |
+| Schools & Childcare | `community_area_childcare.json`, `childcare_enhanced_zip.json`, `cook_zip_*.xlsx`, `chicago_capacity_by_*` | Uploaded |
+| Neighborhood & People | `languages*.json`, `vehicle_ownership.json`, `acs_community_area.json`, `area_index.json`, `community_area_elections.json`, `aldermenStats.json`, `lodes_tract.json` (2021) | Uploaded |
+| Entertainment & Culture | `chicago_jba_restaurants.json`, `chicago_michelin_restaurants.json` | Uploaded |
+| Discovery page | `minority_contractors.json` (City dataset gone), `contractors/rankings.json` (uses the file date) | Uploaded |
+
+## Yearly and monthly rebuilds
+HMDA, contractor rankings and the zoning attorney index still run from `runAllRefreshes` behind the `g.__dataRefreshing` guard. `onRefresh` keys left: `capacity`, `zba`.

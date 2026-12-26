@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { load } from "cheerio";
 import {
   FoodAccessPanel, GroceryLicenseList, SeniorPopulationPanel, VehicleOwnershipPanel,
-  EVRegistrationTrends, EVChargingTable, getEVChargingSiteCount, HotelShortTermRentalGroup, LicensedBusinessPanel,
+  EVRegistrationTrends, EVChargingTable, getEVChargingSiteCount, LicensedBusinessPanel,
 } from "./ProjectUseDomainPanels";
 
 const grocery = {
@@ -49,7 +49,8 @@ test("food access preserves aggregate count, partial store-area coverage, and di
 test("zero stores remains zero and missing square-footage stays unknown, not invented", () => {
   const noArea = { ...grocery, stores: grocery.stores.map(row => ({ ...row, squareFeet: null })) };
   const $ = load(html(<FoodAccessPanel data={noArea} loading={false} scope="community" areaLabel="West Town" />));
-  assert.doesNotMatch($(".kyp-blocks").text(), /0 sq ft/);
+  assert.equal($(".kyp-blocks .kyp-block").length, 1);
+  assert.doesNotMatch($.text(), /sq ft|square-foot/);
   const zero = load(html(<FoodAccessPanel data={{ ...grocery, storeCount: 0, stores: [] }} loading={false} scope="zip" areaLabel="60612" />));
   assert.match(zero(".kyp-band.on").text(), /Food desert/);
   assert.match(zero(".kyp-block.red").text(), /0/);
@@ -242,14 +243,6 @@ test("EV infrastructure preserves labeled attributes, all rows, deduped counts, 
   assert.match(zero, /Level 2 ports: 0/);
   assert.match(zero, /DC fast ports: 0/);
   assert.match($(".kyp-src").text(), /Distinct network, access, and confirmation values are retained as labeled row metadata/);
-});
-
-test("hotel rental grouping is unnumbered, preserves zeros, and has no invented listing rows", () => {
-  const $ = load(html(<HotelShortTermRentalGroup counts={{ totalFound: 2, within1Mile: 0, within2Miles: 1, within3Miles: 2 }} />));
-  assert.equal($(".subwrap .kyp-subhead").length, 1);
-  assert.equal($(".kyp-subhead .n").length, 0);
-  assert.deepEqual($(".kyp-blocks .bv").toArray().map(node => $(node).text()), ["0", "1", "2"]);
-  assert.equal($(".kyp-biz-card").length, 0);
 });
 
 test("EV access metadata consolidates equal daily hours without hiding weekend differences", () => {
