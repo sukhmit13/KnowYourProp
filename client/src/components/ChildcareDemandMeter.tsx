@@ -27,6 +27,7 @@ export function ChildcareDemandMeter({
   supplyRank,
   showInterpretation = true,
   nearby,
+  children,
 }: {
   data: ChildcareData;
   locationLabel?: string;
@@ -34,6 +35,8 @@ export function ChildcareDemandMeter({
   showInterpretation?: boolean;
   /** Licensed daycares within a mile of the address itself. */
   nearby?: { centers: number; centerSlots: number; homes: number; homeSlots: number } | null;
+  /** Shown above the source note. */
+  children?: React.ReactNode;
 }) {
   const cps = data.childrenPerSlot;
   const desert = data.status === "desert";
@@ -53,7 +56,7 @@ export function ChildcareDemandMeter({
         <div className="kyp-block slate">
           <div className="bv">{data.licensedSlots.toLocaleString()}</div>
           <div className="bl">Licensed slots</div>
-          <div className="bd">{data.centerSlots.toLocaleString()} center · {data.familyHomeSlots.toLocaleString()} family-home</div>
+          <div className="bd">{data.centerSlots.toLocaleString()} in centers · {data.familyHomeSlots.toLocaleString()} in home daycares</div>
         </div>
         <div className="kyp-block slate">
           <div className="bv">{data.childrenUnder5.toLocaleString()}</div>
@@ -76,14 +79,15 @@ export function ChildcareDemandMeter({
       )}
       {nearby && (
         <p className="kyp-near" data-testid="childcare-near-address">
-          Within 1 mile of this address: <b>{nearby.centers.toLocaleString()} {nearby.centers === 1 ? "center" : "centers"}</b> with {nearby.centerSlots.toLocaleString()} slots, and <b>{nearby.homes.toLocaleString()} family {nearby.homes === 1 ? "home" : "homes"}</b> with {nearby.homeSlots.toLocaleString()} slots.
+          Within 1 mile of this address: <b>{nearby.centers.toLocaleString()} {nearby.centers === 1 ? "center" : "centers"}</b> with {nearby.centerSlots.toLocaleString()} slots, and <b>{nearby.homes.toLocaleString()} {nearby.homes === 1 ? "home daycare" : "home daycares"}</b> with {nearby.homeSlots.toLocaleString()} slots.
         </p>
       )}
+      {children}
       <div className="kyp-src">
         Area: {locationLabel || "unavailable"}.
         {showInterpretation && <> The line at {DESERT_RATIO} is the <a href={DESERT_URL} target="_blank" rel="noopener noreferrer">Center for American Progress definition</a> — first applied to census tracts and, since 2026, to a 20-minute drive around each family. This is one whole {data.zipCode ? "ZIP" : "neighborhood"}, so nearby areas can change the picture.</>}
         {showInterpretation && supplyRank && <> Rank compares counts of children under 5.</>}
-        {" "}Slots are the daytime number each license allows, not openings. Some centers also use theirs for older children, and the State does not say how many.
+        {" "}Centers are separate facilities; home daycares are run in the provider's own home. Slots are the daytime number each license allows, not openings. Some centers also use theirs for older children, and the State does not say how many.
         {!!data.olderOnlySlots && <> Left out: {data.olderOnlySlots.toLocaleString()} slots in centers licensed only for ages 5 and up.</>}
         {" "}Sources: slots, {data.sources.childcareSource}, checked {data.sources.childcareYear}; children, {data.sources.childrenSource}, {data.sources.childrenYear}.
       </div>

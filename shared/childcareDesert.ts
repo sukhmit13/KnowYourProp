@@ -29,3 +29,9 @@ export function centersNeeded(children: number, slots: number, childrenPerSlot: 
   const targetSlots = Math.ceil(children / childrenPerSlot), slotGap = Math.max(0, targetSlots - slots);
   return { targetSlots, slotGap, centers: Math.ceil(slotGap / slotsPerCenter) };
 }
+
+/** "6W TO 12Y" as the State writes it becomes "6 weeks to 12 years". */
+export function agesText(ages: string): string {
+  const unit: Record<string, string> = { W: "week", M: "month", Y: "year" };
+  return ages.replace(/(\d+)\s*([WMY])\b/g, (_, n, u) => `${n} ${unit[u]}${n === "1" ? "" : "s"}`).replace(/\s+TO\s+/, " to ");
+}

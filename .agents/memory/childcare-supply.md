@@ -11,6 +11,8 @@ Only one cut-off is published: more than 3 young children per licensed slot (Cen
 
 Limits to keep stating: slots are not openings. Centers licensed only for ages 5 and up are left out, but the State does not split capacity by age, so mixed centers still count in full. Lake View, Rogers Park and New City sit close to the line.
 
+**Owner:** the difference between a daycare center and a home daycare matters both to a family moving in and to someone opening one. Always show the two apart, and call them "centers" and "home daycares", not "family homes".
+
 **Privacy:** family daycares are people's homes, and the built file is in a public repository. It holds no name, street address or phone for them, only area, a point rounded to about 100 yards, and slots. Never list them by name.
 
 CAP's 2026 study uses a 20-minute drive around each family. The page shows slots within 1 mile of the address, with no ratio, because children within a mile are not counted by any source used here.

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { computeDaycareScenarios, formatNumberInput } from "@/lib/valuation";
 import { KypSubhead, buildSubsectionNumbers } from "./AccordionSection";
-import { centersNeeded, ratioText } from "@shared/childcareDesert";
+import { agesText, centersNeeded, ratioText } from "@shared/childcareDesert";
 import { validateSiteDetails } from "./siteDetailsValidation";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import {
@@ -14,11 +14,6 @@ import {
 
 type Scope = "zip" | "community";
 
-/** "6W TO 12Y" as the State writes it becomes "6 weeks to 12 years". */
-export function agesText(ages: string): string {
-  const unit: Record<string, string> = { W: "week", M: "month", Y: "year" };
-  return ages.replace(/(\d+)\s*([WMY])\b/g, (_, n, u) => `${n} ${unit[u]}${n === "1" ? "" : "s"}`).replace(/\s+TO\s+/, " to ");
-}
 
 export function buildDaycareTargets(children: number, slots: number, slotsPerCenter: number) {
   return [1, 1.5, 1.75].map((ratio) => {
@@ -514,13 +509,13 @@ export function DaycareAnalysis({
                 <ProjectUseCountBlocks counts={[
                   ...(nearbyData.rings ?? []).map((ring: any) => ({
                     value: ring.centers, label: `Centers within ${ring.miles} ${ring.miles === 1 ? "mile" : "miles"}`,
-                    meta: `${ring.centerSlots.toLocaleString()} slots · ${ring.homes.toLocaleString()} family homes, ${ring.homeSlots.toLocaleString()} slots`,
+                    meta: `${ring.centerSlots.toLocaleString()} slots · ${ring.homes.toLocaleString()} home daycares, ${ring.homeSlots.toLocaleString()} slots`,
                   })),
                 ]} />
                 {licensedRows.length ? <LicensedBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
                   : <div className="kyp-status-empty" role="status">No licensed daycare centers within 3 miles.</div>}
                 <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date.
-                  {" "}Sources: centers, ages and slots, State of Illinois daycare license list (DCFS), checked {nearbyData.checked}; first year at the address, City of Chicago Business Licenses. Slots are the daytime number each license allows, not openings. Family homes are counted but not named.</Evidence>
+                  {" "}Sources: centers, ages and slots, State of Illinois daycare license list (DCFS), checked {nearbyData.checked}; first year at the address, City of Chicago Business Licenses. Slots are the daytime number each license allows, not openings. <b>Centers</b> are separate facilities. <b>Home daycares</b> are run in the provider's own home, for up to about a dozen children, so they are counted but not named.</Evidence>
               </>
             ) : <div className="kyp-status-empty" role="status">The State daycare list is not available.</div>}
         </div>

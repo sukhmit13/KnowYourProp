@@ -6,14 +6,14 @@ import CompetitorLicenseHistory from "@/components/report/CompetitorLicenseHisto
 const NEARBY_ACRONYMS = new Set("USA US UK LLC LLP LP INC LTD CO CORP BP EV DC AC HVAC BBQ".split(" "));
 const STATE_ABBREVIATIONS = new Set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(" "));
 
-function titleCaseNearbyText(value: string, isAddress = false): string {
+export function titleCaseNearbyText(value: string, isAddress = false): string {
   const titled = value.toLocaleLowerCase("en-US").replace(
     /(^|[^\p{L}\p{N}'’])(\p{L})/gu,
     (_, separator: string, letter: string) => separator + letter.toLocaleUpperCase("en-US"),
   );
   return titled.replace(/[\p{L}\p{N}]+/gu, word => {
     const upper = word.toLocaleUpperCase("en-US");
-    return NEARBY_ACRONYMS.has(upper) || (isAddress && STATE_ABBREVIATIONS.has(upper)) ? upper : word;
+    return NEARBY_ACRONYMS.has(upper) || /^(II|III|IV)$/.test(upper) || (isAddress && STATE_ABBREVIATIONS.has(upper)) ? upper : word;
   });
 }
 

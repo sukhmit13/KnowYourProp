@@ -160,7 +160,7 @@ const miles = (lat: number, lon: number, p: { lat: number; lon: number }) => {
   const rad = Math.PI / 180, a = Math.sin((p.lat - lat) * rad / 2) ** 2 + Math.cos(lat * rad) * Math.cos(p.lat * rad) * Math.sin((p.lon - lon) * rad / 2) ** 2;
   return 7917.5 * Math.asin(Math.sqrt(a));
 };
-/** Licensed centers around a point, nearest first. Homes are counted, never listed. */
+/** Licensed centers around a point, nearest first, with every slot so the count matches the list. Homes are counted, never listed. */
 export function nearbyChildcare(lat: number, lon: number, radiusMiles = 3) {
   const { checked, centers, homes } = childcareProviders();
   const near = <T extends Place>(list: T[]) => list.flatMap((p) => (p.lat == null || p.lon == null ? [] : [{ ...p, distanceMiles: miles(lat, lon, p as any) }]))
@@ -168,7 +168,7 @@ export function nearbyChildcare(lat: number, lon: number, radiusMiles = 3) {
   const sites = near(centers), houses = near(homes);
   const within = (r: number) => {
     const c = sites.filter((p) => p.distanceMiles <= r), h = houses.filter((p) => p.distanceMiles <= r), sum = (l: Place[]) => l.reduce((n, p) => n + p.slots, 0);
-    return { miles: r, centers: c.length, centerSlots: sum(c.filter((p) => !p.olderOnly)), homes: h.length, homeSlots: sum(h) };
+    return { miles: r, centers: c.length, centerSlots: sum(c), homes: h.length, homeSlots: sum(h) };
   };
   const rings = [1, 2, 3].map(within);
   return { checked, totalFound: sites.length, rings, within1Mile: rings[0].centers, within2Miles: rings[1].centers, within3Miles: rings[2].centers,

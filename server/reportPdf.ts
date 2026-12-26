@@ -27,6 +27,7 @@ import { directionName } from '../shared/transit';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
 import { getNearbySchools, type NearbySchoolsResult, type CpsSchool } from './schoolsNearby';
 import { getCommunityAreaChildcareAccess } from './childcare';
+import { agesText } from "../shared/childcareDesert";
 import { nearbyChildcare } from './childcareProviders';
 import type { CheckResult } from './incentivesChecker';
 import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
@@ -750,14 +751,14 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   // --- Schools & childcare ---
   const sch = d.schools;
   const cc = d.childcare;
-  const near = d.lat != null && d.lon != null ? nearbyChildcare(d.lat, d.lon, 1).rings[0] : null;
+  const near = d.lat != null && d.lon != null ? nearbyChildcare(d.lat, d.lon, 1) : null;
   // Childcare copy honors the server contract: childrenPerSlot === null with
   // status 'desert' means zero licensed slots; null with 'unknown' = no data.
   const ccLine = !cc ? null
     : cc.status === 'unknown' ? `${cc.statusLabel}: ${fmtNum(cc.childrenUnder5)}.`
     : cc.childrenPerSlot === null
       ? `${cc.statusLabel} — no licensed childcare slots for ${fmtNum(cc.childrenUnder5)} children under 5.`
-      : `${cc.statusLabel} — ${cc.childrenPerSlot} children under 5 per licensed slot (${fmtNum(cc.childrenUnder5)} children, ${fmtNum(cc.licensedSlots)} slots: ${fmtNum(cc.centerSlots)} center + ${fmtNum(cc.familyHomeSlots)} family home).`;
+      : `${cc.statusLabel} — ${cc.childrenPerSlot} children under 5 per licensed slot (${fmtNum(cc.childrenUnder5)} children, ${fmtNum(cc.licensedSlots)} slots: ${fmtNum(cc.centerSlots)} in centers + ${fmtNum(cc.familyHomeSlots)} in home daycares).`;
   sections.push({ title: 'Schools & Childcare', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Schools &amp; Childcare</h2>
@@ -770,7 +771,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
     ${ccLine ? `<p class="body-p">${esc(ccLine)}</p><p class="fn">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress). Slots: ${esc(cc!.sources.childcareSource)}, checked ${esc(cc!.sources.childcareYear)}. Children: ${esc(cc!.sources.childrenSource)}, ${esc(cc!.sources.childrenYear)}.</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
-    ${near ? `<p class="body-p">Within 1 mile of this address: ${fmtNum(near.centers)} licensed ${near.centers === 1 ? 'center' : 'centers'} with ${fmtNum(near.centerSlots)} slots, and ${fmtNum(near.homes)} family ${near.homes === 1 ? 'home' : 'homes'} with ${fmtNum(near.homeSlots)} slots.</p>` : ''}
+    ${near ? `<p class="body-p">Within 1 mile of this address: ${fmtNum(near.rings[0].centers)} licensed ${near.rings[0].centers === 1 ? 'center' : 'centers'} with ${fmtNum(near.rings[0].centerSlots)} slots, and ${fmtNum(near.rings[0].homes)} ${near.rings[0].homes === 1 ? 'home daycare' : 'home daycares'} (run in the provider’s own home) with ${fmtNum(near.rings[0].homeSlots)} slots.</p>${near.locations.length ? `<h3 class="sub-h">Daycare centers within 1 mile${near.locations.length > 8 ? ` — nearest 8 of ${near.locations.length}` : ''}</h3><table class="dt"><thead><tr><th>Center</th><th>Address</th><th>Ages</th><th>Slots</th><th>Distance</th></tr></thead><tbody>${near.locations.slice(0, 8).map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.address)}</td><td>${esc(agesText(c.ages))}</td><td>${fmtNum(c.slots)}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody></table>` : ''}` : ''}
   </section>` });
 
   // --- Incentives & grants (one availability hierarchy, matching the web report) ---

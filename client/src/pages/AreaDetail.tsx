@@ -483,13 +483,13 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
                               </div>
                             </div>
                             <div className="p-4 text-center">
-                              <div className="text-xs font-jbmono text-muted-foreground uppercase tracking-wide mb-1">Center-Based</div>
+                              <div className="text-xs font-jbmono text-muted-foreground uppercase tracking-wide mb-1">Daycare Centers</div>
                               <div className="text-xl font-bold" data-testid="text-center-slots">
                                 {data.childcare.centerSlots.toLocaleString()}
                               </div>
                             </div>
                             <div className="p-4 text-center">
-                              <div className="text-xs font-jbmono text-muted-foreground uppercase tracking-wide mb-1">Family Homes</div>
+                              <div className="text-xs font-jbmono text-muted-foreground uppercase tracking-wide mb-1">Home Daycares</div>
                               <div className="text-xl font-bold" data-testid="text-family-slots">
                                 {data.childcare.familyHomeSlots.toLocaleString()}
                               </div>

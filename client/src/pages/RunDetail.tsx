@@ -62,6 +62,7 @@ import { ComparableSalesView } from "@/components/ComparableSalesView";
 import { IncentiveCheckerCards, checkerAvail, checkerTypeGroup } from "@/components/IncentivesCheckerSection";
 import { INC_STATE, IncentiveTypeLabel, IncentiveTifChip as SectionDetailChip } from "@/components/incentivePrimitives";
 import { IncentiveCard } from "@/components/IncentiveCard";
+import { NearbyCenters } from "@/components/NearbyCenters";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
 import CorridorIntelligenceView, { type CorridorCardData } from "@/components/CorridorIntelligenceView";
@@ -8858,14 +8859,17 @@ export default function RunDetail() {
                                   <KypSubhead subsection={schoolSubsections.childcare}><span className="lbl">Childcare</span><span className="ct">licensed early-childhood supply</span></KypSubhead>
                                   <div>
                                   {dcData ? (
-                                    <ChildcareDemandMeter data={dcData} nearby={nearbyDayCaresData?.rings?.[0]} locationLabel={areaViewMode === 'zip' ? `ZIP ${facts?.zipCode ?? ''}` : facts?.communityArea ?? 'Community area'} />
-                                  ) : (
+                                    <ChildcareDemandMeter data={dcData} nearby={nearbyDayCaresData?.rings?.[0]} locationLabel={areaViewMode === 'zip' ? `ZIP ${facts?.zipCode ?? ''}` : facts?.communityArea ?? 'Community area'}>
+                                      <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} />
+                                    </ChildcareDemandMeter>
+                                  ) : (<>
                                     <div className="kyp-status-empty" role={(areaViewMode === 'zip' ? isChildcareError : isCommunityChildcareError) ? "alert" : "status"}>
                                       {(areaViewMode === 'zip' ? isLoadingChildcare : isLoadingCommunityChildcare)
                                         ? "Childcare supply records are loading."
                                         : "Childcare supply records are unavailable."}
                                     </div>
-                                  )}
+                                    <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} />
+                                  </>                                  )}
                                   </div>
                                 </div>
 

@@ -464,7 +464,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
           lines.push(`\nCHILDCARE ACCESS (ZIP ${geo.zipCode}):`);
           lines.push(`  Status: ${cc.statusLabel}`);
           lines.push(`  Children Under 5: ${cc.childrenUnder5.toLocaleString()}`);
-          lines.push(`  Licensed Slots: ${cc.licensedSlots.toLocaleString()} (${cc.centerSlots} center, ${cc.familyHomeSlots} home-based)`);
+          lines.push(`  Licensed Slots: ${cc.licensedSlots.toLocaleString()} (${cc.centerSlots} in daycare centers, ${cc.familyHomeSlots} in home daycares)`);
           if (cc.childrenPerSlot !== null) lines.push(`  Children Per Slot: ${cc.childrenPerSlot} (more than 3 = childcare desert, Center for American Progress; no other cut-off is published, so do not call an area underserved or adequate)`);
         } else {
           lines.push(
