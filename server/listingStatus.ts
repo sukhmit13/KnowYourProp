@@ -95,7 +95,9 @@ function daysListed(previous: ListingSnapshot, checkedAt: string): number | null
   return previous.daysOnMarket + Math.max(0, Math.round((day(checkedAt) - day(previous.checkedAt)) / DAY));
 }
 
+/** Also true once for a multi-unit listing saved before its rents by unit were asked for properly. */
 export const detailsAreOld = (listing: ListingSnapshot, now = Date.now()) =>
+  ((listing.unitCount ?? 0) > 1 && !listing.rentRollReadAt) ||
   now - Date.parse(listing.detailsCheckedAt ?? listing.checkedAt) >= DETAILS_DAYS * DAY;
 
 /** The saved details with today's status and price. */

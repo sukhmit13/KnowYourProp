@@ -5,6 +5,7 @@
 
 import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
 import { citedPage } from "./listingAddress";
+import { readRentRoll, type ListedRent } from "../shared/listedRents";
 
 const MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 
@@ -43,7 +44,9 @@ export interface ListingSnapshot {
   /** Number of units the LISTING states (not tax records) */
   unitCount: number | null;
   /** Per-unit rent roll if the listing publishes one */
-  rentRoll: Array<{ unit: string | null; beds: number | null; baths: number | null; monthlyRent: number | null }>;
+  rentRoll: ListedRent[];
+  /** The day the rents were read. Missing on listings read before rents by unit were asked for properly. */
+  rentRollReadAt?: string;
   /** Gross annual income the listing itself states */
   grossAnnualIncome: number | null;
   /** NOI the listing itself states */
@@ -117,7 +120,7 @@ Then respond with ONLY a JSON object (no markdown fences, no commentary) matchin
    "claims": [{"field": "unitCount" | "yearBuilt" | "lotSizeSf" | "annualTaxes" | "renovationYear" | "grossAnnualIncome", "value": number, "raw": "the exact listing sentence containing this claim"}],
   "whyHistorical": "ONLY when status is off_market or not_found: 1-2 sentences of EVIDENCE for why no active listing exists — e.g. 'the MLS record is dated 2017; no newer active listing could be verified on Zillow, Redfin, LoopNet or Crexi; the address currently appears occupied by a business'. This is currency evidence, NOT a listing claim — do not repeat it in keyFacts." | null,
   "unitCount": number | null,
-  "rentRoll": [{"unit": "unit label like '1F' or 'Unit 2'" | null, "beds": number | null, "baths": number | null, "monthlyRent": number | null}],
+  "rentRoll": [{"unit": "unit label like '1F' or 'Unit 2'" | null, "beds": number | null, "baths": number | null, "monthlyRent": number | null, "basis": "current" | "projected" | "vacant" | null, "leaseEnds": "as the listing states it" | null}],
   "grossAnnualIncome": number | null,
    "statedNoi": number | null,
    "revenue": number | null,
@@ -131,7 +134,7 @@ Rules:
 - Once you locate the listing, OPEN AND READ the actual listing page itself (and its facts/details table) — do not answer from search-result snippets alone. If a commercial listing exists on LoopNet or Crexi, prefer it and read its full "Property Facts" / financial section.
 - keyFacts must be COMPREHENSIVE: include every concrete claim the listing makes, e.g. price per SF, cap rate, GRM, NOI or gross income, number of units and unit mix (beds/baths per unit), current rents, building sqft, lot size, year built / renovated, number of stories, stated zoning, parking, quoted taxes, HOA, occupancy/tenancy, utilities/mechanicals, and the listing brokerage/agent name. One short string per fact.
 - claims is a separate machine-checkable list. For every listing fact about unit count, year built, lot size in square feet, annual taxes, renovation year, or gross annual income, ALSO include a claims entry. raw MUST quote the listing sentence verbatim. Never infer or manufacture a claim; leave claims empty when the listing is silent. Keep the same fact in keyFacts.
-- unitCount / rentRoll / grossAnnualIncome / statedNoi: fill ONLY from what the LISTING states (not tax records or third-party estimates). rentRoll: one entry per unit if the listing shows per-unit beds/baths/rents (current or projected rents count — note "projected" in keyFacts if so). If the listing states annual gross income or NOI, put the numbers in grossAnnualIncome / statedNoi. Use null / [] when not published.
+- unitCount / rentRoll / grossAnnualIncome / statedNoi: fill ONLY from what the LISTING states (not tax records or third-party estimates). rentRoll: for a building with more than one unit, look for rents by unit in the remarks, the MLS unit table and any income section, and give one entry per unit, storefronts included. If the listing says how many units rent at one figure ("three 2BRs at $1,800"), repeat the entry that many times. basis is "current" for rent being paid now, "projected" for market, pro forma or potential rent, "vacant" for an empty unit, and null when the listing does not say. Never call a rent current unless the listing does. Never divide a building total between units. If a unit shows both a current and a projected rent, use the current one and put the other in keyFacts. If the listing states annual gross income or NOI, put the numbers in grossAnnualIncome / statedNoi. Use null / [] when not published.
 - revenue, sde, and ebitda are separate annual business-listing fields, not aliases for grossAnnualIncome or statedNoi. Populate only when the listing explicitly states that annual metric; do not derive one from another. revenue must be a finite nonnegative number. SDE and EBITDA may be negative only when the listing explicitly states a loss; preserve that signed value.
 - Do NOT report "off_market"/delisted based on search-result snippets, cached previews, or aggregator pages — those are often stale. Only call a listing delisted/off-market if the CURRENT listing page itself (or the source site's own status banner on that page) confirms it. Never assume "active" either: if no page or search result shows an explicit current status for this exact address, answer "not_found" and say in whyHistorical what you did find.
 - Report only what listings actually say. Do NOT infer, estimate, or fill gaps — use null / empty arrays when the information is not shown.
@@ -231,22 +234,13 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
       : [],
     whyHistorical: typeof parsed.whyHistorical === 'string' && parsed.whyHistorical.trim() ? parsed.whyHistorical.trim() : null,
     unitCount: Number.isFinite(parsed.unitCount) && parsed.unitCount > 0 && parsed.unitCount <= 1000 ? Math.round(parsed.unitCount) : null,
-    rentRoll: Array.isArray(parsed.rentRoll)
-      ? parsed.rentRoll
-          .filter((u: any) => u && typeof u === 'object')
-          .map((u: any) => ({
-            unit: typeof u.unit === 'string' && u.unit.trim() ? u.unit.trim() : null,
-            beds: Number.isFinite(u.beds) && u.beds >= 0 && u.beds <= 20 ? u.beds : null,
-            baths: Number.isFinite(u.baths) && u.baths >= 0 && u.baths <= 20 ? u.baths : null,
-            monthlyRent: Number.isFinite(u.monthlyRent) && u.monthlyRent > 0 && u.monthlyRent < 1000000 ? u.monthlyRent : null,
-          }))
-          .filter((u: any) => u.unit !== null || u.beds !== null || u.baths !== null || u.monthlyRent !== null)
-      : [],
+    rentRoll: readRentRoll(parsed.rentRoll),
     grossAnnualIncome: Number.isFinite(parsed.grossAnnualIncome) && parsed.grossAnnualIncome > 0 ? parsed.grossAnnualIncome : null,
     statedNoi: Number.isFinite(parsed.statedNoi) && parsed.statedNoi > 0 ? parsed.statedNoi : null,
     revenue: normalizeAnnualListingValue(parsed.revenue),
     sde: normalizeAnnualListingValue(parsed.sde, true),
     ebitda: normalizeAnnualListingValue(parsed.ebitda, true),
     checkedAt: new Date().toISOString(),
+    rentRollReadAt: new Date().toISOString(),
   };
 }

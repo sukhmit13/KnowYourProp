@@ -91,6 +91,15 @@ Each entry is marked **User** (their view or instruction) or **To verify**
   accurately as possible.
 - **User:** Inside Airbnb is the source for now; a better one can come later. Keep
   it on the newest release, with no figures from past years.
+- **User:** multifamily listings sometimes give the rent for every unit. When they
+  do, compare those rents with RentCast in the Insight Report. RentCast may have
+  nothing for a tenant who has renewed for years, because it reads advertised
+  listings.
+- The saved listing keeps `rentRoll` (unit, beds, baths, rent, current or
+  projected, lease end) with the day it was read. Compare current rents only, by
+  bedroom count, and say whether RentCast's figure is this building or nearby.
+  Missing from RentCast is not evidence against a listed rent. Do not call a
+  tenant long-term unless a record says so.
 - Label them as estimates and give the method. Never treat closed calendar
   nights as booked nights. Show none where the City bars short-term rentals.
 

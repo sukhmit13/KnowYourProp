@@ -3818,7 +3818,8 @@ export interface ListingSnapshotData {
   claims: ListingClaim[];
   whyHistorical: string | null;
   unitCount: number | null;
-  rentRoll: Array<{ unit: string | null; beds: number | null; baths: number | null; monthlyRent: number | null }>;
+  rentRoll: import("@shared/listedRents").ListedRent[];
+  rentRollReadAt?: string;
   grossAnnualIncome: number | null;
   statedNoi: number | null;
   /** Optional so older cached JSONB snapshots remain valid. */

@@ -46,6 +46,7 @@ import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
+import { rentBasisLabel, rentRollSummary } from "@shared/listedRents";
 import { buildListingChecks, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Printer, Menu, X, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -169,9 +170,10 @@ function buildValuationRentalSources(snapshot: any, radiusRentcast: any, rentcas
     if (unit) seenUnits.add(unit);
     return true;
   });
+  const rollName = rentRollSummary(rentRoll).allCurrent ? "Listing rent roll, current rents" : "Listing rents, not all stated as current";
   const rollAnnual = Math.round(rentRoll.reduce((sum: number, row: any) => sum + Number(row.monthlyRent), 0) * 12);
   if (rollAnnual > 0 && rentRoll.length >= expectedUnits) {
-    sources.push({ key: "listing_rentroll", label: `Listing rent roll · ${rentRoll.length} units · ${rollAnnual.toLocaleString()}/yr`, annualRent: rollAnnual, source: "Listing rent roll", basis: "actual" });
+    sources.push({ key: "listing_rentroll", label: `${rollName} · ${rentRoll.length} units · ${rollAnnual.toLocaleString()}/yr`, annualRent: rollAnnual, source: rollName, basis: "actual" });
   }
   if (Number(snapshot?.grossAnnualIncome) > 0) {
     sources.push({ key: "listing_gross", label: `Listing stated gross income · ${Number(snapshot.grossAnnualIncome).toLocaleString()}/yr`, annualRent: Math.round(Number(snapshot.grossAnnualIncome)), source: "Listing stated income", basis: "actual" });
@@ -1120,6 +1122,7 @@ export default function RunDetail() {
   const [licenseFilter, setLicenseFilter] = useState<string | null>(null);
   const [showAllBiz, setShowAllBiz] = useState(false);
   const [listingHighlightsExpanded, setListingHighlightsExpanded] = useState(false);
+  const [listingRentsExpanded, setListingRentsExpanded] = useState(false);
 
   const sectionCacheRef = useRef<Record<number, SectionStates>>({});
   const prevIdRef = useRef<number | null>(null);
@@ -5315,6 +5318,7 @@ export default function RunDetail() {
                       const hasHighlights = listingSnapshot.keyFacts.length > 0;
                       const subsectionNumbers = buildSubsectionNumbers([
                         ['disclosures', disclosures.length > 0],
+                        ['rents', listingSnapshot.status !== 'not_found' && listingSnapshot.rentRoll?.length > 0],
                         ['checks', listingChecks.length > 0],
                         ['listing', hasRemarks || hasHighlights || Boolean(listingData) || (!listingOnMarket && listingSnapshot.listPrice != null)],
                       ]);
@@ -5369,6 +5373,16 @@ export default function RunDetail() {
                              </div>}
 
                               {disclosures.length > 0 && <><KypSubhead subsection={subsectionNumbers.disclosures}><span className="lbl">What the seller disclosed</span><span className="ct">{disclosures.length} item{disclosures.length === 1 ? '' : 's'}</span></KypSubhead><div className="kyp-hl" data-testid="listing-disclosures">{disclosures.map((text, index) => <div key={index}>{text}</div>)}</div></>}
+
+                              {subsectionNumbers.rents && (() => {
+                                const roll = listingSnapshot.rentRoll, total = rentRollSummary(roll).monthlyTotal;
+                                const readOn = new Date(listingSnapshot.rentRollReadAt ?? listingSnapshot.detailsCheckedAt ?? listingSnapshot.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                                return <><KypSubhead subsection={subsectionNumbers.rents}><span className="lbl">Rents by unit</span><span className="ct">{roll.length} unit{roll.length === 1 ? '' : 's'}{listingSnapshot.unitCount && listingSnapshot.unitCount > roll.length ? ` of ${listingSnapshot.unitCount}` : ''} · as listed, read {readOn}</span></KypSubhead>
+                                  <div className="overflow-x-auto"><table className="kyp-dtab" data-testid="listing-rents"><thead><tr><th>Unit</th><th>Beds / baths</th><th>Monthly rent</th><th>Basis</th><th>Lease ends</th></tr></thead>
+                                    <tbody>{roll.map((row, index) => <tr key={index} className={index >= 5 && !listingRentsExpanded ? "hidden print:table-row" : undefined}><td>{row.unit ?? '—'}</td><td>{row.beds === 0 ? 'Studio' : row.beds ?? '—'} / {row.baths ?? '—'}</td><td>{row.monthlyRent != null ? `$${row.monthlyRent.toLocaleString()}` : '—'}</td><td>{rentBasisLabel(row)}</td><td>{row.leaseEnds ?? '—'}</td></tr>)}
+                                      {total != null && <tr data-testid="listing-rents-total"><td><b>Total, {roll.length} units</b></td><td></td><td><b>${total.toLocaleString()}</b></td><td></td><td></td></tr>}</tbody></table></div>
+                                  {roll.length > 5 && <button type="button" className="kyp-morelink no-print" aria-expanded={listingRentsExpanded} onClick={() => setListingRentsExpanded(!listingRentsExpanded)}>{listingRentsExpanded ? "Show first 5 ↑" : `Show all ${roll.length} units →`}</button>}</>;
+                              })()}
 
                               {listingChecks.length > 0 && <><KypSubhead subsection={subsectionNumbers.checks}><span className="lbl">Claims checked against the record</span><span className="ct">{listingChecks.filter((check) => check.result !== 'unavailable').length} of {listingChecks.length} checked automatically</span></KypSubhead><div>
                                {listingChecks.map((check, index) => <div className="kyp-xrow" key={`${check.field}-${index}`}>

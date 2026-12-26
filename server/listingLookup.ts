@@ -2,6 +2,7 @@ import { fetchListingSnapshot, type ListingSnapshot } from "./listingSnapshot";
 import { pageAddress } from "./listingAddress";
 import { applyStatusCheck, checkListingStatus, detailsAreOld } from "./listingStatus";
 import { listingNeedsRecheck, newestListing, reconcileListing } from "../shared/marketStatus";
+import { keepListedRents } from "../shared/listedRents";
 import { storage } from "./storage";
 
 const inFlight = new Map<string, Promise<ListingSnapshot>>();
@@ -32,7 +33,7 @@ export function listingForAddress(address: string, force = false): Promise<Listi
     if (!onMarket(next.status) || !detailsAreOld(saved)) return next;
     // Still listed a month later: read the remarks, dues and rents again. If that fails, today's status still stands.
     const fresh = await fetchListingSnapshot(address).catch((e) => { console.error("[LISTING SNAPSHOT] Details not read again:", e); return null; });
-    return fresh && onMarket(fresh.status) ? { ...fresh, wasOnMarket: true } : next;
+    return fresh && onMarket(fresh.status) ? { ...keepListedRents(saved, fresh), wasOnMarket: true } : next;
   })().finally(() => { inFlight.delete(key); });
   inFlight.set(key, work);
   return work;

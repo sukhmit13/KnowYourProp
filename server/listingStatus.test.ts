@@ -68,9 +68,16 @@ test("a changed status is confirmed by the stronger model, an unchanged one is n
 });
 
 test("days on market come from the listing date, so repeated checks never drift", () => {
-  let next = { ...saved, listedDate: "2026-12-01" };
+  let next = { ...saved, listedDate: "2026-12-01", rentRollReadAt: saved.checkedAt };
   for (const at of ["2026-12-23T23:00:00Z", "2026-12-24T01:00:00Z", "2026-12-25T02:00:00Z"]) next = applyStatusCheck(next, { status: "active", statusLabel: "Active", checkedAt: at } as any);
   assert.equal(next.daysOnMarket, 24);
   assert.equal(detailsAreOld(next, Date.parse("2027-01-20T00:00:00Z")), false);
   assert.equal(detailsAreOld(next, Date.parse("2027-01-22T00:00:00Z")), true, "counted from when the details were read");
+});
+
+test("a multi-unit listing saved before rents were asked for is read again once", () => {
+  const at = Date.parse("2026-12-23T00:00:00Z");
+  assert.equal(detailsAreOld(saved, at), true);
+  assert.equal(detailsAreOld({ ...saved, rentRollReadAt: saved.checkedAt }, at), false);
+  assert.equal(detailsAreOld({ ...saved, unitCount: 1 }, at), false);
 });

@@ -51,6 +51,7 @@ import { communityProfile } from './communityProfile';
 import { getSeniorsData, type SeniorsEntry } from './localDemographics';
 import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearbyHotels, findNearbyGasStations, findNearbyEvStations } from './ev-stations';
 import { getNearbyBusinessLicenses } from './businessLicenses';
+import { rentBasisLabel } from '@shared/listedRents';
 import { buildListingChecks } from '@shared/listingChecks';
 
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
@@ -600,10 +601,10 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${L.keyFacts?.length ? `<h3 class="sub-h">Key Facts</h3><ul class="bl">${L.keyFacts.slice(0, 10).map((f: string) => `<li>${esc(f)}</li>`).join('')}</ul>${L.keyFacts.length > 10 ? `<p class="fn">+${L.keyFacts.length - 10} more listing highlights in the web report.</p>` : ''}` : ''}
     ${L.status !== 'not_found' && L.disclosures?.length ? `<h3 class="sub-h">Seller Disclosures</h3><ul class="bl">${L.disclosures.map((text: string) => `<li>${esc(text)}</li>`).join('')}</ul>` : ''}
     ${L.rentRoll?.length ? `
-    <h3 class="sub-h">Rent Roll</h3>
+    <h3 class="sub-h">Rents by Unit, as Listed</h3>
     <table class="dt">
-      <thead><tr><th>Unit</th><th>Beds</th><th>Baths</th><th>Monthly rent</th></tr></thead>
-      <tbody>${L.rentRoll.map((u: any) => `<tr><td>${esc(u.unit)}</td><td>${esc(u.beds ?? '—')}</td><td>${esc(u.baths ?? '—')}</td><td>${u.monthlyRent != null ? fmtMoney(u.monthlyRent) : '—'}</td></tr>`).join('')}</tbody>
+      <thead><tr><th>Unit</th><th>Beds</th><th>Baths</th><th>Monthly rent</th><th>Basis</th><th>Lease ends</th></tr></thead>
+      <tbody>${L.rentRoll.map((u: any) => `<tr><td>${esc(u.unit ?? '—')}</td><td>${esc(u.beds ?? '—')}</td><td>${esc(u.baths ?? '—')}</td><td>${u.monthlyRent != null ? fmtMoney(u.monthlyRent) : '—'}</td><td>${esc(rentBasisLabel(u))}</td><td>${esc(u.leaseEnds ?? '—')}</td></tr>`).join('')}</tbody>
     </table>` : ''}
     <p class="fn"><b>Seller-side listing claims, not verified property facts.</b> Record checks compare only claims the listing made and do not replace inspection, title review, lease diligence, or a current tax bill. Snapshot checked ${esc(L.checkedAt ? new Date(L.checkedAt).toLocaleDateString('en-US') : '—')} • ${L.sourceUrl ? esc(L.sourceUrl) : 'source link on the web report'}</p>
   </section>` });
