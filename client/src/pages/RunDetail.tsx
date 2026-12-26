@@ -17,7 +17,7 @@ import { neighborhoodName, possibleCoachHouse, propertyName } from "@shared/prop
 import { RemovedSections } from "@/components/report/RemovedSections";
 import { readLayout } from "@shared/sectionLayout";
 import { isSettledHome, onCorridor, usesForHome } from "@shared/homeUse";
-import { isSiteOrder, SECTION_ORDERS_APPROVED, startingOrder } from "@shared/sectionOrders";
+import { isSiteOrder, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway, isDesignated } from "@shared/historicStatus";
@@ -2791,19 +2791,17 @@ export default function RunDetail() {
   const homeName = settledHome ? propertyName({ propertyClass: assessorClass, buildings: propertyTaxData?.buildings, isCondo: isCondoUnit, rearBuilding: rearBuildingData?.rear }) ?? "Home" : null;
   // Nothing to compare for a home: the section comes back when a business use is chosen.
   const analysisLeftOut = settledHome && (!selectedProjectType || useScan === "home");
-  // The starting order follows the reader's answers, else the county's class. A dragged order is left alone, and
-  // sections never move under someone who has already opened one because of a class that arrived late.
-  const starting = !SECTION_ORDERS_APPROVED ? null : startingOrder({ role: run?.lastRole, transactionType: run?.lastTransactionType,
-    propertyClass: countyClassKnown ? assessorClass : null, units: homes.count, isCondo: isCondoUnit });
-  const startingKey = starting ? `${starting.from}|${starting.order.join()}` : "";
-  startOrderRef.current = starting?.order ?? ACC_DEFAULT_ORDER;
+  // The starting order follows what the property is. A dragged order is left alone, and sections never move under
+  // someone who has already opened one because the county's class arrived late.
+  const starting = countyClassKnown ? startingOrder({ propertyClass: assessorClass, units: homes.count, isCondo: isCondoUnit }) : null;
+  startOrderRef.current = starting ?? ACC_DEFAULT_ORDER;
   useEffect(() => {
     const known = layoutRef.current;
     if (!starting || isStandaloneReport || !known || known.runId !== run?.id || known.applying || accHydratedIdRef.current !== id) return;
-    if (starting.from === "property" && Object.values(accOpenRef.current).some(Boolean)) return;
-    if (isSiteOrder(accOrder, ACC_DEFAULT_ORDER) && accOrder.join() !== starting.order.join()) setAccOrder(starting.order);
+    if (Object.values(accOpenRef.current).some(Boolean)) return;
+    if (isSiteOrder(accOrder, ACC_DEFAULT_ORDER) && accOrder.join() !== starting.join()) setAccOrder(starting);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startingKey, accOrder, loadedRunId, id]);
+  }, [starting?.join(), accOrder, loadedRunId, id]);
   const saleCheck = canCheckLoopNet ? loopNetSaleCheck(spaceFacts) : "none";
   const { data: loopnetData, isLoading: isLoadingLoopnet } = useLoopNet(
     geocode.data?.lat,

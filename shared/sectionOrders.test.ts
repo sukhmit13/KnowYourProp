@@ -5,34 +5,22 @@ import { isSiteOrder, propertyGroup, SECTION_ORDERS, startingOrder } from "./sec
 
 const page = readFileSync(new URL("../client/src/pages/RunDetail.tsx", import.meta.url), "utf8");
 const standard = Array.from(page.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/)![1].matchAll(/"([^"]+)"/g), (m) => m[1]);
-const top = (p: Parameters<typeof startingOrder>[0]) => Object.entries(SECTION_ORDERS).find(([, o]) => o === startingOrder(p)?.order)?.[0] ?? null;
 
 test("every order holds every section once", () => {
   for (const [name, order] of Object.entries(SECTION_ORDERS)) assert.deepEqual([...order].sort(), [...standard].sort(), name);
-  const renting = startingOrder({ role: "owner_primary", transactionType: "leasing_landlord" })!.order;
-  assert.deepEqual([...renting].sort(), [...standard].sort());
-  assert.equal(renting.indexOf("rentalMarket"), 4);
+  assert.equal(SECTION_ORDERS.flats.indexOf("rentalMarket"), 4);
 });
 
-test("answers decide first", () => {
-  assert.equal(top({ role: "renter", propertyClass: "517" }), "renter");
-  assert.equal(top({ role: "broker_buy", transactionType: "leasing_commercial", propertyClass: "203" }), "business");
-  assert.equal(top({ role: "owner_operator" }), "business");
-  assert.equal(top({ role: "owner_primary", propertyClass: "211", units: 6 }), "home");
-  assert.equal(top({ role: "investor", propertyClass: "203", units: 1 }), "investor");
-  assert.equal(top({ role: "investor", propertyClass: "517" }), "commercial");
-});
-
-test("with no answers the county's class decides, and an unsettled class changes nothing", () => {
-  assert.equal(top({ propertyClass: "2-03" }), "home");
-  assert.equal(top({ propertyClass: "211", units: 3 }), "home");
-  assert.equal(top({ propertyClass: "211", units: 4 }), "investor");
-  assert.equal(top({ propertyClass: "211" }), null);
-  assert.equal(top({ propertyClass: "299", units: 40 }), "home");
-  assert.equal(top({ propertyClass: "212", units: 2 }), "commercial");
-  assert.equal(top({ propertyClass: "315" }), "investor");
-  for (const cls of ["100", "241", "EX", null]) assert.equal(top({ propertyClass: cls }), null, String(cls));
-  assert.equal(propertyGroup({ propertyClass: "593" }), "commercial");
+test("the county's class decides, and an unsettled class changes nothing", () => {
+  const expected: [string, string | null, number?][] = [["2-03", "home"], ["299", "home", 40], ["211", "flats", 3], ["211", "flats"], ["211", "apartments", 4], ["315", "apartments"],
+    ["212", "commercial", 2], ["517", "commercial"], ["592", "commercial"], ["318", "commercial"], ["593", "industrial"], ["663", "industrial"], ["893", "industrial"], ["550", "industrial"], ["799", "commercial"],
+    ["100", "vacant"], ["241", "vacant"], ["EX", null], ["RR", null], ["400", null]];
+  for (const [propertyClass, group, units] of expected) {
+    assert.equal(propertyGroup({ propertyClass, units }), group, propertyClass);
+    assert.equal(startingOrder({ propertyClass, units }), group && SECTION_ORDERS[group as keyof typeof SECTION_ORDERS], propertyClass);
+  }
+  assert.equal(propertyGroup({}), null);
+  assert.equal(propertyGroup({ propertyClass: "517", isCondo: true }), "home");
 });
 
 test("an order the reader dragged is never taken for one of ours", () => {
