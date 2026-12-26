@@ -1410,7 +1410,7 @@ export async function registerRoutes(
       return res.status(404).json({ message: "Run not found" });
     }
 
-    openReportAhead();
+    openReportAhead(run);
 
     // Auto-unlock for trial users who still have reports remaining
     const trialUser = req.user && typeof req.user.trialReportsRemaining === 'number' && req.user.trialReportsRemaining > 0;
@@ -1453,6 +1453,7 @@ export async function registerRoutes(
       // Count+insert run atomically (advisory lock) so concurrent creates can't get the same number.
       if (!/^\d{14}$/.test(input.confirmedPin ?? "")) input.confirmedPin = null;
       const run = await storage.createRunWithAutoLabel({ ...input, userId: req.user!.email });
+      openReportAhead(run);
 
       // Auto-create the empty property memory context for this run.
       // Non-blocking: a context failure must never fail run creation.

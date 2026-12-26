@@ -4,6 +4,7 @@ import { getAhead, recent } from "./sharedCache";
 import { getLotArea } from "./lotArea";
 import { getShortTermRulesAhead } from "./shortTermRentalRules";
 import { getAirbnbAhead } from "./airbnbStats";
+import { localApi } from "./reportInputs";
 
 /** Permits, violations and hearings for the address and for every other address of its parcels. */
 export function getBuildingRecords(address: string, pins: string[]) {
@@ -25,5 +26,15 @@ export function startAhead(address: string, lat: unknown, lon: unknown, confirme
   });
 }
 
-/** Called as a report opens. */
-export const openReportAhead = () => getAhead(getAirbnbAhead);
+/**
+ * Called when a report is created or opened. The server asks itself the page's first two questions, the location
+ * and then the parcel, in the page's own words, so the page joins the answers already on their way.
+ */
+export function openReportAhead(run: { id: number; address: string; confirmedPin?: string | null }): void {
+  getAhead(getAirbnbAhead);
+  getAhead(() => recent(["open-report", run.id, run.address, run.confirmedPin ?? null], async () => {
+    const at = await localApi("/api/geocoding/lookup", { address: run.address });
+    if (at?.lat == null || at?.lon == null) throw new Error("location not found ahead of the page");
+    await localApi("/api/pins/resolve", { address: run.address, lat: at.lat, lon: at.lon, pin: run.confirmedPin ?? undefined });
+  }));
+}

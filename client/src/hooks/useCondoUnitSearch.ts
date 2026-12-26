@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { api } from "@shared/routes";
 import { addressUnit, withAddressUnit } from "@shared/addressUnit";
 import type { CondoUnitOption, CondoUnitPickerProps } from "@/components/CondoUnitPicker";
 import { fetchCondoIdentity, normalizeCountyUnit, uniquelyVerifiedUnit } from "@/hooks/condoUnitVerification";
@@ -69,6 +70,11 @@ export function useCondoUnitSearch() {
     setState({ open: false, address: input, options: [], selectedPin: "", isLoading: true, error: undefined });
     const promise = new Promise<string | null>(resolve => { pending.current = resolve; });
     activeSearch.current = promise;
+    // The location is asked for next, in these same words. Start it now, so it is ready when the unit check is.
+    void fetch(api.geocoding.lookup.path, {
+      method: api.geocoding.lookup.method, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: input }), credentials: "include",
+    }).catch(() => {});
     void load(input, version);
     void promise.then(() => {
       if (activeSearch.current === promise) {

@@ -187,6 +187,8 @@ function answerKey(path: string, params: RecordParams): unknown {
 /** Marks when the data behind an answer was really collected, so a report never dates reused data as today's. */
 export const COLLECTED_HEADER = "X-Data-Collected";
 
+const inFlight = new Map<string, Promise<{ body: unknown; fetchedAt: string } | null>>();
+
 /** Must be registered after captureReportData, so reused answers are saved with the report too. */
 export function shareAnswers() {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -201,11 +203,29 @@ export function shareAnswers() {
         return res.json(saved.body);
       }
     }
+    // The same question may already be on its way, often because the server started it early. Only a full answer
+    // is passed on; after anything less, this request looks for itself.
+    const id = hash(key);
+    const joined = refresh ? null : await inFlight.get(id);
+    if (joined) {
+      res.setHeader(COLLECTED_HEADER, joined.fetchedAt);
+      return res.json(joined.body);
+    }
+    let settle!: (answer: { body: unknown; fetchedAt: string } | null) => void;
+    const work = new Promise<{ body: unknown; fetchedAt: string } | null>((resolve) => { settle = resolve; });
+    inFlight.set(id, work);
+    const finish = (answer: { body: unknown; fetchedAt: string } | null) => {
+      settle(answer);
+      if (inFlight.get(id) === work) inFlight.delete(id);
+    };
+    res.once("close", () => finish(null)); // no answer was sent
     const watch = { failed: false };
     const send = res.json.bind(res);
     res.json = (body: unknown) => {
-      if (res.statusCode === 200 && !watch.failed && isComplete(path, body)) void putShared("answer", key, body);
+      const whole = res.statusCode === 200 && !watch.failed && isComplete(path, body);
+      if (whole) void putShared("answer", key, body);
       else if (res.statusCode === 200) console.log(`[sharedCache] Not kept, a source did not fully answer: ${path}`);
+      finish(whole ? { body, fetchedAt: new Date().toISOString() } : null);
       return send(body);
     };
     lookups.run(watch, next);
