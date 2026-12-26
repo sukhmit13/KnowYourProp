@@ -191,3 +191,12 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - **User:** "I wonder if there's an easier way of pulling up sale comps or nearby sales."
 - Why it falls short: `server/comparableSales.ts` asks the county for the newest 500 sales of a class in the whole county, then keeps the nearby ones. Class 211 had 8,072 such sales in 18 months, so most nearby sales are never seen. Building details and locations come from a file that ends in tax year 2019.
 - Easier: find nearby PINs of the same class first (county `nj4t-kc8j`, has coordinates), then ask for sales of those PINs (`wvhk-k5uv`). Tested around 522 N Claremont: 1,843 parcels within ¾ mile, 115 sale rows since June 2025, 100 usable after leaving out 14 multi-parcel sales and repeats, against 9 today (an earlier 130 was a raw square-area count). Still needs current building size.
+
+## 18. The neighborhood name people actually use
+
+User (Dec 26, 2026): "maybe we should highlight the neighborhoods when it comes to our insight report, because my address is considered Ukrainian Village. I know everyone talks about it that way. We'll have to create some type of logic for that."
+
+- The report header keeps City names only (design-pass-backlog.md, final neighborhood rule). This is for the Insight Report only.
+- Test case: 522 N Claremont. City map says West Town; locals say Ukrainian Village.
+- User's frame of reference, for checking the logic, not as rules to build in: Ukrainian Village = Grand to Augusta, Western to Ashland; north of Augusta starts Wicker Park / East Village; nothing north of Grand is United Center; west of Western and south of Chicago is Smith Park.
+- Ideas, not approved: look for the name in evidence tied to the address or its block (the property's own listing, nearby listings, news stories, business names), and use it only when several separate sources agree. Word it as usage beside the official name, e.g. "Officially West Town; often called Ukrainian Village", and cite it. Say nothing when sources disagree. Listings can stretch a name to sell, so one listing is not enough. "Nearest name on the map" fails: it gives United Center here.
