@@ -24,6 +24,7 @@ import { loadChildcareData, getChildcareAccess, getCommunityAreaChildcareAccess,
 import { initGroceryData, getGroceryAccessByZip, getGroceryAccessByCommunityArea } from "./grocery-stores";
 import { evaluateSbifEligibility } from "./sbif";
 import { checkNmtcEligibility } from "./nmtc";
+import { sectionLayoutSchema } from "@shared/sectionLayout";
 import { buyerKeyFor, publicRunView, readReportKey, sharedKeyFor } from "./shareLinks";
 import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
 import { checkHubZoneEligibility } from "./hubzone";
@@ -1534,6 +1535,17 @@ export async function registerRoutes(
     const run = await storage.updateRunLabel(owned.id, label);
     if (!run) return res.status(404).json({ message: "Run not found" });
     res.json(run);
+  });
+
+  // Section order and removed sections. Owner-only.
+  app.patch('/api/runs/:id/section-layout', async (req, res) => {
+    const owned = await loadOwnedRun(req, res);
+    if (!owned) return;
+    const layout = sectionLayoutSchema.safeParse(req.body);
+    if (!layout.success) return res.status(400).json({ message: "Invalid section list" });
+    const run = await storage.updateRunSectionLayout(owned.id, layout.data);
+    if (!run) return res.status(404).json({ message: "Run not found" });
+    res.json({ sectionLayout: run.sectionLayout });
   });
 
   // Update project use

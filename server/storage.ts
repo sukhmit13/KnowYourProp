@@ -1,3 +1,4 @@
+import type { SectionLayout } from "@shared/sectionLayout";
 import { getOfficialAreas } from "./officialAreas";
 import { inOpportunityZone, tifLabel } from "@shared/officialAreas";
 import { manualPropertyColumns } from "./manualPropertyPatch";
@@ -92,6 +93,7 @@ export interface IStorage {
   toggleFavoriteRun(id: number): Promise<Run | undefined>;
   updateRunProjectType(id: number, projectType: string | null): Promise<Run | undefined>;
   updateRunLabel(id: number, label: string | null): Promise<Run | undefined>;
+  updateRunSectionLayout(id: number, layout: SectionLayout): Promise<Run | undefined>;
   listingSnapshotsForAddress(address: string): Promise<any[]>;
   updateRunFunnelAnswers(id: number, data: FunnelAnswersData): Promise<Run | undefined>;
   updateRunManualProperty(id: number, data: Partial<ManualPropertyData>): Promise<Run | undefined>;
@@ -222,6 +224,11 @@ export class DatabaseStorage implements IStorage {
       .set({ label })
       .where(eq(runs.id, id))
       .returning();
+    return updated;
+  }
+
+  async updateRunSectionLayout(id: number, sectionLayout: SectionLayout): Promise<Run | undefined> {
+    const [updated] = await db.update(runs).set({ sectionLayout }).where(eq(runs.id, id)).returning();
     return updated;
   }
 

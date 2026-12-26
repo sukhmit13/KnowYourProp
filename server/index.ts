@@ -232,6 +232,7 @@ async function seedTeamAccounts() {
   await pool.query("ALTER TABLE IF EXISTS pin_lookup_cache ADD COLUMN IF NOT EXISTS filed_as text");
   await pool.query("ALTER TABLE IF EXISTS pin_lookup_cache ADD COLUMN IF NOT EXISTS no_parcel jsonb");
   await pool.query("ALTER TABLE runs ADD COLUMN IF NOT EXISTS confirmed_pin text");
+  await pool.query("ALTER TABLE runs ADD COLUMN IF NOT EXISTS section_layout jsonb");
   await ensureSessionTable(pool).catch(err => log(`Session table init error: ${err.message}`, 'express'));
 
   // One-time browser-cache purge for clients stuck on a stale cached bundle.

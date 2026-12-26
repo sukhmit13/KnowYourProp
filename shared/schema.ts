@@ -67,6 +67,7 @@ export const runs = pgTable("runs", {
   neighborhoodNewsTakeawayGeneratedAt: timestamp("neighborhood_news_takeaway_generated_at"),
   peopleTakeaway: jsonb("people_takeaway"), // Cached People Profile takeaway {takeaway:{title,rows,context_note}|null, dataHash}
   peopleTakeawayGeneratedAt: timestamp("people_takeaway_generated_at"),
+  sectionLayout: jsonb("section_layout"), // SectionLayout: section order and the sections the owner removed
   label: text("label"), // User-editable scenario label to distinguish duplicate-address runs
   createdAt: timestamp("created_at").defaultNow(),
   userId: text("user_id"), // Owner email — scopes runs per account

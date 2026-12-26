@@ -568,7 +568,7 @@ button.kyp-reclink:hover{text-decoration:underline}
 .kyp-acc{display:flex;flex-direction:column;gap:10px}
 .kyp-accrow{background:var(--kyp-card);border:1px solid var(--kyp-line);border-left:4px solid var(--kyp-slate);border-radius:13px;overflow:hidden}
 .kyp-accrow.g{border-left-color:var(--kyp-green)}.kyp-accrow.o{border-left-color:var(--kyp-orange)}.kyp-accrow.c{border-left-color:var(--kyp-slate)}
-.kyp-accrow.offrow{opacity:.45}
+.kyp-accrow.removed{display:none!important}
 .kyp-accrow.dragrow{opacity:.55}
 .kyp-accrow.overrow{outline:2px dashed var(--kyp-indigo);outline-offset:2px}
 .kyp-acchd{display:flex;align-items:flex-start;gap:14px;padding:15px 18px;cursor:pointer}
@@ -2380,3 +2380,14 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 @media print{.kyp-tscroll{overflow:visible}.kyp-tscroll .kyp-dtab{min-width:0}}
 /* Links inside a sentence sit flush with their punctuation. */
 .kyp-src.flow a{margin:0;padding:0}
+
+/* ---- sections the owner took out of the report ---- */
+.kyp-removed{margin-top:18px;border:1px dashed var(--kyp-line);border-radius:13px;padding:14px 18px;font-size:13px;color:var(--kyp-ink2)}
+.kyp-removed.note{margin:0 0 12px}
+.kyp-removed .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.kyp-removed .hd b{color:var(--kyp-ink)}
+.kyp-removed .hd button{margin-left:auto}
+.kyp-removed ul{list-style:none;margin:8px 0 0;padding:0}
+.kyp-removed li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--kyp-line)}
+.kyp-removed button{color:var(--kyp-indigo);font-weight:600;white-space:nowrap;padding:4px 0}
+.kyp-removed button:hover,.kyp-removed button:focus-visible{text-decoration:underline}

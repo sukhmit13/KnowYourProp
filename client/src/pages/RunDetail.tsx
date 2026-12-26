@@ -9,6 +9,8 @@ import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, e
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
+import { RemovedSections } from "@/components/report/RemovedSections";
+import { readLayout } from "@shared/sectionLayout";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway } from "@shared/historicStatus";
@@ -23,7 +25,8 @@ import type { ContactKind } from "@shared/permitContacts";
 import { OwnershipTitleSection, deriveSaleHistory } from "@/components/report/OwnershipTitleSection";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { debtTimelineAttemptKey, titleDocumentsPending } from "@/lib/debtTimelineState";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@shared/routes";
 import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
@@ -1238,9 +1241,13 @@ export default function RunDetail() {
     } catch {}
     return ACC_DEFAULT_ORDER;
   });
-  const [accHidden, setAccHidden] = useState<Record<string, boolean>>(() => {
+  const [accHidden, changeAccHidden] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem(`kyp-acc-hidden-${id}`) || "{}") || {}; } catch { return {}; }
   });
+  // Only the owner decides what is in the report. A link on a shared report cannot bring a removed section back.
+  const setAccHidden = useCallback((next: React.SetStateAction<Record<string, boolean>>) => {
+    if (!isStandaloneReport) changeAccHidden(next);
+  }, [isStandaloneReport]);
   const [accOpen, setAccOpen] = useState<Record<string, boolean>>({});
   useEffect(() => { accOpenRef.current = accOpen; }, [accOpen]);
   const [accDragId, setAccDragId] = useState<string | null>(null);
@@ -1283,7 +1290,7 @@ export default function RunDetail() {
     });
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const accReset = useCallback(() => { setAccOrder(ACC_DEFAULT_ORDER); setAccHidden({}); }, []);
+  const accReset = useCallback(() => setAccOrder(ACC_DEFAULT_ORDER), []);
 
   // Rows default closed, so any jump/deep-link to an anchor inside a row must
   // open (and un-hide) that row before scrolling. Generic: finds the enclosing
@@ -1461,6 +1468,23 @@ export default function RunDetail() {
   const run = useMemo(() => storedRun ? {
     ...storedRun, address: savedReportAddress(storedRun.address, storedRun.sourceListingUrl),
   } : storedRun, [storedRun]);
+  // The report's own order and removed sections. What a browser remembered from before they were saved moves over once.
+  const layoutRef = useRef<{ runId: unknown; sent: string; removed: string[]; applying: string | null } | null>(null);
+  const layoutSave = useRef<Promise<unknown>>(Promise.resolve());
+  const layoutOf = (order: string[], hidden: Record<string, boolean>) => ({ order, removed: ACC_DEFAULT_ORDER.filter((row) => hidden[row]) });
+  const loadedRunId = run?.id;
+  useLayoutEffect(() => {
+    if (!run || accHydratedIdRef.current !== id || layoutRef.current?.runId === run.id) return;
+    const saved = readLayout(run.sectionLayout, ACC_DEFAULT_ORDER)
+      ?? (isStandaloneReport ? { order: ACC_DEFAULT_ORDER, removed: [] } : null);
+    layoutRef.current = { runId: run.id, sent: JSON.stringify(saved ?? layoutOf(ACC_DEFAULT_ORDER, {})), removed: saved?.removed ?? layoutOf(accOrder, accHidden).removed,
+      applying: saved && JSON.stringify(saved) };
+    if (saved) {
+      setAccOrder(saved.order);
+      changeAccHidden(Object.fromEntries(saved.removed.map((row) => [row, true])));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedRunId, id, accOrder]);
   const pinRunKey = `unit-identity-v1:${run?.id ?? ""}:${run?.address ?? ""}`;
   const confirmedPin: string | null = run?.confirmedPin ?? null;
   const submittedPin = confirmedPin ?? (pinSubmission?.runKey === pinRunKey ? pinSubmission.pin : null);
@@ -1705,6 +1729,35 @@ export default function RunDetail() {
 
   // Toast hook for notifications
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const sectionTitleRef = useRef((rowId: string) => rowId);
+  useEffect(() => {
+    const known = layoutRef.current;
+    if (!known || known.runId !== run?.id || accHydratedIdRef.current !== id || isStandaloneReport) return;
+    const layout = layoutOf(accOrder, accHidden), next = JSON.stringify(layout);
+    // The saved layout is still on its way to the screen: what shows now is not a change by the reader.
+    if (known.applying && next !== known.applying) return;
+    known.applying = null;
+    const taken = layout.removed.filter((row) => !known.removed.includes(row)), back = known.removed.filter((row) => !layout.removed.includes(row));
+    known.removed = layout.removed;
+    if (taken.length) toast({ title: `${taken.map((row) => sectionTitleRef.current(row)).join(", ")} removed`, description: "To add it back, see Removed sections at the bottom of the report." });
+    else if (back.length) toast({ title: `${back.length === 1 ? sectionTitleRef.current(back[0]) : `${back.length} sections`} added back` });
+    if (next === known.sent) return;
+    known.sent = next;
+    const runId = run.id;
+    // One at a time, so a quick second change is never overwritten by the first.
+    layoutSave.current = layoutSave.current.then(async () => {
+      const res = await fetch(`/api/runs/${runId}/section-layout`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", ...listingSnapshotAuthHeaders() }, body: next, credentials: "include", keepalive: true,
+      });
+      if (!res.ok) throw new Error();
+      queryClient.setQueryData([api.runs.get.path, runId], (old: any) => old ? { ...old, sectionLayout: layout } : old);
+    }).catch(() => {
+      if (known.sent === next) known.sent = "";
+      toast({ title: "Your section changes were not saved", description: "They still show here. Make another change to try again.", variant: "destructive" });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accOrder, accHidden, loadedRunId]);
 
   const [currentPath, navigateTo] = useLocation();
   // Only a report that is not there sends people home. Leaving for another page, or a failed request, must not.
@@ -4201,6 +4254,10 @@ export default function RunDetail() {
       emptyLabel: "No property coverage found",
     },
   };
+  const sectionTitle = (rowId: string) => ACC_CUSTOM_META[rowId]?.title || accScanSections.find((s) => s.id === rowId)?.title || rowId;
+  const shownRows = accOrder.filter((row) => !accHidden[row]);
+  const removedRows = accOrder.filter((row) => accHidden[row]);
+  sectionTitleRef.current = sectionTitle;
   const accProps = (rowId: string) => {
     const scan = accScanSections.find((s) => s.id === rowId);
     const custom = ACC_CUSTOM_META[rowId];
@@ -4214,7 +4271,7 @@ export default function RunDetail() {
     const pos = accOrder.indexOf(rowId);
     return {
       id: rowId,
-      index: (pos < 0 ? accOrder.length : pos) + 1,
+      index: Math.max(0, shownRows.indexOf(rowId)) + 1,
       order: (pos < 0 ? accOrder.length : pos) + 1,
       eyebrow: title,
       takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? zoningTakeaway : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "zoningHistory" ? zoningHistoryTakeaway : rowId === "historic" ? historicStatusTakeaway : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
@@ -4246,7 +4303,7 @@ export default function RunDetail() {
       open: accOpen[rowId] === true,
       onToggle: () => setAccOpen((m) => ({ ...m, [rowId]: !m[rowId] })),
       off: !!accHidden[rowId],
-      onToggleOff: () => setAccHidden((m) => ({ ...m, [rowId]: !m[rowId] })),
+      onToggleOff: isStandaloneReport ? undefined : () => setAccHidden((m) => ({ ...m, [rowId]: true })),
       dragging: accDragId === rowId,
       over: accOverId === rowId,
       dragHandlers: {
@@ -5030,7 +5087,7 @@ export default function RunDetail() {
 
           <div className="kyp-instr" data-testid="acc-instr">
             <span>☰</span>
-            <span><b>Drag ⠿</b> to re-rank sections, hover a row to preview, tap the <b>eye</b> to hide, or click a row to collapse it to one line. <b>Color = verdict.</b> Sections start collapsed — open only what you need, or use Expand All.</span>
+            <span>{!isStandaloneReport && <><b>Drag ⠿</b> to reorder sections, or click the <b>✕</b> to remove one from your report. </>}<b>Color = verdict.</b> Sections start collapsed — open only what you need, or use Expand All.</span>
           </div>
           <div className="kyp-rbtop">
             <div className="kyp-legend">
@@ -5040,6 +5097,7 @@ export default function RunDetail() {
             </div>
             <button type="button" className="kyp-reset" onClick={accReset} data-testid="acc-reset">↺ Reset order</button>
           </div>
+          {isStandaloneReport && <RemovedSections sections={removedRows.map((row) => ({ id: row, title: sectionTitle(row) }))} />}
           <div className="kyp-acc" data-testid="acc-list">
 
           {/* Check Your Project Use - Full Width Section */}
@@ -11122,6 +11180,8 @@ export default function RunDetail() {
           />
           </AccordionSection>
           </div>{/* /kyp-acc */}
+          <RemovedSections sections={isStandaloneReport ? [] : removedRows.map((row) => ({ id: row, title: sectionTitle(row) }))}
+            onRestore={(rows) => setAccHidden((m) => ({ ...m, ...Object.fromEntries(rows.map((row) => [row, false])) }))} />
 
           {/* Step 5 — Generate Insight Report moved to the bottom */}
           {isReportUnlocked && run?.id && (run as any).insightAccess !== false && (

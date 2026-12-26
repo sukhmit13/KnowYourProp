@@ -26,3 +26,7 @@ Keep source notes and qualifications attached to any included claims when conten
 **Why:** Hiding a subsection must not detach a limitation from a remaining number or create a stronger evidentiary claim than the underlying report supports.
 
 **How to apply:** Treat evidence notes as dependencies of the selected content, not independently removable decorative sections.
+
+## Print checklist, for when print is worked on (user: "We'll worry about the print afterwards")
+- The print window keeps its own list of sections. Property Taxes, Parcel & Building, Historic Status, Valuation and Entertainment & Culture are not on it, and the Schools and Site-Specific Coverage boxes match nothing on the page.
+- Planned: build the checklist from the report's own sections and saved order, without the removed ones.

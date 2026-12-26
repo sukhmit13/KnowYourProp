@@ -156,3 +156,9 @@ Each entry is marked **User** (their view or instruction) or **To verify**
 - For the Insight Report: what a person sees first should depend on what they are trying to do. The evidence stays one step behind it and is not deleted.
 - **User:** what each person sees first depends on what they are trying to do, "which means we have to revisit that funnel."
 - For that review: keep only questions whose answers change what the reader sees.
+
+## 14. Section order (for the funnel redesign)
+- **User:** there are 26 sections now that Development Potential and Rental Market are separate. Go through every one first. Some may be consolidated later.
+- **User:** the order should follow the funnel answers, and "regardless of whether to buy or rent, or residential or commercial, there's probably a sequence and order of things that should be true no matter what."
+- Proposed, not approved: a fixed core for everyone (ownership and what is owed on it, taxes, parcel and building facts, open permits and violations, zoning). The funnel reorders only what comes after it: a renter sees rents, transit and crime sooner, a developer sees development potential and incentives sooner.
+- The order is saved with each report (`runs.section_layout`), so the funnel can set the starting order there and a person's own changes still win.

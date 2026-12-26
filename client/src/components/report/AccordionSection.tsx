@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, type ReactNode, type HTMLAttributes } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { X } from "lucide-react";
 
 export type AccVerdict = "good" | "watch" | "context";
 const VCLASS: Record<AccVerdict, string> = { good: "g", watch: "o", context: "c" };
@@ -59,7 +59,7 @@ export function AccordionSection({
   collapsible = true,
 }: AccordionSectionProps) {
   const v = VCLASS[verdict];
-  const cls = ["kyp-accrow", v, !collapsible && "static", off && "offrow", dragging && "dragrow", over && "overrow"]
+  const cls = ["kyp-accrow", v, !collapsible && "static", off && "removed", dragging && "dragrow", over && "overrow"]
     .filter(Boolean).join(" ");
   const bodyOpen = collapsible && open && !off;
   // When the reader opens a section, start them at its heading. Only a click or
@@ -106,14 +106,15 @@ export function AccordionSection({
         {onToggleOff && (
           <span
             className="ico"
-            title={off ? "Show section" : "Hide section"}
+            title="Remove from my report"
+            aria-label={`Remove ${eyebrow} from my report`}
             role="button"
             tabIndex={0}
             onClick={(e) => { e.stopPropagation(); onToggleOff(); }}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onToggleOff(); } }}
             data-testid={`acchide-${id}`}
           >
-            {off ? <EyeOff /> : <Eye />}
+            <X />
           </span>
         )}
       </div>

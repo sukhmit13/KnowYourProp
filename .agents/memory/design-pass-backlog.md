@@ -119,5 +119,6 @@ The owner wants one consistent card system. They named this as a problem across 
 
 ## Section eye and drag controls
 - **User:** does not understand what the eye does, since the section "just stays in place".
-- Today: the eye closes a section and dims its row to 45%. The row keeps its place and number, and its data still loads. When printed, the dimmed heading can still appear without its contents, although Print Settings still lists the section as included. Order and hidden sections are kept per report in that browser only, so another device, a shared link and the Insight Report do not know about them.
-- Proposed, not approved: replace the eye with "Remove from my report", which takes the section off the page and the printout, with a "Removed sections" list at the bottom to bring it back. Save it with the report. Best designed with the funnel, which should choose the starting order.
+- Done (user approved): the eye is now "Remove from my report". It takes the section off the page, numbers close up, and "Removed sections" at the bottom adds it back. Order and removed sections are saved with the report (`runs.section_layout`), so other devices and shared links follow them. A shared link names what was left out and cannot change it. "Reset order" no longer brings removed sections back.
+- Not done: the print window's own checklist still lists removed sections (they do not print). See `print-layout-direction.md`.
+- For the design pass: shared-link readers still see the drag handle and "Reset order"; their changes last only on their own screen.
