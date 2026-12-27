@@ -2,17 +2,18 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { centerKey, PER, type CenterPrices, type DaycarePosted, type PostedPrice } from "../shared/daycarePosted";
 import { nearbyChildcare } from "./childcareProviders";
 import { addCost, noCost, pageKey, readJson, usageCost, words, type Cost } from "./newsSearch";
-import { getShared, MONTHLY_DAYS, putShared } from "./sharedCache";
+import { getShared, putShared } from "./sharedCache";
 
 /**
  * The price a daycare center posts on its own website. An AI only finds the page. A price is shown when all of these hold:
  * 1. The amount, the age group, the period and any terms are on that page, close together (checked by this code, not by AI).
  * 2. The website is the center's own and gives this center's street address, not another branch's.
  * 3. A second, stronger model that sees the page but not the first answer reads the same price from it.
+ * Prices change about once a year, so an answer is kept 60 days, with the day it was read.
  * Anything less is "no posted price found". Home daycares are people's homes and are never searched.
  */
 export const MILES = 1, MOST = 10;
-const AT_ONCE = 5, RETRY_MS = 30 * 60_000, STORE = "daycare-posted-1";
+const AT_ONCE = 5, RETRY_MS = 30 * 60_000, STORE = "daycare-posted-2", DAYS = 60;
 const FINDER = () => process.env.DAYCARE_PRICE_MODEL || "claude-haiku-5-5";
 const READER = () => process.env.REPORT_MODEL || "claude-sonnet-5";
 
@@ -37,8 +38,15 @@ function streetPattern(address: string): RegExp | null {
   return m ? new RegExp(`\\b${m[1]}\\s+${m[2] ? `(?:${DIRECTION[m[2][0]]}\\.?\\s+)?` : ""}${escaped(m[3].trim())}\\b`) : null;
 }
 const ANY_STREET = /\b\d{2,5}\s+(?:n|s|e|w|north|south|east|west)\.?\s+[a-z0-9]+(?:\s+[a-z]+)?/g;
-/** Street addresses on a page that are not this center's. */
-const otherStreets = (text: string, own: RegExp) => (plain(text).match(ANY_STREET) ?? []).filter((a) => !own.test(a));
+/** How often a page gives this center's address, and the most it gives any other. A menu or footer lists every branch once. */
+function streetCounts(text: string, own: RegExp): { own: number; other: number } {
+  const said = plain(text), others = new Map<string, number>();
+  for (const a of said.match(ANY_STREET) ?? []) if (!own.test(a)) { const key = a.split(" ").slice(0, 3).join(" "); others.set(key, (others.get(key) ?? 0) + 1); }
+  return { own: (said.match(new RegExp(own.source, "g")) ?? []).length, other: Math.max(0, ...Array.from(others.values())) };
+}
+const PAGE_WORDS = /\b(tuition|tution|rates?|fees?|schedules?|pricing|prices?|costs?|contact|us|about|our|locations?|centers?|classrooms?|programs?|admissions?|enroll(?:ment)?|home|index|html?|php|the|and|page|20\d\d|\d{1,2})\b/g;
+/** The branch a web address names, such as "westtown" for both /contact-us/west-town and /tuition/west-town-fee-schedule. */
+export const branchOf = (url: string) => { try { return new URL(url).pathname.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(PAGE_WORDS, "").replace(/ /g, ""); } catch { return ""; } };
 
 const COMMON = new Set(("the and of for at in a an inc llc co corp academy learning learn center centre centers daycare day care child children childrens childcare childs kids kid school preschool early education educational development nursery montessori "
   + "community west east north south town chicago park square loop river united program social house neighborhood lincoln wicker logan").split(" "));
@@ -84,19 +92,23 @@ export function placeProblem(pages: Page[], page: Page, center: Center): string 
   if (!ownWebsite(page.url, center.name)) return "not the center's own website";
   const own = streetPattern(center.address);
   if (!own) return "address could not be read";
-  if (own.test(plain(page.text))) return null;
-  if (otherStreets(page.text, own).length) return "the page is about another address";
-  const host = new URL(page.url).hostname, site = pages.filter((p) => { try { return new URL(p.url).hostname === host; } catch { return false; } });
-  if (!site.some((p) => own.test(plain(p.text)))) return "the website does not give this address";
-  return site.some((p) => otherStreets(p.text, own).length) ? "the website has other locations and the price page does not name one" : null;
+  const here = streetCounts(page.text, own);
+  if (here.own > here.other) return null;
+  const site = pages.filter((p) => siteOf(p.url) === siteOf(page.url)).map((p) => ({ branch: branchOf(p.url), ...streetCounts(p.text, own) }));
+  if (!site.some((p) => p.own)) return here.other ? "the page is about another address" : "the website does not give this address";
+  // The price page and a page with this address name the same branch, or the State's own name for the center does.
+  const branch = branchOf(page.url), licensed = center.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (branch.length >= 5 && (site.some((p) => p.branch === branch && p.own > p.other) || licensed.includes(branch))) return null;
+  if (here.other) return "the price page gives several addresses and does not say which one it covers";
+  return site.some((p) => p.other) ? "the website has other locations and the price page does not name one" : null;
 }
+const siteOf = (url: string) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 
-/** Prices for a year that is long over are not shown as today's. */
+/** A center's page can still show last year's prices. They are shown with their date; anything older is left out. */
 export function tooOld(asOf: string | null, now: Date): boolean {
   const years = (asOf?.match(/20\d\d/g) ?? []).map(Number), short = asOf?.match(/20(\d\d)\s*[-–—/]\s*(\d\d)\b(?!\d)/);
   if (short) years.push(2000 + +short[2]);
-  // A year still counts for eight months after it ends, until new prices are usually posted.
-  return years.length > 0 && (now.getFullYear() - Math.max(...years) - 1) * 12 + now.getMonth() > 8;
+  return years.length > 0 && Math.max(...years) < now.getFullYear() - 1;
 }
 
 const sameGroup = (a: string, b: string) => { const [x, y] = [plain(a), plain(b)], first = (s: string) => s.match(/[a-z]{3,}/)?.[0]?.replace(/s$/, ""); return x === y || x.includes(y) || y.includes(x) || (!!first(x) && first(x) === first(y)); };
@@ -120,57 +132,71 @@ async function pageText(source: any): Promise<string> {
   try { return (await parser.getText()).text; } catch { return ""; } finally { await parser.destroy?.(); }
 }
 
+const FETCH = (uses: number) => ({ type: "web_fetch_20250910", name: "web_fetch", max_uses: uses, max_content_tokens: 12_000, blocked_domains: DIRECTORIES });
+const SEARCH = { type: "web_search_20250305", name: "web_search", max_uses: 2, blocked_domains: DIRECTORIES, user_location: { type: "approximate", city: "Chicago", region: "Illinois", country: "US", timezone: "America/Chicago" } };
+
+/** One question to the page finder: its answer and the full text of every page it opened. */
+async function ask(client: Client, system: string, question: string, tools: object[], pages: Page[], spend: (c: Cost) => void): Promise<Answer> {
+  const messages: any[] = [{ role: "user", content: question }], failures: string[] = [];
+  let searched = 0, last: any;
+  for (let turn = 0; turn < 3; turn++) {
+    last = await client.messages.stream({ model: FINDER(), max_tokens: 6_000, messages, system, tools: tools as any, ...({ output_config: { effort: "low" } } as object) }).finalMessage();
+    spend(usageCost(last.usage, 0));
+    for (const b of last.content as any[]) {
+      if (b.type === "web_search_tool_result") Array.isArray(b.content) ? searched++ : b.content?.error_code !== "max_uses_exceeded" && failures.push(b.content?.error_code ?? "unknown");
+      if (b.type === "web_fetch_tool_result" && b.content?.type === "web_fetch_result") pages.push({ url: b.content.url, text: await pageText(b.content.content?.source) });
+    }
+    if (last.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: last.content });
+  }
+  if (last.stop_reason !== "end_turn") throw new Error(`the reply did not finish (${last.stop_reason})`);
+  if (tools.includes(SEARCH) && (!searched || failures.length)) throw new Error(`web search failed (${failures.join(", ") || "no search was made"})`);
+  return toAnswer(readJson(words(last.content)));
+}
+
 /** One center. Any failure comes back as `checked: false`, which is never shown as "no price". */
 export async function findPosted(client: Client, center: Center, now = new Date()): Promise<Found> {
-  const started = Date.now(), out: Found = { checked: false, why: "", prices: [], url: null, asOf: null, checkedAt: now.toISOString(), cost: noCost(), readCost: noCost() };
-  const none = (why: string): Found => ({ ...out, checked: true, why, cost: { ...out.cost, ms: Date.now() - started } });
+  const started = Date.now(), pages: Page[] = [], today = `Today is ${now.toISOString().slice(0, 10)}.`;
+  const out: Found = { checked: false, why: "", prices: [], url: null, asOf: null, checkedAt: now.toISOString(), cost: noCost(), readCost: noCost() };
+  const spend = (c: Cost) => { out.cost = addCost(out.cost, c); };
+  const none = (why: string): Found => ({ ...out, checked: true, why: `${why}${pages.length ? ` [opened ${pages.map((p) => p.url.replace(/^https?:\/\/(www\.)?/, "")).join(", ")}]` : ""}`, cost: { ...out.cost, ms: Date.now() - started } });
+  const finished = `${RULES} Use only the center's own website, never a directory, review site or article. Reply with one JSON object and nothing else:\n${SHAPE}`;
   try {
-    const pages: Page[] = [], failures: string[] = [], messages: any[] = [{ role: "user", content: `Find the tuition this daycare center posts on its own website: ${place(center)}.` }];
-    let searched = 0, last: any;
-    for (let turn = 0; turn < 3; turn++) {
-      last = await client.messages.stream({
-        model: FINDER(), max_tokens: 6_000, messages,
-        system: `Today is ${now.toISOString().slice(0, 10)}. Search the web for the center's own website, then open the page that gives its tuition or rates, and the page that gives its street address if that is a different page. ${RULES} Use only the center's own website, never a directory, review site or article. Reply with one JSON object and nothing else:\n${SHAPE}\nIf its own website posts no price for this address, reply {"url":null,"asOf":null,"prices":[]}.`,
-        tools: [
-          { type: "web_search_20250305", name: "web_search", max_uses: 2, blocked_domains: DIRECTORIES, user_location: { type: "approximate", city: "Chicago", region: "Illinois", country: "US", timezone: "America/Chicago" } },
-          { type: "web_fetch_20250910", name: "web_fetch", max_uses: 4, max_content_tokens: 12_000, blocked_domains: DIRECTORIES },
-        ],
-        ...({ output_config: { effort: "low" } } as object),
-      }).finalMessage();
-      out.cost = addCost(out.cost, usageCost(last.usage, 0));
-      for (const b of last.content as any[]) {
-        if (b.type === "web_search_tool_result") Array.isArray(b.content) ? searched++ : b.content?.error_code !== "max_uses_exceeded" && failures.push(b.content?.error_code ?? "unknown");
-        if (b.type === "web_fetch_tool_result" && b.content?.type === "web_fetch_result") pages.push({ url: b.content.url, text: await pageText(b.content.content?.source) });
-      }
-      if (last.stop_reason !== "pause_turn") break;
-      messages.push({ role: "assistant", content: last.content });
+    let first = await ask(client, `${today} Search the web once for the center's name with "tuition" or "rates". Search again only if its own website was not in the results. Then open the page on its own website that gives tuition, rates or a fee schedule for this address. Always open a page before using it: a search result alone is not enough. ${finished}\nIf its own website has no such page, reply {"url":null,"asOf":null,"prices":[]}. If there is one but it has no price you can use, still give its url.`,
+      `Find the tuition this daycare center posts on its own website: ${place(center)}.`, [SEARCH, FETCH(3)], pages, spend);
+    if (!ownWebsite(first.url, center.name)) return none(first.url ? `not the center's own website: ${first.url}` : "no price page on its website");
+    const opened = () => pages.find((p) => pageKey(p.url) === pageKey(first.url));
+    // The price page was named but not opened, or nothing opened yet ties it to this address: open what is missing, without another search.
+    if (!opened() || placeProblem(pages, opened()!, center)) {
+      const again = await ask(client, `${today} Open the pages you are asked for. ${finished}`,
+        `The daycare center: ${place(center)}.\n1. Open its price page: ${first.url}\n2. Open the page on the same website that gives this location's street address, such as its contact or location page. Start from ${new URL(first.url).origin}/ if the price page does not link to it.\nThen list the tuition the price page posts for this address.`, [FETCH(4)], pages, spend);
+      if (again.prices.length || !first.prices.length) first = { ...again, url: first.url };
     }
-    if (last.stop_reason !== "end_turn") throw new Error(`the reply did not finish (${last.stop_reason})`);
-    if (!searched || failures.length) throw new Error(`web search failed (${failures.join(", ") || "no search was made"})`);
-    const first = toAnswer(readJson(words(last.content)));
-    if (!first.prices.length) return none("no price on its website");
-    const page = pages.find((p) => pageKey(p.url) === pageKey(first.url));
-    if (!page) return none("the page named was never opened");
+    const page = opened();
+    if (!page) return none(`its price page could not be opened: ${first.url}`);
+    if (!first.prices.length) return none("its page gives no price that can be used");
     const wrongPlace = placeProblem(pages, page, center);
     if (wrongPlace) return none(wrongPlace);
     if (first.asOf && !plain(page.text).includes(plain(first.asOf))) first.asOf = null;
-    if (tooOld(first.asOf, now)) return none(`prices are for ${first.asOf}`);
+    if (tooOld(first.asOf, now)) return none(`its prices are for ${first.asOf}`);
     const problems = first.prices.map((p) => priceProblem(p, page.text)), onPage = first.prices.filter((_, i) => !problems[i]);
     if (!onPage.length) return none(problems.find(Boolean)!);
     // The second reader sees the page, not the first answer.
     const second = await client.messages.stream({
-      model: READER(), max_tokens: 6_000, system: `Today is ${now.toISOString().slice(0, 10)}. You read one web page and list the tuition it posts for one daycare center. ${RULES} Reply with one JSON object and nothing else:\n${SHAPE}`,
-      messages: [{ role: "user", content: `The center: ${place(center)}\n\nThe page, ${page.url}:\n<page>\n${page.text.slice(0, 60_000)}\n</page>\n\nList every tuition price this page posts for this center. If it is not clear that a price is for this center, leave it out.` }],
+      model: READER(), max_tokens: 6_000, system: `${today} You read one web page and list the tuition it posts for one daycare center. ${RULES} Reply with one JSON object and nothing else:\n${SHAPE}`,
+      messages: [{ role: "user", content: `The center: ${place(center)}\n\nThe page, ${page.url}, is on the center's own website:\n<page>\n${page.text.slice(0, 60_000)}\n</page>\n\nList every tuition price this page posts for this center. If the page is for a different location, list nothing.` }],
       ...({ thinking: { type: "adaptive" }, output_config: { effort: "low" } } as object),
     }).finalMessage();
     out.readCost = usageCost(second.usage, 0);
     if (second.stop_reason !== "end_turn") throw new Error(`the second check did not finish (${second.stop_reason})`);
-    const again = toAnswer(readJson(words(second.content as any[])));
-    if (tooOld(again.asOf, now)) return none(`prices are for ${again.asOf}`);
-    const prices = onPage.filter((p) => again.prices.some((q) => agrees(p, q)));
+    const reread = toAnswer(readJson(words(second.content as any[])));
+    // The second reader can notice a date the first one missed.
+    const asOf = first.asOf ?? (reread.asOf && plain(page.text).includes(plain(reread.asOf)) ? reread.asOf : null);
+    if (tooOld(asOf, now) || tooOld(reread.asOf, now)) return none(`its prices are for ${reread.asOf ?? asOf}`);
+    const prices = onPage.filter((p) => reread.prices.some((q) => agrees(p, q)));
     if (!prices.length) return none("the second check did not agree");
     const unique = Array.from(new Map(prices.map((p) => [JSON.stringify(p), p])).values());
-    return { ...none(`${unique.length} of ${first.prices.length} prices confirmed`), prices: unique, url: page.url, asOf: first.asOf };
+    return { ...none(`${unique.length} of ${first.prices.length} prices confirmed`), prices: unique, url: page.url, asOf };
   } catch (err: any) {
     return { ...out, why: String(err?.message ?? err).slice(0, 200), cost: { ...out.cost, ms: Date.now() - started } };
   }
@@ -181,14 +207,14 @@ type Saved = Pick<Found, "prices" | "url" | "asOf" | "checkedAt">;
 export interface Store { get(c: Center): Promise<Saved | null>; put(c: Center, s: Saved): Promise<void>; find(c: Center): Promise<Found> }
 let client: Anthropic | null = null;
 export const liveStore: Store = {
-  get: async (c) => (await getShared<Saved>(STORE, centerKey(c), MONTHLY_DAYS))?.body ?? null,
+  get: async (c) => (await getShared<Saved>(STORE, centerKey(c), DAYS))?.body ?? null,
   put: (c, s) => putShared(STORE, centerKey(c), s),
   async find(c) {
     if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
     client ??= new (await import("@anthropic-ai/sdk")).default({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
     const found = await findPosted(client, c), { dollarsFor } = await import("./newsReport"), dollars = dollarsFor(FINDER(), found.cost) + dollarsFor(READER(), found.readCost);
     spent.dollars += dollars;
-    console.log(`[daycare prices] ${c.name}: ${found.checked ? found.why : `failed, ${found.why}`}, ${Math.round(found.cost.ms / 1000)}s, about $${dollars.toFixed(3)}`);
+    console.log(`[daycare prices] ${c.name}: ${found.checked ? found.why : `failed, ${found.why}`}, ${Math.round(found.cost.ms / 1000)}s, ${found.cost.searches} searches, ${Math.round(found.cost.input / 1000)}k tokens read, about $${dollars.toFixed(3)}`);
     return found;
   },
 };

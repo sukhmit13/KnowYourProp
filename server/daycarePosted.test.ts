@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findPosted, ownWebsite, placeProblem, postedNear, priceProblem, tooOld, type Center, type Found, type Store } from "./daycarePosted";
+import { branchOf, findPosted, ownWebsite, placeProblem, postedNear, priceProblem, tooOld, type Center, type Found, type Store } from "./daycarePosted";
 import { noCost } from "./newsSearch";
 import { centerKey, pricesByGroup, type PostedPrice } from "../shared/daycarePosted";
 
@@ -49,8 +49,22 @@ test("prices for another branch are not this center's", () => {
   assert.equal(placeProblem([bare, { ...home, text: "12600 W Division St" }], bare, center), "the website does not give this address");
 });
 
+test("a chain's price page counts only when it names this branch", () => {
+  assert.equal(branchOf("https://x.com/tution/west-town-fee-schedule"), "westtown");
+  assert.equal(branchOf("https://x.com/contact-us/west-town"), "westtown");
+  assert.equal(branchOf("https://x.com/tuition"), "");
+  const at = "https://sunnysprouts.example.com", footer = "Our schools: 2600 W Division St | 1422 N Wood St | 3121 W Fullerton Ave", rates = "Infant $2,346.06 per month five days a week";
+  const west = { url: `${at}/tuition/west-town-fee-schedule`, text: `${rates}\n${footer}` }, wicker = { url: `${at}/tuition/wicker-park-fee-schedule`, text: `${rates}\n${footer}` }, all = { url: `${at}/tuition`, text: `${rates}\n${footer}` };
+  const contact = { url: `${at}/contact-us/west-town`, text: `Visit 2600 W. Division St\n${footer}` };
+  assert.equal(placeProblem([west, contact], west, center), null);
+  assert.ok(placeProblem([wicker, contact], wicker, center), "another branch's page with every address in its footer");
+  assert.ok(placeProblem([all, contact], all, center), "a price page for no branch in particular");
+  assert.equal(placeProblem([west], west, { ...center, name: "SUNNY SPROUTS OF WEST TOWN" }), null, "the State's name says the branch");
+  assert.equal(placeProblem([contact], { ...contact, text: `${contact.text} ${rates}` }, center), null);
+});
+
 test("prices for a year long over are dropped", () => {
-  for (const [said, old] of [["2025–2026", false], ["2025-26", false], ["Fall 2025", true], ["2023/24", true], [null, false], ["January 2027", false]] as const) assert.equal(tooOld(said, now), old, String(said));
+  for (const [said, old] of [["2025–2026", false], ["2025-26", false], ["2025 school year", false], ["2023/2024", true], ["2023/24", true], ["2024", true], [null, false], ["January 2027", false]] as const) assert.equal(tooOld(said, now), old, String(said));
   assert.equal(tooOld("2026", new Date("2027-02-01T18:00:00Z")), false);
 });
 
@@ -77,8 +91,27 @@ test("an invented price costs no second check and is never shown", async () => {
   const { client, asked } = ai(reply({ url, asOf: null, prices: [{ ...infant, amount: 1999 }] }, looked(PAGE)));
   const found = await findPosted(client, center, now);
   assert.deepEqual([found.checked, found.prices.length, asked.length], [true, 0, 1]);
-  const never = await findPosted(ai(reply({ url: "https://sunnysprouts.example.com/made-up", asOf: null, prices: [infant] }, looked(PAGE))).client, center, now);
-  assert.deepEqual([never.checked, never.prices.length], [true, 0]);
+});
+
+const opened = (...pages: [string, string][]) => pages.map(([at, text]) => looked(text, at)[1]);
+test("a price page that was found but not opened is opened, without another search", async () => {
+  const search = [looked("")[0]], { client, asked } = ai(reply({ url, asOf: null, prices: [] }, search), reply({ url, asOf: "2025–2026", prices: [infant] }, opened([url, PAGE])), reply({ url, asOf: null, prices: [infant] }));
+  const found = await findPosted(client, center, now);
+  assert.deepEqual(found.prices, [infant]);
+  assert.deepEqual(asked[1].tools.map((t: any) => t.name), ["web_fetch"]);
+  assert.ok(asked[1].messages[0].content.includes(url));
+  const shut = await findPosted(ai(reply({ url, prices: [infant] }, search), reply({ url, prices: [infant] })).client, center, now);
+  assert.deepEqual([shut.checked, shut.prices.length], [true, 0]);
+  const elsewhere = ai(reply({ url: "https://winnie.com/place/sunny-sprouts", prices: [infant] }, search));
+  assert.equal((await findPosted(elsewhere.client, center, now)).prices.length, 0);
+  assert.equal(elsewhere.asked.length, 1, "nothing more is paid for once the page is not the center's own");
+});
+
+test("a page without the address is tied to it by the center's contact page", async () => {
+  const bare = PAGE.replace("2600 W. Division St, Chicago, IL 60622", ""), contact = "https://sunnysprouts.example.com/contact";
+  const { client } = ai(reply({ url, asOf: null, prices: [infant] }, looked(bare)), reply({ url, asOf: null, prices: [infant] }, opened([contact, "2600 W Division St"])), reply({ url, asOf: "2025–2026", prices: [infant] }));
+  const found = await findPosted(client, center, now);
+  assert.deepEqual([found.prices, found.asOf], [[infant], "2025–2026"]);
 });
 
 test("a search that did not finish is failed, not 'no price'", async () => {
