@@ -2333,8 +2333,10 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
 }
 
 /* Aerial photo of the lot with the measurements beside it */
-.lot-layout{display:grid;gap:20px}
-.lot-photo{margin:0;max-width:520px}
+.lot-layout{display:grid;gap:20px;container-type:inline-size}
+.lot-photo{margin:0}
 .lot-photo svg{display:block;width:100%;height:auto;font-family:Inter,sans-serif}
+.lot-photo .upright{max-width:520px}
+.lot-photo .sideways{display:none}
 .lot-photo figcaption{margin-top:8px;font-size:13px;line-height:1.45;color:var(--kyp-muted)}
-@media(min-width:800px){.lot-layout:has(.lot-photo){grid-template-columns:minmax(0,480px) minmax(0,1fr);align-items:start;gap:28px}}
+@container(min-width:760px){.lot-photo .sideways{display:block}.lot-photo .upright{display:none}}

@@ -105,7 +105,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["layout", !!layout], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
+  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -128,6 +128,11 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
             : p.byTwoFlatRule ? `Two-flat rule: ${n(p.lotSf!)} sq ft lot, 3,000 needed` : `As-of-right: ${n(p.lotSf!)} sq ft ÷ ${n(p.lotAreaPerHome!)} per home`}</div></div>
         </div>
       </div>
+
+      {layout && <section data-testid="development-layout">
+        <KypSubhead subsection={sub.layout}><span className="lbl">Lot & Building Layout</span><span className="ct">in feet · from {MAPPED_YEAR} maps</span><span className="rule" /></KypSubhead>
+        <div><LotLayoutTable {...layout} /></div>
+      </section>}
 
       <section id="far-analysis" data-testid="development-envelope">
         <KypSubhead subsection={sub.floor}><span className="lbl">Floor area</span><span className="ct">as-of-right · FAR = floor area ÷ lot size</span><span className="rule" /></KypSubhead>
@@ -168,11 +173,6 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
           </table>
         </div>
       </section>
-
-      {layout && <section data-testid="development-layout">
-        <KypSubhead subsection={sub.layout}><span className="lbl">Lot & Building Layout</span><span className="ct">in feet · from {MAPPED_YEAR} maps</span><span className="rule" /></KypSubhead>
-        <div><LotLayoutTable {...layout} /></div>
-      </section>}
 
       {addition && <section data-testid="development-addition">
         <KypSubhead subsection={sub.addition}><span className="lbl">Before an Addition</span><span className="ct">what the building sits on</span><span className="rule" /></KypSubhead>
