@@ -24,5 +24,8 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 - Every paid search logs its cost as `[news] ...`. `npx tsx scripts/news_search_test.ts "address"` prints one address's stories, time and cost. First live run (522 N Claremont Ave, December 26, 2026): 24 s, $0.77, with 3 projects.
 - That run also showed: event dates given as report dates, restaurants filed as other openings, a Lincoln Yards story under West Town, "within a mile" said of a place 1.2 miles away, and 536 N Western Ave (9 homes, 0.06 mi) never searched because Grand took all 3 places. `tidy`, `belongs`, `pickLeads` and `takeawayProblems` now guard each one.
 
+- Second live run (December 27, 2026): all five project articles matched City projects. It showed a small project on a side street left in What's Changing, a takeaway about small buildings "relevant to anyone living in" the area, and a bar closed by the City after a shooting listed with ordinary closings. The takeaway now uses only the stories this section shows, and every development story within a mile goes to Nearby Construction.
+- The new searches in that run cost $0.04 and $0.12, so allow 20 to 60 cents for five.
+
 ## Retired
 Google News and publisher feeds, the podcast list, the momentum score, corridor articles, and Upcoming Developments. The old database columns and tables stay. The first test (whole neighborhood only) found 6 of 15 known stories, so the section never claims to be complete.

@@ -69,6 +69,9 @@ test("the article's count is only noted when it is not the City's", () => {
   assert.equal(countNote(story({ date: "2026-08-01" }), project()), "The article says 50 homes; the permit says 3.");
   assert.equal(countNote(story(), project({ units: null, stage: "approved" })), "The article says 50 homes. The City filing does not state a count.");
 });
+test("a story about five houses on five permits does not say one permit shrank", () => {
+  assert.equal(countNote(story({ homes: 5, saidHomes: null }), project({ singleHome: true, units: null })), "The article is about 5 homes; this permit is for 1.");
+});
 test("a project only the news reports is listed apart and never added", () => {
   const only = [story({ address: "900 N Oak St", homes: 40, saidHomes: null }), story({ address: "900 N. Oak St", homes: 40, saidHomes: null, sources: [{ name: "y", url: "https://y.com/b", title: "" }] })];
   const html = render([project()], ready(only));

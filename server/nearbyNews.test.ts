@@ -57,18 +57,20 @@ test("stories go to the building, nearby development, or the neighborhood; one w
   const other = (address: string | null, n: number, kind: NewsStory["kind"] = "food") => story({ address, kind, homes: null, sources: [{ name: "b", url: `https://b.com/${n}`, title: "" }] });
   const miles: Record<string, number> = { "1 W Side St": 0.8, "2 W Main St": 0.8, "3 W Far St": 9, "4 W Main St": 0.1 };
   const news = arrange("522 N Claremont Ave", [other("522 N Claremont Ave", 1)], [near], [here],
-    [{ name: "East Village", stories: [other(null, 5)] }, { name: "West Town", stories: [other("1 W Side St", 2, "development"), other("2 W Main St", 3, "development"), other("3 W Far St", 4), other("4 W Main St", 6)] }], (a) => miles[a] ?? null, (a) => /Main/.test(a) ? "Main St" : null);
+    [{ name: "East Village", stories: [other(null, 5)] }, { name: "West Town", stories: [other("1 W Side St", 2, "development"), other("2 W Main St", 3, "development"), other("3 W Far St", 4), other("4 W Main St", 6)] }], (a) => miles[a] ?? null);
   assert.deepEqual([news.property.length, news.development.map((s) => s.address), news.neighborhood.map((s) => [s.address, s.place])],
-    [1, ["2323 W Grand Ave", "2 W Main St"], [[null, "East Village"], ["1 W Side St", "West Town"], ["4 W Main St", "West Town"]]]);
+    [1, ["2323 W Grand Ave", "1 W Side St", "2 W Main St"], [[null, "East Village"], ["4 W Main St", "West Town"]]]);
   assert.equal(news.development[0].miles, 0.05);
 });
 
 const at = (over: object, l: Partial<Lead> | null, miles: number | null) => ({ ...story(over), miles, lead: l && { ...lead, ...l }, corrected: [], place: "West Town" }) as any;
-const facts = takeawayFacts("522 N Claremont Ave", "Living here", "West Town", { property: [], development: [at({ homes: 52 }, { homes: 52 }, 0.05), at({ homes: 16 }, null, 0.9)], neighborhood: [at({ kind: "food", newsroom: false }, null, null)] }, "2026-12-26");
+const facts = takeawayFacts("522 N Claremont Ave", "Living here", "West Town", { property: [], development: [at({ homes: 99 }, { homes: 99 }, 0.2)], neighborhood: [at({ homes: 52 }, { homes: 52 }, 0.05), at({ homes: 16 }, null, 0.9), at({ kind: "food", newsroom: false }, null, null)] }, "2026-12-26");
 test("a takeaway cannot use general advice, unknown numbers, unnamed sources, or call a far place nearby", () => {
   assert.equal(facts.items.length, 2);
   assert.deepEqual(takeawayProblems("52 homes are approved under 0.1 miles away.", [1], facts), []);
   assert.equal(takeawayProblems("Check current zoning before opening.", [1], facts).length, 1);
+  assert.equal(takeawayProblems("52 homes are approved, relevant to anyone living here.", [1], facts).length, 1);
+  assert.ok(!facts.items.some((x) => x.homes === 99), "projects close by belong to Nearby Construction");
   assert.equal(takeawayProblems("70 homes are coming.", [1], facts).length, 1);
   assert.equal(takeawayProblems("16 homes are approved nearby.", [2], facts).length, 1);
   assert.equal(takeawayProblems("52 homes are approved nearby.", [1], facts).length, 0);

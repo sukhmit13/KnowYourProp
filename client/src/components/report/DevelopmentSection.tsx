@@ -49,6 +49,8 @@ export function countNote(s: ReportStory, p: NearbyProject): string | null {
   const said = s.saidHomes ?? s.homes, ours = p.units ?? (p.homes && p.homes.change > 0 ? p.homes.change : null);
   if (!said || p.unitsAmbiguous || said === ours) return null;
   const permit = p.stage === "permit";
+  // One plan for several houses gets a permit for each house, so nothing shrank.
+  if (p.singleHome && said > 1) return `The article is about ${some(said, "home")}; this ${permit ? "permit" : "City filing"} is for 1.`;
   if (!ours) return `The article says ${some(said, "home")}. The ${permit ? "permit" : "City filing"} does not state a count.`;
   return `${permit && p.date && s.date.slice(0, 7) < p.date.slice(0, 7) ? "First reported as" : "The article says"} ${some(said, "home")}; the ${permit ? "permit" : "City filing"} says ${n(ours)}.`;
 }

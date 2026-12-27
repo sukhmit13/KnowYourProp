@@ -79,10 +79,10 @@ export async function buildNews(place: Place, sources: Sources, progress: (done:
     const at = points.get(s.address), miles = milesTo(s.address);
     return !at || miles! <= NEWS_MILES || sources.areas({ ...place, ...at }).wider === wider;
   };
-  const news = arrange(address, own.found.stories, [], projects.map(asLead), areas.map((a) => ({ name: a.name, stories: a.found.stories.filter(belongs) })), milesTo, (a) => mainStreetAt(a));
+  const news = arrange(address, own.found.stories, [], projects.map(asLead), areas.map((a) => ({ name: a.name, stories: a.found.stories.filter(belongs) })), milesTo);
   const search = (part: NewsSearch["part"], label: string, why: string, found: Finding) => ({ part, label, why, stories: found.stories.length, checked: found.checked });
   let takeawayMissed = false;
-  const takeaway = news.property.length + news.neighborhood.length + news.development.length
+  const takeaway = news.property.length + news.neighborhood.length
     ? await sources.takeaway(address, use, neighborhood, news).catch((err) => { console.warn("[news] takeaway:", err?.message); takeawayMissed = true; return null; }) : null;
   return {
     status: "ready", done, of, checkedAt: new Date().toISOString(), address, neighborhood, wider: areas.find((a) => a.name !== neighborhood)?.name ?? null, use: place.use ?? "",
@@ -213,7 +213,7 @@ async function inBackground<T extends Pick<NewsReport, "status" | "searches" | "
   }).catch((err) => { console.error("[news]", err?.message ?? err); run.error = String(err?.message ?? err); run.at = Date.now(); });
   return empty("working");
 }
-export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-3", [street(place.address).toLowerCase(), place.use ?? ""], asked,
+export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-4", [street(place.address).toLowerCase(), place.use ?? ""], asked,
   (status, done, of) => blank(place, status, done, of), (progress) => buildNews(place, sources, progress), fullyChecked, sources === liveSources);
 export const projectNewsFor = (place: Place, asked: Asked, sources = liveSources): Promise<ProjectNews> => inBackground<ProjectNews>("news-projects", street(place.address).toLowerCase(), asked,
   (status, done = 0, of = 0) => ({ status, done, of, checkedAt: new Date().toISOString(), stories: [], searches: [], missedRecords: [] }),
