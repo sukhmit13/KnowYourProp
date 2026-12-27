@@ -21,6 +21,7 @@ import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type Histo
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { zoningAnswer } from "@shared/specialDistricts";
+import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages, getZipChildcareShortages } from "./childcare";
@@ -231,7 +232,7 @@ function rateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 // Builds a rich context block for a single run+geocode for use in the AI chat
-async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean }): Promise<string> {
+async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
 
   // Basic geocode fields
@@ -323,6 +324,14 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       lines.push(`  Residential Allowed: ${zoningInfo.residentialAllowed ? 'Yes' : 'No'}`);
       lines.push(`  Commercial Allowed: ${zoningInfo.commercialAllowed ? 'Yes' : 'No'}`);
       lines.push(`  Industrial Allowed: ${zoningInfo.industrialAllowed ? 'Yes' : 'No'}`);
+
+      const lot = geo.officialAreas?.lot, block = reportOptions?.block, homes = run.manualUnits ?? county?.dwellings ?? null;
+      const districtRules = specialDistrictRules({ zoning: geo.zoning, lot, lotSf: landSf, homes, block });
+      if (districtRules.length) lines.push(`\nSPECIAL DISTRICT RULES FOR THIS LOT (each worked out from the ordinance linked):`, ...ruleLines(districtRules));
+      const twoFlat = twoFlatRule(geo.zoning, lot, block);
+      if (twoFlat) lines.push(`  Two-flat lot-size rule (1,500 sq ft per home instead of 2,500): ${twoFlat.applies === 'yes' ? 'applies' : twoFlat.applies === 'no' ? 'does not apply' : 'not settled'}. ${twoFlat.why}`);
+      const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block });
+      lines.push(`\nCOACH HOUSE OR GARDEN UNIT (ADU): ${adu.answer}. ${adu.why}`, ...ruleLines(adu.rows));
 
       // FAR analysis — concrete numbers for this specific property
       const maxFARParsed = zoningInfo.maxFAR ? parseFloat(String(zoningInfo.maxFAR)) : NaN;
@@ -680,7 +689,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
   const permitRequest = Promise.resolve(savedPermits?.permits ?? fetchPermitHistory(run.address).catch(() => null));
   const scope = condoPurchasePolicy(run, parcel);
-  const baseContext = await buildPropertyChatContext(run, geo, { pin, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
+  const { block } = geo?.zoning && !scope.excludeDevelopmentAnalysis ? await record.use<{ block: BlockFacts | null }>('/api/block-facts', { address: run.address }, async () =>
+    ({ block: await (await import('./blockFacts')).getBlockFacts(run.address, needsSideCount(geo.zoning, geo.officialAreas?.lot)) })).catch(() => ({ block: null })) : { block: null };
+  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
 
   const extraLines: string[] = [];
   let matchedHomegrownZone: "A" | "B" | null = null;
@@ -7479,6 +7490,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || !lat || !lon || !address) return res.status(400).json({ message: 'lat, lon and address required' });
     const { getShortTermRentalRules } = await import('./shortTermRentalRules');
     res.json(await getShortTermRentalRules({ lat, lon, address, pins: String(req.query.pins ?? '').split(',').filter(Boolean) }));
+  });
+
+  /** What stands on this side of the block, and the extra homes the City approved on it this year. */
+  app.get('/api/block-facts', async (req, res) => {
+    const address = String(req.query.address ?? '').trim();
+    if (!address) return res.status(400).json({ message: 'address required' });
+    try {
+      const { getBlockFacts } = await import('./blockFacts');
+      res.json({ block: await getBlockFacts(address, req.query.lots === '1') });
+    } catch (err: any) {
+      console.warn('[block-facts]', err.message);
+      res.status(503).json({ message: 'The block could not be checked' });
+    }
   });
 
   /** Lot size measured from the City's parcel map, asked only when the county record has none. */

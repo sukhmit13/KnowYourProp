@@ -1,0 +1,251 @@
+import type { LotRules } from "./officialAreas";
+
+/** One side of the street between the two nearest cross streets, counted from county records. */
+export interface BlockLots {
+  lots: number;
+  oneHome: number;
+  twoHomes: number;
+  threePlus: number;
+  /** More than one home, but the county does not say how many. */
+  severalHomes: number;
+  /** Vacant land and garages. */
+  vacant: number;
+  /** No homes, such as a store. */
+  noHomes: number;
+  /** The county record does not say whether the building holds homes. */
+  unclear: number;
+  year: string;
+}
+export interface BlockFacts {
+  street: string;
+  from: number; to: number;
+  crossStreets: [string, string];
+  /** null when it was not needed or could not be counted. */
+  side: BlockLots | null;
+  /** Extra homes the City has pre-approved on both sides of this block in the calendar year. */
+  adu: { year: number; approved: number; waiting: number } | null;
+}
+export interface RuleSource { label: string; url: string }
+export interface RuleRow { key: string; rule: string; answer: string; why: string; source: RuleSource }
+
+type Lot = Pick<LotRules, "specialDistricts"> | null | undefined;
+const clerk = (label: string, id: string): RuleSource => ({ label, url: `https://chicityclerkelms.chicago.gov/Matter/?matterId=${id}` });
+/** Every rule below was read in the ordinance the City Clerk publishes at these links. */
+export const ORDINANCES = {
+  block606: clerk("SO2020-6206", "63478CF8-E10D-ED11-82E3-001DD80693B4"),
+  changes2024: clerk("SO2024-0011001", "C3F5E354-5F44-EF11-8409-001DD8306DF0"),
+  twoFlat: clerk("O2024-0014256", "0DD5E942-F3B0-EF11-B8E9-001DD809D24B"),
+  pilsen: clerk("O2021-1650", "FADA7C04-E20D-ED11-82E3-001DD80693B4"),
+  milwaukee: clerk("SO2026-0027187", "2DB03E0C-6C80-F111-AB0E-001DD80216AA"),
+  adu: clerk("SO2024-0008918", "54028B60-C4FC-EE11-A1FE-001DD804AF4C"),
+  aduAreas: clerk("SO2026-0022453", "DC280955-64F2-F011-8406-001DD8080B41"),
+};
+export const ADU_APPLICATIONS: RuleSource = { label: "City ADU applications", url: "https://data.cityofchicago.org/d/j4h8-ug9m" };
+/** The demolition fee and the tenants' right to buy both stop after this day unless City Council extends them. */
+const PILOTS_END = "2029-12-31";
+
+const n = (value: number) => value.toLocaleString("en-US");
+const homesText = (count: number) => `${count} ${count === 1 ? "home" : "homes"}`;
+const district = (lot: Lot, name: RegExp) => !!lot?.specialDistricts.some((d) => name.test(d.name));
+export const in606 = (lot: Lot) => district(lot, /Predominance of the Block/i);
+export const inPilsen = (lot: Lot) => district(lot, /Pilsen/i);
+const zone = (zoning: string | null | undefined) => (zoning ?? "").toUpperCase().replace(/\s/g, "");
+const isRS3 = (zoning: string | null | undefined) => /^RS-?3$/.test(zone(zoning));
+const isRT35 = (zoning: string | null | undefined) => /^RT-?3\.5$/.test(zone(zoning));
+const PILSEN_ZONES = /^(RT-?4A?$|RM|B|C[123])/;
+
+/** Whether a rule here turns on what already stands on the block. */
+export const needsSideCount = (zoning: string | null | undefined, lot: Lot) =>
+  isRS3(zoning) || (in606(lot) && isRT35(zoning)) || (inPilsen(lot) && PILSEN_ZONES.test(zone(zoning)));
+
+/**
+ * Whether a share of the lots is over a limit. County records are not a zoning survey, so the answer
+ * must survive one lot being recorded wrongly. Otherwise it is too close to call.
+ */
+export function shareOver(lots: number, sure: number, unclear: number, limit: number, atLeast = false): "yes" | "no" | "close" {
+  if (lots < 5) return "close";
+  const over = (count: number) => atLeast ? count / lots >= limit : count / lots > limit;
+  if (over(sure - 1)) return "yes";
+  return over(Math.min(lots, sure + unclear + 1)) ? "close" : "no";
+}
+const severalOn = (side: BlockLots) => side.twoHomes + side.threePlus + side.severalHomes;
+const sideText = (block: BlockFacts) => `${block.from} to ${block.to} ${block.street}, this side of the street, between ${block.crossStreets[0]} and ${block.crossStreets[1]}`;
+/** The block is undefined while it is still being counted and null when it could not be. */
+const uncounted = (block: BlockFacts | null | undefined) => block === undefined ? "Checking…" : "Could not be counted";
+const CLOSE = " One lot recorded differently would change the answer.";
+const unsure = (side: BlockLots) => side.unclear ? ` The county record is unclear on ${side.unclear}.` : "";
+
+export const TWO_FLAT_LOT_AREA = 1500;
+/** Section 17-2-0303-B: an RS-3 lot may hold a two-flat at 1,500 sq ft per home instead of 2,500. */
+export function twoFlatRule(zoning: string | null | undefined, lot: Lot, block?: BlockFacts | null): { applies: "yes" | "no" | "close" | "unknown"; why: string } | null {
+  if (!isRS3(zoning)) return null;
+  if (in606(lot)) return { applies: "yes", why: "Every RS-3 lot in the Predominance of the Block (606) District qualifies." };
+  const side = block?.side;
+  if (!side && block === undefined) return { applies: "unknown", why: "Counting the homes on this side of the block." };
+  if (!side) return { applies: "unknown", why: "It depends on whether 60% of the lots on this side of the block already hold more than one home. The block could not be counted." };
+  const applies = shareOver(side.lots, severalOn(side), side.unclear, 0.6, true);
+  return { applies, why: `It needs 60% of the lots on this side of the block to hold more than one home. County records show ${severalOn(side)} of ${side.lots}.${unsure(side)}${applies === "close" ? CLOSE : ""}` };
+}
+
+export interface LotRulesInput {
+  zoning: string | null | undefined;
+  lot: Lot;
+  lotSf: number | null;
+  homes: number | null;
+  block?: BlockFacts | null;
+  today?: string;
+}
+
+/** What the special districts mean for this lot, worked out rather than left for the reader to ask. */
+export function specialDistrictRules({ zoning, lot, lotSf, homes, block, today = new Date().toISOString().slice(0, 10) }: LotRulesInput): RuleRow[] {
+  const north = in606(lot), pilsen = inPilsen(lot);
+  if (!north && !pilsen) return [];
+  const rows: RuleRow[] = [];
+  const side = block?.side ?? null;
+  const twoFlatFits = lotSf == null ? null : lotSf >= 2 * TWO_FLAT_LOT_AREA;
+
+  if (north && isRS3(zoning)) rows.push({
+    key: "two-flat", rule: "Two-flat",
+    answer: twoFlatFits == null ? "Lot size not on record" : twoFlatFits ? "The lot is big enough" : "The lot is too small",
+    why: `This district asks for 1,500 sq ft of lot per home, not the usual 2,500, for a two-flat.${lotSf ? ` This lot is ${n(lotSf)} sq ft; a two-flat needs 3,000.` : ""}`,
+    source: ORDINANCES.twoFlat,
+  });
+  if (north && (isRS3(zoning) || isRT35(zoning))) {
+    const percent = isRS3(zoning) ? 50 : 40;
+    const over = side ? shareOver(side.lots, severalOn(side), side.unclear, percent / 100) : null;
+    const noTwoFlat = isRS3(zoning) && twoFlatFits === false;
+    rows.push({
+      key: "new-house", rule: "Building a new single-family house",
+      answer: noTwoFlat ? "Allowed: a two-flat does not fit" : over == null ? uncounted(block) : over === "yes" ? "Not allowed" : over === "no" ? "Allowed" : "Too close to call",
+      why: `Blocked when more than ${percent}% of the lots on this side of the block hold more than one home.${block && side
+        ? ` County records show ${severalOn(side)} of ${side.lots}, from ${sideText(block)}.${unsure(side)}${over === "close" ? CLOSE : ""}` : ""} The house already on the lot can stay.`,
+      source: ORDINANCES.block606,
+    });
+  }
+  if (pilsen && PILSEN_ZONES.test(zone(zoning))) {
+    const small = side ? side.oneHome + side.twoHomes : 0;
+    const over = side ? shareOver(side.lots, small, side.unclear + side.severalHomes + side.vacant, 0.5) : null;
+    rows.push({
+      key: "new-house", rule: "Building a new house or two-flat",
+      answer: over == null ? uncounted(block) : over === "yes" ? "Allowed" : over === "no" ? "Not allowed" : "Too close to call",
+      why: `Allowed only when more than 50% of the lots on this side of the block already hold a house or two-flat.${block && side
+        ? ` County records show ${small} of ${side.lots}, from ${sideText(block)}.${side.vacant ? ` ${side.vacant} vacant, which the builder may count either way.` : ""}${over === "close" ? CLOSE : ""}` : ""}`,
+      source: ORDINANCES.pilsen,
+    });
+  }
+  if (today <= PILOTS_END) {
+    rows.push({
+      key: "demolition", rule: "Tearing down a home",
+      answer: homes == null ? "$60,000 or more" : homes <= 2 ? "$60,000 fee" : `$${n(homes * 20_000)} fee`,
+      why: "The City charges $60,000 for a house, townhouse or two-flat, and $20,000 per home for a larger building or coach house. Waived when half the new homes are income-restricted, or for an ordered emergency demolition. In effect through 2029.",
+      source: ORDINANCES.changes2024,
+    });
+    if (north) rows.push({
+      key: "tenants", rule: "Selling with tenants in place",
+      answer: "Tenants can buy first",
+      why: homes != null && homes > 4
+        ? "Applies if any home is rented. Tenants and the City get 60 days' notice before listing. Tenants then have 90 days to respond to an offer and 120 to close."
+        : `Applies if any home is rented. Tenants and the City get 30 days' notice before listing. Tenants then have ${homes == null ? "15 to 30" : homes <= 2 ? "15" : "30"} days to respond to an offer and 60 to close. An owner's own home with no tenant is not covered.`,
+      source: ORDINANCES.twoFlat,
+    });
+  }
+  return rows;
+}
+
+export interface AduInput {
+  zoning: string | null | undefined;
+  /** From the City's map of approved RS areas. */
+  aduZone?: string | null;
+  limitations?: string | null;
+  mapAnswered: boolean;
+  homes: number | null;
+  yearBuilt: number | null;
+  block?: BlockFacts | null;
+  year?: number;
+}
+export interface AduAnswer {
+  allowed: "yes" | "no" | "conditional" | "unknown";
+  answer: string;
+  why: string;
+  rows: RuleRow[];
+}
+
+/** One more home for one existing home, otherwise 33% of them, rounded to the nearest whole home. */
+export const conversionUnits = (homes: number) => homes < 1 ? 0 : homes === 1 ? 1 : Math.round((homes * 33) / 100);
+
+/** Whether a garden unit or coach house can be added, under the rules in effect since April 1, 2026. */
+export function aduRules({ zoning, aduZone, limitations, mapAnswered, homes, yearBuilt, block, year = new Date().getFullYear() }: AduInput): AduAnswer {
+  const code = zone(zoning);
+  const none = (allowed: "no" | "unknown", answer: string, why: string): AduAnswer => ({ allowed, answer, why, rows: [] });
+  if (/^PD/.test(code)) return none("unknown", "Set by the planned development", "Its own ordinance decides.");
+  const rs = /^RS/.test(code), business = /^(B[123]|C[12])/.test(code);
+  if (rs && !aduZone) return mapAnswered
+    ? none("no", "No", `${zoning} lots qualify only inside a City-approved area, and this one is outside.`)
+    : none("unknown", "Could not be checked", "RS lots qualify only inside a City-approved area, and the City's map did not answer.");
+  if (!rs && !/^R[TM]/.test(code) && !business) return none("no", "No", `Not allowed in ${zoning}.`);
+
+  const limits = rs ? (limitations ?? "").toLowerCase() : "";
+  const cap = /annual/.test(limits) ? ({ "1": 1, "2": 2, "3": 3 } as Record<string, number>)[code.replace(/^RS-?/, "")[0]] ?? null : null;
+  const age = yearBuilt ? year - yearBuilt : null;
+  const more = homes == null ? null : conversionUnits(homes);
+  const byRight = /^B2/.test(code) || !business;
+  const rows: RuleRow[] = [];
+  rows.push({
+    key: "inside", rule: "Unit inside the building, such as a garden unit",
+    answer: age != null && age < 20 ? "Not yet" : more == null ? "Homes not on record" : more === 0 ? "None" : age == null ? `${more} more, if built 20+ years ago` : `${more} more`,
+    why: `The building must be 20 years old${yearBuilt ? `; this one dates from ${yearBuilt}` : ""}. ${homes === 1 ? "A one-home building can add one." : `The number can grow by 33%${homes ? `, from ${homesText(homes)}` : ""}.`} No extra lot area or parking needed.${byRight ? "" : " By right on upper floors. Below the second floor, by right only if 40% of the street front stays commercial; otherwise a special use."}`,
+    source: ORDINANCES.adu,
+  });
+  rows.push({
+    key: "coach", rule: "Coach house", answer: "1, with one home",
+    why: `Needs 15 feet between the two buildings, or 10 with City approval on a lot under 125 feet deep.${business ? " Must sit in the rear 30 feet of the lot." : ""} No extra lot area needed. The measured space behind this building is not in the report.`,
+    source: ORDINANCES.adu,
+  });
+  rows.push({
+    key: "far", rule: "Counts toward the floor-area limit?", answer: "Coach house: no",
+    why: "A coach house can go beyond the lot's floor-area maximum. The ordinance gives no such exception for a unit inside the building.",
+    source: ORDINANCES.adu,
+  });
+  const adu = block?.adu;
+  if (cap != null) rows.push({
+    key: "cap", rule: "Yearly limit on this block",
+    answer: !adu ? `${cap} a year` : adu.approved >= cap ? `Full for ${adu.year}` : `${cap - adu.approved} of ${cap} left in ${adu.year}`,
+    why: `The City pre-approves up to ${cap} a year on both sides of an ${zoning} block here.${adu ? ` It has approved ${adu.approved} so far${adu.waiting ? `, with ${adu.waiting} waiting` : ""}.` : block === undefined ? " Checking this year's count." : " This year's count could not be checked."}`,
+    source: adu ? ADU_APPLICATIONS : ORDINANCES.aduAreas,
+  });
+  else rows.push({
+    key: "cap", rule: "Yearly limit on this block", answer: "No limit",
+    why: `Block limits apply only in some RS areas, and this lot is not in one.${adu ? ` The City has pre-approved ${adu.approved} on this block in ${adu.year}.` : ""}`,
+    source: adu ? ADU_APPLICATIONS : ORDINANCES.aduAreas,
+  });
+  if (/owner/.test(limits) && (homes == null || homes === 1)) rows.push({
+    key: "owner", rule: "Owner must live there", answer: homes === 1 ? "Yes" : "If it is a single-family house",
+    why: "In this area, the owner of a single-family house must live in it when applying.", source: ORDINANCES.aduAreas,
+  });
+  if (/adjustment/.test(limits)) rows.push({
+    key: "adjustment", rule: "Extra approval", answer: "Yes",
+    why: "This area also needs an administrative adjustment from the Zoning Administrator.", source: ORDINANCES.aduAreas,
+  });
+  rows.push({
+    key: "labor", rule: "Apprenticeship labor rule", answer: "Coach house only",
+    why: "The contractor on a new coach house must take part in a U.S. Labor Department registered apprenticeship program. It does not cover a unit inside the building.",
+    source: ORDINANCES.adu,
+  });
+  if (more == null || more + 1 >= 2) rows.push({
+    key: "affordable", rule: "Adding two or more", answer: "Half are rent-limited",
+    why: "Half of the added homes, rounded down, must rent at a price set for 60% of area median income for 30 years. Adding one has no rent limit.", source: ORDINANCES.adu,
+  });
+  rows.push({ key: "short", rule: "Short-term rental", answer: "Not allowed", why: "An added home cannot be rented like an Airbnb.", source: ORDINANCES.adu });
+  const where = rs ? `This ${zoning} lot is inside a City-approved area (${aduZone}).` : `Allowed throughout the city in ${code.replace(/-?\d.*$/, "") || zoning} districts.`;
+  return { allowed: business && !byRight ? "conditional" : "yes", answer: "Yes", why: where, rows };
+}
+
+type AduFacts = { zoning?: string | null; aduZone?: string | null; aduZoneLimitations?: string | null; aduCheck?: { status: string } | null };
+/** The answer for a saved location, with whatever is known about the building and block. */
+export const aduFor = (facts: AduFacts, known: Partial<Pick<AduInput, "homes" | "yearBuilt" | "block">> = {}): AduAnswer => aduRules({
+  zoning: facts.zoning, aduZone: facts.aduZone, limitations: facts.aduZoneLimitations, mapAnswered: facts.aduCheck?.status !== "unknown",
+  homes: known.homes ?? null, yearBuilt: known.yearBuilt ?? null, block: known.block,
+});
+
+/** The same rows as plain lines, for the Insight Report and the chat. */
+export const ruleLines = (rows: RuleRow[]) => rows.map((r) => `  ${r.rule}: ${r.answer}. ${r.why} (Source: ${r.source.label}, ${r.source.url})`);

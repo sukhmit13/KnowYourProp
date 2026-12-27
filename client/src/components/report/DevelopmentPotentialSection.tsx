@@ -1,8 +1,10 @@
 import type { LocationFacts } from "@shared/schema";
+import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
+import { ORDINANCES } from "@shared/lotRules";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
-import { CODE, Out } from "./ZoningBlocks";
+import { CODE, Out, RuleTable } from "./ZoningBlocks";
 
 const ADU_PAGE = "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home/requirements.html";
 const PARCEL_MAP = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1";
@@ -24,24 +26,11 @@ export function lotConditions(p: DevelopmentPotential, homesOnRecord: number | n
   ];
 }
 
-/** Whether the City allows a coach house or an extra unit here. */
-export function aduAnswer(facts: Pick<LocationFacts, "zoning" | "aduZone" | "aduZoneLimitations" | "aduCheck">): { answer: string; why?: string } {
-  const zoning = facts.zoning?.toUpperCase() ?? "";
-  if (/^PD/.test(zoning)) return { answer: "Set by the planned development" };
-  if (facts.aduZone) {
-    const limits = facts.aduZoneLimitations && facts.aduZoneLimitations !== "No Limitations" ? facts.aduZoneLimitations : null;
-    return { answer: "Yes", why: facts.aduZone === "Zoning-Eligible"
-      ? `Allowed in ${facts.zoning}.` : `Inside a City-approved area for ${facts.zoning} lots.${limits ? ` Conditions: ${limits}.` : ""}` };
-  }
-  if (facts.aduCheck?.status === "unknown") return { answer: "Could not be checked", why: "The City's map did not answer." };
-  if (/^RS/.test(zoning)) return { answer: "No", why: `${facts.zoning} lots qualify only inside a City-approved area, and this one is outside.` };
-  const uses = groupUses(facts.zoning);
-  return uses?.conditional.some((use) => /^Accessory Dwelling/.test(use)) ? { answer: "Depends on a condition", why: "City use table." } : { answer: "No", why: `Not allowed in ${facts.zoning}.` };
-}
-
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading }: {
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
+  /** Left out for a condo unit, whose owner cannot add a home to the building. */
+  adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
 }) {
   if (loading) return <div className="kyp-status-empty unknown">Building and lot sizes are loading.</div>;
   const zoning = facts.zoning ?? "";
@@ -54,8 +43,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["lot", !planned]]);
-  const adu = aduAnswer(facts);
+  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -75,7 +63,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
           <div className="bv">{homesAllowedHere === false ? "None" : p.homesAllowed == null ? "—" : p.homesAllowed || "<1"}</div>
           <div><div className="bl">Homes the lot size allows</div><div className="bd">{homesAllowedHere === false ? `Homes are not an allowed use in ${zoning}`
             : p.homesAllowed == null ? planned ? "Set by the planned development" : "Lot size or limit not on record"
-            : `As-of-right: ${n(p.lotSf!)} sq ft ÷ ${n(p.lotAreaPerHome!)} per home`}</div></div>
+            : p.byTwoFlatRule ? `Two-flat rule: ${n(p.lotSf!)} sq ft lot, 3,000 needed` : `As-of-right: ${n(p.lotSf!)} sq ft ÷ ${n(p.lotAreaPerHome!)} per home`}</div></div>
         </div>
       </div>
 
@@ -111,13 +99,25 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
               <tr><td>Homes on record{homesOnRecord != null && homesLabel && <span className="why">{homesLabel[0].toUpperCase() + homesLabel.slice(1)}</span>}</td><td>{homesOnRecord ?? "Not on record"}</td></tr>
               {homesAllowedHere !== false && <>
                 <tr><td>Lot area needed per home</td><td>{p.lotAreaPerHome ? `${n(p.lotAreaPerHome)} sf` : planned ? "Set by the planned development" : "—"}</td></tr>
-                <tr><td>Homes the lot size allows{p.homesAllowed != null && <span className="why">{p.homesAllowed === 0 ? "The lot is smaller than the standard area for one home. Exceptions for existing lots are not counted." : "Standard homes, before any bonus or exception"}</span>}</td><td>{p.homesAllowed == null ? "—" : p.homesAllowed || "Less than 1"}</td></tr>
+                <tr><td>Homes the lot size allows{p.homesAllowed != null && <span className="why">{p.homesAllowed === 0 ? "The lot is smaller than the standard area for one home. Exceptions for existing lots are not counted." : p.byTwoFlatRule ? "As one two-flat building" : "Standard homes, before any bonus or exception"}</span>}</td><td>{p.homesAllowed == null ? "—" : p.homesAllowed || "Less than 1"}</td></tr>
               </>}
-              <tr><td>Coach house or extra unit (ADU)<span className="why">{adu.why}{adu.answer === "Yes" && <> <Out href={ADU_PAGE}>City requirements ↗</Out></>}</span></td><td data-testid="development-adu">{adu.answer}</td></tr>
+              {twoFlat && <tr><td>Two-flat on a smaller lot<span className="why">1,500 sq ft of lot per home instead of 2,500. {twoFlat.why} <Out href={ORDINANCES.twoFlat.url}>{ORDINANCES.twoFlat.label} ↗</Out></span></td><td data-testid="development-two-flat">{{ yes: "Applies", no: "Does not apply", close: "Too close to call", unknown: /^Counting/.test(twoFlat.why) ? "Checking…" : "Could not be counted" }[twoFlat.applies]}</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
+
+      {adu && <section data-testid="development-adu">
+        <KypSubhead subsection={sub.adu}><span className="lbl">Coach house & garden unit (ADU)</span><span className="ct">rules in effect since April 2026</span><span className="rule" /></KypSubhead>
+        <div>
+          <div className={`kyp-verdict ${adu.allowed === "yes" ? "ok" : adu.allowed === "no" ? "no" : "watch"}`} style={{ marginBottom: 14 }}>
+            <span className="vk">Can a home be added here?</span>
+            <div className="vh" data-testid="development-adu-answer">{adu.answer}</div>
+            <p className="vp">{adu.why}</p>
+          </div>
+          {adu.rows.length > 0 && <RuleTable rows={adu.rows} testId="development-adu-table" />}
+        </div>
+      </section>}
 
       {!planned && <section data-testid="development-lot">
         <KypSubhead subsection={sub.lot}><span className="lbl">Lot conditions</span><span className="ct">against today's zoning</span><span className="rule" /></KypSubhead>
@@ -135,7 +135,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
         Building size and recorded lot size: <Out href="https://www.cookcountyassessoril.gov/address-search">Cook County Assessor</Out>, unless you entered your own. The county's building size is not a zoning measurement, so FAR here is an estimate.{" "}
         {(p.lotSource === "map" || p.lotSource === "mixed") && <>Measured lot size: <Out href={PARCEL_MAP}>City of Chicago parcel map</Out>. </>}
         Limits: <Out href={CODE}>Chicago Zoning Ordinance, Title 17</Out>. As-of-right means without a variance or zoning change. Height, parking and setbacks also apply; see Zoning & Allowed Uses.{" "}
-        ADU: <Out href={ADU_PAGE}>City of Chicago</Out>.
+        {adu && <>ADU: <Out href={ADU_PAGE}>City of Chicago</Out>. The City decides at pre-approval.</>}
       </p>
     </div>
   );

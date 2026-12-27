@@ -26,7 +26,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { Logo } from "@/components/Logo";
 
 const SECTION_BADGES: Record<string, string[]> = {
-  "Location Based Incentives":     ["TOD: Not in TOD", "SBIF: Eligible", "NMTC: Not Eligible", "Enterprise Zone: Not in Zone", "ADU: Eligible by Zoning"],
+  "Location Based Incentives":     ["TOD: Not in TOD", "SBIF: Eligible", "NMTC: Not Eligible", "Enterprise Zone: Not in Zone"],
   "Property Details":              ["Class C", "Built 1924", "4,200 sq ft", "5 Permits", "0 Open Violations", "Taxes Current"],
   "Development Potential":         ["Current FAR: 0.8", "Max FAR: 1.2", "Unused floor area", "ADU Eligible"],
   "What's Nearby":    ["New Construction", "Crime Statistics", "Nearby Landmarks", "Environmental Factors", "Entertainment & Culture"],

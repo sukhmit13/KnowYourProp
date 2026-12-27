@@ -1,9 +1,10 @@
 import type { ZoningInfo } from "@shared/schema";
+import type { RuleRow } from "@shared/lotRules";
 import { districtsListing, groupUses, type ZoningAnswer } from "@shared/specialDistricts";
 import type { OfficialAreas } from "@shared/officialAreas";
 import type { SimilarCases, WardFilings } from "@shared/zoningFilings";
 import { KypSubhead } from "./AccordionSection";
-import { ZoningLimits, ZoningLotRules, ZoningSource, ZoningUses } from "./ZoningBlocks";
+import { Out, SpecialDistrictRules, ZoningLimits, ZoningLotRules, ZoningSource, ZoningUses } from "./ZoningBlocks";
 import { FilingsSource, SimilarDecisions, WardFilers } from "./ZoningFilings";
 
 const Block = ({ tone, value, label, note }: { tone: string; value: React.ReactNode; label: string; note: React.ReactNode }) =>
@@ -24,6 +25,9 @@ export interface ZoningSectionProps {
   filingsError?: boolean;
   similar?: SimilarCases | null;
   searchBy?: string | null;
+  districtRules?: RuleRow[];
+  /** The lots on the block are still being counted. */
+  countingBlock?: boolean;
   /** Past cases at this property, as the section's last numbered part. Left out when the owner removed it. */
   history?: (subsection: number) => React.ReactNode;
 }
@@ -56,7 +60,7 @@ export function ZoningSection(p: ZoningSectionProps) {
   const ruled = !!use && !!answer && !!permission;
   const similar = kind === "zba" ? p.similar : null;
   const at = {
-    ruling: ruled ? ++n : 0, similar: similar ? ++n : 0, limits: info ? ++n : 0, lot: ++n, uses: groupUses(zoning, areas?.lot) ? ++n : 0,
+    ruling: ruled ? ++n : 0, similar: similar ? ++n : 0, limits: info ? ++n : 0, lot: ++n, district: p.districtRules?.length ? ++n : 0, uses: groupUses(zoning, areas?.lot) ? ++n : 0,
     history: p.history ? ++n : 0, filers: ++n,
   };
   const flagged = areas?.lot?.status === "yes" && (areas.lot.pedestrianStreet || areas.lot.specialDistricts.length > 0);
@@ -142,13 +146,14 @@ export function ZoningSection(p: ZoningSectionProps) {
                 </ol>
               </div>
             ))}
-            {answer.unchecked && <p className="kyp-note" data-testid="special-district-unchecked">{answer.unchecked}: this special district may prohibit uses. Not yet checked.</p>}
+            {answer.unchecked && <p className="kyp-note" data-testid="special-district-unchecked">This lot is also in the {answer.unchecked}. Its own rules are not in this report yet and could change this answer.{answer.uncheckedLink && <> <Out href={answer.uncheckedLink}>Read them in the City code ↗</Out></>}</p>}
           </div>
           {similar && <SimilarDecisions subsection={at.similar} use={use} data={similar} />}
         </>
       )}
       {info && <ZoningLimits subsection={at.limits} zoning={zoning} info={info} areas={areas} />}
       <ZoningLotRules subsection={at.lot} zoning={zoning} areas={areas} />
+      {!!at.district && <SpecialDistrictRules subsection={at.district} rows={p.districtRules!} checking={p.countingBlock} />}
       <ZoningUses subsection={at.uses} zoning={zoning} areas={areas} />
       {info?.description && <p className="kyp-note"><b>{zoning}:</b> {info.description}</p>}
       {p.history?.(at.history)}

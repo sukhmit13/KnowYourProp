@@ -1,3 +1,5 @@
+import { needsSideCount, type BlockFacts } from "@shared/lotRules";
+import type { LotRules } from "@shared/officialAreas";
 import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { LicenseHistory } from "@shared/licenseHistory";
@@ -3196,6 +3198,22 @@ export function useShortTermRentalRules(lat: number | undefined, lon: number | u
       const res = await fetch(`/api/short-term-rental-rules?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to check short-term rental lists');
       return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** What stands on this side of the block and the extra homes the City approved on it this year. */
+export function useBlockFacts(address: string | undefined, zoning: string | null | undefined, lot: LotRules | undefined) {
+  const lots = needsSideCount(zoning, lot);
+  return useQuery<BlockFacts | null>({
+    queryKey: ['/api/block-facts', address, lots],
+    enabled: !!address && /^(R[STM]|B|C)/i.test(zoning ?? ''),
+    queryFn: async () => {
+      const res = await fetch(`/api/block-facts?${new URLSearchParams({ address: address!, lots: lots ? '1' : '0' })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to check the block');
+      return (await res.json()).block;
     },
     staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,

@@ -1,12 +1,13 @@
 import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
+import { in606, inPilsen, ORDINANCES } from "./lotRules";
 import type { LotRules } from "./officialAreas";
 
-/** Uses a special district prohibits whatever the base district says. Each entry was read from the city's own page. */
+/** Uses a special district prohibits whatever the base district says. Each entry was read in the ordinance itself, at its source. */
 const PROHIBITED = [{
   name: /Milwaukee Avenue Special Character Overlay/i,
   uses: ["Gas Station", "Drive-Through Facility", "Car Wash", "Vehicle Sales / Rental (Outdoor)", "Self-Storage Facility"],
-  listed: ["Gas stations", "Drive-through facilities", "Car washes", "Vehicle uses with outdoor storage", "Residential storage warehouses", "Strip centers"],
-  source: "https://www.chicago.gov/city/en/sites/milwaukee-avenue/home.html",
+  listed: ["Gas stations", "Drive-through facilities", "Car washes", "Vehicle uses with outdoor storage", "Residential storage warehouses", "Strip centers, unless an existing building is reused"],
+  source: ORDINANCES.milwaukee.url,
 }];
 // These set height, sign or setback rules, not uses.
 const NOT_ABOUT_USES = /Height Overlay|Sign District|Setback/i;
@@ -18,6 +19,8 @@ export interface ZoningAnswer {
   prohibitedBy?: string;
   /** A special district whose use rules have not been read. */
   unchecked?: string;
+  /** The City's own page with that district's rules. */
+  uncheckedLink?: string;
 }
 type Lot = Pick<LotRules, "status" | "specialDistricts"> | null | undefined;
 
@@ -28,8 +31,10 @@ export function prohibitedBySpecialDistrict(lot: Lot) {
 export function applySpecialDistricts(use: string, base: ZoningAnswer, lot: Lot): ZoningAnswer {
   const ban = prohibitedBySpecialDistrict(lot).find((p) => p.uses.includes(use));
   if (ban) return { permission: "not_allowed", message: `${use} is prohibited on this lot by the ${ban.district}.`, prohibitedBy: ban.district };
-  const unread = lot?.specialDistricts?.find((d) => !NOT_ABOUT_USES.test(d.name) && !PROHIBITED.some((p) => p.name.test(d.name)));
-  return unread ? { ...base, unchecked: unread.name } : base;
+  const blockTest = lot && base.permission === "permitted" && ((in606(lot) && use === "Detached House") || (inPilsen(lot) && ["Detached House", "Two-Flat"].includes(use)));
+  if (blockTest) return { ...base, permission: "conditional", message: `A new ${use.toLowerCase()} depends on what already stands on this side of the block. The count is under Special district rules.` };
+  const unread = lot?.specialDistricts?.find((d) => !NOT_ABOUT_USES.test(d.name) && !in606({ specialDistricts: [d] }) && !inPilsen({ specialDistricts: [d] }) && !PROHIBITED.some((p) => p.name.test(d.name)));
+  return unread ? { ...base, unchecked: unread.name, uncheckedLink: unread.link } : base;
 }
 
 export const zoningAnswer = (use: string, zoning: string, lot?: Lot): ZoningAnswer =>

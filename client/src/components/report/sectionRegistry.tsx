@@ -67,7 +67,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     info: ["Demographic trends", "Languages spoken", "Vehicle ownership", "Senior population", "Jobs & workforce", "Voting & civic lean (context only)"] },
   incentives: { id: "incentives", anchorId: "print-section-location-incentives", title: "Incentives",
     summary: "Which incentive programs the parcel is eligible for.",
-    info: ["Eligible / not-eligible program cards", "TIF, OZ, TOD, SBIF, NMTC", "Class 6b / 7, HUBZone, QCT", "Neighborhood Opportunity Fund, ADU…"] },
+    info: ["Eligible / not-eligible program cards", "TIF, OZ, TOD, SBIF, NMTC", "Class 6b / 7, HUBZone, QCT", "Neighborhood Opportunity Fund"] },
   news: { id: "news", anchorId: "print-section-news", title: "In the News",
     summary: "What the news says about this property and its neighborhood.",
     info: ["Stories on this property", "Restaurants, bars, arts and design", "What is changing in the neighborhood", "Development projects close by"] },

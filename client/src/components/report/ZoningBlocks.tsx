@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ZoningInfo } from "@shared/schema";
 import { parkingTileFor, type OfficialAreas } from "@shared/officialAreas";
+import type { RuleRow } from "@shared/lotRules";
 import { groupUses, prohibitedBySpecialDistrict } from "@shared/specialDistricts";
 import { heightTile } from "@/lib/wardZoningDisplay";
 import { KypSubhead } from "./AccordionSection";
@@ -70,6 +71,28 @@ export function ZoningLotRules({ subsection, zoning, areas }: { subsection?: num
   );
 }
 
+/** One rule per row: the answer for this lot, why, and the official page it was read on. */
+export function RuleTable({ rows, testId }: { rows: RuleRow[]; testId: string }) {
+  return (
+    <table className="kyp-dtab" data-testid={testId}>
+      <thead><tr><th>Rule</th><th>This lot</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.key}><td>{r.rule}<span className="why">{r.why} <Out href={r.source.url}>{r.source.label} ↗</Out></span></td><td>{r.answer}</td></tr>
+      ))}</tbody>
+    </table>
+  );
+}
+
+/** What the special district on this lot allows, forbids and costs. */
+export function SpecialDistrictRules({ subsection, rows, checking }: { subsection?: number; rows: RuleRow[]; checking?: boolean }) {
+  return (
+    <>
+      <KypSubhead subsection={subsection}><span className="lbl">Special district rules</span><span className="ct">{checking ? "counting the lots on this block" : "worked out for this lot"}</span></KypSubhead>
+      <div><RuleTable rows={rows} testId="special-district-rules" /></div>
+    </>
+  );
+}
+
 function UseChips({ label, uses, first }: { label: string; uses: string[]; first?: number }) {
   const [all, setAll] = useState(false);
   if (!uses.length) return null;
@@ -118,7 +141,7 @@ export function ZoningSource({ zoning, areas, searchBy, children }: {
         Uses and limits: <Out href={CODE}>Chicago Zoning Ordinance, Title 17</Out>. Heights: <Out href="https://secondcityzoning.org">Second City Zoning</Out>, which cites the ordinance. Bonuses and overlays can change the base limits.{" "}
         Parking: <Out href={PARKING_LAW}>SO2025-0015577</Out>.{" "}
       </>}
-      {banned.map((b) => <span key={b.district}>Prohibited uses: <Out href={b.source}>City of Chicago, {b.district}</Out>. </span>)}
+      {banned.map((b) => <span key={b.district}>Prohibited uses: <Out href={b.source}>City Clerk, {b.district}</Out>. </span>)}
       {children}
     </p>
   );

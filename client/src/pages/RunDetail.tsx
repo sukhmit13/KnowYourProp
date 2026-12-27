@@ -41,7 +41,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useBlockFacts, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -88,6 +88,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts } from "@shared/specialDistricts";
+import { aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
 import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
@@ -479,7 +480,7 @@ function ValuationMetricBridge({
 }
 
 // Incentive sub-section IDs that have an eligibility gate — used in handlePrint to exclude non-eligible ones
-const INCENTIVE_SUBSECTION_IDS = ['tod', 'sbif', 'nmtc', 'mmrp', 'enterprise-zone', 'nof', 'hubzone', 'qct', 'cha-opportunity', 'class6b', 'class7', 'cdg', 'adu'] as const;
+const INCENTIVE_SUBSECTION_IDS = ['tod', 'sbif', 'nmtc', 'mmrp', 'enterprise-zone', 'nof', 'hubzone', 'qct', 'cha-opportunity', 'class6b', 'class7', 'cdg'] as const;
 
 // SBIF ineligible business uses (SomerCor / Chicago DPD): national chains, liquor stores, gas stations,
 // employment agencies, hotels/motels, places of worship, currency exchanges, adult uses, smoke shops,
@@ -636,7 +637,6 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'class6b', label: 'Class 6(b) Industrial Tax Incentive', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'class7', label: 'Class 7(a)/(b) Commercial Tax Incentive', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
   { id: 'cdg', label: 'Community Development Grant (CDG)', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
-  { id: 'adu', label: 'ADU Zone Eligibility', defaultChecked: true, level: 1, group: 'Location-Based Incentives' },
 
   // Property Details
   { id: 'permits', label: 'Permits & Violations', defaultChecked: true, group: 'Permits & Violations' },
@@ -698,7 +698,6 @@ interface SectionStates {
   enterpriseZone: boolean;
   nof: boolean;
   investSw: boolean;
-  adu: boolean;
   ctaRail: boolean;
   ctaRidership: boolean;
   metra: boolean;
@@ -723,7 +722,7 @@ const DEFAULT_SECTION_STATES: SectionStates = {
   parcel: false, crime: false, proximity: false, entertainment: false,
   michelinSub: false, jbaSub: false, muralsSub: false, artGalleriesSub: false,
   landmarksDesignatedSub: false, tod: false, sbif: false, nmtc: false,
-  mmrp: false, enterpriseZone: false, nof: false, investSw: false, hubzone: false, qct: false, chaOpportunity: false, class6b: false, class7: false, cdg: false, adu: false, ctaRail: false, ctaRidership: false, metra: false,
+  mmrp: false, enterpriseZone: false, nof: false, investSw: false, hubzone: false, qct: false, chaOpportunity: false, class6b: false, class7: false, cdg: false, ctaRail: false, ctaRidership: false, metra: false,
   ctaBus: false, ctaBusRidership: false, metraRidership: false,
   hmdaStats: false, transactionTrends: false, hmdaBuyer: false, sbaLoans: false, zoningHistory: false,
   recentlySoldComps: false, schools: false,
@@ -1273,8 +1272,6 @@ export default function RunDetail() {
   const setIsQctSectionOpen = useCallback((v: boolean) => setSectionOpen('qct', v), [setSectionOpen]);
   const isChaOpportunitySectionOpen = sectionStates.chaOpportunity;
   const setIsChaOpportunitySectionOpen = useCallback((v: boolean) => setSectionOpen('chaOpportunity', v), [setSectionOpen]);
-  const isAduSectionOpen = sectionStates.adu;
-  const setIsAduSectionOpen = useCallback((v: boolean) => setSectionOpen('adu', v), [setSectionOpen]);
   const isCtaRailSectionOpen = sectionStates.ctaRail;
   const setIsCtaRailSectionOpen = useCallback((v: boolean) => setSectionOpen('ctaRail', v), [setSectionOpen]);
   const isCtaRidershipOpen = sectionStates.ctaRidership;
@@ -2276,8 +2273,6 @@ export default function RunDetail() {
     const sale = (pinLookupData?.saleHistory ?? []).find((row: any) => Number(row.salePrice) > 10_000 && !row.multiParcelSale && !((row.parcelsInSale ?? 1) > 1) && row.saleDate);
     return sale ? { price: Number(sale.salePrice), date: String(sale.saleDate) } : null;
   })();
-  // The City's ADU map did not answer: neither a yes nor a no.
-  const aduUnchecked = !facts?.aduZone && facts?.aduCheck?.status === "unknown";
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
     facts?.lat, facts?.lon,
     selectedProjectCategory, selectedProjectType,
@@ -2354,12 +2349,6 @@ export default function RunDetail() {
       'tod': { state: todData?.inTOD ? 0 : todData?.unavailable ? 1 : 3, type: 4, idx: 1, badge: todData?.inTOD ? 'Transit-Served' : todData?.unavailable ? "Couldn't Check" : 'Not Transit-Served', show: true },
       'mmrp': { ...area(mmrpData?.status, isLoadingMmrp, 'Relevant · NHS Intake Closed', 'Not in Zone'), type: 4, idx: 2, show: true },
       'cha-opportunity': { ...area(chaOpportunityData?.status, isLoadingChaOpportunity, 'Mobility Area', 'Not a Mobility Area'), type: 4, idx: 3, show: !isCommercialProjectType },
-      'adu': {
-        state: facts?.aduZone === 'Zoning-Eligible' ? 0 : facts?.aduZone || aduUnchecked ? 1 : 3,
-        type: 4, idx: 4,
-        badge: facts?.aduZone === 'Zoning-Eligible' ? 'Eligible by Zoning' : facts?.aduZone ? `RS Area: ${facts.aduZone}` : aduUnchecked ? "Couldn't Check" : 'Not Eligible',
-        show: true,
-      },
     };
     const purposeFor = (id: string) => incentivePurposeAdjustment(id, {
       role: run?.lastRole, transactionType: run?.lastTransactionType, entityType: run?.lastEntityType, isCondo: isCondoUnit,
@@ -2681,7 +2670,13 @@ export default function RunDetail() {
   const lotNeeded = !run?.manualLandSqFt && !isLoadingPinLookup;
   const { data: mappedLot } = useLotArea(pinLookupData?.pin, lotNeeded && !countyLot);
   const { data: companionMappedLot } = useLotArea(coParcelPin, lotNeeded && !companionLot && !!(coParcelTaxData || coParcelLookupData));
+  const lotOfficial = facts?.officialAreas?.lot;
+  const { data: blockData, isLoading: isCountingBlock, isError: blockFailed } = useBlockFacts(run?.address, facts?.zoning, lotOfficial);
+  // undefined while the block is still being counted, null when it could not be.
+  const blockFacts = blockFailed ? null : blockData;
+  const twoFlat = twoFlatRule(facts?.zoning, lotOfficial, blockFacts);
   const potential = developmentPotential({
+    twoFlat: twoFlat?.applies === "yes",
     entered: { landSf: run?.manualLandSqFt, buildingSf: run?.manualBuildingSqFt },
     subject: {
       landSf: countyLot, mappedLotSf: mappedLot, propertyClass: assessorClass,
@@ -2694,6 +2689,9 @@ export default function RunDetail() {
     } : null,
     maxFar: zoningInfo?.maxFAR, lotAreaPerHome: zoningInfo?.minLotAreaPerUnit,
   });
+
+  const districtRules = specialDistrictRules({ zoning: facts?.zoning, lot: lotOfficial, lotSf: potential.lotSf, homes: homes.count, block: blockFacts });
+  const adu = isCondoUnit || !facts?.zoning ? null : aduFor(facts, { homes: homes.count, yearBuilt: Number(propertyTaxData?.yearBuilt) || null, block: blockFacts });
 
   // Google Places only fires once a project use is explicitly set (non-daycare projects).
   // Term derivation lives in @shared/placesSearch so the insight-report evidence
@@ -2853,7 +2851,7 @@ export default function RunDetail() {
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
     "County record and physical characteristics": { pinLookupData, propertyTaxData, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
-    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData },
+    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, adu },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsNearby: vacantBuildings.data },
@@ -3638,7 +3636,7 @@ export default function RunDetail() {
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records since 2002", "Every address of the property", "Current, expired, cancelled and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
     analysis: { title: "Competitors", summary: useScan === "not_allowed" && !scanAnyway ? `${selectedProjectType} is not allowed in ${facts?.zoning}, so nearby competitors were not looked up.` : useScan === "home" ? "Your use is a home, so there are no competing businesses to look up." : "Similar businesses near this property.", info: ["Licensed competitors", "Google Maps competitors", "Distance from this address"] },
-    potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
+    potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or garden unit (ADU): whether it is allowed and the rules"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, notable restaurants, murals and landmarks, and what surrounds the parcel.", info: ["Closest places", "Michelin Guide and James Beard restaurants", "Murals, landmarks and art galleries", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
     schools: { title: "Schools & Childcare", summary: "Childcare supply, neighborhood schools and CPS schools nearby.", info: ["State daycare licenses, by area and within a mile", "Chicago Public Schools", "Attendance areas checked against this address"] },
@@ -5044,6 +5042,7 @@ export default function RunDetail() {
                     zoning={facts.zoning}
                     info={zoningInfo}
                     areas={facts.officialAreas}
+                    districtRules={districtRules} countingBlock={isCountingBlock}
                     use={selectedProjectType}
                     answer={effectiveCompatibility}
                     isAdu={isAduProjectType}
@@ -6776,168 +6775,6 @@ export default function RunDetail() {
                       variant={"hybrid"}
                     />
 
-                    {/* ADU (Accessory Dwelling Unit) Eligibility */}
-                    <IncentiveCard applicabilityNote={incMeta.purposeNote('adu')} variant={"hybrid"} id="print-section-adu" className={incMeta.hiddenCls('adu', naIncOpen)} style={{ order: incMeta.order('adu') }}
-                      state={incMeta.state('adu') === 0 ? "good" : incMeta.state('adu') === 1 ? "caution" : "na"}
-                      name="Accessory Dwelling Unit (ADU) Eligibility" type="Zoning" pill_label={incMeta.badge('adu')}
-                      verdict={<span data-testid="text-adu-status">{facts?.aduZone === 'Zoning-Eligible'
-                        ? <>ADU Eligible — Permitted by Zoning (<em>{facts?.zoning}</em>)</>
-                        : facts?.aduZone
-                        ? <>ADU Eligible — RS Allowed Area: <em>{facts.aduZone}</em></>
-                        : aduUnchecked ? "Couldn't check" : 'Not ADU Eligible'}</span>}
-                      verdict_sub={facts?.aduZoneDisplay
-                        ? facts.aduZoneDisplay
-                        : facts?.aduZone === 'Zoning-Eligible'
-                        ? 'RT, RM, B, C1, and C2 zoned properties are permitted ADUs by right under the Chicago Zoning Ordinance §17-7-0570.'
-                        : facts?.aduZone
-                        ? 'RS1/RS2/RS3 properties in a designated ADU-Allowed RS Area may apply for ADU permits.'
-                        : aduUnchecked ? "The City's ADU map did not answer. RS lots qualify only inside a City-approved area."
-                        : facts?.zoning && /^RS-?[123]/i.test(facts.zoning)
-                        ? 'This RS-zoned property is outside the ADU-Allowed RS Areas and is not currently eligible for ADU permits.'
-                        : 'This zoning classification is not currently eligible for ADU permits under Chicago Zoning Ordinance §17-7-0570.'}
-                      columns={!facts?.aduZone ? [
-                        { head: 'ADU eligibility rules', items: [
-                          <><strong>RT, RM, B, C1, C2:</strong> ADU permitted by zoning</>,
-                          <><strong>RS1, RS2, RS3:</strong> ADU permitted only within ADU-Allowed RS Areas</>,
-                        ] },
-                        { head: 'Not currently eligible', items: [
-                          'Other zoning classifications are not currently eligible',
-                        ] },
-                      ] : undefined}
-                      note={{ icon: 'x', text: 'No additional parking required · No short-term rentals (Airbnb) permitted in ADUs.' }}
-                      links={[
-                        { label: 'ADU Ordinance Details', href: 'https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home/requirements.html' },
-                        { label: 'View ADU Zone Map', href: 'https://chicago.maps.arcgis.com/apps/instant/lookup/index.html?appid=9499e0bd623e42cda4e3af6b8382e866&filter=%7B%22layerId%22%3A%2219c29db8d66-layer-2%22%2C%22expressionId%22%3A%221773689160129%22%7D' },
-                      ]}
-                      source="City of Chicago">
-                          <div className="space-y-4" style={{ marginTop: 12 }}>
-                            {/* RS Area limitations banner */}
-                            {facts?.aduZone && facts.aduZone !== 'Zoning-Eligible' && facts?.aduZoneLimitations && facts.aduZoneLimitations !== 'No Limitations' && (
-                              <div className="inc-v" data-testid="adu-limitations-banner" style={{ background: 'var(--cautionSoft)', boxShadow: 'inset 3px 0 0 var(--caution)' }}>
-                                <div className="vt">Additional Requirements</div>
-                                <div className="vs">{facts.aduZoneLimitations}</div>
-                              </div>
-                            )}
-
-                            {/* Number of ADUs allowed when eligible */}
-                            {facts?.aduZone && (() => {
-                              const existingUnits = homes.count;
-                              const yearBuilt = propertyTaxData?.yearBuilt || null;
-                              const buildingAge = yearBuilt ? (new Date().getFullYear() - Number(yearBuilt)) : null;
-                              const conversionEligible = buildingAge !== null ? buildingAge >= 20 : null;
-                              const conversionUnits =
-                                existingUnits === null ? null :
-                                existingUnits <= 4 ? 1 :
-                                existingUnits <= 7 ? 2 :
-                                existingUnits <= 10 ? 3 :
-                                existingUnits <= 13 ? 4 : 5;
-                              const lims = (facts as any)?.aduZoneLimitations || '';
-                              const hasBlockCap = lims.toLowerCase().includes('annual');
-                              const hasOwnerOcc = lims.toLowerCase().includes('owner');
-                              const hasAdminAdj = lims.toLowerCase().includes('administrative') || lims.toLowerCase().includes('adjustment');
-                              const zoningUpper = (facts?.zoning || '').toUpperCase();
-                              const blockCapNum = /RS-?1/.test(zoningUpper) ? 1 : /RS-?2/.test(zoningUpper) ? 2 : /RS-?3/.test(zoningUpper) ? 3 : null;
-                              return (
-                                <div className="border border-border rounded-lg overflow-hidden">
-                                  <div className="bg-secondary px-4 py-2 border-b border-border">
-                                    <p className="font-jbmono text-[11px] font-bold uppercase tracking-[0.14em] text-[#565651]">Number of ADUs Allowed</p>
-                                  </div>
-                                  <div className="divide-y divide-border">
-                                    {/* Coach house row — always 1 */}
-                                    <div className="flex items-center justify-between px-4 py-3">
-                                      <div>
-                                        <p className="text-sm font-medium text-foreground">Coach House (Detached)</p>
-                                        <p className="text-xs text-muted-foreground mt-0.5">No building age requirement · Must be built after principal building</p>
-                                      </div>
-                                      <Badge className="ml-4 shrink-0">1 unit</Badge>
-                                    </div>
-                                    {/* Conversion unit row */}
-                                    <div className="flex items-center justify-between px-4 py-3">
-                                      <div>
-                                        <p className="text-sm font-medium text-foreground">Conversion Unit (Basement/Attic)</p>
-                                        {existingUnits !== null && (
-                                          <p className="text-xs text-muted-foreground mt-0.5">Based on {existingUnits} existing unit{existingUnits !== 1 ? 's' : ''}</p>
-                                        )}
-                                        {conversionEligible === false && (
-                                          <p className="text-xs text-muted-foreground mt-0.5">Building ({yearBuilt}) is {buildingAge} yrs old — must be 20+ yrs for conversion units</p>
-                                        )}
-                                        {conversionEligible === null && (
-                                          <p className="text-xs text-muted-foreground mt-0.5">Building must be 20+ years old</p>
-                                        )}
-                                      </div>
-                                      {conversionEligible === false ? (
-                                        <Badge className="ml-4 shrink-0">Not eligible</Badge>
-                                      ) : conversionUnits !== null ? (
-                                        <Badge className="ml-4 shrink-0">{conversionUnits} unit{conversionUnits !== 1 ? 's' : ''}</Badge>
-                                      ) : (
-                                        <Badge className="ml-4 shrink-0">See table</Badge>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {/* Conversion unit count table if no existing unit data */}
-                                  {existingUnits === null && (
-                                    <div className="px-4 pb-3">
-                                      <p className="text-xs text-muted-foreground mb-2">Conversion units by existing dwelling units:</p>
-                                      <table className="w-full text-xs border border-border">
-                                        <thead>
-                                          <tr className="bg-secondary">
-                                            <th className="text-left px-2 py-1 border-r border-border font-medium">Existing Units</th>
-                                            <th className="text-left px-2 py-1 font-medium">Conversion Units Allowed</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border">
-                                          {[['1–4', '1'], ['5–7', '2'], ['8–10', '3'], ['11–13', '4']].map(([range, count]) => (
-                                            <tr key={range}>
-                                              <td className="px-2 py-1 border-r border-border text-muted-foreground">{range}</td>
-                                              <td className="px-2 py-1 text-muted-foreground">{count}</td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  )}
-                                  {/* Limitation details */}
-                                  {(hasBlockCap || hasOwnerOcc || hasAdminAdj) && (
-                                    <div className="border-t border-border px-4 py-3 space-y-2">
-                                      <p className="text-xs font-semibold text-foreground uppercase tracking-wider">Zone Limitations</p>
-                                      {hasBlockCap && (
-                                        <div className="flex items-start gap-2">
-                                          <AlertTriangle className="w-3.5 h-3.5 text-foreground mt-0.5 shrink-0" />
-                                          <p className="text-xs text-muted-foreground">
-                                            <span className="font-medium text-foreground">Annual Block Cap:</span>{' '}
-                                            {blockCapNum ? `Max ${blockCapNum} ADU pre-certification${blockCapNum !== 1 ? 's' : ''} per block per calendar year (${zoningUpper.replace(/-/,'-')} district)` : 'Annual limit on pre-certifications per block per year applies.'}
-                                          </p>
-                                        </div>
-                                      )}
-                                      {hasOwnerOcc && (
-                                        <div className="flex items-start gap-2">
-                                          <AlertTriangle className="w-3.5 h-3.5 text-foreground mt-0.5 shrink-0" />
-                                          <p className="text-xs text-muted-foreground">
-                                            <span className="font-medium text-foreground">Owner Occupancy Required:</span>{' '}
-                                            Property owner must occupy the principal building. Proof of residency required at application.
-                                          </p>
-                                        </div>
-                                      )}
-                                      {hasAdminAdj && (
-                                        <div className="flex items-start gap-2">
-                                          <AlertTriangle className="w-3.5 h-3.5 text-foreground mt-0.5 shrink-0" />
-                                          <p className="text-xs text-muted-foreground">
-                                            <span className="font-medium text-foreground">Administrative Adjustment:</span>{' '}
-                                            A $500 DPD administrative adjustment is required before an ADU permit can be issued.
-                                          </p>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                  <div className="border-t border-border px-4 py-2 bg-secondary">
-                                    <p className="text-xs text-muted-foreground">No additional parking required · No short-term rentals (Airbnb) permitted in ADUs</p>
-                                  </div>
-                                </div>
-                              );
-                            })()}
-
-                          </div>
-                    </IncentiveCard>
 
                   </div>
           </motion.div>
@@ -7961,7 +7798,7 @@ export default function RunDetail() {
               {historicShown && landmarkData && (isDesignated(landmarkData) || historic?.delay) && <div className="kyp-caveat" data-testid="potential-historic">
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} isCondo={isCondoUnit}
+                facts={facts} potential={potential} isCondo={isCondoUnit} adu={adu} twoFlat={twoFlat}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}

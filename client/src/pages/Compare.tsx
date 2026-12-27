@@ -1,6 +1,6 @@
 import { developmentPotential } from "@/lib/developmentPotential";
 import { ratioText } from "@shared/childcareDesert";
-import { aduAnswer } from "@/components/report/DevelopmentPotentialSection";
+import { aduFor } from "@shared/lotRules";
 import { useState, useEffect, useMemo } from "react";
 import { historicBadge, historicTakeaway } from "@shared/historicStatus";
 import { useAuth } from "@/contexts/AuthContext";
@@ -687,15 +687,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     eligibleIncentives.push({
                       name: 'Transit-Served',
                       detail: todData.parkingRelief || 'City zoning map',
-                      color: ''
-                    });
-                  }
-                  if (fits('adu') && facts?.aduZone) {
-                    eligibleIncentives.push({
-                      name: 'ADU',
-                      detail: facts.aduZone === 'Zoning-Eligible'
-                        ? `Eligible by Zoning (${facts.zoning || ''})`
-                        : `RS Area: ${facts.aduZone}`,
                       color: ''
                     });
                   }
@@ -1559,7 +1550,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   ADU Eligibility
                 </h4>
                 {(() => {
-                  const adu = facts ? aduAnswer(facts) : null;
+                  const adu = facts ? aduFor(facts) : null;
                   return (
                     <div className="rounded-lg p-2 text-xs bg-white border border-[#eae8e2]">
                       <span className="font-medium">{adu?.answer ?? 'Not available'}</span>

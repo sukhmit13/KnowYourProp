@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { hudRent, lastByUnit, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
 import { daysListed, middleOf } from "@shared/leaseMarket";
-import { aduAnswer, DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
+import { aduFor } from "@shared/lotRules";
+import { DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 
 (globalThis as any).React = React;
@@ -41,11 +42,11 @@ test("the rental section says when HUD's newer rents are missing and hides comme
 });
 
 test("the ADU answer separates no from not checked", () => {
-  assert.equal(aduAnswer(facts).answer, "Yes");
-  assert.equal(aduAnswer({ zoning: "RS-3", aduCheck: { status: "no" } } as any).answer, "No");
-  assert.equal(aduAnswer({ zoning: "RS-3", aduCheck: { status: "unknown" } } as any).answer, "Could not be checked");
-  assert.equal(aduAnswer({ zoning: "PD 1043" } as any).answer, "Set by the planned development");
-  assert.equal(aduAnswer({ zoning: "M1-1" } as any).answer, "No");
+  assert.equal(aduFor(facts).answer, "Yes");
+  assert.equal(aduFor({ zoning: "RS-3", aduCheck: { status: "no" } } as any).answer, "No");
+  assert.equal(aduFor({ zoning: "RS-3", aduCheck: { status: "unknown" } } as any).answer, "Could not be checked");
+  assert.equal(aduFor({ zoning: "PD 1043" } as any).answer, "Set by the planned development");
+  assert.equal(aduFor({ zoning: "M1-1" } as any).answer, "No");
 });
 
 test("no building size on record is said plainly, with no unused floor area", () => {
