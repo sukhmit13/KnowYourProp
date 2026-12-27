@@ -2508,3 +2508,9 @@ button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--ky
 .kyp-calc-terms button:hover{border-color:var(--kyp-indigoL)}.kyp-calc-terms button:focus-visible{outline:2px solid var(--kyp-indigoL);outline-offset:1px}.kyp-calc-terms .on{background:var(--kyp-indigo);border-color:var(--kyp-indigo);color:#fff}.kyp-calc-terms .on s{color:#fff}.kyp-calc-terms button:nth-child(5) span{white-space:nowrap;font-size:12px}
 .kyp-calc-after{margin-top:9px;padding:10px 12px;border-radius:9px;background:#fdf1e6;font-size:13px;line-height:1.5;color:var(--kyp-ink)}
 @media(max-width:760px){.kyp-calc-ways .h{flex-direction:column;gap:2px}}
+
+/* Appeal comps */
+.kyp .kyp-comps-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kyp-comps-facts .v{white-space:nowrap}
+.kyp-comps-more{background:none;border:0;padding:12px 0;font-weight:600;font-size:14px;color:var(--kyp-indigo);cursor:pointer}
+@media (max-width:640px){.kyp .kyp-comps-facts{grid-template-columns:minmax(0,1fr)}}

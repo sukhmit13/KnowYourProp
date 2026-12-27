@@ -8,3 +8,10 @@
 - The demolition fee and tenants' right to buy end after December 31, 2029 unless extended (`PILOTS_END`).
 - A coach house is a zoning right, not an incentive. It belongs in Development Potential.
 - Not confirmed: whether basement space counts toward the floor-area ratio.
+
+## Property tax appeal comps (`shared/appealComps.ts`, `server/appealComps.ts`)
+
+- Never suggest or sell an appeal unless the records support it: at least 10% above the middle similar home and the middle home of similar age, three lower homes, and under $100,000 of permitted work in ten years.
+- Comps stay within a quarter mile and the Assessor neighborhood, same block first. The Board of Review asks for the same block, or one or two away.
+- Test on 2024 and 2025 County results: homes passing within a quarter mile won 85% of appeals (426 cases); others won 48%. 89% of homes had enough comps. Never print a chance of winning.
+- Show at least five where they exist. The Assessor asks for three, recommends five, and warns against picking only low ones.

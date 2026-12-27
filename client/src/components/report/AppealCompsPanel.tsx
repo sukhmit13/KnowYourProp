@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { COMPS_GUIDE, type AppealComp, type AppealComps } from "@shared/appealComps";
+
+const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
+  <a href={`https://datacatalog.cookcountyil.gov/d/${id}`} target="_blank" rel="noopener noreferrer">{children}</a>;
+const SKIPPED: Record<NonNullable<AppealComps["skipped"]>, string> = {
+  condo: "Not compared for a condo. The county values the whole building, so the association is the place to start.",
+  class: "Not compared for this property type. This check covers houses and buildings of two to six units.",
+  "two-buildings": "Not compared. The county lists more than one building on this parcel, so its value per square foot has no fair match.",
+  "no-size": "Not compared. The county has no building size on record.",
+  "no-value": "Not compared. The county has no building value on record.",
+};
+const KIND = { lower: "Lower County value", won: "Won an appeal", sold: "Sold for less" };
+
+const why = (c: AppealComp) => [
+  c.won && `${c.won.at}, ${c.won.year}: ${money(c.won.before)} to ${money(c.won.after)}`,
+  c.kinds.includes("sold") && c.sale && `Sold ${new Date(`${c.sale.date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric" })} for ${money(c.sale.price)}`,
+].filter(Boolean).join(" · ");
+
+export interface AppealBill {
+  year: string;
+  /** The bill before any exemption came off. */
+  full: number;
+  frozen: boolean;
+}
+
+/** Whether nearby homes support a property tax appeal, and which ones. */
+export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps | undefined; loading: boolean; bill?: AppealBill | null }) {
+  const [all, setAll] = useState(false);
+  if (loading) return <div className="kyp-tax-state">Comparing with similar homes nearby…</div>;
+  if (!found) return <div className="kyp-tax-state" data-testid="appeal-comps-unavailable">Nearby County values could not be checked. Reload to try again.</div>;
+  if (found.skipped || !found.subject || !found.similar || !found.answer) return <div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div>;
+  const { subject, similar, answer, comps } = found;
+  const above = (middle: number | null) => middle ? Math.round((subject.perSqft / middle - 1) * 100) : null;
+  const gap = above(similar.sameAgePerSqft ?? similar.perSqft);
+  const saving = answer === "case" && found.cutShare && bill ? Math.round((bill.full * found.cutShare) / 10) * 10 : null;
+  const verdict = {
+    case: { tone: "ok", head: "Yes, the records support an appeal", body: `The County values this building ${gap}% higher per square foot than the middle nearby home of its size and age.` },
+    work: { tone: "watch", head: "High, but recent work may explain it", body: `City permits show ${money(found.permitWork ?? 0)} of renovation or new construction in the past ten years.` },
+    none: { tone: "", head: "Not on these comps", body: "The County's value is in line with similar homes nearby." },
+    few: { tone: "", head: "Too few similar homes to say", body: "At least eight homes of similar size, and eight of similar age, are needed within a quarter mile." },
+  }[answer];
+  const shown = all ? comps : comps.slice(0, 5);
+  return (
+    <div data-testid="appeal-comps">
+      <div className={`kyp-verdict ${verdict.tone}`} style={{ marginBottom: 14 }}>
+        <span className="vk">Do nearby homes support an appeal?</span>
+        <div className="vh" data-testid="appeal-comps-answer">{verdict.head}</div>
+        <p className="vp">{verdict.body}</p>
+        {answer === "case" && found.permitWork == null && <p className="vp mt-1">City permits could not be checked. Major recent work could explain the higher value.</p>}
+      </div>
+      <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts">
+        <div className="hi"><span className="k">This building, per sq ft</span><span className="v">{money(subject.perSqft)}</span></div>
+        <div><span className="k">Middle of {similar.homes} similar homes</span><span className="v">{similar.perSqft == null ? "—" : money(similar.perSqft)}</span></div>
+        <div><span className="k">Middle of {similar.sameAge} of similar age</span><span className="v">{similar.sameAgePerSqft == null ? "—" : money(similar.sameAgePerSqft)}</span></div>
+        {saving !== null && saving > 0 && <div><span className="k">Yearly tax at stake</span><span className="v" data-testid="appeal-saving">About {money(saving)}</span></div>}
+      </div>
+      {saving !== null && saving > 0 && <p className="kyp-tax-muted">
+        Yearly tax at stake is the {bill!.year} bill before exemptions, if this building were valued like the middle home of its age. An appeal may save less, or nothing.
+        {bill!.frozen && " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value."}
+      </p>}
+      {answer === "case" && comps.length > 0 && (
+        <>
+          <div className="overflow-x-auto">
+            <table className="kyp-dtab kyp-tax-table" data-testid="appeal-comps-table">
+              <thead><tr><th>Nearby home</th><th>Distance</th><th>Size / built</th><th>County value per sq ft</th></tr></thead>
+              <tbody>{shown.map((c) => (
+                <tr key={c.pin}>
+                  <td className="base"><b>{c.address ?? "Address not on file"}</b>
+                    <span className="sm">{c.pin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, "$1-$2-$3-$4-$5")}</span>
+                    <span className="why">{c.kinds.map((k) => KIND[k]).join(" · ")}</span>
+                    {why(c) && <span className="why sub">{why(c)}</span>}
+                  </td>
+                  <td>{c.sameBlock ? "Same block" : `${c.miles.toFixed(2)} mi`}</td>
+                  <td>{c.sqft.toLocaleString("en-US")} sq ft<span className="sm">{c.yearBuilt ?? "Year not on record"}</span></td>
+                  <td><b>{money(c.perSqft)}</b><span className="sm">Total {money(c.marketValue)}</span></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {comps.length > 5 && <button type="button" className="kyp-comps-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${comps.length}`}</button>}
+        </>
+      )}
+      <p className="kyp-tax-muted">
+        Compared within a quarter mile: same Assessor neighborhood and class, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.
+        {" "}Tax year {found.taxYear} values, {found.stage}. Sources: <Source id="uzyt-m557">values</Source>, <Source id="x54s-btds">size and age</Source>, <Source id="7pny-nedm">Board</Source> and <Source id="y282-6ig3">Assessor</Source> appeals, <Source id="wvhk-k5uv">sales</Source>.
+      </p>
+    </div>
+  );
+}

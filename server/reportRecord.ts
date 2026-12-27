@@ -70,6 +70,7 @@ const SECTIONS: Record<string, string> = {
   "/api/fmr": "HUD Fair Market Rents",
   "/api/airbnb-stats": "Short-term rentals",
   "/api/short-term-rental-rules": "Whether short-term rentals are allowed here",
+  "/api/appeal-comps": "Property tax appeal comps: similar homes nearby and their County values",
   "/api/block-facts": "The block: homes on each lot and extra homes the City approved this year",
   "/api/lot-area": "Lot size measured from the City parcel map",
   "/api/loopnet": "Commercial space for lease",

@@ -20,6 +20,7 @@ import { rearBuilding } from "./rearBuilding";
 import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type HistoricStatus } from "../shared/historicStatus";
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
+import { appealLines, type AppealComps } from "@shared/appealComps";
 import { zoningAnswer } from "@shared/specialDistricts";
 import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { parkingRelief } from "@shared/officialAreas";
@@ -686,6 +687,10 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     insightNearbySales({ run, geo, parcel, record }),
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
   ]).catch((e) => { console.error('[EVIDENCE] block failed: nearbySales', e); return null; });
+  const appealRequest: Promise<AppealComps | null> = !pin ? Promise.resolve(null) : Promise.race([
+    record.use<AppealComps>('/api/appeal-comps', { pin }, async () => (await import('./appealComps')).getAppealComps(pin)),
+    new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: appealComps', e); return null; });
   const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
   const permitRequest = Promise.resolve(savedPermits?.permits ?? fetchPermitHistory(run.address).catch(() => null));
   const scope = condoPurchasePolicy(run, parcel);
@@ -740,6 +745,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         }
         if (taxData.treasurerBillUrl) extraLines.push(`  Treasurer URL: ${taxData.treasurerBillUrl}`);
       }
+      const appeal = await appealRequest;
+      if (appeal) extraLines.push('\nPROPERTY TAX APPEAL CHECK (Property Taxes section):', ...appealLines(appeal));
+      else extraLines.push('\nPROPERTY TAX APPEAL CHECK: nearby county values could not be checked. Do not suggest an appeal.');
     } catch (e) {
       console.error('[EVIDENCE] block failed: propertyTax', e);
       extraLines.push(
@@ -7490,6 +7498,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || !lat || !lon || !address) return res.status(400).json({ message: 'lat, lon and address required' });
     const { getShortTermRentalRules } = await import('./shortTermRentalRules');
     res.json(await getShortTermRentalRules({ lat, lon, address, pins: String(req.query.pins ?? '').split(',').filter(Boolean) }));
+  });
+
+  /** Whether the county values this home above similar homes nearby, and the homes that show it. */
+  app.get('/api/appeal-comps', async (req, res) => {
+    const pin = String(req.query.pin ?? '').replace(/\D/g, '');
+    if (pin.length !== 14) return res.status(400).json({ message: 'pin required' });
+    try {
+      const { getAppealComps } = await import('./appealComps');
+      res.json(await getAppealComps(pin));
+    } catch (err: any) {
+      console.warn('[appeal-comps]', err.message);
+      res.status(503).json({ message: 'Nearby county values could not be checked' });
+    }
   });
 
   /** What stands on this side of the block, and the extra homes the City approved on it this year. */

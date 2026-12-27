@@ -1,5 +1,6 @@
 import { countyUnits, listingUnits, propertyUnits, filedUnits } from "@shared/propertyUnits";
 import { permitsAt } from "@shared/permitUnits";
+import { AppealCompsPanel } from "@/components/report/AppealCompsPanel";
 import { AssessorAppeals } from "@/components/report/AssessorAppeals";
 import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessorReducedYears } from "@shared/assessorAppeals";
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
@@ -41,7 +42,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useBlockFacts, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -2670,6 +2671,7 @@ export default function RunDetail() {
   const lotNeeded = !run?.manualLandSqFt && !isLoadingPinLookup;
   const { data: mappedLot } = useLotArea(pinLookupData?.pin, lotNeeded && !countyLot);
   const { data: companionMappedLot } = useLotArea(coParcelPin, lotNeeded && !companionLot && !!(coParcelTaxData || coParcelLookupData));
+  const { data: appealComps, isLoading: isLoadingAppealComps } = useAppealComps(pinLookupData?.pin);
   const lotOfficial = facts?.officialAreas?.lot;
   const { data: blockData, isLoading: isCountingBlock, isError: blockFailed } = useBlockFacts(run?.address, facts?.zoning, lotOfficial);
   // undefined while the block is still being counted, null when it could not be.
@@ -2849,7 +2851,7 @@ export default function RunDetail() {
   // full arrays, and sees the calculator's latest unsaved inputs through its ref.
   const getReportSections = () => reportAssistantSections({
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
-    "County record and physical characteristics": { pinLookupData, propertyTaxData, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
+    "County record and physical characteristics": { pinLookupData, propertyTaxData, appealComps, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
     "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, adu },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
@@ -3683,6 +3685,12 @@ export default function RunDetail() {
   const successfulAppeals = propertyAppeals.filter((appeal) => appeal.borTotalValue < appeal.assessorTotalValue);
   const exemptionRecords = [...(pinLookupData?.exemptionHistory ?? [])].sort((a, b) => Number(b.year) - Number(a.year));
   const currentExemptionRecord = exemptionRecords[0] ?? null;
+  // The bill with its exemptions added back, only when that year's own exemption amounts are on file.
+  const billExemptions = exemptionRecords.find((record) => String(record.year) === String(lastCompleteTaxYear?.year))?.billed;
+  const appealBill = lastCompleteTaxYear && billExemptions ? {
+    year: String(lastCompleteTaxYear.year), frozen: (billExemptions.seniorFreeze ?? 0) > 0,
+    full: lastCompleteTaxYear.billed + Object.values(billExemptions).reduce<number>((sum, amount) => sum + (amount ?? 0), 0),
+  } : null;
   const currentExemptionTypes = EXEMPTION_TYPES;
   const visibleExemptionTypes = currentExemptionTypes.filter(([key]) =>
     exemptionRecords.some((row) => exemptionReceived(row, key)));
@@ -3751,6 +3759,7 @@ export default function RunDetail() {
     ["assessed", !!latestPropertyAssessment],
     ["exemptions", !!pinLookupData],
     ["appeals", !!pinLookupData],
+    ["appealComps", !!pinLookupData?.pin],
   ]);
   const listingChecking = generateListingSnapshot.isPending || (!listingSnapshotFetched && !isListingSnapshotError);
   const market = marketStatus(listingSnapshot, pinLookupData?.saleHistory);
@@ -7711,11 +7720,21 @@ export default function RunDetail() {
                 </section>
               )}
 
+              {propertyTaxSubsections.appealComps !== undefined && (
+                <section id="ptax-comps" className="kyp-tax-part">
+                  <KypSubhead subsection={propertyTaxSubsections.appealComps}>
+                    <span className="lbl">Appeal Comps</span>
+                    <span className="ct">Similar homes within a quarter mile</span>
+                  </KypSubhead>
+                  <div><AppealCompsPanel found={appealComps} loading={isLoadingAppealComps} bill={appealBill} /></div>
+                </section>
+              )}
+
               {coParcelAddress && (
                 <section className="kyp-tax-coparcel" data-testid="co-parcel-tax">
                   <div className="kyp-tax-coparcel-title">
                     <b>Related parcel bill</b>
-                    <span>{coParcelAddress}{coParcelPin ? ` · PIN ${coParcelPin.replace(/(\d{2})(\d{3})(\d{3})(\d{3})(\d{4})/, "$1-$2-$3-$4-$5")}` : ""}</span>
+                    <span>{coParcelAddress}{coParcelPin ? ` · PIN ${coParcelPin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, "$1-$2-$3-$4-$5")}` : ""}</span>
                   </div>
                   {isLoadingCoParcelTax && <div className="kyp-tax-state">Loading related parcel bill…</div>}
                   {coParcelTaxData ? (

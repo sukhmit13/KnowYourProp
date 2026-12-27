@@ -1,3 +1,4 @@
+import type { AppealComps } from "@shared/appealComps";
 import { needsSideCount, type BlockFacts } from "@shared/lotRules";
 import type { LotRules } from "@shared/officialAreas";
 import type { HomeInsurance } from "@shared/homeInsurance";
@@ -3198,6 +3199,21 @@ export function useShortTermRentalRules(lat: number | undefined, lon: number | u
       const res = await fetch(`/api/short-term-rental-rules?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to check short-term rental lists');
       return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Whether the county values this home above similar homes nearby. */
+export function useAppealComps(pin: string | null | undefined) {
+  return useQuery<AppealComps>({
+    queryKey: ['/api/appeal-comps', pin],
+    enabled: !!pin,
+    queryFn: async () => {
+      const res = await fetch(`/api/appeal-comps?pin=${encodeURIComponent(pin!)}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to check nearby county values');
+      return res.json();
     },
     staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
