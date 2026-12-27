@@ -50,4 +50,12 @@
 - City permits were tested first. Underpinning does not signal an added floor: 36 of 294 underpinning permits on homes added a story or
   dormer, 34 more added something else. The rest repaired the foundation or lowered a basement. Basement type did not predict it either.
 - Cost comes from permits for underpinning alone (`server/foundationCosts.ts`), rolling five years, refreshed monthly.
+- The site gives the permits and their range only. It never prices the work for a property.
 - Cost per foot and per square foot were tested on 33 permits and dropped: both spread wider than the plain total.
+
+## Lot lines on the aerial photo
+- Width and depth come from the City parcel map. The County's recorded lot size (`x54s-btds`, `char_land_sf`) checks them.
+- On 597 homes in ten parts of the city, the two agreed within 2% on 90% and within 3% on 93%. Many misses were a wrong width, not depth.
+- So depth changes only when a building runs past the mapped rear line and the County's size gives the same deeper lot. Any other difference is stated, not fixed.
+- The front lot line is never moved. The curb comes from the City's operational map, layer 60.
+- The County parcel map draws the same lines as the City's, so it is not a second opinion.

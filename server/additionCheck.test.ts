@@ -30,7 +30,7 @@ test("a listing that claims a basement the County does not record is pointed out
 
 test("the finding never says the building can carry it, and drops a cost it does not have", () => {
   const known = additionFinding({ structure: house, costs, listingDisagrees: false });
-  assert.match(known.body, /\$43,000 to \$61,000, typically \$50,000/);
+  assert.match(known.body, /24 recent City permits for that work alone reported \$43,000 to \$61,000\. That's a range from other homes, not a price/);
   assert.match(known.body, /An engineer has to see whether it can carry/);
   assert.deepEqual(known.sources, ["Parcel & Building", "Development Potential"]);
   assert.doesNotMatch(additionFinding({ structure: house, costs: null, listingDisagrees: false }).body, /\$/);

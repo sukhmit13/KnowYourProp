@@ -37,7 +37,6 @@ export const basementDisagrees = (s: Structure, listing: string | null | undefin
 
 const money = (n: number) => `$${(Math.round(n / 1000) * 1000).toLocaleString("en-US")}`;
 export const costRange = (c: FoundationCosts) => `${money(c.low)} to ${money(c.high)}`;
-export const costWords = (c: FoundationCosts) => `${costRange(c)}, typically ${money(c.typical)}`;
 export const costBasis = (c: FoundationCosts) => `${c.permits} City permits for underpinning alone on houses and small residential buildings in the last ${c.years} years. Middle half of the costs applicants reported. The permits rarely say how much of the foundation was done, so a whole house can cost more.`;
 
 export const structureLines = (s: Structure): string[] => [
@@ -51,7 +50,7 @@ export function additionEvidence(c: AdditionCheck): string {
   return `\nADDITION CHECK (the reader wants an addition; the site prints its own finding on this, so do not write one):\n`
     + `  County record: ${buildingWords(c.structure)}. It does not give foundation depth, foundation material or wall thickness, so never say the building can or cannot carry an addition.\n`
     + (c.listingDisagrees ? "  The listing mentions a basement and the county records none.\n" : "")
-    + (c.costs ? `  Underpinning, only if an engineer calls for it: ${costWords(c.costs)}. ${costBasis(c.costs)}` : "  What underpinning costs could not be checked.");
+    + (c.costs ? `  Underpinning, only if an engineer calls for it: ${costRange(c.costs)}. This is a range from past permits, not a price for this property. ${costBasis(c.costs)}` : "  What underpinning costs could not be checked.");
 }
 
 export function additionFinding(c: AdditionCheck) {
@@ -61,7 +60,7 @@ export function additionFinding(c: AdditionCheck) {
     body: `The County records ${buildingWords(c.structure)}, but not how deep the foundation goes or what it's made of. `
       + (c.listingDisagrees ? "The listing mentions a basement and the County shows none, so settle that first. " : "")
       + "An engineer has to see whether it can carry the extra weight. "
-      + (c.costs ? `If it needs underpinning, which means extending the foundation deeper, that work alone has run about ${costWords(c.costs)}, on recent City permits. Many don't say how much of the foundation was done, so a whole house can cost more.` : "Ask whether it needs underpinning, which means extending the foundation deeper, because that is an added cost."),
+      + (c.costs ? `If it needs underpinning, which means extending the foundation deeper, the middle half of ${c.costs.permits} recent City permits for that work alone reported ${costRange(c.costs)}. That's a range from other homes, not a price for this one.` : "Ask whether it needs underpinning, which means extending the foundation deeper, because that is an added cost."),
     sources: ["Parcel & Building", ...(c.costs ? ["Development Potential"] : []), ...(c.listingDisagrees ? ["Active Listing"] : [])],
   };
 }

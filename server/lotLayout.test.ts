@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { behindFeet, frontFeet, isMeasured, layoutLines, mapsDisagree, shift, sideFeet, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
+import { behindFeet, countySizeNote, frontFeet, isMeasured, layoutLines, mapsDisagree, rearDoubt, sideFeet, withCountySize, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
 import { aduFor } from "../shared/lotRules";
 import { getLotPhoto, measureLayout, outlineWork, squareCorners } from "./lotLayout";
 
@@ -44,12 +44,28 @@ test("touching pieces are one building", () => {
   assert.equal(m.behind, 45);
 });
 
-test("an outline past the rear line turns the distances into ranges", () => {
+test("an outline past the rear line leaves the front alone and gives the space behind as a range", () => {
   const m = measure([building(3, 15, 23, 65), building(1, 100, 23, 132)]);
   assert.deepEqual([m.past, m.pastEnd], [7, "rear"]);
   assert.equal(behindFeet(m), "60 to 67");
-  assert.equal(frontFeet(m), "8 to 15");
-  assert.match(layoutLines(m).join("\n"), /Front setback: 8 to 15 ft/);
+  assert.equal(frontFeet(m), "15");
+  assert.match(layoutLines(m).join("\n"), /Front setback: 15 ft/);
+});
+
+test("the County's lot size settles a rear line the City's map draws short, and only then", () => {
+  const short = measure([building(3, 15, 23, 65), building(1, 100, 23, 132)]);
+  const m = withCountySize(short, 3300);
+  assert.deepEqual([m.lotDepth, m.front, m.behind, m.past, behindFeet(m), mapsDisagree(m)], [132, 15, 67, 0, "67", null]);
+  assert.equal(Math.max(...m.picture!.lot.map((p) => p[1])), 132);
+  assert.match(layoutLines(m).join("\n"), /132 ft deep\. The City's map draws it 125 ft deep, but the County records 3,300 sq ft/);
+  for (const sqft of [null, 3125, 4000]) assert.deepEqual(withCountySize(short, sqft), { ...short, countySqft: sqft });
+  const fits = measure([building(3, 15, 23, 65)]);
+  assert.equal(countySizeNote(withCountySize(fits, 3125)), "Matches the County's lot size, 3,125 sq ft");
+  // Which line is off is not known, so nothing moves.
+  const differs = withCountySize(fits, 3300);
+  assert.deepEqual([differs.lotDepth, differs.lotWidth], [125, 25]);
+  assert.match(countySizeNote(differs)!, /3,300 sq ft, but the City's lot lines enclose about 3,125 sq ft, so a lot line may be off/);
+  assert.equal(countySizeNote(withCountySize(fits, null)), null);
 });
 
 test("lots that cannot be read as front and back are not measured", () => {
@@ -133,11 +149,21 @@ test("a garage close behind the house stays a separate building", () => {
   assert.equal(m.rear[0].gap, 2);
 });
 
-test("lot lines are not moved when the building already fills the lot", () => {
+test("the front line stays put when the building already fills the lot", () => {
   const m = measure([building(1, -6, 24, 124)]);
-  assert.deepEqual([m.past, m.pastEnd, shift(m)], [6, "front", 0]);
+  assert.deepEqual([m.past, m.pastEnd, rearDoubt(m)], [6, "front", 0]);
   assert.deepEqual([frontFeet(m), behindFeet(m)], ["0", "1"]);
-  assert.match(mapsDisagree(m)!, /front is not certain/);
+  assert.match(mapsDisagree(m)!, /front distance is not certain/);
+});
+
+test("the curb in front gives the sidewalk area, and none is guessed", () => {
+  const house = building(3, 15, 23, 65), lot = box(0, 0, 25, 125);
+  // The near curb, the far curb and the alley's behind the lot.
+  const curbs = [-18, -48, 130].map((y) => [[-300, y], [300, y]].map(at));
+  const m = measureLayout(lot, [house], street, curbs) as MeasuredLot;
+  assert.equal(m.picture!.curb, 18);
+  assert.ok(m.picture!.view[1] < -18);
+  assert.equal(measure([house]).picture!.curb, undefined);
 });
 
 test("side setbacks are not given when the building crosses the side line", () => {

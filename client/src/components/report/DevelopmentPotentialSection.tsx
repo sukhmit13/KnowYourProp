@@ -2,7 +2,7 @@ import type { LocationFacts } from "@shared/schema";
 import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
 import { LotPhoto } from "./LotPhoto";
-import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
+import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
 import { basementDisagrees, basementWords, costBasis, costRange, PERMITS_PAGE, wallWords, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
@@ -44,7 +44,7 @@ export function LotLayoutTable({ checking, found }: { checking: boolean; found: 
       <table className="kyp-dtab" data-testid="development-layout-table">
         <thead><tr><th>Measure</th><th>About</th></tr></thead>
         <tbody>
-          <tr><td>Lot, width by depth</td><td>{found.lotWidth} × {found.lotDepth} ft</td></tr>
+          <tr><td>Lot, width by depth{countySizeNote(found) && <span className="why">{countySizeNote(found)}</span>}</td><td>{found.lotWidth} × {found.lotDepth} ft</td></tr>
           {b ? <>
             <tr><td>Main building, width by depth<span className="why">Outside outline at its widest, including attached porches. It covers {n(b.footprint)} sq ft of ground, which is not floor area.</span></td><td>{b.width} × {b.depth} ft</td></tr>
             <tr><td>Front setback<span className="why">Front lot line to the building</span></td><td>{frontFeet(found)} ft</td></tr>
@@ -57,7 +57,7 @@ export function LotLayoutTable({ checking, found }: { checking: boolean; found: 
       </table>
       </div>
       <p className="kyp-src flow">
-        Measured from the <Out href={PARCEL_MAP}>City parcel map</Out> and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. Not a survey; small distances can be off by a few feet.{" "}
+        Measured from the <Out href={PARCEL_MAP}>City parcel map</Out>{found.countySqft && <>, <Out href="https://datacatalog.cookcountyil.gov/d/x54s-btds">County lot size</Out></>} and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. Not a survey; small distances can be off by a few feet.{" "}
         {found.since == null ? `Permits since ${MAPPED_YEAR} could not be checked.` : found.since.length ? `Permits since then may have changed this: ${found.since.map((x) => `${x.what.toLowerCase()}, ${day(x.date)}`).join("; ")}.` : `No permit since then for new construction, demolition, an addition, a garage or a coach house at this address.`}
       </p>
     </>
