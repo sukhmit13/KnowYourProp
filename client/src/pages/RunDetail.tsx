@@ -3364,7 +3364,7 @@ export default function RunDetail() {
     // One entry per firm and kind of work, from the same reading of the permits as the Professional Record.
     type Pro = { name: string; role: string; kind: ContactKind; permitIds: Set<string>; value: number; latestYear: number; latestTime: number; era: 'current' | 'prior' | null; key: string };
     const proMap = new Map<string, Pro>();
-    permitPeople(decorated).forEach((people, i) => {
+    permitPeople(decorated, pinLookupData?.saleHistory).forEach((people, i) => {
       const p = decorated[i], id = p.id || p.permitNumber || p.issueDate;
       for (const { kind, name, key: firm, role } of people) {
         const key = `${kind}:${firm}`, found = proMap.get(key);
@@ -3473,6 +3473,7 @@ export default function RunDetail() {
     // Property-tax bill data and the citywide attorney roll-up are not this source.
     taxAppealData: pinLookupData?.appealHistory ?? null,
     assessorAppeals: pinLookupData?.assessorAppeals ?? null,
+    sales: pinLookupData?.saleHistory?.map((s) => ({ saleDate: s.saleDate, buyerName: s.buyerName })) ?? null,
     lienData: lienData ? {
       pin: lienData.pin, searchFailed: lienData.searchFailed, scrapedAt: lienData.scrapedAt,
       documents: (lienData.documents ?? lienData.mortgages ?? []).filter((d: any) => /^(mortgage|mechanic|lien|other_lien)$/.test(d.category)).map((d: any) => ({
@@ -3485,7 +3486,7 @@ export default function RunDetail() {
       ...(isLoadingFacts || isLoadingPermitsViolations ? ["permits"] : []), ...(isLoadingFacts || isLoadingZoningHistory ? ["zoning"] : []),
       ...(isLoadingPinLookup ? ["taxAppeals"] : []), ...(isLoadingPinLookup || isLoadingLiens ? ["recorder"] : []),
     ],
-  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, pinLookupData?.assessorAppeals, lienData,
+  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, pinLookupData?.assessorAppeals, pinLookupData?.saleHistory, lienData,
     isLoadingFacts, isLoadingPermitsViolations, isLoadingZoningHistory, isLoadingPinLookup, isLoadingLiens]);
   const professionalSourcesLoading = professionalSources.pending.length > 0;
   const { data: finishedProfessionals, isLoading: isProfessionalRecordLoading, isError: professionalsError } = useQuery<ProfessionalRecord>({

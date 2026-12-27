@@ -17,6 +17,8 @@ export interface RollUpInput {
   assessorAppeals?: AssessorAppeal[] | null;
   lienData?: Row | null;
   debtSnapshot?: Row | null;
+  /** The parcel's recorded sales, which say who held the deed when a permit was issued. */
+  sales?: Array<{ saleDate: string; buyerName: string }> | null;
   /** Sources the page is still waiting for. */
   pending?: string[];
   /** Names the state's attorney register has confirmed. */
@@ -48,11 +50,26 @@ export const titleCase = (text: string) => text.toLowerCase().replace(/(?<!['’
 const placeName = (city?: string) => city?.replace(/^[^,]+/, titleCase);
 const newestFirst = (a: { date: string }, b: { date: string }) => b.date.localeCompare(a.date);
 
+const nameWords = (name: unknown) => normalizeProName(String(name ?? "")).split(" ").filter(word => word.length > 1).sort().join(" ");
+/** County deeds put the last name first and permits put it last. Every word must match, so an owner's company is not taken for the owner. */
+function heldDeed(sales: RollUpInput["sales"], name: string, date: unknown): { since: string } | null {
+  const day = String(date ?? "").slice(0, 10), words = nameWords(name);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !words.includes(" ")) return null;
+  const last = (sales ?? []).filter(sale => sale.saleDate && sale.saleDate.slice(0, 10) <= day).sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0];
+  return last?.buyerName && [last.buyerName, ...last.buyerName.split(/&|;|,|\band\b/i)].some(buyer => nameWords(buyer) === words) ? { since: last.saleDate.slice(0, 4) } : null;
+}
+/** The City's permit types, in words of our own. Anything else is just a building permit. */
+const PERMIT_KINDS: Array<[RegExp, string]> = [
+  [/NEW CONSTRUCTION/i, "New construction"], [/RENOVATION|ALTERATION/i, "Renovation or alteration"], [/WRECKING|DEMOLITION/i, "Demolition"],
+  [/ELECTRIC/i, "Electrical work"], [/ELEVATOR/i, "Elevator work"], [/SIGN/i, "Sign"], [/SCAFFOLD/i, "Scaffolding"], [/PORCH/i, "Porch work"],
+  [/EXPRESS/i, "Express permit"], [/EASY/i, "Easy permit"],
+];
+
 /**
  * Everyone who worked on each permit. Permits & Violations and the Professional Record both read this,
  * so a name in one is always in the other.
  */
-export function permitPeople(permits: any[]): Array<Array<{ kind: ContactKind; key: string; name: string; role: string; city?: string }>> {
+export function permitPeople(permits: any[], sales?: RollUpInput["sales"]): Array<Array<{ kind: ContactKind; key: string; name: string; role: string; city?: string }>> {
   const all = permits.map(p => {
     // Reports saved before December 2026 kept separate fields and no full contact list.
     const contacts: any[] = p.contacts ?? [...(p.contractors ?? []), p.architectName && { name: p.architectName, type: "ARCHITECT" },
@@ -60,7 +77,7 @@ export function permitPeople(permits: any[]): Array<Array<{ kind: ContactKind; k
     return contacts.flatMap(c => {
       const found = permitRole(c.type), key = normalizeProName(c.name);
       if (!found || !key) return [];
-      const own = found.role === "General Contractor" && p.ownerName && key === normalizeProName(p.ownerName);
+      const own = found.role === "General Contractor" && (p.ownerName && key === normalizeProName(p.ownerName) || heldDeed(sales, c.name, p.issueDate));
       return [{ kind: found.kind, key, name: c.name as string, role: own ? "Owner as General Contractor" : found.role, city: c.city as string | undefined }];
     });
   });
@@ -134,24 +151,32 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     return entry;
   };
   const permits = [...(permitData?.permits ?? []), ...(permitData?.olderPermits ?? [])];
-  const people = permitPeople(permits);
+  const people = permitPeople(permits, input.sales);
   permits.forEach((p, index) => {
     const id = `permit:${p.permitNumber || p.id || index}`;
     const result = permitStatus(p);
     const job = {
+      kind: PERMIT_KINDS.find(([type]) => type.test(String(p.permitType ?? "")))?.[1] ?? "Building permit",
       what: sentenceCase(p.workDescription) || titleCase(String(p.permitType ?? "").replace(/^PERMIT\s*[-–]\s*/i, "")) || "Work not described",
       ref: [p.permitNumber && `Permit ${p.permitNumber}`, p.filedAt && `filed at ${titleCase(p.filedAt)}`,
         p.otherParcel && `lists parcel ${p.otherParcel.pin}, ${titleCase(p.otherParcel.address)}`].filter(Boolean).join(" · ") || undefined,
       // Only a permit that stopped needs a word here: the name on it may not have done the work.
       result: STOPPED_PERMIT.test(String(p.status ?? "")) ? `Permit ${result.label.toLowerCase()}` : undefined,
     };
-    for (const person of people[index]) add(person.kind, person.name, person.role, p.issueDate, id, job, { city: placeName(person.city) });
+    for (const person of people[index]) {
+      // An owner who ran the job is the one to ask about it, and about the trades they hired.
+      const deed = person.role.startsWith("Owner") ? heldDeed(input.sales, person.name, p.issueDate) : null;
+      const trades = person.role === "Owner as General Contractor" ? people[index].filter(other => other.key !== person.key && !other.role.startsWith("Permit Applicant")).map(other => `${other.name} (${other.role})`) : [];
+      const note = [deed && `On the deed at the time, from a ${deed.since} sale`, trades.length > 0 && `Also on this permit: ${Array.from(new Set(trades)).join(", ")}`].filter(Boolean).join(". ") || undefined;
+      add(person.kind, person.name, person.role, p.issueDate, id, note ? { ...job, note } : job, { city: placeName(person.city) });
+    }
   });
   const verified = new Set((input.verifiedAttorneys ?? []).map(normalizeProName));
   (zoning?.items ?? []).forEach((item, index) => {
     const zba = item.type === "zba";
     const id = `zoning:${item.ordinanceId ?? item.attachmentUrl ?? index}`;
     const job = {
+      kind: zba ? "Zoning Board case" : item.toZone ? "Rezoning" : "Zoning filing",
       what: zba ? item.description || item.title || "Zoning Board case" : item.toZone ? `Rezoning${item.fromZone && item.fromZone !== item.toZone ? ` from ${item.fromZone}` : ""} to ${item.toZone}` : item.title || "Zoning filing",
       ref: item.ordinanceId ? `${zba ? "Case" : "Record"} ${item.ordinanceId}` : undefined,
       result: zba ? item.decision && `${item.decision} by the Zoning Board` : item.status && (item.status === "Passed" ? "Passed by City Council" : item.status),
@@ -173,7 +198,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     const year = String(a.taxYear ?? ""), result = String(a.result ?? "").trim();
     addAppeal("board", person || firm, person ? "Tax appeal attorney" : "Tax appeal firm", year,
       `${year}|${a.appealType ?? ""}|${a.appealReason ?? ""}|${a.appellant ?? ""}`, result.toLowerCase(),
-      { what: "Board of Review appeal", ref: a.appealReason || undefined, result: result ? sentenceCase(result.toUpperCase()) : "Result not recorded" }, person ? firm : undefined);
+      { kind: "Property tax appeal", what: "Board of Review appeal", ref: a.appealReason || undefined, result: result ? sentenceCase(result.toUpperCase()) : "Result not recorded" }, person ? firm : undefined);
   }
   for (const a of input.assessorAppeals ?? []) {
     const outcome = assessorOutcome(a);
@@ -181,7 +206,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     const result = { reduced: "Reduced", increase: "Increased" }[outcome.kind as string] ?? outcome.label;
     // The county lists whoever filed, with no firm. It says "agent", which is usually but not always an attorney.
     addAppeal("assessor", a.filedBy, "Tax appeal representative", String(a.taxYear), a.caseNumber, outcome.kind,
-      { what: "Assessor appeal", ref: a.caseNumber ? `Case ${a.caseNumber}` : undefined, result });
+      { kind: "Property tax appeal", what: "Assessor appeal", ref: a.caseNumber ? `Case ${a.caseNumber}` : undefined, result });
   }
   const snap = input.debtSnapshot?.schema_version === 4 ? input.debtSnapshot : null;
   // A contractor's lien is a recorded claim of unpaid work here. The claimant is read from the document itself.
@@ -190,7 +215,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     if (lien.doc_type !== "mechanics_lien" || !recorded.has(String(lien.doc_number))) continue;
     const basis = lien.filing_details?.basis;
     add("contractors", lien.filing_details?.creditor, "Contractor's Lien Claimant", lien.recording_date, `lien:${lien.doc_number}`,
-      { what: `Recorded a contractor's lien${basis ? `: ${basis}` : ""}`, ref: `Document ${lien.doc_number}`, result: lien.released_by ? "Release on record" : undefined });
+      { kind: "Contractor's lien", what: `Recorded a contractor's lien${basis ? `: ${basis}` : ""}`, ref: `Document ${lien.doc_number}`, result: lien.released_by ? "Release on record" : undefined });
   }
   const active = new Set((snap?.active ?? []).map((m: Row) => m.doc_number));
   const prior = new Set([...(snap?.satisfied ?? []), ...(snap?.cleared_by_sale ?? [])].map((m: Row) => m.doc_number));

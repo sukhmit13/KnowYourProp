@@ -33,3 +33,11 @@ A successful search that finds no property records is a valid empty result, not 
 - `shared/professionalRollUp.ts` runs in the browser as each source answers; the server adds title status, the attorney register and directory links once.
 - The zoning history holds the signed Zoning Board decisions already; the separate lookup here counted them twice.
 - **User (decided):** repeating names is fine. Permits, tax appeals and zoning history each keep showing their own professionals, because the Professional Record is the aggregate of everything in the report. The permit list and the record both read `permitPeople`, so they cannot disagree.
+
+## The professionals search (`/professionals`), December 27, 2026
+- The same lookups and roll-up as the report (`server/professionalSearch.ts`), with no report made. Lenders and recorded documents are left out.
+- Anyone gets the preview: trade, kind of record and year. `previewOf` builds it field by field, because City work descriptions can hold names and phone numbers. Only a subscriber's answer holds the names; the page never receives them otherwise.
+- Ten free looks a day, counted under a scrambled key. A repeat of the same address does not count.
+- Nothing links to the page and no payment is connected: the owner has not decided how it is sold.
+- Assessor and Board appeals need one parcel number. Without one they are "could not be checked", never "none".
+- A general contractor whose every name word matches the buyer in the last sale before the permit is "Owner as General Contractor". An owner's company is not matched. The other trades on that permit are named beside them.

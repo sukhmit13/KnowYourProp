@@ -14,6 +14,7 @@ import Compare from "@/pages/Compare";
 import ContractorDiscovery from "@/pages/ContractorDiscovery";
 import About from "@/pages/About";
 import FAQ from "@/pages/FAQ";
+import Professionals from "@/pages/Professionals";
 import HowItWorks from "@/pages/HowItWorks";
 import CheckoutSuccess from "@/pages/CheckoutSuccess";
 import Checkout from "@/pages/Checkout";
@@ -86,6 +87,7 @@ function Router() {
       </Route>
       <Route path="/about" component={About} />
       <Route path="/faq" component={FAQ} />
+      <Route path="/professionals" component={Professionals} />
       <Route path="/how-it-works" component={HowItWorks} />
       <Route path="/preview" component={AddressPreview} />
       <Route path="/checkout" component={Checkout} />

@@ -91,6 +91,7 @@ import { keepWorkingLinks } from "./chatLinks";
 import { answerReportQuestion, assistantSectionIndex, ReportAssistantReadError } from "./reportAssistant";
 import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatState, type CalculatorChatProposal } from "../shared/calculatorChat";
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
+import { registerProfessionalSearch } from "./professionalSearch";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
 import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
 import { condoPurchasePolicy, insightRequirements, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
@@ -1719,6 +1720,10 @@ export async function registerRoutes(
 
   registerProfessionalRecordRoutes(app, async (req, res, publicView) =>
     publicView ? loadSharedRun(req, res) : loadOwnedRun(req, res));
+  registerProfessionalSearch(app, async (req) => {
+    const user = req.user ?? (req.headers.authorization?.startsWith("Bearer ") ? await resolveUserFromToken(req.headers.authorization.slice(7).trim()) : null);
+    return user ? { email: user.email, plan: user.plan ?? null } : null;
+  });
 
   app.get('/api/runs/:id/listing-snapshot', async (req, res) => {
     const run = await loadOwnedRun(req, res);

@@ -94,6 +94,7 @@ function Job({ job, dated = true }: { job: ProfessionalJob; dated?: boolean }) {
         {job.result && <>{notes.length > 0 && " · "}<b>{job.result}</b></>}
         {job.url && <> · <a href={job.url} target="_blank" rel="noopener noreferrer">Record ↗</a></>}
       </span>
+      {job.note && <span className="what">{job.note}.</span>}
     </div>
   );
 }
@@ -190,7 +191,7 @@ export function ProfessionalRecordSection({
         <div className="kyp-block ind">
           <div className="bv">{incompleteRetrieval && data.totalNames === 0 ? "—" : data.totalNames}</div>
           <div className="bl">Name{data.totalNames === 1 ? "" : "s"} on record</div>
-          <div className="bd">permits, zoning, tax appeals and recorded documents</div>
+          <div className="bd">{data.sourceCoverage?.recorder ? "permits, zoning, tax appeals and recorded documents" : "permits, zoning and tax appeals"}</div>
         </div>
         <div className="kyp-block slate">
           <div className="bv">{incompleteRetrieval && data.groupCount === 0 ? "—" : data.groupCount}</div>
@@ -222,7 +223,7 @@ export function ProfessionalRecordSection({
         </section>
       ))}
       <div className="kyp-src">
-        <p>{qualifications.length > 0 && <>{qualifications.join(" ")} </>}A name on a permit shows who was listed for the work, not who finished it. A permit can name a trade without saying which part of the job it did. Sources: <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">City of Chicago building permits</a>, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Cook County Assessor permits</a>, Chicago City Clerk and Zoning Board of Appeals records, <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review appeals</a>, <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals since {ASSESSOR_APPEALS_SINCE}</a>, Cook County Recorder. Different spellings of one name are grouped.</p>
+        <p>{qualifications.length > 0 && <>{qualifications.join(" ")} </>}A name on a permit shows who was listed for the work, not who finished it. A permit can name a trade without saying which part of the job it did. Sources: <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">City of Chicago building permits</a>, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Cook County Assessor permits</a>, Chicago City Clerk and Zoning Board of Appeals records, <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review appeals</a>, <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals since {ASSESSOR_APPEALS_SINCE}</a>{data.sourceCoverage?.recorder && ", Cook County Recorder"}. Different spellings of one name are grouped.</p>
       </div>
     </div>
   );

@@ -23,9 +23,12 @@ function isUrl(input: string): boolean {
 interface CloserSearchBarProps {
   variant?: "dark" | "light";
   page: string;
+  /** Where a checked address goes, and what the button says. */
+  to?: string;
+  action?: string;
 }
 
-export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps) {
+export function CloserSearchBar({ variant = "dark", page, to = "/preview", action = "Run report" }: CloserSearchBarProps) {
   const [address, setAddress] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showOutsideChicago, setShowOutsideChicago] = useState(false);
@@ -117,7 +120,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
       }
     }
 
-    setLocation(`/preview?address=${encodeURIComponent(searchInput)}${listingParam}`);
+    setLocation(`${to}?address=${encodeURIComponent(searchInput)}${listingParam}`);
     } finally { searchInFlight.current = false; }
   };
 
@@ -164,7 +167,7 @@ export function CloserSearchBar({ variant = "dark", page }: CloserSearchBarProps
               <span className="hidden sm:inline">Checking</span>
             </>
           ) : (
-            <>Run report&nbsp;→</>
+            <>{action}&nbsp;→</>
           )}
         </Button>
       </form>
