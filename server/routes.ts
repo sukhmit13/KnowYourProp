@@ -22,6 +22,7 @@ import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
 import { zoningAnswer } from "@shared/specialDistricts";
+import { additionFinding, basementDisagrees, describesBuilding, structureLines, wantsAddition, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { layoutLines, type LotLayout } from "@shared/lotLayout";
 import { parkingRelief } from "@shared/officialAreas";
@@ -234,7 +235,7 @@ function rateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 // Builds a rich context block for a single run+geocode for use in the AI chat
-async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null; layout?: LotLayout | null }): Promise<string> {
+async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null; layout?: LotLayout | null; structure?: Structure | null }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
 
   // Basic geocode fields
@@ -308,6 +309,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   if (landSf) lines.push(`  Lot (Land) Square Feet: ${landSf.toLocaleString()} sf`);
   if (manualStories) lines.push(`  Stories: ${manualStories}`);
   if (yearBuilt) lines.push(`  Year Built: ${yearBuilt}`);
+  if (reportOptions?.structure && describesBuilding(reportOptions.structure)) lines.push(...structureLines(reportOptions.structure));
   if (run.manualUnits) lines.push(`  Homes on the property (entered by the user): ${run.manualUnits}`);
   if (county?.dwellings) lines.push(`  Homes recorded by the county: ${county.dwellings}${county.commercial ? ` plus ${county.commercial} commercial` : ''} (${county.year ?? 'year not stated'})`);
   if (run.askingPrice) lines.push(`  Asking Price: $${Number(run.askingPrice).toLocaleString()}`);
@@ -700,7 +702,18 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     ({ block: await (await import('./blockFacts')).getBlockFacts(run.address, needsSideCount(geo.zoning, geo.officialAreas?.lot)) })).catch(() => ({ block: null })) : { block: null };
   const layout = pin && !scope.excludeDevelopmentAnalysis ? await record.use<LotLayout>('/api/lot-layout', { pin, address: run.address }, async () =>
     (await import('./lotLayout')).getLotLayout(run.address, pin)).catch(() => null) : null;
-  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, layout, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
+  const shownTax: any = await taxRequest?.catch(() => null), countyFacts = parcel?.characteristicsData;
+  const structure: Structure = {
+    propertyClass: shownTax?.propertyClass ?? countyFacts?.propertyClass, basement: shownTax?.basement ?? countyFacts?.basement,
+    exteriorWall: countyFacts?.exteriorWall, yearBuilt: shownTax?.yearBuilt ?? countyFacts?.yearBuilt,
+  };
+  // Only for someone who says they want an addition, and never for one condo unit.
+  const addition: AdditionCheck | null = !scope.condoUnitPurchase && describesBuilding(structure) && wantsAddition(run.lastFreeformDescription, run.lastProjectType) ? {
+    structure,
+    costs: await record.use<{ costs: FoundationCosts | null }>('/api/foundation-costs', {}, async () => ({ costs: await (await import('./foundationCosts')).getFoundationCosts() })).then((r) => r.costs, () => null),
+    listingDisagrees: basementDisagrees(structure, [run.listingSnapshot?.remarksSummary, ...(run.listingSnapshot?.keyFacts ?? [])].filter(Boolean).join('. ')),
+  } : null;
+  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, layout, structure, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: shownTax });
 
   const extraLines: string[] = [];
   let matchedHomegrownZone: "A" | "B" | null = null;
@@ -1205,7 +1218,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition };
 }
 
 async function generateInsightReportContent(
@@ -1222,7 +1235,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1301,7 +1314,7 @@ async function generateInsightReportContent(
   const finish = (draft: InsightReportContent) => {
     const { content, removed } = keepSupported(draft, evidence.sections);
     if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
-    const finished = addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby));
+    const finished = addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition));
     if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
     return { html: renderInsightReport(run.address, generationDate, finished) };
   };
@@ -7540,6 +7553,17 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err: any) {
       console.warn('[lot-layout]', err.message);
       res.status(503).json({ message: 'The lot could not be measured' });
+    }
+  });
+
+  /** What underpinning alone has cost on recent City permits. The same answer for every property. */
+  app.get('/api/foundation-costs', async (_req, res) => {
+    try {
+      const { getFoundationCosts } = await import('./foundationCosts');
+      res.json({ costs: await getFoundationCosts() });
+    } catch (err: any) {
+      console.warn('[foundation-costs]', err.message);
+      res.status(503).json({ message: 'Foundation costs could not be checked' });
     }
   });
 

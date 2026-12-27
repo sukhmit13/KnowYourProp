@@ -44,3 +44,10 @@
   exterior wall. No height, wall thickness or foundation material. They never show a building can carry another floor.
 - **Coach house limits:** 22 feet tall, 3 feet open on one side (SO2020-2850); 15-foot gap, 2 feet
   off an alley, no square-foot cap (SO2024-0008918; read the page images, struck text looks live in plain text).
+
+## Addition check (basement, walls, underpinning)
+- Shown only when the reader's own words ask for an addition (`shared/additionCheck.ts`). It never says a building can or cannot carry one.
+- City permits were tested first. Underpinning does not signal an added floor: 36 of 294 underpinning permits on homes added a story or
+  dormer, 34 more added something else. The rest repaired the foundation or lowered a basement. Basement type did not predict it either.
+- Cost comes from permits for underpinning alone (`server/foundationCosts.ts`), rolling five years, refreshed monthly.
+- Cost per foot and per square foot were tested on 33 permits and dropped: both spread wider than the plain total.

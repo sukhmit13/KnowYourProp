@@ -2,6 +2,7 @@ import type { AppealComps } from "@shared/appealComps";
 import { needsSideCount, type BlockFacts } from "@shared/lotRules";
 import type { LotRules } from "@shared/officialAreas";
 import type { LotLayout } from "@shared/lotLayout";
+import type { FoundationCosts } from "@shared/additionCheck";
 import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { LicenseHistory } from "@shared/licenseHistory";
@@ -3246,6 +3247,21 @@ export function useLotLayout(address: string | undefined, pin: string | null | u
       const res = await fetch(`/api/lot-layout?${new URLSearchParams({ pin: pin!, address: address! })}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to measure the lot');
       return res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** What underpinning alone has cost. Asked only for a reader who wants an addition. */
+export function useFoundationCosts(needed: boolean) {
+  return useQuery<FoundationCosts | null>({
+    queryKey: ['/api/foundation-costs'],
+    enabled: needed,
+    queryFn: async () => {
+      const res = await fetch('/api/foundation-costs', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to check foundation costs');
+      return (await res.json()).costs;
     },
     staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,

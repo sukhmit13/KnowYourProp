@@ -12,7 +12,7 @@ export interface EvidenceSection { id: string; title: string; label: string; tex
 /** Evidence headings, under the names the report gives those sections. */
 const LABELS: Array<[RegExp, string]> = [
   [/^READER ANSWERS/, "Your Answers & Calculator"], [/^REPORT DATE/, "Report Date"],
-  [/^RENOVATED HOME|^NEARBY SALES/, "Nearby Sales"], [/^MLS|LISTING SNAPSHOT/, "Active Listing"],
+  [/^ADDITION CHECK/, "Development Potential"], [/^RENOVATED HOME|^NEARBY SALES/, "Nearby Sales"], [/^MLS|LISTING SNAPSHOT/, "Active Listing"],
   [/^PROPERTY TAX/, "Property Taxes"], [/^RECORDER/, "Ownership & Title"], [/^DOCUMENTED WORK/, "Permits & Violations"],
   [/PROFESSIONALS/, "Professional Record"], [/^RENTAL MARKET|RENT-OUT/, "Rental Market"], [/^COMMERCIAL LEASE|LOOPNET|HOURLY SPACE/, "Commercial Leases"],
   [/^ZONING|^FAR |^PERMITTED USES/, "Zoning"], [/^LANDMARK/, "Historic Status"], [/^TRANSIT|^VEHICLE/, "Transit Access"],

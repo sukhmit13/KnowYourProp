@@ -3,6 +3,7 @@ import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
 import { LotPhoto } from "./LotPhoto";
 import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
+import { basementDisagrees, basementWords, costBasis, costRange, PERMITS_PAGE, wallWords, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
@@ -63,13 +64,35 @@ export function LotLayoutTable({ checking, found }: { checking: boolean; found: 
   );
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout }: {
+/** The building an addition would sit on. Facts only; no record says what it can carry. */
+export function AdditionTable({ structure: s, costs, checking, listing }: { structure: Structure; costs: FoundationCosts | null | undefined; checking: boolean; listing?: string | null }) {
+  return (
+    <>
+      <table className="kyp-dtab" data-testid="development-addition-table">
+        <thead><tr><th>Measure</th><th>This property</th></tr></thead>
+        <tbody>
+          <tr><td>Basement{basementDisagrees(s, listing) && <span className="why">The listing mentions a basement; the County records none.</span>}</td><td>{basementWords(s)?.replace(/^an? /, "").replace(/^./, (c) => c.toUpperCase()) ?? "Not on record"}</td></tr>
+          <tr><td>Exterior walls</td><td>{wallWords(s)?.replace(/^./, (c) => c.toUpperCase()) ?? "Not on record"}</td></tr>
+          <tr><td>Year built</td><td>{s.yearBuilt || "Not on record"}</td></tr>
+          <tr><td>Foundation depth and material, wall thickness<span className="why">A structural engineer has to check these on site.</span></td><td>Not on record</td></tr>
+          <tr><td>Underpinning cost elsewhere in Chicago<span className="why">Extending a foundation deeper, if an engineer calls for it. {costs && costBasis(costs)}</span></td>
+            <td data-testid="development-underpinning">{checking ? "Checking…" : costs ? costRange(costs) : "Could not be checked"}</td></tr>
+        </tbody>
+      </table>
+      <p className="kyp-src flow">Building facts: <Out href="https://www.cookcountyassessoril.gov/address-search">Cook County Assessor</Out>. Costs: <Out href={PERMITS_PAGE}>City of Chicago building permits</Out>.</p>
+    </>
+  );
+}
+
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
   /** Left out for a condo unit and when there is no parcel. */
   layout?: { checking: boolean; found: LotLayout | null | undefined };
+  /** Only for a reader who wants an addition. */
+  addition?: Parameters<typeof AdditionTable>[0] | null;
 }) {
   if (loading) return <div className="kyp-status-empty unknown">Building and lot sizes are loading.</div>;
   const zoning = facts.zoning ?? "";
@@ -82,7 +105,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["layout", !!layout], ["adu", !!adu], ["lot", !planned]]);
+  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["layout", !!layout], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -149,6 +172,11 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
       {layout && <section data-testid="development-layout">
         <KypSubhead subsection={sub.layout}><span className="lbl">Lot & Building Layout</span><span className="ct">in feet · from {MAPPED_YEAR} maps</span><span className="rule" /></KypSubhead>
         <div><LotLayoutTable {...layout} /></div>
+      </section>}
+
+      {addition && <section data-testid="development-addition">
+        <KypSubhead subsection={sub.addition}><span className="lbl">Before an Addition</span><span className="ct">what the building sits on</span><span className="rule" /></KypSubhead>
+        <div><AdditionTable {...addition} /></div>
       </section>}
 
       {adu && <section data-testid="development-adu">

@@ -16,6 +16,7 @@ import { fetchAppealHistory, fetchAssessorAppeals, fetchExemptionHistory } from 
 import { homeInsurance } from "./homeInsurance";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
 import type { CompsResult } from "./comparableSales";
+import { additionEvidence, type AdditionCheck } from "../shared/additionCheck";
 import { nearbySalesEvidence, renovatedNearby, renovatedNearbyEvidence } from "./renovatedNearby";
 import { filedUnits } from "../shared/propertyUnits";
 
@@ -97,6 +98,7 @@ export async function insightNearbySales({ run, geo, parcel, record }: { run: an
 }
 
 export async function insightReportSources(input: {
+  addition?: AdditionCheck | null;
   run: any; parcel: any; geo: any; tax: any; lien: any; listingError?: string | null; comps?: CompsResult | null;
   started: Awaited<ReturnType<typeof startInsightSources>>;
 }) {
@@ -190,6 +192,7 @@ export async function insightReportSources(input: {
     "\nDATED MORTGAGE MARKET BENCHMARKS:\n" + JSON.stringify(rateResult.status === "fulfilled" ? rateResult.value : { unavailable: true }),
     "\nILLUSTRATIVE RENT-OUT PLANNING SCENARIO (same website calculator engine, explicit defaults):\n" + JSON.stringify(planningScenario),
     ...(nearbySales ? [nearbySales] : []), ...(twin ? [renovatedNearbyEvidence(twin)] : []),
+    ...(input.addition ? [additionEvidence(input.addition)] : []),
   ];
   return { blocks, renovatedNearby: twin, planningScenario, policy: { ...policy, taxAttorneyNames, professionalNames, rentalBenchmarkComparisonAvailable: !!benchmarkComparison } };
 }
