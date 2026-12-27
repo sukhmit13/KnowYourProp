@@ -61,8 +61,7 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
   };
   const areaScope = news.wider ? `${area}, filled in from ${news.wider}` : area;
   return wrap(<>
-    {/* The headline is already in the section header. */}
-    {news.takeaway && <div className="kyp-note" data-testid="news-takeaway"><p>{news.takeaway.text}</p></div>}
+    {/* The one-line takeaway is in the section header; these stories are its evidence. */}
     {part(1, "This Property", "past 20 years", "property", news.property, "No story about this exact address was found in the past 20 years.", true)}
     {part(2, "Restaurants, Bars & Culture", areaScope, "scene", scene, "This search found no stories.")}
     {part(3, "What's Changing", areaScope, "change", change, "This search found no stories.")}

@@ -29,5 +29,7 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 
 - Third live run (December 27, 2026): the takeaway gave the closest story's distance to all six, called a place 1.2 miles away "nearby", and said a cafe "closed" from an October article that only announced it for December. The user confirmed the cafe did close, but the article could not show it. Each place is now checked against its own story, and an old plan is worded with the month it was announced.
 
+- Fourth live run (December 27, 2026): no takeaway. The new checks were too strict and refused true sentences that named two places. Fixed, with a counted one-line backup and the refusal printed in the log. **User:** "All we need is a one-liner, right?" The takeaway is one sentence, in the section header only.
+
 ## Retired
 Google News and publisher feeds, the podcast list, the momentum score, corridor articles, and Upcoming Developments. The old database columns and tables stay. The first test (whole neighborhood only) found 6 of 15 known stories, so the section never claims to be complete.

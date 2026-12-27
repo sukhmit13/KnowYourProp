@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { NearbyProject } from "../shared/nearbyProjects";
 import type { NewsStory } from "./newsSearch";
-import { againstRecord, areaQuestion, arrange, leadQuestion, pickLeads, plainAddress, searchLead, takeawayFacts, takeawayProblems, writeNearbyTakeaway, type Lead } from "./nearbyNews";
+import { countedTakeaway, againstRecord, areaQuestion, arrange, leadQuestion, pickLeads, plainAddress, searchLead, takeawayFacts, takeawayProblems, writeNearbyTakeaway, type Lead } from "./nearbyNews";
 
 const project = (over: Partial<NearbyProject>) => ({ id: "1", address: "2323 W Grand Ave", distanceMi: 0.05, mainStreet: "Grand Ave", work: "plan", kind: "mixed", singleHome: false, units: 52, unitsAmbiguous: false, stage: "approved", status: "Zoning change approved", date: "2026-06-17", homes: null, firstPermit: null, teardown: null, turnedDown: false, sponsored: false, records: [], ...over }) as NearbyProject;
 const story = (over: Partial<NewsStory> = {}): NewsStory => ({ headline: "h", summary: "s", kind: "development", status: "permitted", date: "2026-07-01", address: "2323 W Grand Ave", homes: null, sources: [{ name: "a.com", url: "https://a.com/1", title: "" }], newsroom: true, ...over });
@@ -83,8 +83,8 @@ test("a takeaway cannot stretch a distance, claim a trend, or call an approved b
 
 test("a refused takeaway is told why and written again", async () => {
   const seen: any[] = [], replies = ["Check the zoning.", "52 homes are approved."];
-  const client = { messages: { create: async (p: any) => { seen.push(structuredClone(p.messages)); return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ headline: "Homes approved", text: replies.shift(), items: [1] }) }] }; } } } as any;
-  assert.equal((await writeNearbyTakeaway(client, "m", facts)).takeaway?.text, "52 homes are approved.");
+  const client = { messages: { create: async (p: any) => { seen.push(structuredClone(p.messages)); return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ takeaway: replies.shift(), items: [1] }) }] }; } } } as any;
+  assert.equal((await writeNearbyTakeaway(client, "m", facts)).takeaway?.headline, "52 homes are approved.");
   assert.match(seen[1][2].content, /general advice/);
 });
 
@@ -109,4 +109,30 @@ test("each place in a takeaway is held to its own distance and its own status", 
   assert.equal(n("Flo Cafe & Bar, 1.2 miles away, announced in October that it would close."), 0);
   assert.equal(n("Shemroon Kabab House opened 0.4 miles away, and Cafe LaRoyce is planned."), 0);
   assert.equal(n("Chicago Ave anchors dining growth."), 1);
+});
+
+test("true sentences about several places are not refused, and a refused takeaway falls back to counted facts", async () => {
+  const eat = (headline: string, address: string, miles: number, status: string, date: string) => at({ kind: "food", headline, address, status, date, homes: null }, null, miles);
+  const f = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [
+    eat("Persian restaurant Shemroon Kabab House opens in West Town", "2109 W. Chicago Ave", 0.4, "planned", "2026-12-03"),
+    eat("Flo Cafe & Bar to close after 25 years in West Town", "1432 W. Chicago Ave", 1.2, "planned", "2026-10-14"),
+    eat("Soul Prime to reopen as Cafe LaRoyce, honoring late chef", "2500 W. Chicago Ave", 0.4, "planned", "2026-12-04"),
+    eat("Craig Perman opens wine bar in former West Town Lush space", "1412 W. Chicago Ave", 1.2, "open", "2026-11-06"),
+    eat("West Town hookah lounge shut down after fatal double shooting", "1046 N. Milwaukee Ave", 1.4, "closed", "2026-12-10")] }, "2026-12-27");
+  const why = (text: string) => takeawayProblems(text, [1, 2, 3, 4, 5], f);
+  for (const text of [
+    "Shemroon Kabab House opened and Cafe LaRoyce is planned, both 0.4 miles away.",
+    "Four stories are on Chicago Ave, including Shemroon Kabab House, 0.4 miles away.",
+    "Four of the food stories sit along Chicago Ave., 0.4 to 1.2 miles away.",
+    "Craig Perman opened a wine bar 1.2 miles away, and Flo Cafe & Bar announced in October that it would close in December.",
+    "Flo Cafe & Bar said in October it planned to close after 25 years, while Craig Perman opened a wine bar.",
+    "Soul Prime is set to reopen as Cafe LaRoyce, 0.4 miles away.",
+    "The City shut a hookah lounge 1.4 miles away after a fatal shooting.",
+  ]) assert.deepEqual(why(text), [], text);
+  for (const text of ["Shemroon Kabab House and the newly opened Cafe LaRoyce are 0.4 miles away.", "Shemroon Kabab House opened, and Flo Cafe & Bar closed."]) assert.equal(why(text).length, 1, text);
+  const bad = { messages: { create: async () => ({ stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ takeaway: "Dining is booming.", items: [1] }) }] }) } } as any;
+  const { takeaway } = await writeNearbyTakeaway(bad, "m", f);
+  assert.deepEqual(takeaway, countedTakeaway(f));
+  assert.equal(takeaway!.headline, "4 of the 5 food and arts stories with an address are on Chicago Ave, the closest 0.4 miles away.");
+  assert.deepEqual(takeawayProblems(takeaway!.headline, takeaway!.items, f), []);
 });

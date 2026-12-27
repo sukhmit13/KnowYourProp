@@ -20,7 +20,7 @@ function fake(over: Partial<Sources> = {}) {
     property: async (address, clues) => { asked.push(`property ${address} ${clues.businesses}`); return found(0); },
     lead: async (l) => { asked.push(`lead ${l.address}`); return found(0); },
     area: async (name: string, topic: Topic) => { asked.push(`${name} ${topic}`); return found(5); },
-    point: async () => null, takeaway: async () => ({ headline: "H", text: "T" }), ...over,
+    point: async () => null, takeaway: async () => ({ headline: "H" }), ...over,
   };
   return { asked, sources };
 }

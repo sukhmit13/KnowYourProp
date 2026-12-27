@@ -39,7 +39,7 @@ export interface NewsReport {
   searches: NewsSearch[];
   /** City records that could not be read, so fewer places were searched. */
   missedRecords: string[];
-  takeaway: { headline: string; text: string } | null;
+  takeaway: { headline: string } | null;
   /** The takeaway could not be written this time, so the report is not kept as finished. */
   takeawayMissed?: boolean;
 }

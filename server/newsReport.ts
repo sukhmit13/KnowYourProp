@@ -40,7 +40,7 @@ export interface Sources {
   lead(lead: Lead): Promise<Finding>;
   area(name: string, topic: Topic): Promise<Finding>;
   point(address: string): Promise<{ lat: number; lon: number } | null>;
-  takeaway(address: string, use: string, neighborhood: string | null, news: NewsAround): Promise<{ headline: string; text: string } | null>;
+  takeaway(address: string, use: string, neighborhood: string | null, news: NewsAround): Promise<{ headline: string } | null>;
 }
 
 const street = (address: string) => plainAddress(address.split(",")[0].trim());
@@ -155,10 +155,10 @@ export const liveSources: Sources = {
   async takeaway(address, use, neighborhood, news) {
     const facts = takeawayFacts(address, use, neighborhood, news, new Date().toISOString().slice(0, 10)), { today: _today, ...lasting } = facts;
     // A refused takeaway is kept too: the same facts would be refused, and paid for, again.
-    const written = await remember("news-takeaway", lasting, DAYS, () => paid("takeaway", () => writeNearbyTakeaway(ai(), MODEL(), facts)), (w) => !!w.takeaway || w.cost.output > 0);
+    const written = await remember("news-takeaway-2", lasting, DAYS, () => paid("takeaway", () => writeNearbyTakeaway(ai(), MODEL(), facts)), (w) => !!w.takeaway || w.cost.output > 0);
     if (!written.takeaway && facts.items.length && !written.cost.output) throw new Error(written.reason ?? "no answer");
     const { takeaway } = written;
-    return takeaway && { headline: takeaway.headline, text: takeaway.text };
+    return takeaway && { headline: takeaway.headline };
   },
 };
 
@@ -213,7 +213,7 @@ async function inBackground<T extends Pick<NewsReport, "status" | "searches" | "
   }).catch((err) => { console.error("[news]", err?.message ?? err); run.error = String(err?.message ?? err); run.at = Date.now(); });
   return empty("working");
 }
-export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-6", [street(place.address).toLowerCase(), place.use ?? ""], asked,
+export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-7", [street(place.address).toLowerCase(), place.use ?? ""], asked,
   (status, done, of) => blank(place, status, done, of), (progress) => buildNews(place, sources, progress), fullyChecked, sources === liveSources);
 export const projectNewsFor = (place: Place, asked: Asked, sources = liveSources): Promise<ProjectNews> => inBackground<ProjectNews>("news-projects", street(place.address).toLowerCase(), asked,
   (status, done = 0, of = 0) => ({ status, done, of, checkedAt: new Date().toISOString(), stories: [], searches: [], missedRecords: [] }),

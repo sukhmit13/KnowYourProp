@@ -10,7 +10,7 @@ const at = await locate(address);
 if (!at) { console.error("That address was not found in Chicago."); process.exit(1); }
 const place = { address, ...at, use: process.argv[3] ?? null };
 const started = Date.now(), [news, projects] = await Promise.all([buildNews(place, liveSources), buildProjectNews(place, liveSources)]);
-console.log(`\n${news.neighborhood}${news.wider ? ` (and ${news.wider})` : ""}\n${news.takeaway ? `${news.takeaway.headline}\n${news.takeaway.text}` : "No takeaway"}`);
+console.log(`\n${news.neighborhood}${news.wider ? ` (and ${news.wider})` : ""}\n${news.takeaway ? news.takeaway.headline : "No takeaway"}`);
 for (const [name, stories] of [["This property", news.property], ["Neighborhood", news.neighborhoodNews], ["Development close by (shown in Nearby Construction)", [...projects.stories, ...news.development]]] as const) {
   console.log(`\n${name}: ${stories.length}`);
   for (const s of stories) console.log(`  ${s.date} [${s.kind}] ${s.headline} (${s.address ?? "no address"}${s.miles == null ? "" : `, ${s.miles.toFixed(1)} mi`}) ${s.sources[0].url}`);

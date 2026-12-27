@@ -152,7 +152,7 @@ test("In the News shows its takeaway and story count, and never calls a failed s
   const of = (over: object) => buildScanSections({ news: { ...base, ...over } as any }).find(({ id }) => id === "news");
   assert.equal(of({ searches: [{ checked: true }] })?.verdict?.label, "No stories found");
   assert.equal(of({ searches: [{ checked: false }] })?.verdict?.label, "Partly checked");
-  const told = of({ neighborhoodNews: [{}], searches: [{ checked: true }], takeaway: { headline: "Two cafes opened.", text: "" } });
+  const told = of({ neighborhoodNews: [{}], searches: [{ checked: true }], takeaway: { headline: "Two cafes opened." } });
   assert.deepEqual([told?.verdict?.label, told?.takeaway], ["1 story", "Two cafes opened."]);
   assert.equal(buildScanSections({ news: { ...base, status: "off", searches: [] } as any }).find(({ id }) => id === "news")?.verdict, undefined);
 });

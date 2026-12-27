@@ -7,12 +7,12 @@ import { InTheNewsSection } from "./InTheNewsSection";
 
 const story = (over: Partial<ReportStory> = {}): ReportStory => ({ headline: "A cafe opened", summary: "It serves coffee.", kind: "food", status: "open", date: "2026-07-01", address: "1819 W Division St", homes: null, sources: [{ name: "x", url: "https://chicago.eater.com/a", title: "" }], newsroom: true, miles: 0.2, mainStreet: null, place: "East Village", cityRecord: null, ...over });
 const search = (part: "property" | "scene" | "change" | "development", checked = true) => ({ part, label: `${part} search`, why: "why", stories: 0, checked });
-const news = (over: Partial<NewsReport> = {}): NewsReport => ({ status: "ready", done: 4, of: 4, checkedAt: "2026-12-26T12:00:00Z", address: "1941 W Division St", neighborhood: "East Village", wider: null, use: "", property: [], neighborhoodNews: [story()], development: [], searches: [search("property"), search("scene"), search("change"), search("development")], missedRecords: [], takeaway: { headline: "Food leads the news.", text: "Food is the pattern." }, ...over });
+const news = (over: Partial<NewsReport> = {}): NewsReport => ({ status: "ready", done: 4, of: 4, checkedAt: "2026-12-26T12:00:00Z", address: "1941 W Division St", neighborhood: "East Village", wider: null, use: "", property: [], neighborhoodNews: [story()], development: [], searches: [search("property"), search("scene"), search("change"), search("development")], missedRecords: [], takeaway: { headline: "Food leads the news." }, ...over });
 const html = (n?: NewsReport, over: object = {}) => renderToStaticMarkup(<InTheNewsSection news={n} failed={false} shared={false} onRetry={() => {}} {...over} />);
 
-test("the takeaway comes first and each story links to its publisher", () => {
+test("the takeaway stays in the header, and each story links to its publisher", () => {
   const page = html(news());
-  assert.ok(page.includes("Food is the pattern.") && page.indexOf("Food is the pattern.") < page.indexOf("This Property"));
+  assert.doesNotMatch(page, /Food leads/);
   assert.match(page, /href="https:\/\/chicago\.eater\.com\/a"[^>]*rel="noopener noreferrer"[^>]*>A cafe opened/);
   assert.match(page, /Read at Eater Chicago/);
   assert.match(page, /Jul 1, 2026/);
