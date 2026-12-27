@@ -11,7 +11,7 @@ export function ReportTimingLine() {
   useEffect(() => watchReport(client, setTiming), [client]);
   if (!timing) return null;
   return (
-    <div className="kyp-src print:hidden" data-testid="report-timing">
+    <div className="kyp-src print:hidden pb-20" data-testid="report-timing">
       <b>Report load time (only your account sees this):</b>{" "}
       {timing.finished ? `finished in ${seconds(timing.lastAt)}` : `still loading, latest answer at ${seconds(timing.lastAt)}`}
       {timing.waiting.length > 0 && ` · waiting on ${timing.waiting.slice(0, 4).join(", ")}`}

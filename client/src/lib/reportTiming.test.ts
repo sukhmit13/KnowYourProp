@@ -9,7 +9,7 @@ test("lookups get readable names", () => {
   assert.equal(lookupName(["/api/runs", 568]), "saved report");
 });
 
-test("the time is the last new answer, not a repeat check, and it waits for lookups still running", (t) => {
+test("the time is the last new answer, not a repeat check, and it waits for lookups still running", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
   const client = new QueryClient();
   let seen!: ReportTiming;
@@ -26,6 +26,12 @@ test("the time is the last new answer, not a repeat check, and it waits for look
   assert.deepEqual([seen.lastAt, seen.finished, seen.slowest.map((s) => s.name)], [24_000, false, ["liens", "crime"]]);
   t.mock.timers.tick(30_000);
   assert.deepEqual([seen.lastAt, seen.finished], [24_000, true]);
+  const failing = () => client.fetchQuery({ queryKey: ["/api/rent"], retry: false, queryFn: async () => { throw new Error("down"); } }).catch(() => null);
+  await failing();
+  t.mock.timers.tick(61_000);
+  await failing();
+  t.mock.timers.tick(1_000);
+  assert.deepEqual([seen.lastAt, seen.finished], [89_000, true], "failing again is not a new answer");
   let done!: (v: unknown) => void;
   void client.fetchQuery({ queryKey: ["/api/slow"], queryFn: () => new Promise((resolve) => { done = resolve; }) });
   t.mock.timers.tick(1_000);

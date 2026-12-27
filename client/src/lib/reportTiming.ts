@@ -26,8 +26,8 @@ export function watchReport(client: QueryClient, onChange: (timing: ReportTiming
   };
   const stop = queries.subscribe(({ query, type }) => {
     if (type !== "updated" || !counts(query.queryKey) || query.state.status === "pending") return;
-    const before = seen.get(query.queryHash), data = query.state.data ?? query.state.error;
-    // A repeat check that brings back the same answer is not new.
+    const before = seen.get(query.queryHash), data = query.state.data ?? "failed";
+    // A repeat check that brings back the same answer, or fails again, is not new.
     if (!before || before.data !== data) seen.set(query.queryHash, { name: lookupName(query.queryKey), at: now() - started, data });
   });
   const timer = setInterval(report, 1_000);
