@@ -67,6 +67,18 @@ test("a changed status is confirmed by the stronger model, an unchanged one is n
   assert.deepEqual(await run("off_market", "active"), ["active", 2, 2], "the stronger model's answer stands");
 });
 
+test("a new price needs both checks, and a disagreement changes nothing", async () => {
+  const run = (...answers: object[]) => { let n = 0; return checkListingStatus("x", saved, async () => ({ status: "active", statusLabel: "Active", listPrice: null, soldDate: null, soldPrice: null, checkedAt: now, ...answers[n++] }) as any).then((check) => ({ check, asked: n, next: applyStatusCheck(saved, check) })); };
+  assert.equal((await run({ listPrice: 650000 })).asked, 1, "the same price costs one check");
+  assert.equal((await run({ listPrice: 625000 }, { listPrice: 625000 })).next.listPrice, 625000);
+  const split = await run({ listPrice: 625000 }, { listPrice: 599000 });
+  assert.deepEqual([split.check.listPrice, split.next.listPrice, split.next.priceSeenAt], [null, 650000, saved.checkedAt]);
+  assert.deepEqual([(await run({ listPrice: 625000 }, { status: "not_found" })).next.status, (await run({ listPrice: 625000 }, { status: "not_found" })).next.listPrice], ["active", 650000]);
+  assert.equal((await run({ status: "pending" }, { status: "off_market" })).check.status, "not_found", "two different changes are no answer");
+  const sold = await run({ status: "off_market", soldPrice: 640000 }, { status: "off_market", soldPrice: 460000, soldDate: "2026-12" });
+  assert.deepEqual([sold.check.status, sold.check.soldPrice, sold.check.soldDate], ["off_market", null, "2026-12"]);
+});
+
 test("days on market come from the listing date, so repeated checks never drift", () => {
   let next = { ...saved, listedDate: "2026-12-01", rentRollReadAt: saved.checkedAt };
   for (const at of ["2026-12-23T23:00:00Z", "2026-12-24T01:00:00Z", "2026-12-25T02:00:00Z"]) next = applyStatusCheck(next, { status: "active", statusLabel: "Active", checkedAt: at } as any);

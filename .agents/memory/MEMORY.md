@@ -83,3 +83,4 @@
 - [Listing sale claims](listing-sale-claims.md) — a listing site's "sold" needs a county deed or an earlier for-sale check before any report repeats it
 - [Nearby activity merge](nearby-activity-merge.md) — section directions for construction, new businesses, nearby places and news; what publishers allow; news search test built, results pending
 - [Report workflow rules](report-workflow-rules.md) — zoning first, what stops, when to ask, when attorneys show; which are built.
+- [AI provenance rule](ai-provenance-rule.md) — every AI step needs a source and a second check; table of what each one does and the open gaps

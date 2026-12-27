@@ -64,11 +64,21 @@ export function readStatusCheck(response: any, address: string, now = new Date()
   };
 }
 
-/** The low-cost model answers "nothing changed"; a new status needs the stronger model to find it too. */
+/** The low-cost model answers "nothing changed". A new status or a new price is shown only when a stronger model finds it too. */
 export async function checkListingStatus(address: string, previous: ListingSnapshot, ask = fetchListingStatus): Promise<ListingStatusCheck> {
   const first = await ask(address, previous, MODEL);
-  if (first.status === "not_found" || first.status === previous.status) return first;
-  return ask(address, previous, CONFIRM_MODEL);
+  const priceMoved = first.listPrice != null && first.listPrice !== previous.listPrice;
+  if (first.status === "not_found" || (first.status === previous.status && !priceMoved)) return first;
+  const second = await ask(address, previous, CONFIRM_MODEL);
+  // A price only one of them saw is left out, so the last confirmed price stays, with the day it was seen.
+  const agreed = (price: number | null | undefined, ...others: (number | null | undefined)[]) => price != null && others.includes(price) ? price : null;
+  if (second.status === "not_found") return first.status === previous.status ? { ...first, listPrice: null } : second;
+  if (second.status !== first.status && second.status !== previous.status) {
+    if (first.status === previous.status) return { ...first, listPrice: null };
+    console.warn("[LISTING STATUS] The two checks disagree, so no change is shown");
+    return { ...second, status: "not_found", statusLabel: "No listing found", listPrice: null, soldDate: null, soldPrice: null };
+  }
+  return { ...second, listPrice: agreed(second.listPrice, first.listPrice, previous.listPrice), soldPrice: agreed(second.soldPrice, first.soldPrice, previous.soldPrice) };
 }
 
 export async function fetchListingStatus(address: string, previous: ListingSnapshot, model: string): Promise<ListingStatusCheck> {

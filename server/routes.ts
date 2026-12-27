@@ -87,6 +87,7 @@ import { zipLanguages, zipLanguagesReady } from "./zipLanguages";
 import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
 import { resolveUserFromToken } from "./auth";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
+import { keepWorkingLinks } from "./chatLinks";
 import { answerReportQuestion, assistantSectionIndex, ReportAssistantReadError } from "./reportAssistant";
 import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatState, type CalculatorChatProposal } from "../shared/calculatorChat";
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
@@ -2645,9 +2646,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const recentMessages = messages.slice(-21);
       while (recentMessages[0]?.role === "assistant") recentMessages.shift();
       let calculatorProposal: CalculatorChatProposal | undefined;
-      const text = await answerReportQuestion(client, systemPrompt,
+      const text = await keepWorkingLinks(await answerReportQuestion(client, systemPrompt,
         recentMessages.map(m => ({ role: m.role, content: m.content })), sections,
-        calculatorState ? { state: calculatorState, latestUserMessage: lastMsg.content, onProposal: proposal => { calculatorProposal = proposal; } } : undefined);
+        calculatorState ? { state: calculatorState, latestUserMessage: lastMsg.content, onProposal: proposal => { calculatorProposal = proposal; } } : undefined));
 
       // Save assistant reply to DB
       if (!isNaN(primaryRunId)) {

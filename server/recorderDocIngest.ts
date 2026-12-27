@@ -17,6 +17,7 @@ import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./re
 import { directRecorderResting } from "./recorderRoute";
 import { recordRetrievalAttempt } from "./retrievalHealth";
 import { groundedJudgmentDetails, needsJudgmentDetails, type JudgmentDetails } from "@shared/judgmentDetails";
+import { checkedFigures, needsFigureCheck } from "./documentFigures";
 import { groundedFilingDetails, isClaimRecord, needsFilingDetails, type RecorderFilingDetails } from "@shared/recorderFilingDetails";
 
 const EXTRACT_MODEL = "claude-haiku-4-5";
@@ -60,6 +61,8 @@ export interface ExtractedRecorderDoc {
   text_source: "text-layer" | "ocr" | "index";
   /** True only on index-only stubs built from the recorder index row. */
   index_only?: boolean;
+  /** Its amount, rate, dates and names were found in the document's words, or agreed by a second reading. */
+  figures_checked?: boolean;
 }
 
 // ─── Doc-type relevance filter ───────────────────────────────────────────────
@@ -229,11 +232,18 @@ function extractFirstJsonObject(raw: string, docNumber: string): string {
   throw new Error(`Unbalanced JSON in extraction output for doc ${docNumber}`);
 }
 
-async function extractDoc(args: { docNumber: string; indexTypeHint?: string; indexDateHint?: string; text: string; ocrSource: "text-layer" | "ocr" }): Promise<ExtractedRecorderDoc> {
+type DocText = { docNumber: string; indexTypeHint?: string; indexDateHint?: string; text: string; ocrSource: "text-layer" | "ocr" };
+async function extractDoc(args: DocText): Promise<ExtractedRecorderDoc> {
+  const first = await readDoc(args, EXTRACT_MODEL);
+  return checkedFigures(first, args.text, () => readDoc(args, process.env.REPORT_MODEL || "claude-sonnet-5"));
+}
+
+async function readDoc(args: DocText, model: string): Promise<ExtractedRecorderDoc> {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const msg = await anthropic.messages.create({
-    model: EXTRACT_MODEL, max_tokens: 2048, system: EXTRACTION_PROMPT,
+    model, max_tokens: model === EXTRACT_MODEL ? 2048 : 8000, system: EXTRACTION_PROMPT,
+    ...(model === EXTRACT_MODEL ? {} : { thinking: { type: "adaptive" }, output_config: { effort: "low" } }) as object,
     messages: [{ role: "user", content:
       `DOC_NUMBER: ${args.docNumber}\nINDEX_TYPE_HINT: ${args.indexTypeHint ?? ""}\nINDEX_DATE_HINT: ${args.indexDateHint ?? ""}\nTEXT_SOURCE: ${args.ocrSource}\n\nDOCUMENT TEXT:\n${args.text}` }],
   });
@@ -243,6 +253,7 @@ async function extractDoc(args: { docNumber: string; indexTypeHint?: string; ind
   if (!raw) throw new Error(`Empty extraction output for doc ${args.docNumber}`);
   const obj = JSON.parse(extractFirstJsonObject(raw, args.docNumber));
   obj.text_source = args.ocrSource;
+  delete obj.figures_checked; // only the check below sets it
   validateExtraction(obj, args.docNumber);
   obj.judgment_details = obj.doc_type === "judgment_lien"
     ? groundedJudgmentDetails(obj.judgment_details, args.text) : null;
@@ -262,7 +273,7 @@ export type RecorderIndexRow = Pick<LienDocument, "documentNumber" | "documentTy
  */
 export async function ingestDoc(indexRow: RecorderIndexRow, fetchBytes: () => Promise<Buffer>): Promise<ExtractedRecorderDoc> {
   const cached = await cacheGet(indexRow.documentNumber); // recorder docs are immutable — cache forever
-  if (cached && !needsJudgmentDetails(cached) && !needsFilingDetails(cached, indexRow)) return withIndexAmount(cached, indexRow);
+  if (cached && !needsJudgmentDetails(cached) && !needsFilingDetails(cached, indexRow) && !needsFigureCheck(cached)) return withIndexAmount(cached, indexRow);
   const bytes = await fetchBytes();
   const { text, source } = await getDocText(bytes);
   const doc = await extractDoc({
@@ -440,6 +451,8 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
   // full extraction even for pre-window docs (better data at zero cost).
   const results: ExtractedRecorderDoc[] = [];
   const uncached: RecorderIndexRow[] = [];
+  // Saved before its figures were checked. If its file cannot be opened again today, the saved reading still stands.
+  const savedReading = new Map<string, ExtractedRecorderDoc>();
   // The user needs historical claim identities as well as current debt.
   // This demand-driven exception reads claim instruments, not old mortgages/deeds.
   const alwaysRead = new Set([...(opts?.alwaysRead || []), ...rows.filter(isClaimRecord).map(row => row.documentNumber)]);
@@ -449,8 +462,10 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
     // Keep useful historical extractions outside the read window. Within the
     // window, upgrade legacy judgments once to obtain their document details.
     const outsideWindow = cached && classifyIngest([row], opts?.windowStart ?? null, alwaysRead).read.length === 0;
-    if (cached && ((!needsJudgmentDetails(cached) && !needsFilingDetails(cached, row)) || outsideWindow)) results.push(withIndexAmount(cached, row));
-    else uncached.push(row);
+    const complete = cached && !needsJudgmentDetails(cached) && !needsFilingDetails(cached, row);
+    if (cached && ((complete && !needsFigureCheck(cached)) || outsideWindow)) { results.push(withIndexAmount(cached, row)); continue; }
+    if (cached && complete) savedReading.set(row.documentNumber, withIndexAmount(cached, row));
+    uncached.push(row);
   }
   // Read-window split applies only to uncached docs. Stubs are NEVER written
   // to recorder_doc_cache — the cache holds real extractions only.
@@ -472,9 +487,12 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
         }
       }));
     };
-    let downloaded: Map<string, Buffer>;
+    let downloaded = new Map<string, Buffer>();
     try {
       downloaded = await downloadParcelDocs(normalizedPin, new Set(rowByNumber.keys()), readDocument);
+    } catch (e) {
+      if (toFetch.some(row => !savedReading.has(row.documentNumber))) throw e;
+      console.warn(`[docIngest] ${normalizedPin}: documents could not be opened again, saved readings kept: ${(e as Error).message}`);
     } finally {
       // Even when the download fails, finish and save what arrived, so a retry reuses it.
       await Promise.all(reading);
@@ -483,6 +501,10 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
     if (missing.length) console.warn(`[docIngest] ${normalizedPin}: ${missing.length} docs had no downloadable file: ${missing.map(m => m.documentNumber).join(", ")}`);
   }
 
+  for (const row of toFetch) {
+    const saved = savedReading.get(row.documentNumber);
+    if (saved && !results.some(doc => doc.doc_number === saved.doc_number)) results.push(saved);
+  }
   const ingestedIds = new Set(results.map(doc => doc.doc_number));
   const missing = toFetch.filter(doc => !ingestedIds.has(doc.documentNumber));
   if (missing.length) {
