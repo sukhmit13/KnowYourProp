@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { behindFeet, frontFeet, isMeasured, layoutLines, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
+import { behindFeet, frontFeet, isMeasured, layoutLines, mapsDisagree, shift, sideFeet, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
 import { aduFor } from "../shared/lotRules";
-import { measureLayout, outlineWork } from "./lotLayout";
+import { getLotPhoto, measureLayout, outlineWork, squareCorners } from "./lotLayout";
 
 // A made-up block in feet: the street runs east-west along y = -30, and lots run north from y = 0.
 const LAT = 41.9, LON = -87.7, FEET = 364567;
@@ -78,4 +78,76 @@ test("the coach house rule carries the measured space", () => {
   assert.match(why(measure([building(3, 15, 23, 65)])), /About 60 feet from the back of the building/);
   assert.match(why(null), /could not be measured/);
   assert.doesNotMatch(why(), /measured/);
+});
+
+/** Where a point in degrees lands in the drawing, going through the photo's own box as the page does. */
+const onPhoto = (m: MeasuredLot, x: number, y: number) => {
+  const { box: [w, s, e, n], place: [a, b, c, d, tx, ty] } = m.picture!, [lon, lat] = at([x, y]);
+  const u = (lon - w) / (e - w), v = (n - lat) / (n - s);
+  return [a * u + c * v + tx, b * u + d * v + ty].map((x) => Math.round(x) + 0);
+};
+
+test("the marks land on the same spot as the photo, whichever way the lot faces", () => {
+  const south = measure([building(3, 15, 23, 65)]);
+  // The street is south, so the photo is turned upside down: the southeast corner is the front left.
+  assert.deepEqual(onPhoto(south, 25, 0), [0, 0]);
+  assert.deepEqual(onPhoto(south, 3, 65), [22, 65]);
+  assert.deepEqual(south.picture!.north, [-0, 1].map((n) => n || 0));
+  const north = measure([building(3, 15, 23, 65)], box(0, 0, 25, 125), [[[-300, 155], [300, 155]].map(at)]);
+  assert.deepEqual(onPhoto(north, 0, 125), [0, 0]);
+  assert.deepEqual(onPhoto(north, 23, 15), [23, 110]);
+  const west = measure([building(15, 3, 65, 23)], box(0, 0, 125, 25), [[[-30, -300], [-30, 300]].map(at)]);
+  assert.deepEqual(onPhoto(west, 0, 0), [0, 0]);
+  assert.deepEqual(onPhoto(west, 65, 23), [23, 65]);
+  for (const m of [south, north, west]) {
+    const xs = m.picture!.buildings[0].map((p) => Math.round(p[0])), ys = m.picture!.buildings[0].map((p) => Math.round(p[1]));
+    assert.deepEqual([Math.min(...ys), Math.max(...ys)], [m.front, m.front! + 50]);
+    assert.equal(Math.max(...xs) - Math.min(...xs), 20);
+  }
+});
+
+test("nearly square corners become square and angled walls stay angled", () => {
+  const angle = (r: number[][], i: number) => {
+    const [a, b, c] = [r[(i + r.length - 1) % r.length], r[i], r[(i + 1) % r.length]];
+    return Math.round((Math.abs(Math.atan2((a[0] - b[0]) * (c[1] - b[1]) - (a[1] - b[1]) * (c[0] - b[0]), (a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1]))) * 180) / Math.PI);
+  };
+  const skewed = squareCorners([[0, 0], [21, 0.8], [22, 50], [0.6, 49], [0, 0]]).slice(0, -1);
+  assert.deepEqual([0, 1, 2, 3].map((i) => angle(skewed, i)), [90, 90, 90, 90]);
+  const bay = squareCorners([[0, 0], [12, 0], [20, 8], [20, 50], [0, 50], [0, 0]]).slice(0, -1);
+  assert.deepEqual(bay.map((p) => p.map((x) => Math.round(x) + 0)), [[0, 0], [12, 0], [20, 8], [20, 50], [0, 50]]);
+});
+
+test("a building over the line keeps its size unless it reaches well into the neighbor's lot", () => {
+  assert.deepEqual([measure([building(3, 15, 23, 65), building(-2, 100, 24, 132)]).rear[0]].map((r) => [r.width, r.depth]), [[26, 32]]);
+  assert.equal(measure([building(3, 15, 34, 65)]).building!.width, 22);
+});
+
+test("only a lot-sized piece of Chicago can be asked for", () => {
+  for (const box of [[-87.7, 41.9, -87.6, 42], [-100, 41.9, -99.999, 41.901], [NaN, 1, 2, 3], []]) assert.throws(() => getLotPhoto(2025, box), RangeError);
+  assert.throws(() => getLotPhoto(NaN, [-87.7, 41.9, -87.699, 41.901]), RangeError);
+});
+
+test("a garage close behind the house stays a separate building", () => {
+  const m = measure([building(3, 15, 23, 90), building(3, 92, 23, 114)]);
+  assert.equal(m.building!.depth, 75);
+  assert.equal(m.rear[0].gap, 2);
+});
+
+test("lot lines are not moved when the building already fills the lot", () => {
+  const m = measure([building(1, -6, 24, 124)]);
+  assert.deepEqual([m.past, m.pastEnd, shift(m)], [6, "front", 0]);
+  assert.deepEqual([frontFeet(m), behindFeet(m)], ["0", "1"]);
+  assert.match(mapsDisagree(m)!, /front is not certain/);
+});
+
+test("side setbacks are not given when the building crosses the side line", () => {
+  assert.equal(sideFeet(measure([building(-5, 15, 16, 65)])), "Not clear");
+  assert.match(sideFeet(measure([building(3, 15, 23, 65)])), /2.ft/);
+});
+
+test("a fence-thin strip in the outline is not building, a bay is", () => {
+  const strip = { rings: [[[3, 15], [23, 15], [23, 65], [4, 65], [4, 85], [3, 85], [3, 15]].map(at)], height: 28 };
+  assert.deepEqual([measure([strip]).building!.depth, measure([strip]).behind], [50, 60]);
+  const bay = { rings: [[[4, 15], [22, 15], [22, 30], [24, 30], [24, 40], [22, 40], [22, 65], [4, 65], [4, 15]].map(at)], height: 28 };
+  assert.equal(measure([bay]).building!.width, 20);
 });

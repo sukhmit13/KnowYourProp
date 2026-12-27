@@ -1,20 +1,21 @@
 import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
-import type { LotLayout, MappedBuilding, Side } from "../shared/lotLayout";
+import type { LotLayout, LotPicture, MappedBuilding, Point, Side } from "../shared/lotLayout";
 import { askCounty } from "./askCounty";
 import { countyStreet, countyStreetNames, type CountyStreet } from "./countyStreet";
 import { MONTHLY_DAYS, remember } from "./sharedCache";
 
 const CITY_LOTS = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1/query";
 const COUNTY_BUILDINGS = "https://gis.cookcountyil.gov/traditional/rest/services/buildingFootprint_2022/MapServer/0/query";
+const COUNTY_PHOTOS = "https://gis.cookcountyil.gov/imagery/rest/services";
 const CITY_STREETS = "https://data.cityofchicago.org/resource/pr57-gg9e.json";
 const CITY_PERMITS = "https://data.cityofchicago.org/resource/ydr8-5enu.json";
 /** The outlines come from a scan flown in spring 2022. */
 const SCANNED = "2022-03-01";
 /** Narrower than this is a neighbor's outline leaning over the lot line, or a shed. */
 const SLIVER_FEET = 6;
-/** The map cuts some buildings into pieces. Pieces this close are one building. */
-const JOINED_FEET = 3;
+/** The map cuts some buildings into pieces. Pieces this close are one building. A garage can stand 2 feet off a porch. */
+const JOINED_FEET = 1.5;
 
 type Xy = [number, number];
 type Ring = [number, number][];
@@ -26,7 +27,71 @@ const outer = (shape: Shape): Ring[] =>
   (shape.geometry.type === "Polygon" ? [shape.geometry.coordinates] : shape.geometry.coordinates).map((p) => p[0] as Ring);
 const areaOf = (r: Xy[]) => Math.abs(r.reduce((sum, [x, y], i) => { const [a, b] = r[(i + 1) % r.length]; return sum + x * b - a * y; }, 0)) / 2;
 
-interface Piece { s: [number, number]; t: [number, number]; area: number; height: number | null; past: { front: number; rear: number } }
+/** How far a building can cross the side lines, both together, and still count as this lot's alone. */
+const SIDE_FEET = 6;
+/** Walls this close to square, in degrees, are square. Tracing a photo leaves them slightly off. */
+const SQUARE_WITHIN = 12;
+/** A corner that would have to move farther than this is left where the County put it. */
+const CORNER_FEET = 2.5;
+/** Straightens an outline's nearly square corners. Angled walls keep their angle. */
+export function squareCorners(ring: Xy[]): Xy[] {
+  const pts = ring.filter((p, i) => i === 0 || Math.hypot(p[0] - ring[i - 1][0], p[1] - ring[i - 1][1]) > 0.05);
+  if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 0.05) pts.pop();
+  if (pts.length < 4) return ring;
+  // The direction most of the wall length shares, counting a wall and one square to it as the same.
+  let c = 0, s = 0;
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), a = Math.atan2(q[1] - p[1], q[0] - p[0]) * 4; c += l * Math.cos(a); s += l * Math.sin(a); });
+  const turn = Math.atan2(s, c) / 4, cos = Math.cos(turn), sin = Math.sin(turn);
+  const flat = pts.map(([x, y]): Xy => [x * cos + y * sin, y * cos - x * sin]);
+  const limit = Math.sin((SQUARE_WITHIN * Math.PI) / 180);
+  const walls = flat.map((p, i) => {
+    const q = flat[(i + 1) % flat.length], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy);
+    return { l, axis: Math.abs(dy) <= l * limit ? 1 : Math.abs(dx) <= l * limit ? 0 : null, at: Math.abs(dy) <= l * limit ? (p[1] + q[1]) / 2 : (p[0] + q[0]) / 2 };
+  });
+  const moved = flat.map((p, i): Xy => {
+    const to: Xy = [p[0], p[1]];
+    for (const axis of [0, 1] as const) {
+      const near = [walls[(i + walls.length - 1) % walls.length], walls[i]].filter((w) => w.axis === axis);
+      if (near.length) to[axis] = near.reduce((n, w) => n + w.at * w.l, 0) / near.reduce((n, w) => n + w.l, 0);
+    }
+    return Math.hypot(to[0] - p[0], to[1] - p[1]) <= CORNER_FEET ? to : p;
+  });
+  const back = moved.map(([x, y]): Xy => [x * cos - y * sin, x * sin + y * cos]);
+  return [...back, back[0]];
+}
+
+/** Thinner than this at the end of an outline is a fence, a wall or a slip of the tracing, not building. */
+const THIN_FEET = 3;
+/** Where a ring starts and ends along one axis once thin strips at either end are left off. */
+function solid(ring: Xy[], axis: 0 | 1): [number, number] {
+  const across = axis === 0 ? 1 : 0, values = ring.map((p) => p[axis]), low = Math.min(...values), high = Math.max(...values);
+  const thick = (at: number) => {
+    const hits: number[] = [];
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = [ring[i - 1], ring[i]];
+      if ((a[axis] <= at) !== (b[axis] <= at)) hits.push(a[across] + ((at - a[axis]) / (b[axis] - a[axis])) * (b[across] - a[across]));
+    }
+    hits.sort((a, b) => a - b);
+    let sum = 0;
+    for (let i = 1; i < hits.length; i += 2) sum += hits[i] - hits[i - 1];
+    return sum >= THIN_FEET;
+  };
+  let [from, to] = [low, high];
+  while (from + 0.25 < high && !thick(from + 0.125)) from += 0.25;
+  while (to - 0.25 > from && !thick(to - 0.125)) to -= 0.25;
+  return to - from < 1 ? [low, high] : [from, to];
+}
+/** The ring without thin strips sticking out at its ends. */
+function withoutStrips(ring: Xy[]): Xy[] {
+  const [a, b] = solid(ring, 0), [c, d] = solid(ring, 1);
+  if ([a, b, c, d].every((v, i) => Math.abs(v - (i % 2 ? Math.max : Math.min)(...ring.map((p) => p[i >> 1]))) < 0.2)) return ring;
+  try {
+    const cut = turf.intersect(turf.featureCollection([turf.polygon([ring]), turf.polygon([[[a, c], [b, c], [b, d], [a, d], [a, c]]])])) as Shape | null;
+    return cut ? outer(cut).sort((x, y) => areaOf(y) - areaOf(x))[0] : ring;
+  } catch { return ring; }
+}
+
+interface Piece { outline: Xy[];  s: [number, number]; t: [number, number]; area: number; full: { width: number; depth: number; area: number } | null; height: number | null; past: { front: number; rear: number }; over: number }
 
 /** Measures a lot from its outline, the buildings on it and the line of the street it is addressed on. All in degrees. */
 export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[]): LotLayout {
@@ -75,21 +140,52 @@ export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[]): 
   if (land.area / (width * depth) < 0.93 || width > depth) return { status: "irregular" };
 
   const lotShape = turf.polygon([lot]);
-  const pieces: Piece[] = buildings.flatMap(({ rings, height }) => {
+  const degrees = ([x, y]: Xy): Xy => [lon0 + x / across, lat0 + y / feetPerDegree];
+  const pieces: Piece[] = buildings.flatMap(({ rings: drawn, height }) => {
+    const level = squareCorners(drawn[0].map(xy)).map(([x, y]): Xy => [x * s[0] + y * s[1], x * t[0] + y * t[1]]);
+    const rings = [withoutStrips(level).map(([a, b]): Xy => degrees([a * s[0] + b * t[0], a * s[1] + b * t[1]])), ...drawn.slice(1)];
     let cut: Shape | null = null;
     try { cut = turf.intersect(turf.featureCollection([lotShape, turf.polygon(rings)])) as Shape | null; } catch { return []; }
     if (!cut) return [];
-    const whole = box(turned(rings[0])).t, past = { front: Math.max(0, land.t[0] - whole[0]), rear: Math.max(0, whole[1] - land.t[1]) };
-    return outer(cut).map((ring) => ({ ...box(turned(ring)), height, past }));
+    const outline = turned(rings[0]), whole = box(outline);
+    const past = { front: Math.max(0, land.t[0] - whole.t[0]), rear: Math.max(0, whole.t[1] - land.t[1]) };
+    return outer(cut).map((ring) => {
+      const inside = box(turned(ring));
+      // A building mostly on this lot keeps its full size even where the lot line is drawn across it.
+      // One that reaches well over a side line is probably joined to the neighbor's.
+      const full = inside.area >= whole.area * 0.6 && whole.s[1] - whole.s[0] - (inside.s[1] - inside.s[0]) <= SIDE_FEET ? { width: whole.s[1] - whole.s[0], depth: whole.t[1] - whole.t[0], area: whole.area } : null;
+      return { ...inside, outline, full, height, past, over: full ? Math.max(land.s[0] - whole.s[0], whole.s[1] - land.s[1], 0) : 0 };
+    });
   }).filter((p) => Math.min(p.area / (p.t[1] - p.t[0]), p.area / (p.s[1] - p.s[0])) >= SLIVER_FEET).sort((a, b) => b.area - a.area);
 
   const round = Math.round;
   const compass = ([x, y]: Xy): Side => Math.abs(x) > Math.abs(y) ? (x > 0 ? "East" : "West") : y > 0 ? "North" : "South";
   const size = (p: Piece): MappedBuilding => ({
-    width: round(p.s[1] - p.s[0]), depth: round(p.t[1] - p.t[0]), footprint: round(p.area), height: p.height ? round(p.height) : null,
+    width: round(p.full?.width ?? p.s[1] - p.s[0]), depth: round(p.full?.depth ?? p.t[1] - p.t[0]), footprint: round(p.full?.area ?? p.area), height: p.height ? round(p.height) : null,
   });
   const lotSize = { lotWidth: round(land.area / depth), lotDepth: round(depth) };
-  if (!pieces.length) return { status: "measured", ...lotSize, building: null, front: null, behind: null, sides: [], rear: [], past: 0, pastEnd: null, since: [] };
+
+  // The photo is turned so the street is at the top. Right is then a quarter turn from the way to the rear.
+  const right: Xy = [-t[1], t[0]], mirrored = right[0] * s[0] + right[1] * s[1] < 0;
+  const tenth = (n: number) => Math.round(n * 10) / 10;
+  const drawn = (ring: Xy[]) => ring.map(([a, b]): Point => [tenth(mirrored ? land.s[1] - a : a - land.s[0]), tenth(b - land.t[0])]);
+  const view: LotPicture["view"] = [-12, -14, tenth(width + 12), tenth(depth + 16)];
+  const half = Math.hypot(view[2] - view[0], view[3] - view[1]) / 2;
+  // The middle of the view, back in feet east and north of the lot's first corner.
+  const mid = [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2];
+  const ms = mirrored ? land.s[1] - mid[0] : land.s[0] + mid[0], mt = land.t[0] + mid[1];
+  const center: Xy = [ms * s[0] + mt * t[0], ms * s[1] + mt * t[1]];
+  const [w0, s0] = degrees([center[0] - half, center[1] - half]), [e0, n0] = degrees([center[0] + half, center[1] + half]);
+  const picture: LotPicture = {
+    box: [w0, s0, e0, n0].map((n) => Number(n.toFixed(7))) as LotPicture["box"],
+    place: [
+      2 * half * right[0], 2 * half * t[0], -2 * half * right[1], -2 * half * t[1],
+      mid[0] - half * right[0] + half * right[1], mid[1] - half * t[0] + half * t[1],
+    ].map((n) => Number(n.toFixed(4))) as LotPicture["place"],
+    view, lot: drawn(turned(lot)), north: [Number(right[1].toFixed(4)), Number(t[1].toFixed(4))],
+    buildings: Array.from(new Set(pieces.map((p) => p.outline))).map(drawn),
+  };
+  if (!pieces.length) return { status: "measured", ...lotSize, picture, building: null, front: null, behind: null, sides: [], over: 0, rear: [], past: 0, pastEnd: null, since: [] };
 
   let main = pieces[0], rest = pieces.slice(1);
   for (;;) {
@@ -98,17 +194,22 @@ export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[]): 
     rest = rest.filter((p) => p !== joined);
     main = {
       s: span([...main.s, ...joined.s]), t: span([...main.t, ...joined.t]), area: main.area + joined.area,
-      height: main.height == null ? joined.height : Math.max(main.height, joined.height ?? 0), past: main.past,
+      outline: main.outline, full: main.full && joined.full ? {
+        width: Math.max(main.full.width, joined.full.width, span([...main.s, ...joined.s])[1] - span([...main.s, ...joined.s])[0]),
+        depth: span([...main.t, ...joined.t])[1] - span([...main.t, ...joined.t])[0], area: main.full.area + joined.full.area,
+      } : null,
+      height: main.height == null ? joined.height : Math.max(main.height, joined.height ?? 0), past: main.past, over: Math.max(main.over, joined.over),
     };
   }
   const pastFront = Math.max(...pieces.map((p) => p.past.front)), pastRear = Math.max(...pieces.map((p) => p.past.rear));
   return {
-    status: "measured", ...lotSize, building: size(main),
+    status: "measured", ...lotSize, picture, building: size(main),
     front: Math.max(0, round(main.t[0] - land.t[0])), behind: Math.max(0, round(land.t[1] - main.t[1])),
     sides: [
       { side: compass([-s[0], -s[1]]), feet: Math.max(0, round(main.s[0] - land.s[0])) },
       { side: compass(s), feet: Math.max(0, round(land.s[1] - main.s[1])) },
     ],
+    over: round(main.over),
     rear: rest.filter((p) => p.t[0] > main.t[1]).sort((a, b) => a.t[0] - b.t[0]).map((p) => ({ ...size(p), gap: round(p.t[0] - main.t[1]) })),
     past: round(Math.max(pastFront, pastRear)), pastEnd: pastFront || pastRear ? (pastFront > pastRear ? "front" : "rear") : null,
     since: [],
@@ -142,6 +243,39 @@ async function laterPermits(street: CountyStreet): Promise<{ date: string; what:
   } catch (err: any) { console.warn("[lot-layout]", err.message); return null; }
 }
 
+/** The newest year the County has photographed. A new flight shows up by itself. */
+async function newestPhoto(): Promise<number | null> {
+  try {
+    return await remember("lot-photo-year", ["cook"], MONTHLY_DAYS, async () => {
+      const { services } = await read("County photos", `${COUNTY_PHOTOS}?f=json`);
+      const years = (services ?? []).map((x: any) => Number(/^CookOrtho(20\d\d)$/.exec(x.name)?.[1])).filter(Boolean);
+      if (!years.length) throw new Error("County photos are not listed");
+      return Math.max(...years);
+    });
+  } catch (err: any) { console.warn("[lot-layout]", err.message); return null; }
+}
+
+/** The County's photo of one lot, as a base64 JPEG. Refuses anything but a lot-sized piece of Chicago. */
+export function getLotPhoto(year: number, box: number[]): Promise<string> {
+  const [w, s, e, n] = box;
+  const ok = Number.isInteger(year) && year >= 2009 && year <= 2100 && box.length === 4 && box.every(Number.isFinite)
+    && w > -88 && e < -87.4 && s > 41.6 && n < 42.1 && e > w && n > s && e - w < 0.004 && n - s < 0.003;
+  if (!ok) throw new RangeError("Not a lot in Chicago");
+  return remember("lot-photo", [year, ...box], MONTHLY_DAYS, async () => {
+    // The photo has two dots a foot. Three keeps edges clean once it is turned.
+    const high = Math.min(1500, Math.round((n - s) * feetPerDegree * 3));
+    // Shaped like the box in degrees. For any other shape the County quietly shows a larger area.
+    const wide = Math.round((high * (e - w)) / (n - s));
+    const response = await fetch(`${COUNTY_PHOTOS}/CookOrtho${year}/ImageServer/exportImage?${new URLSearchParams({
+      bbox: box.join(","), bboxSR: "4326", imageSR: "4326", size: `${wide},${high}`, format: "jpg", compressionQuality: "85", interpolation: "RSP_BilinearInterpolation", f: "image",
+    })}`, { signal: AbortSignal.timeout(15000) });
+    const bytes = response.ok && /^image\//.test(response.headers.get("content-type") ?? "") ? Buffer.from(await response.arrayBuffer()) : null;
+    // A blank square, where a flight has no coverage, is far smaller than a real photo.
+    if (!bytes || bytes.length < wide * high * 0.02) throw new Error("County photo did not answer");
+    return bytes.toString("base64");
+  });
+}
+
 async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayout> {
   const lots = (await read("City parcel map", `${CITY_LOTS}?${new URLSearchParams({
     where: `PIN10='${pin10}'`, outFields: "PIN10,SHAPE.AREA", outSR: "4326", f: "json",
@@ -156,7 +290,7 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
   // Far enough, about 400 feet, to reach the street in front of a deep lot.
   const reach = 0.0012;
   const corners = [[w - reach, s - reach], [e + reach, s - reach], [e + reach, n + reach], [w - reach, n + reach], [w - reach, s - reach]].map((p) => p.join(" ")).join(",");
-  const [outlines, streets, since] = await Promise.all([
+  const [outlines, streets, since, year] = await Promise.all([
     read("County building map", `${COUNTY_BUILDINGS}?${new URLSearchParams({
       geometry: [w, s, e, n].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "Height", f: "json",
     })}`),
@@ -165,16 +299,17 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
       $where: `pre_dir='${street.direction}' AND street_nam in(${quoted(countyStreetNames(street.name))})${street.suffix ? ` AND street_typ='${street.suffix}'` : ""} AND intersects(the_geom,'POLYGON((${corners}))')`,
     })}`),
     laterPermits(street),
+    newestPhoto(),
   ]);
   if (!Array.isArray(outlines.features) || outlines.exceededTransferLimit) throw new Error("County building map did not answer in full");
   const lines = streets.flatMap((r: any) => r.the_geom?.type === "LineString" ? [r.the_geom.coordinates] : r.the_geom?.coordinates ?? []);
   const layout = measureLayout(ring[0], outlines.features.map((f: any) => ({ rings: f.geometry.rings, height: Number(f.attributes.Height) || null })), lines);
-  return layout.status === "measured" ? { ...layout, since } : layout;
+  return layout.status === "measured" ? { ...layout, since, picture: year ? { ...layout.picture!, year } : undefined } : layout;
 }
 
 /** Lot and building sizes for one address, shared by every report. Kept only when every source answered. */
 export function getLotLayout(address: string, pin: string): Promise<LotLayout> {
   const street = countyStreet(address), lot = pin.replace(/\D/g, "").slice(0, 10);
   if (!street?.direction || lot.length !== 10) return Promise.resolve({ status: "no-lot" });
-  return remember("lot-layout", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || found.since !== null);
+  return remember("lot-layout-drawn", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture));
 }

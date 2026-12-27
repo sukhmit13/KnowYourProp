@@ -1,7 +1,8 @@
 import type { LocationFacts } from "@shared/schema";
 import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
-import { BUILDING_MAP, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, type LotLayout } from "@shared/lotLayout";
+import { LotPhoto } from "./LotPhoto";
+import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
@@ -37,6 +38,8 @@ export function LotLayoutTable({ checking, found }: { checking: boolean; found: 
   const b = found.building, disagree = mapsDisagree(found);
   return (
     <>
+      <div className="lot-layout">
+      {found.picture?.year && <LotPhoto layout={found} picture={found.picture} year={found.picture.year} />}
       <table className="kyp-dtab" data-testid="development-layout-table">
         <thead><tr><th>Measure</th><th>About</th></tr></thead>
         <tbody>
@@ -44,15 +47,16 @@ export function LotLayoutTable({ checking, found }: { checking: boolean; found: 
           {b ? <>
             <tr><td>Main building, width by depth<span className="why">Outside outline at its widest, including attached porches. It covers {n(b.footprint)} sq ft of ground, which is not floor area.</span></td><td>{b.width} × {b.depth} ft</td></tr>
             <tr><td>Front setback<span className="why">Front lot line to the building</span></td><td>{frontFeet(found)} ft</td></tr>
-            <tr><td>Side setbacks<span className="why">At the narrowest point</span></td><td>{found.sides.map((x) => `${x.side} ${x.feet} ft`).join(" · ")}</td></tr>
+            <tr><td>Side setbacks<span className="why">{sideNote(found)}</span></td><td>{sideFeet(found)}</td></tr>
             <tr><td>Behind the building<span className="why">Back of the building to the rear lot line{disagree && `. ${disagree}`}</span></td><td data-testid="development-behind">{behindFeet(found)} ft</td></tr>
             {found.rear.map((r, i) => <tr key={i}><td>Separate rear building<span className="why">{r.gap} ft from the main building{r.height ? `; highest point ${r.height} ft` : ""}. The map does not say what it is.</span></td><td>{r.width} × {r.depth} ft</td></tr>)}
             {!found.rear.length && <tr><td>Separate rear building</td><td>None on the map</td></tr>}
           </> : <tr><td>Building</td><td>None on the map</td></tr>}
         </tbody>
       </table>
+      </div>
       <p className="kyp-src flow">
-        Measured from the <Out href={PARCEL_MAP}>City parcel map</Out> and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>. Not a survey; small distances can be off by a few feet.{" "}
+        Measured from the <Out href={PARCEL_MAP}>City parcel map</Out> and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. Not a survey; small distances can be off by a few feet.{" "}
         {found.since == null ? `Permits since ${MAPPED_YEAR} could not be checked.` : found.since.length ? `Permits since then may have changed this: ${found.since.map((x) => `${x.what.toLowerCase()}, ${day(x.date)}`).join("; ")}.` : `No permit since then for new construction, demolition, an addition, a garage or a coach house at this address.`}
       </p>
     </>

@@ -34,5 +34,13 @@
 - **Check on 84 homes (December 2026):** 79 measured, 77 within 5% of the County lot size.
   About 1 in 12 has an outline 3 or more feet past a front or rear lot line; there the two maps
   do not line up, so the page shows a range. Building sizes and gaps between buildings are not affected.
+- **Photo:** the County's newest aerial photo (`imagery/rest/services/CookOrtho<year>`), found by year
+  so a new flight shows up by itself. Ask for a picture shaped like the box in degrees; for any other
+  shape the server quietly returns a larger area and the marks miss the roofs. Terms on the 2025 set: use "as is".
+- **Outlines:** corners within 12 degrees of square are squared, and strips under 3 feet wide are left off.
+  Lot lines are moved on the photo only when there is room at the other end. Check changes against photos,
+  not only numbers: photos exposed a garage counted as part of a house.
+- **Structure:** County home cards give basement type (full, partial, slab, crawl), basement finish and
+  exterior wall. No height, wall thickness or foundation material. They never show a building can carry another floor.
 - **Coach house limits:** 22 feet tall, 3 feet open on one side (SO2020-2850); 15-foot gap, 2 feet
   off an alley, no square-foot cap (SO2024-0008918; read the page images, struck text looks live in plain text).

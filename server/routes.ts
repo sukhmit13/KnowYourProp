@@ -7543,6 +7543,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
+  /** The County's aerial photo of a lot. The marks drawn over it come with /api/lot-layout. */
+  app.get('/api/lot-photo', async (req, res) => {
+    try {
+      const { getLotPhoto } = await import('./lotLayout');
+      const photo = await getLotPhoto(Number(req.query.year), String(req.query.box ?? '').split(',').map(Number));
+      res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=2592000, immutable' }).send(Buffer.from(photo, 'base64'));
+    } catch (err: any) {
+      if (err instanceof RangeError) return res.status(400).json({ message: err.message });
+      console.warn('[lot-photo]', err.message);
+      res.status(503).json({ message: 'The aerial photo could not be loaded' });
+    }
+  });
+
   /** Lot size measured from the City's parcel map, asked only when the county record has none. */
   app.get('/api/lot-area', async (req, res) => {
     const pin = String(req.query.pin ?? '').replace(/\D/g, '');
