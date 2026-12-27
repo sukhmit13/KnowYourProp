@@ -117,7 +117,11 @@ Return exactly this JSON shape:
     // HARD LENGTH LIMITS (over-length output is REJECTED and the run fails):
     // title <= 80 characters; body 1-3 short sentences and <= 220 characters (about 32 words).
     // Cut detail before cutting cards — a clipped page is a failed report.
-    { "status": "red" | "yellow" | "green", "title": string, "body": string }
+    // "from" lists the numbered evidence sections the finding rests on, e.g. ["S4", "S12"].
+    // The application looks up every figure, date, address and name in those sections
+    // and REMOVES anything it cannot find. Use figures exactly as supplied. Do not
+    // calculate new ones: every sum the report needs is already worked out in the evidence.
+    { "status": "red" | "yellow" | "green", "title": string, "body": string, "from": string[] }
   ],
 
   "steps": [

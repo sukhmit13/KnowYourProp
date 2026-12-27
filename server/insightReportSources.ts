@@ -15,6 +15,9 @@ import { pinCacheKey } from "./pinCacheKey";
 import { fetchAppealHistory, fetchAssessorAppeals, fetchExemptionHistory } from "./pinResolver";
 import { homeInsurance } from "./homeInsurance";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
+import type { CompsResult } from "./comparableSales";
+import { nearbySalesEvidence, renovatedNearby, renovatedNearbyEvidence } from "./renovatedNearby";
+import { filedUnits } from "../shared/propertyUnits";
 
 const failedListingAttempts = new Map<string, number>();
 
@@ -77,8 +80,24 @@ export function startInsightSources({ run, geo, record }: { run: any; geo: any; 
   ] as const);
 }
 
+/** The report's own Nearby Sales. Looked up only if nobody has opened that section, with the same request the page makes. */
+export async function insightNearbySales({ run, geo, parcel, record }: { run: any; geo: any; parcel: any; record: ReportRecord }): Promise<CompsResult | null> {
+  const lat = Number(geo?.lat), lng = Number(geo?.lon);
+  const facts = parcel?.characteristicsData;
+  const propertyClass = facts?.propertyClass ?? record.find("/api/property-tax", { pin: parcel?.pin })?.propertyClass;
+  if (geo?.lat == null || geo?.lon == null || !propertyClass) return null;
+  const shown = record.find<CompsResult>("/api/comparable-sales", { lat, lng });
+  // Reports saved before permits were added to the sales are looked up again.
+  if (shown && !shown.error && shown.marketAnalysis && shown.comparables?.every((c) => "permits" in c)) return shown;
+  const { getComparableSales } = await import("./comparableSales");
+  return getComparableSales(lat, lng, String(propertyClass), {
+    sqft: facts?.isCondo ? facts.unitSf : facts?.buildingSf, beds: facts?.bedrooms, baths: facts?.fullBaths,
+    units: facts?.isCondo ? null : run.manualUnits ?? parcel?.units?.dwellings ?? filedUnits(parcel?.saleHistory)?.count, buildings: facts?.buildingCount, pin: parcel?.pin,
+  });
+}
+
 export async function insightReportSources(input: {
-  run: any; parcel: any; geo: any; tax: any; lien: any; listingError?: string | null;
+  run: any; parcel: any; geo: any; tax: any; lien: any; listingError?: string | null; comps?: CompsResult | null;
   started: Awaited<ReturnType<typeof startInsightSources>>;
 }) {
   const { run, parcel, tax, lien } = input;
@@ -140,6 +159,11 @@ export async function insightReportSources(input: {
       ? "Radius is an outer limit, not proof of comparable micro-location, condition, or amenities. Do not silently widen it."
       : "Individual radius listing attributes unavailable in the current cache; bedroom aggregates do not support a subject rent or carrying-cost coverage estimate. The ZIP benchmark does not replace missing local comparables.",
   };
+  const twin = renovatedNearby({
+    comps: input.comps, permits, propertyClass: String(tax?.propertyClass ?? parcel?.characteristicsData?.propertyClass ?? ""),
+    buyerPrice: Number(run.reportContext?.valuation?.purchasePrice) || null, listing: input.listingError ? null : snapshot,
+  });
+  const nearbySales = input.comps ? nearbySalesEvidence(input.comps) : null;
   const listingAge = Date.now() - Date.parse(snapshot?.checkedAt ?? "");
   const listingIsRecent = listingAge >= 0 && listingAge < 24 * 60 * 60 * 1000;
   const blocks = [
@@ -165,6 +189,7 @@ export async function insightReportSources(input: {
     "\nSAVED FINANCIAL SCENARIO (user assumptions and calculator results; not verified records):\n" + JSON.stringify(run.reportContext?.valuation ?? null),
     "\nDATED MORTGAGE MARKET BENCHMARKS:\n" + JSON.stringify(rateResult.status === "fulfilled" ? rateResult.value : { unavailable: true }),
     "\nILLUSTRATIVE RENT-OUT PLANNING SCENARIO (same website calculator engine, explicit defaults):\n" + JSON.stringify(planningScenario),
+    ...(nearbySales ? [nearbySales] : []), ...(twin ? [renovatedNearbyEvidence(twin)] : []),
   ];
-  return { blocks, planningScenario, policy: { ...policy, taxAttorneyNames, professionalNames, rentalBenchmarkComparisonAvailable: !!benchmarkComparison } };
+  return { blocks, renovatedNearby: twin, planningScenario, policy: { ...policy, taxAttorneyNames, professionalNames, rentalBenchmarkComparisonAvailable: !!benchmarkComparison } };
 }

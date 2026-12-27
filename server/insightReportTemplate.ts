@@ -14,7 +14,13 @@ export interface InsightReportContent {
     title_status: { value: string; flagged: boolean };
     landmark: { value: string };
   };
-  findings: Array<{ status: 'red' | 'yellow' | 'green'; title: string; body: string }>;
+  findings: Array<{
+    status: 'red' | 'yellow' | 'green'; title: string; body: string;
+    /** Evidence sections the model says the finding rests on, checked in insightProvenance.ts. */
+    from?: string[];
+    /** The report sections those are, written by the site and printed under the finding. */
+    sources?: string[];
+  }>;
   steps: Array<{ title: string; body: string }>;
   sources: string;
 }
@@ -120,7 +126,7 @@ export function renderInsightReport(
   const cards = c.findings
     .map(
       (f) => `<div class="fc ${f.status === 'yellow' ? 'amber' : f.status}"><span class="mk">${MARKERS[f.status]}</span><div class="fbd"><div class="ft">${esc(f.title)}</div>
-      <div class="fb">${esc(f.body)}</div></div></div>`,
+      <div class="fb">${esc(f.body)}</div>${f.sources?.length ? `<div class="fs">From: ${esc(f.sources.join(', '))}</div>` : ''}</div></div>`,
     )
     .join('\n\n    ');
 
@@ -154,7 +160,7 @@ export function renderInsightReport(
   .rhead{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-bottom:8px}
 
   /* HERO — address on top, The Takeaway stacked below a divider */
-  .hero{background:var(--navy);border-bottom:3px solid var(--gold);border-radius:8px 8px 0 0;padding:15px 24px 14px;color:#fff;page-break-inside:avoid}
+  .hero{background:var(--navy);border-bottom:3px solid var(--gold);border-radius:8px 8px 0 0;padding:13px 24px 11px;color:#fff;page-break-inside:avoid}
   .kicker{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.16em;color:#aab0d8;margin-bottom:5px}
   .addr{font-family:var(--disp);font-size:31px;line-height:1;margin-bottom:6px}
   .meta1{font-size:11px;color:#c9cde6;line-height:1.45}
@@ -180,8 +186,8 @@ export function renderInsightReport(
   .band .bn{font-size:10px;color:#c9cde6}
 
   /* FINDINGS */
-  .cards{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px}
-  .fc{border:1px solid var(--line);border-left-width:4px;border-radius:9px;padding:8px 12px;display:flex;gap:8px;page-break-inside:avoid}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:7px}
+  .fc{border:1px solid var(--line);border-left-width:4px;border-radius:9px;padding:5px 12px;display:flex;gap:8px;page-break-inside:avoid}
   .fc.red{border-left-color:var(--red);background:var(--redSoft)}
   .fc.amber{border-left-color:var(--amberBd);background:var(--amberSoft)}
   .fc.green{border-left-color:var(--green);background:var(--greenSoft)}
@@ -189,11 +195,12 @@ export function renderInsightReport(
   .fc.red .mk{color:var(--red)} .fc.amber .mk{color:var(--amber)} .fc.green .mk{color:var(--green)}
   .fbd{flex:1;min-width:0}
   .ft{font-size:11.5px;font-weight:700;line-height:1.22;color:var(--ink)}
-  .fb{font-size:9.5px;line-height:1.32;color:var(--ink2);margin-top:4px}
+  .fb{font-size:9.5px;line-height:1.32;color:var(--ink2);margin-top:3px}
+  .fs{font-size:8px;line-height:1.25;color:var(--muted);margin-top:1px}
 
   /* NEXT STEPS */
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:8px}
-  .stp{border:1px solid var(--line);border-radius:9px;padding:9px 12px;page-break-inside:avoid}
+  .stp{border:1px solid var(--line);border-radius:9px;padding:7px 12px;page-break-inside:avoid}
   .stp .num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;background:var(--indigo);color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:700;border-radius:6px;margin-bottom:7px}
   .stp .st{font-size:11.5px;font-weight:700;line-height:1.22;margin-bottom:4px;color:var(--ink)}
   .stp .sb{font-size:9.5px;line-height:1.36;color:var(--ink2)}
@@ -228,11 +235,11 @@ export function renderInsightReport(
     ${cards}
   </div>
 
-  <div class="band"><span class="bt">BEFORE YOU MOVE FORWARD</span><span class="bn">Three things to confirm before you make an offer</span></div>
+  ${c.steps.length ? `<div class="band"><span class="bt">BEFORE YOU MOVE FORWARD</span><span class="bn">What to confirm before you make an offer</span></div>
 
   <div class="steps">
     ${steps}
-  </div>
+  </div>` : ''}
 
   <div class="src">
     <div class="g">SOURCES</div>

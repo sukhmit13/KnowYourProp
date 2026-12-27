@@ -33,6 +33,7 @@ const content = validateInsightReportContent({
     status: ['red', 'yellow', 'green'][i % 3],
     title: fill(109),
     body: fill(269),
+    sources: ['Your Answers & Calculator', 'Permits & Violations', 'Active Listing', 'Nearby Sales'],
   })),
   steps: Array.from({ length: 3 }, () => ({ title: fill(59), body: fill(209) })),
   sources: fill(419),
@@ -40,7 +41,7 @@ const content = validateInsightReportContent({
 
 const html = renderInsightReport('2418 N MILWAUKEE AVE, CHICAGO, IL, 60647', 'August 3, 2026', content);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 const page = await browser.newPage({ viewport: { width: 900, height: 1200 } });
 await page.setContent(html, { waitUntil: 'networkidle' });
 const h = await page.evaluate(() => document.querySelector('.page').scrollHeight);

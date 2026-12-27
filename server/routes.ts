@@ -93,10 +93,12 @@ import { CALCULATOR_CHAT_FIELDS, validateCalculatorState, type CalculatorChatSta
 import { registerProfessionalRecordRoutes } from "./professionalRecordRoutes";
 import { registerProfessionalSearch } from "./professionalSearch";
 import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder";
-import { validateInsightReportContent, renderInsightReport } from "./insightReportTemplate";
+import { validateInsightReportContent, renderInsightReport, type InsightReportContent } from "./insightReportTemplate";
+import { keepSupported, numberEvidence, unsupported } from "./insightProvenance";
+import { addFinding, renovatedNearbyFinding } from "./renovatedNearby";
 import { condoPurchasePolicy, insightRequirements, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
 import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPrompt } from "./insightReportRepair";
-import { cachedInsightParcel, insightListing, insightReportSources, startInsightSources } from "./insightReportSources";
+import { cachedInsightParcel, insightListing, insightNearbySales, insightReportSources, startInsightSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
 import type { ListingSnapshot } from "./listingSnapshot";
 import { homeInsurance } from "./homeInsurance";
@@ -670,6 +672,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   // Needs the parcel number.
   const taxRequest = pin ? start(record.use('/api/property-tax', { pin }, () => getPropertyTax(pin))) : null;
   const lienRequest = pin ? start(record.use('/api/lien-search', { pin }, () => getLienData(pin))) : null;
+  // A slow records site must not hold up the report; the finding is then left out.
+  const compsRequest = Promise.race([
+    insightNearbySales({ run, geo, parcel, record }),
+    new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: nearbySales', e); return null; });
   const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
   const permitRequest = Promise.resolve(savedPermits?.permits ?? fetchPermitHistory(run.address).catch(() => null));
   const scope = condoPurchasePolicy(run, parcel);
@@ -1108,7 +1115,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   }
 
   const supplement = await insightReportSources({
-    run, parcel, geo, tax: taxEvidence, lien: lienEvidence, listingError: listingLookup.error, started: await sourcesRequest,
+    run, parcel, geo, tax: taxEvidence, lien: lienEvidence, listingError: listingLookup.error, started: await sourcesRequest, comps: await compsRequest,
   });
   const editorialPolicy = {
     ...supplement.policy,
@@ -1175,7 +1182,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby };
 }
 
 async function generateInsightReportContent(
@@ -1183,8 +1190,6 @@ async function generateInsightReportContent(
   opts?: {
     /** "as_is" = public-record read: no user deal inputs (project use, context, valuation) in the prompt. */
     mode?: 'tailored' | 'as_is';
-    /** Settles when the saved property context has been refreshed; that runs alongside the evidence. */
-    contextReady?: Promise<void>;
     /** Called with the count of findings the model has finished streaming — drives REAL progress. */
     onFinding?: (count: number) => void;
   },
@@ -1194,7 +1199,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1258,30 +1263,24 @@ async function generateInsightReportContent(
 
   const generationDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
 
-  // Assemble the structured property context for the prompt builder.
-  // Canonical property_context fields come from the stored context (one per run);
-  // the full evidence package and funnel signals are carried alongside so the
-  // model sees everything the app knows about the property in one place.
-  await opts?.contextReady;
-  const storedContext = await getPropertyContext(runId).catch(() => null);
-  // as-is: ui_context/onepager_context may carry user-derived material from
-  // context extraction — drop them entirely and keep only public-record facts
-  // (snapshot/sections/sources) plus our own generation metadata.
+  // The report is the only source. Every part of it is numbered, so each finding can name what it rests on and be checked against it.
+  const evidence = numberEvidence(`${fullContext}\n\nREADER ANSWERS & CALCULATOR:\n${funnelLines.join('\n')}\n\nREPORT DATE: ${generationDate}`);
   const contextInput = {
-    property_id: storedContext?.property_id ?? pin ?? run.address,
-    report_id: storedContext?.report_id ?? String(runId),
-    property_snapshot: storedContext?.property_snapshot ?? null,
-    sections: storedContext?.sections ?? null,
-    ui_context: {
-      ...(asIs ? {} : (storedContext?.ui_context ?? {})),
-      report_generation_date: generationDate,
-      funnel_signals: funnelLines,
-    },
-    onepager_context: {
-      ...(asIs ? {} : (storedContext?.onepager_context ?? {})),
-      raw_property_evidence: fullContext,
-    },
-    source_index: storedContext?.source_index ?? [],
+    property_id: pin ?? run.address,
+    report_id: String(runId),
+    property_snapshot: null,
+    sections: null,
+    ui_context: { report_generation_date: generationDate },
+    onepager_context: { raw_property_evidence: evidence.text },
+    source_index: evidence.sections.map(({ id, title }) => ({ id, title })),
+  };
+  /** Last step before anyone sees it: whatever the report does not hold comes out, and the site's own finding goes in. */
+  const finish = (draft: InsightReportContent) => {
+    const { content, removed } = keepSupported(draft, evidence.sections);
+    if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
+    const finished = addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby));
+    if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
+    return { html: renderInsightReport(run.address, generationDate, finished) };
   };
 
   // Content-only pipeline: the model returns structured JSON content; the
@@ -1352,14 +1351,17 @@ async function generateInsightReportContent(
       const content = validateInsightReportContent(dropUnflaggedTitleFindings(parsed));
       // Preferences get one correction, and none once time is short.
       validateInsightEditorialPolicy(content, editorialPolicy, { requiredOnly: corrections >= 1 || outOfTime() });
-      return { html: renderInsightReport(run.address, generationDate, content) };
+      // One chance to put it right in the model's own words. After that the site takes the statement out.
+      const invented = corrections === 0 && !outOfTime() ? unsupported(content, evidence.sections) : [];
+      if (invented.length) throw new Error(`Not in the report. ${invented.slice(0, 12).join('; ')}. Use only what the evidence states, or leave the point out`);
+      return finish(content);
     } catch (err: any) {
       console.error(`[insight-report] run ${runId} draft rejected: ${err?.message}`);
       // Out of corrections: leave out the card that breaks a rule rather than
       // lose the whole report, if at least four sound cards remain.
       if (corrections >= 2 || outOfTime()) {
         const salvaged = salvageInsightDraft(raw, editorialPolicy);
-        if (salvaged) return { html: renderInsightReport(run.address, generationDate, salvaged) };
+        if (salvaged) return finish(salvaged);
       }
       if (++corrections > 2) throw err;
       raw = await ask('correction', [
@@ -8199,7 +8201,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     // generating. Strictly additive: any failure here is logged and swallowed —
     // it must NEVER block report generation (a paid user action). On failure
     // the report generates exactly as before, with whatever the context holds.
-    const contextReady = (async () => { try {
+    void (async () => { try {
       const existing = await getPropertyContext(id);
       if (!existing) {
         const resolved = await resolvePropertyIdForAddress(run.address);
@@ -8243,7 +8245,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       console.log(`[insight-report] Generating for run ${id} (mode=${mode})…`);
       const content = await generateInsightReportContent(id, {
         mode,
-        contextReady,
         onFinding: (n) => { if (owns()) progress.done = Math.min(1 + n, progress.total - 1); },
       }) as { html: string; generatedForProjectType?: string | null; mode?: string };
       // Stamp the project use the report was generated for, so the client can

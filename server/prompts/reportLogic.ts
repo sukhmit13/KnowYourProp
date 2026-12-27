@@ -94,6 +94,8 @@ CONDO-UNIT PURCHASE RELEVANCE — OVERRIDES GENERIC DEVELOPMENT PRIORITIES:
 - Focus on purchase economics, taxes and exemptions, supported rent-out coverage,
   relevant purchase assistance, recorded professionals, and material unit or
   association constraints actually established in the supplied evidence.
+- NEARBY SALES, when supplied, is context for the asking price. Never turn it into
+  an estimate of what this property is worth, and never name another home.
 - This is NOT an appraisal or a comparable-sales report. Do not use a next-step
   slot for "get comparable sales." Rental comparables remain central and distinct.
 
