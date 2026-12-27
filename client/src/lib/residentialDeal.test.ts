@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cityTransferTax, fhaAnnualPremium, homeDeal, minimumDown, taxesForNewOwner, type HomeDealInputs } from "./residentialDeal";
+import { armAfter, cityTransferTax, fhaAnnualPremium, homeDeal, minimumDown, taxesForNewOwner, type HomeDealInputs } from "./residentialDeal";
 
 const base: HomeDealInputs = { use: "live", homes: 1, price: 500_000, improvements: 0, loan: "conventional", downPct: 20, rate: 7, years: 30,
   annualTaxes: 9_000, annualInsurance: 3_000, monthlyHoa: 0, rents: [], allowancePct: 25, managementPct: 0, annualUtilities: null };
@@ -41,4 +41,9 @@ test("the current owner's exemptions are added back", () => {
   assert.equal(taxesForNewOwner(9_000, record, "rent").amount, 10_200);
   assert.deepEqual(taxesForNewOwner(9_000, { year: "2025", receiptStatus: { senior: "received" } }, "live").unknown, ["Senior"]);
   assert.equal(taxesForNewOwner(9_000, null, "rent").amount, 9_000); assert.equal(taxesForNewOwner(null, record, "rent").amount, null);
+});
+test("an adjustable loan needs 5% down, and shows how high its payment could go", () => {
+  assert.equal(minimumDown("conventional", "live", 1, true), 5); assert.equal(minimumDown("conventional", "rent", 1, true), 15); assert.equal(minimumDown("fha", "live", 1), 3.5);
+  const five = armAfter(487_500, 6, 5); near(five.first, 3_501.27); near(five.most, 4_446.18);
+  const seven = armAfter(487_500, 6.37, 7); near(seven.first, 4_501, 1); assert.equal(seven.first, seven.most);
 });

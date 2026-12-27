@@ -16,11 +16,26 @@ export const PMI_PER_100K = 50;
 export const DEFAULT_DOWN: Record<HomeLoan, number> = { conventional: 20, fha: FHA_MIN_DOWN, cash: 100 };
 
 /** The smallest down payment the loan type allows, in percent. 3% on a conventional loan is for first-time buyers and similar programs. */
-export function minimumDown(loan: HomeLoan, use: HomeUse, homes: number): number {
+export function minimumDown(loan: HomeLoan, use: HomeUse, homes: number, adjustable = false): number {
   if (loan === "cash") return 100;
   if (loan === "fha") return FHA_MIN_DOWN;
   if (use === "rent") return homes === 1 ? 15 : 25;
-  return homes === 1 ? 3 : 5;
+  // Fannie Mae allows less than 5% down on fixed-rate loans only.
+  return homes === 1 && !adjustable ? 3 : 5;
+}
+
+/** Years an adjustable rate stays the same before it can change. */
+export const ARM_YEARS = [5, 7, 10] as const;
+export type ArmYears = typeof ARM_YEARS[number];
+/** Fannie Mae's standard limits (Selling Guide B3-6-04), in points: the first change, and the most the rate can ever rise. */
+const ARM_FIRST_CHANGE: Record<ArmYears, number> = { 5: 2, 7: 5, 10: 5 };
+const ARM_MOST = 5;
+/** The highest loan payment after the first change, and at the highest rate the loan allows, on what is still owed by then. */
+export function armAfter(loanAmount: number, rate: number, fixedYears: ArmYears): { first: number; most: number } {
+  const monthly = rate / 1200, paid = fixedYears * 12, left = 30 - fixedYears;
+  const grown = Math.pow(1 + monthly, paid);
+  const owed = monthly ? loanAmount * grown - calculatePMT(loanAmount, rate, 30) * (grown - 1) / monthly : loanAmount * left / 30;
+  return { first: calculatePMT(owed, rate + ARM_FIRST_CHANGE[fixedYears], left), most: calculatePMT(owed, rate + ARM_MOST, left) };
 }
 
 /** FHA's yearly premium as a share of the loan. */
@@ -87,7 +102,7 @@ export function homeDeal(i: HomeDealInputs): HomeDeal {
     ...(i.price ? [] : ["price"]), ...(i.loan !== "cash" && i.rate == null ? ["interest rate"] : []),
     ...(i.annualTaxes == null ? ["property taxes"] : []), ...(i.annualInsurance == null ? ["insurance"] : []),
     ...(i.monthlyHoa == null ? ["HOA dues"] : []),
-    ...(i.rents.some(value => value == null) ? [i.rents.length > 1 ? "rent for every home" : "rent"] : []),
+    ...(i.rents.some(value => value == null) ? [i.rents.length > 1 ? "rent for every unit" : "rent"] : []),
   ];
   // A return needs every number behind it; a payment can still be shown with the gaps named.
   const known = missing.length === 0;

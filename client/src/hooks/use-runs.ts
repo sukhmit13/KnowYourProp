@@ -1,3 +1,4 @@
+import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { LicenseHistory } from "@shared/licenseHistory";
 import type { AreaCrime, NearbyCrime } from "@shared/crime";
 import type { AreaLanguages, CommunityLanguages, CommunityVehicles } from "@shared/communityProfile";
@@ -2962,14 +2963,14 @@ export function useZbaApprovals(ward: number | null | undefined) {
   });
 }
 
-export interface MortgageRateData {
+/** Averages for the other loans can be missing when their source did not answer. */
+export interface MortgageRateData extends Partial<OtherLoanRates> {
   rate: number;
   date: string;
   fetchedAt: number;
   stale?: boolean;
-  /** Average 15-year rate and average FHA 30-year rate, each with its own date. */
-  fifteen?: { rate: number; date: string } | null;
-  fha?: { rate: number; date: string } | null;
+  /** What Cook County buyers really paid, in the newest year on record. */
+  local?: LocalLoanRates | null;
   /** The largest loan in Cook County this year for one, two, three and four homes. */
   limits?: { year: number; fha: number[]; conventional: number[] } | null;
 }

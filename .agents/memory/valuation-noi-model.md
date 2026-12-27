@@ -66,4 +66,17 @@ and business loans, still use `ValuationCalculator.tsx`.
 - FHA premiums and smallest down payments are not published as data. They are constants in `residentialDeal.ts` with
   their source and must be checked by hand when HUD or the agencies change them.
 - A cost nobody knows is named beside the total. Cap rate and cash-on-cash wait until every number is known.
-- Still a guess: home insurance ($200 a square foot x 0.7%), labelled as one. Planned: Census table B25141 by ZIP.
+- Still a guess: home insurance ($200 a square foot x 0.7%), marked in orange as an estimate not based on records. Planned: Census table B25141 by ZIP.
+
+### Layout and loan choices (December 27, 2026)
+
+- No tabs. Price, loan and down payment on the left; the month on the right, where each line opens to show its source and
+  be changed. Two to four units show living in one beside renting them all.
+- A house that every record calls one unit is never asked for its unit count. Records that disagree always ask.
+- Averages: 30- and 15-year fixed (Freddie Mac, through FRED), FHA (Optimal Blue), 5- and 7-year ARM (Freddie Mac's weekly
+  file, which began December 10, 2026), and the largest banks' 5-year ARM (Bankrate, through FRED), offered beside Freddie Mac's.
+  No free, dated file was found for a 10-year ARM, so it asks for a quote. A 15-year ARM is left out: 54 loans in 2025.
+- Freddie Mac's ARM file shows N/A in thin weeks; the last figure is used for up to three weeks, then none.
+- `server/localLoanRates.ts` keeps what Cook County buyers really paid, from federal mortgage records. It is shown as a
+  check and never used as today's rate.
+- Highest later payments use Fannie Mae's standard limits (2/1/5 for five years, 5/1/5 for seven and ten). ARMs need 5% down.

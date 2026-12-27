@@ -2470,3 +2470,41 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
   .kyp-seg.wide button{padding:7px 4px;letter-spacing:.02em}
   .kyp-dial .kyp-inprefix .kyp-input{width:104px}
 }
+/* Two ways to use a building, kinds of loan with their rates, and a month whose lines open to be changed. */
+.kyp-calc-ask{border:1px solid #e6cfa0;border-left:4px solid var(--kyp-orange);background:#fdf8f0;border-radius:10px;padding:2px 14px;margin-bottom:14px}.kyp-calc-ask .kyp-dial{border:0}
+.kyp-calc-ways{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kyp-calc-ways button{display:flex;flex-direction:column;text-align:left;font-family:var(--kyp-sans);border:2px solid var(--kyp-line);background:#fff;color:var(--kyp-ink);border-radius:12px;padding:14px 16px;cursor:pointer}
+.kyp-calc-ways button:hover{border-color:var(--kyp-indigoL)}.kyp-calc-ways button.on{background:#192261;border-color:#192261;color:#fff}
+.kyp-calc-ways .h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;font-size:14px}.kyp-calc-ways i{font:600 12px var(--kyp-sans);color:var(--kyp-indigo);text-decoration:underline}.kyp-calc-ways .on i{color:#fff;text-decoration:none;opacity:.8}
+.kyp-calc-ways .n{font:400 44px/1 var(--kyp-disp);margin-top:10px}.kyp-calc-ways .u{font-size:13px;margin-top:4px}
+.kyp-calc-ways .k{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12.5px;margin-top:12px;padding-top:9px;border-top:1px solid var(--kyp-line)}.kyp-calc-ways .on .k{border-color:#ffffff40}
+.kyp-calc .kyp-homegrid{grid-template-rows:auto 1fr}.kyp-calc .kyp-homeside{grid-column:1}.kyp-calc .kyp-homegrid>.kyp-homeside{grid-row:1}
+.kyp-calc .kyp-homegrid>.kyp-calc-ledger{grid-column:2;grid-row:1/3;position:static;margin:0}.kyp-calc .kyp-homegrid>.kyp-calc-cash{grid-column:1;grid-row:2}
+.kyp-calc-ledger .lh{display:flex;justify-content:space-between;gap:10px}.kyp-calc-ledger .lh span{text-transform:none;letter-spacing:0;font:500 12px var(--kyp-sans);color:var(--kyp-ink2)}
+.kyp-calc-line{border-bottom:1px solid #f1efe9}
+.kyp-calc-row{display:grid;grid-template-columns:minmax(0,1fr) auto 38px;gap:12px;align-items:center;width:100%;min-height:48px;padding:8px 15px;background:none;border:0;text-align:left;font:400 14px/1.35 var(--kyp-sans);color:var(--kyp-ink)}
+button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--kyp-indigoSoft)}button.kyp-calc-row:focus-visible,.kyp-calc-ways button:focus-visible{outline:2px solid var(--kyp-indigoL);outline-offset:-2px}
+.kyp-calc-row s{display:block;text-decoration:none;font-size:12px;color:var(--kyp-ink2);margin-top:1px}.kyp-calc-row .v{font:700 13px var(--kyp-mono);white-space:nowrap}
+.kyp-calc-row .ed{font-size:12.5px;font-weight:600;color:var(--kyp-indigo);text-decoration:underline;text-align:right}
+.kyp-calc-line.open{background:var(--kyp-indigoSoft)}.kyp-calc-body{padding:0 15px 8px}.kyp-calc-body .kyp-dial:last-child{border:0}.kyp-calc-body .kyp-lrow{padding:9px 0;border:0}
+.kyp-calc-line.guess{background:#fdf1e6;box-shadow:inset 4px 0 var(--kyp-orange)}.kyp-calc-line.guess s,.kyp-calc-line.guess s b{color:#8a3f08}
+.kyp-calc-ledger>.kyp-lrow{grid-template-columns:minmax(0,1fr) auto auto;font-size:14px;padding:10px 15px}.kyp-calc-ledger .kyp-lrow .l s{font-size:12px;color:var(--kyp-ink2);font-weight:400}.kyp-calc-ledger .kyp-lrow .v{font-size:13px;grid-column:auto}
+.kyp-calc-ledger .kyp-lrow.total .v{font-size:26px}
+.kyp-calc .kyp-dial:last-child{border-bottom:0}
+.kyp-calc-bar{display:none}
+/* Clipped, not hidden, so the monthly number can stay at the top of the screen on a phone. */
+.kyp-accrow:has(.kyp-calc){overflow:clip}
+@media(max-width:760px){
+.kyp-calc .kyp-homegrid{grid-template-rows:none}.kyp-calc .kyp-homegrid>.kyp-calc-ledger,.kyp-calc .kyp-homegrid>.kyp-calc-cash,.kyp-calc .kyp-homegrid>.kyp-homeside{grid-column:1;grid-row:auto}
+.kyp-calc-bar{display:flex;align-items:baseline;gap:8px;position:sticky;top:0;z-index:5;background:#192261;color:#fff;margin:0 0 14px;padding:9px 13px;border-radius:0 0 10px 10px;font-size:14px}.kyp-calc-bar b{font:400 27px/1 var(--kyp-disp)}
+.kyp-calc-ways button{padding:12px}.kyp-calc-ways .n{font-size:34px}.kyp-calc-ways .h{font-size:13px;align-items:flex-start}.kyp-calc-ways i{font-size:11.5px}}
+.kyp-calc-kind{margin:0 0 14px;font-size:14px;color:var(--kyp-ink2)}.kyp-calc-kind b{color:var(--kyp-ink)}.kyp-calc-kind .kyp-linkbtn{font-size:14px;min-height:28px}
+.kyp-calc-add{display:block;width:100%;min-height:44px;padding:8px 15px;text-align:left;background:none;border:0;border-bottom:1px solid #f1efe9;font:500 13px var(--kyp-sans);color:var(--kyp-indigo);text-decoration:underline;cursor:pointer}
+.kyp-calc-terms{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:4px}
+.kyp-calc-terms button:nth-child(-n+2){grid-column:span 3}
+.kyp-calc-terms button:nth-child(n+3){grid-column:span 2}
+.kyp-calc-terms button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;min-height:44px;border:1px solid var(--kyp-line);border-radius:9px;background:#fff;color:var(--kyp-ink);font-family:var(--kyp-sans);text-align:left;cursor:pointer}
+.kyp-calc-terms b{font-size:12px;font-weight:600;white-space:nowrap}.kyp-calc-terms span{font:700 13px var(--kyp-mono)}.kyp-calc-terms s{text-decoration:none;font-size:12px;color:var(--kyp-ink2)}
+.kyp-calc-terms button:hover{border-color:var(--kyp-indigoL)}.kyp-calc-terms button:focus-visible{outline:2px solid var(--kyp-indigoL);outline-offset:1px}.kyp-calc-terms .on{background:var(--kyp-indigo);border-color:var(--kyp-indigo);color:#fff}.kyp-calc-terms .on s{color:#fff}.kyp-calc-terms button:nth-child(5) span{white-space:nowrap;font-size:12px}
+.kyp-calc-after{margin-top:9px;padding:10px 12px;border-radius:9px;background:#fdf1e6;font-size:13px;line-height:1.5;color:var(--kyp-ink)}
+@media(max-width:760px){.kyp-calc-ways .h{flex-direction:column;gap:2px}}

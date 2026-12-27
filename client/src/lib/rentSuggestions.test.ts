@@ -6,6 +6,10 @@ const now = Date.parse("2026-12-27");
 const nearby = { radiusMiles: 0.75, byBedroom: [{ bedrooms: 0, medianRent: 1500, totalListings: 9 }, { bedrooms: 2, medianRent: 2400, totalListings: 14 }] };
 const hud = { rents: { twoBed: 2100 } };
 
+test("no two units share a name", () => {
+  const names = rentSuggestions({ homes: 3, isCondo: false, history: [{ unit: "2", price: 2300, bedrooms: 2, listedDate: "2026-03-01", matchScope: "building" }] as any }).map((row) => row.name);
+  assert.deepEqual(names, ["Unit 2", "Unit 1", "Unit 3"]);
+});
 test("a rent being paid leads, then this address, then nearby, then HUD", () => {
   const history = [{ unit: "2", matchScope: "building" as const, price: 2300, bedrooms: 2, listedDate: "2026-03-01" }];
   const [a, b, c] = rentSuggestions({ homes: 3, isCondo: false, roll: [{ unit: "1", beds: 2, baths: 1, monthlyRent: 2000, basis: "current" }], history, nearby, hud, totalBeds: 6, now });

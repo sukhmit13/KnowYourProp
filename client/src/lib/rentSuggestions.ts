@@ -30,6 +30,9 @@ export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zi
   const even = totalBeds && totalBeds % homes === 0 ? totalBeds / homes : null;
   const unused = new Set(units);
 
+  // A unit no source names gets the first number that no other unit has.
+  const spare = Array.from({ length: homes * 2 }, (_, i) => String(i + 1)).filter((n) => ![...units, ...rolled.map((r) => r.unit)].some((name) => name && same(name, n)));
+
   return Array.from({ length: homes }, (_, index) => {
     const row = rolled.length <= homes ? rolled[index] : undefined;
     const unit = row?.unit ?? (homes > 1 ? units.find(name => unused.has(name) && !rolled.some(r => same(r.unit, name))) : null) ?? null;
@@ -58,6 +61,6 @@ export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zi
     const recent = listed && now - Date.parse(listed.date) <= PAST_RENT_MONTHS * 30.5 * 86_400_000;
     const start = suggestions.find(s => s.kind === "roll" && !s.projected) ?? (recent ? suggestions.find(s => s.kind === "past" && !s.unplaced) : undefined)
       ?? suggestions.find(s => s.kind === "nearby") ?? suggestions.find(s => s.kind === "roll" || s.kind === "hud") ?? null;
-    return { name: homes === 1 ? (isCondo ? "This condo" : "This home") : unit ? `Unit ${unit.replace(/^(unit|apt|#)\s*/i, "")}` : `Home ${index + 1}`, beds, suggestions, start };
+    return { name: homes === 1 ? (isCondo ? "This condo" : "This home") : unit ? `Unit ${unit.replace(/^(unit|apt|#)\s*/i, "")}` : `Unit ${spare.shift()}`, beds, suggestions, start };
   });
 }
