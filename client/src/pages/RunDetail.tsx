@@ -1,4 +1,4 @@
-import { countyUnits, listingUnits, propertyUnits } from "@shared/propertyUnits";
+import { countyUnits, listingUnits, propertyUnits, filedUnits } from "@shared/propertyUnits";
 import { permitsAt } from "@shared/permitUnits";
 import { AssessorAppeals } from "@/components/report/AssessorAppeals";
 import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessorReducedYears } from "@shared/assessorAppeals";
@@ -2249,6 +2249,7 @@ export default function RunDetail() {
   const unitInputs = {
     chosen: run?.manualUnits,
     county: countyUnits(propertyTaxData, pinLookupData),
+    sale: filedUnits(pinLookupData?.saleHistory),
     listing: listingUnits(listingSnapshot, listingData),
     listingDate: listingSnapshot?.listedDate ?? null,
     permits: permitsAt([run?.address, pinLookupData?.source === "address_matcher" ? pinLookupData.filedAs : null], permitsData),
@@ -2774,7 +2775,7 @@ export default function RunDetail() {
       // For a condo, the size of the home, not of the whole building.
       sqft: pinLookupData?.characteristicsData?.isCondo ? pinLookupData.characteristicsData.unitSf : pinLookupData?.characteristicsData?.buildingSf,
       beds: pinLookupData?.characteristicsData?.bedrooms, baths: pinLookupData?.characteristicsData?.fullBaths,
-      units: pinLookupData?.characteristicsData?.isCondo ? null : pinLookupData?.units?.dwellings, buildings: pinLookupData?.characteristicsData?.buildingCount, pin: pinLookupData?.pin,
+      units: pinLookupData?.characteristicsData?.isCondo ? null : run?.manualUnits ?? pinLookupData?.units?.dwellings ?? filedUnits(pinLookupData?.saleHistory)?.count, buildings: pinLookupData?.characteristicsData?.buildingCount, pin: pinLookupData?.pin,
     },
   );
 

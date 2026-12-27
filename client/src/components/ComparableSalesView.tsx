@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 interface Comparable {
   pin: string; address: string; salePrice: number; saleDate: string;
-  sqft: number | null; beds: number | null; fullBaths: number | null; halfBaths: number | null; units?: number | null; buildings?: number | null;
+  sqft: number | null; beds: number | null; fullBaths: number | null; halfBaths: number | null; units?: number | null; buildings?: number | null; filedUnits?: number | null;
   distanceMiles: number; pricePerSqft: number | null; pricePerUnit?: number | null; propertyClass: string;
   alike?: boolean; kind?: string | null; advertised?: boolean | null; work?: string | null;
   other?: { amount: number; items: string | null } | null;
@@ -31,7 +31,7 @@ const day = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateSt
 function Sale({ sale, rank }: { sale: Comparable; rank: number }) {
   const condo = sale.propertyClass === "299";
   const facts = [
-    sale.units && sale.units > 1 && !condo ? `${sale.units} units${sale.buildings && sale.buildings > 1 ? ` in ${sale.buildings} buildings` : ""}` : null,
+    sale.filedUnits && !condo ? `County says ${sale.units} ${sale.units === 1 ? "unit" : "units"}, filing says ${sale.filedUnits}` : sale.units && sale.units > 1 && !condo ? `${sale.units} units${sale.buildings && sale.buildings > 1 ? ` in ${sale.buildings} buildings` : ""}` : null,
     sale.sqft && `${sale.sqft.toLocaleString("en-US")} sq ft`, sale.beds != null && `${sale.beds} bed`,
     sale.fullBaths != null && `${sale.fullBaths}${sale.halfBaths ? ".5" : ""} bath`,
   ].filter(Boolean);
@@ -98,7 +98,7 @@ export function ComparableSalesView({ compsData, isLoading }: { compsData: Comps
     {comparables.map((sale, i) => <div key={sale.pin + sale.saleDate} className={!all && i >= 5 ? "hidden print:block" : undefined}><Sale sale={sale} rank={i + 1} /></div>)}
     {comparables.length > 5 && <button type="button" className="kyp-morelink" aria-expanded={all} onClick={() => setAll(!all)} data-testid="btn-comps-show-all">{all ? "Show fewer" : `Show all ${comparables.length}`}</button>}
 
-    <div className="kyp-src">Public records do not say what condition a property was in, so permits are shown as a clue: City renovation and new-construction permits since five years before the search period. {comparables.length > 0 && `The closest matches come first, by ${units && units >= 2 ? "number of units" : "size"}, then distance, size and date. `}Several properties sold at one price are left out, and so are transfers between relatives. Not an appraisal. {compsData.source === "county"
+    <div className="kyp-src">Public records do not say what condition a property was in, so permits are shown as a clue: City renovation and new-construction permits since five years before the search period. {comparables.length > 0 && `The closest matches come first, by ${units && units >= 2 ? "number of units (when the county and the sale filing agree)" : "size"}, then distance, size and date. `}Several properties sold at one price are left out, and so are transfers between relatives. Not an appraisal. {compsData.source === "county"
       ? "The state's sale filings could not be read, so these come from the county's sale file, which is slower and does not mark bank-owned sales. Source: Cook County Assessor sales."
       : <>Sources: <a href="https://data.illinois.gov/d/it54-y4c6" target="_blank" rel="noopener noreferrer">Illinois transfer filings</a>{compsData.through ? ` recorded through ${day(compsData.through)}` : ""}; Cook County Assessor for type, size and units; City of Chicago permits.</>}</div>
   </div>;

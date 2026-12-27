@@ -92,30 +92,45 @@ export function countyUnits(tax: any, lookup?: any): CountyUnits | null {
     c.propertyTypeUse ?? null, count(c.assessmentYear)) : null;
 }
 
-export type UnitSource = 'chosen' | 'county' | 'listing' | 'board' | 'permit';
-export interface UnitClaim { source: UnitSource; count: number; label: string; date?: string | null }
+export type UnitSource = 'chosen' | 'county' | 'sale' | 'listing' | 'board' | 'permit';
+export interface UnitClaim { source: UnitSource; count: number; label: string; date?: string | null; url?: string | null }
 
 const LABELS: Record<UnitSource, string> = {
-  chosen: 'your number', county: 'Cook County Assessor', listing: 'listing', board: 'Zoning Board order', permit: 'building permit',
+  chosen: 'your number', county: 'Cook County Assessor', sale: 'state sale filing', listing: 'listing', board: 'Zoning Board order', permit: 'building permit',
 };
 
+export interface FiledUnits { count: number; date: string; url: string | null; earlier: { count: number; date: string }[] }
 /**
- * The number of homes the report uses everywhere. Your own number wins, then the county's, then the listing's.
+ * The homes a buyer and seller put on the state's transfer form, newest sale first. It is their statement on that day,
+ * not a City finding that every unit is legal. A price for several parcels may count homes on all of them, so it is skipped.
+ */
+export function filedUnits(sales: { saleDate?: string | null; filedUnits?: number | null; parcelsInSale?: number; multiParcelSale?: boolean; recordUrl?: string }[] | null | undefined): FiledUnits | null {
+  const told = (sales ?? []).filter(s => count(s.filedUnits) && !((s.parcelsInSale ?? 1) > 1) && !s.multiParcelSale)
+    .map(s => ({ count: s.filedUnits!, date: String(s.saleDate ?? '').slice(0, 10), url: s.recordUrl ?? null })).sort((a, b) => b.date.localeCompare(a.date));
+  if (!told.length) return null;
+  return { ...told[0], earlier: told.slice(1).filter((t, i) => t.count !== told[i].count).map(({ count, date }) => ({ count, date })) };
+}
+
+/**
+ * The number of homes the report uses everywhere. Your own number wins, then the county's, then a sale filing's, then the listing's.
  * The county can trail finished work by years: of the City permits since 2015 that state a change and are
  * closed as complete, about one in five still shows the old count at the county. So a finished permit that
  * starts from the county's own number replaces it. Unfinished permits and Zoning Board orders are only shown.
  */
 export function propertyUnits(input: {
-  chosen?: unknown; county?: CountyUnits | null; listing?: unknown; listingDate?: string | null;
+  chosen?: unknown; county?: CountyUnits | null; sale?: FiledUnits | null; listing?: unknown; listingDate?: string | null;
   board?: { count: unknown; date?: string | null } | null; permits?: any[] | null;
 }): {
-  permit: PermitUnits | null; count: number | null; source: UnitSource | null; label: string; claims: UnitClaim[]; disagree: boolean } {
+  permit: PermitUnits | null; sale: FiledUnits | null; count: number | null; source: UnitSource | null; label: string; claims: UnitClaim[]; disagree: boolean } {
   const claims: UnitClaim[] = [];
-  const add = (source: UnitSource, value: unknown, date?: string | null) => {
+  const add = (source: UnitSource, value: unknown, date?: string | null, url?: string | null) => {
     const n = count(value);
-    if (n && Number.isInteger(n)) claims.push({ source, count: n, label: LABELS[source], date });
+    if (n && Number.isInteger(n)) claims.push({ source, count: n, label: LABELS[source], date, ...(url ? { url } : {}) });
   };
   add('county', input.county?.dwellings, input.county?.year ? String(input.county.year) : null);
+  // A condo's filing describes one unit, and the form has no count for it.
+  const sale = input.county?.from === 'condo' ? null : input.sale ?? null;
+  add('sale', sale?.count, sale?.date, sale?.url);
   add('listing', input.listing, input.listingDate);
   add('board', input.board?.count, input.board?.date);
   const permit = permitUnits(input.permits);
@@ -124,10 +139,10 @@ export function propertyUnits(input: {
   const built = permit?.complete && (countyCount === null || permit.from === countyCount) ? claims.find(claim => claim.source === 'permit') : undefined;
   const chosen = count(input.chosen);
   const used = chosen ? { source: 'chosen' as const, count: chosen, label: LABELS.chosen }
-    : built ?? claims.find(claim => claim.source === 'county') ?? claims.find(claim => claim.source === 'listing');
+    : built ?? claims.find(claim => claim.source === 'county') ?? claims.find(claim => claim.source === 'sale') ?? claims.find(claim => claim.source === 'listing');
   return {
     count: used?.count ?? null, source: used?.source ?? null, label: used?.label ?? 'not recorded',
-    claims, permit, disagree: new Set(claims.map(claim => claim.count)).size > 1,
+    claims, permit, sale, disagree: new Set(claims.map(claim => claim.count)).size > 1,
   };
 }
 

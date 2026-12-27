@@ -698,6 +698,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         extraLines.push(`\nHOMES ON THE PROPERTY (the report uses ${homes.count ?? 'no number'}, from ${homes.label}):`);
         for (const claim of homes.claims) extraLines.push(`  ${claim.label}: ${claim.count}${claim.date ? ` (${claim.date})` : ''}`);
         if (homes.permit) extraLines.push(`  Permit ${homes.permit.permit ?? ''} issued ${homes.permit.issued ?? 'on an unstated date'}, ${homes.permit.complete ? 'closed as complete' : 'not closed as complete'}: ${homes.permit.text}`);
+        if (homes.sale) extraLines.push(`  The sale filing's count is what the buyer and seller reported that day. It does not show that every unit is legal; only a City zoning certificate does.${homes.sale.earlier.map((e) => ` The filing of ${e.date} said ${e.count}.`).join('')}`);
         const before = countyUnits(taxData, parcel)?.previous;
         if (before) extraLines.push(`  The county recorded ${before.dwellings} in ${before.year}.`);
       }

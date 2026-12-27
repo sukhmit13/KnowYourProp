@@ -121,6 +121,7 @@ function UnitSources({ homes, rangeText, previous, saving, onSave }: {
   const when = (date: string) => /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : date;
   const notes: Record<string, React.ReactNode> = {
     county: previous ? `${previous.dwellings} recorded in ${previous.year}` : null,
+    sale: homes.sale ? <>reported by the buyer and seller{homes.sale.earlier.map(e => ` · ${e.count} on the ${when(e.date)} filing`)}{homes.sale.url && <> · <a className="underline" style={{ color: "var(--kyp-indigo)" }} href={homes.sale.url} target="_blank" rel="noopener noreferrer">State filing</a></>}</> : null,
     listing: "stated by the seller",
     permit: permit ? `${permit.from ? `changes ${permit.from} to ${permit.count} · ` : ""}${permit.complete ? "closed as complete" : "not closed as complete"}${permit.permit ? ` · #${permit.permit}` : ""}` : null,
   };
@@ -141,6 +142,7 @@ function UnitSources({ homes, rangeText, previous, saving, onSave }: {
         ))}
         {homes.source === "chosen" && <div className="u used" data-testid="unit-source-chosen"><div className="n">Your number</div><div className="c">{homes.count}</div><div className="s">used over every other source</div></div>}
       </div>}
+      {homes.sale && <div className="kyp-unitnote">A sale filing shows what was reported that day, not whether every unit is legal. A City zoning certificate shows that.</div>}
       {rangeText && <div className="kyp-unitnote">{rangeText}</div>}
       {onSave && (
         <div className="kyp-unitset no-print">

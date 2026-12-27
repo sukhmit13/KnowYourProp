@@ -18,6 +18,8 @@ export interface ComparableSale {
   /** Homes across every building on the lot, and how many buildings that is. */
   units: number | null;
   buildings: number | null;
+  /** Homes on the sale filing, when that is not the county's number. Such a sale is not matched by units. */
+  filedUnits: number | null;
   distanceMiles: number;
   pricePerSqft: number | null;
   pricePerUnit: number | null;
@@ -249,7 +251,9 @@ export async function getComparableSales(lat: number, lng: number, propertyClass
   const joined = nearby.map(({ pin, distance, date, price, buyer, filing }) => {
     const building = details.get(pin);
     const size = building?.sqft ?? null, homes = building?.units ?? filing?.units ?? null;
-    const alike = byUnits ? homes != null && (units! <= 6 ? homes === units : within(units!, homes, 0.25)) : !!(sqft && size && within(sqft, size, 0.25));
+    // The two records agree on about four in five buildings. Where they differ, neither is reliably the right one.
+    const differs = !!(building?.units && filing?.units && building.units !== filing.units);
+    const alike = byUnits ? homes != null && !differs && (units! <= 6 ? homes === units : within(units!, homes, 0.25)) : !!(sqft && size && within(sqft, size, 0.25));
     let score = 100;
     // Farther away counts against a comp more.
     score -= distance <= 0.25 ? 5 : distance <= 0.5 ? 10 : distance <= 0.75 ? 15 : distance <= 1.0 ? 20 : distance <= 1.5 ? 25 : 30;
@@ -262,10 +266,10 @@ export async function getComparableSales(lat: number, lng: number, propertyClass
     const split = filing && filing.other > filing.price * MOSTLY_BUILDING;
     const comp: ComparableSale = {
       pin, address: '', salePrice: price, saleDate: date, sqft: size, beds: building?.beds ?? null, fullBaths: building?.fullBaths ?? null, halfBaths: building?.halfBaths ?? null,
-      units: homes, buildings: building?.buildings ?? null,
+      units: homes, buildings: building?.buildings ?? null, filedUnits: differs ? filing!.units : null,
       distanceMiles: Math.round(distance * 100) / 100,
       pricePerSqft: size && !split ? Math.round(price / size) : null,
-      pricePerUnit: homes && homes >= 2 && !split ? Math.round(price / homes) : null,
+      pricePerUnit: homes && homes >= 2 && !split && !differs ? Math.round(price / homes) : null,
       propertyClass, buyerName: buyer, alike, kind: filing?.kind ?? null, advertised: filing ? filing.advertised : null, work: filing?.work ?? null,
       other: filing && worthNoting(filing) ? { amount: filing.other, items: null } : null, permits: null, recordUrl: filing ? stateRecordUrl(filing.id) : null,
     };

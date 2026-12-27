@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardUnits, commercialUnits, countyUnits, propertyUnits, residentialUnits, type CountyBuilding } from "./propertyUnits";
+import { cardUnits, commercialUnits, countyUnits, propertyUnits, filedUnits, residentialUnits, type CountyBuilding } from "./propertyUnits";
 import { permitsAt, permitUnits, statedChange } from "./permitUnits";
 import { classCode, classMeaning } from "./assessorClasses";
 import { buildListingChecks } from "./listingChecks";
@@ -85,4 +85,14 @@ test("the listing's unit count is checked against the county before zoning", () 
   assert.equal(same.recordLabel, "3 units");
   assert.equal(buildListingChecks(claim, { assessorApartments: 2, zoningMaxUnits: 5 })[0].result, "differs");
   assert.equal(buildListingChecks(claim, { zoningMaxUnits: 5 })[0].result, "permitted");
+});
+
+test("a past sale's filing adds its count, fills a blank, and never overrides the county", () => {
+  const sales = [{ saleDate: "2016-04-01", filedUnits: 3 }, { saleDate: "2024-06-05T00:00:00.000", filedUnits: 2, recordUrl: "u" }, { saleDate: "2025-01-01", filedUnits: 9, parcelsInSale: 2 }, { saleDate: "2026-01-01" }];
+  const sale = filedUnits(sales)!;
+  assert.deepEqual(sale, { count: 2, date: "2024-06-05", url: "u", earlier: [{ count: 3, date: "2016-04-01" }] });
+  assert.equal(filedUnits([]), null);
+  assert.deepEqual([propertyUnits({ county, sale }).disagree, propertyUnits({ county: { ...county, dwellings: 4 }, sale }).count, propertyUnits({ county: { ...county, dwellings: 4 }, sale }).disagree], [false, 4, true]);
+  assert.deepEqual([propertyUnits({ county: null, sale, listing: 5 }).count, propertyUnits({ county: null, sale, listing: 5 }).source], [2, "sale"]);
+  assert.equal(propertyUnits({ county: { ...county, dwellings: null, from: "condo" }, sale }).claims.length, 0);
 });

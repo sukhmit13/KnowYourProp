@@ -162,6 +162,8 @@ export interface SaleRecord {
   relatedParties?: boolean;
   otherAmount?: number;
   otherItems?: string | null;
+  /** Homes the buyer and seller reported on the state's form. */
+  filedUnits?: number;
   /** The state's own row. `fromState` marks a sale the county has not published yet. */
   recordUrl?: string;
   fromState?: boolean;
@@ -172,7 +174,7 @@ export function withStateFilings(county: SaleRecord[], filings: Awaited<ReturnTy
   const number = (doc: string) => digits(doc).replace(/^0+/, '');
   const adds = (f: (typeof filings)[number]) => ({
     recordUrl: stateRecordUrl(f.id), ...(f.kind ? { saleKind: f.kind } : {}),
-    ...(f.related ? { relatedParties: true } : {}),
+    ...(f.units ? { filedUnits: f.units } : {}), ...(f.related ? { relatedParties: true } : {}),
     ...(worthNoting(f) ? { otherAmount: f.other, otherItems: f.items } : {}),
   });
   const byDoc = new Map(filings.map((f) => [number(f.doc), f]));

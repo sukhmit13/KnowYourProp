@@ -42,12 +42,12 @@ test("the range is the middle half, or lowest to highest when there are few", ()
 
 test("comps match the number of homes, leave bank sales out of the figures, and never price several properties as one", async () => {
   const before = globalThis.fetch;
-  const homes = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const homes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const card = (n: number, use: string, number = "1") => ({ pin: pin(n), year: "2026", card: number, class: "211", char_bldg_sf: "2000", char_beds: "4", char_fbath: "2", char_apts: use, char_use: "2" });
   const sets: Record<string, any[]> = {
     "pabr-t5kh": [...homes.map((n) => ({ pin: pin(n), class: "211", lat: "41.8911", lon: "-87.6860", nbhd_code: "77030", township_code: "77" }))],
     "it54-y4c6": [
-      filing(1, 500000), filing(2, 510000), filing(3, 520000), filing(4, 530000), filing(5, 540000, { line_7_property_advertised: false, line_12a_total_personal: "90000" }),
+      filing(10, 510000, { line_8_current_use: "D", line_8_current_number_of: "3" }), filing(1, 500000, { line_8_current_use: "D", line_8_current_number_of: "2" }), filing(2, 510000), filing(3, 520000), filing(4, 530000), filing(5, 540000, { line_7_property_advertised: false, line_12a_total_personal: "90000" }),
       filing(6, 100000, { line_10h_bank_reo: true }), filing(7, 2000000, { line_2_total_parcels: "2" }), filing(8, 900000), filing(9, 505000),
     ],
     "ay2h-5hx3": [{ declaration_id: "f7", pin: pin(8) }], "b46z-jwev": [{ declaration_id: "f5", description: "Equipment", value: "90000" }],
@@ -64,10 +64,12 @@ test("comps match the number of homes, leave bank sales out of the figures, and 
     const byPin = new Map(r.comparables.map((c) => [c.pin, c]));
     assert.equal(byPin.has(pin(7)), false, "one price for two buildings");
     assert.equal(byPin.has(pin(9)), false, "the property itself");
-    assert.equal(r.totalCandidates, 7);
+    assert.equal(r.totalCandidates, 8);
     assert.deepEqual([r.marketAnalysis.basedOnComps, r.marketAnalysis.basis, r.marketAnalysis.medianSalePrice, r.marketAnalysis.notCounted], [5, "units", 520000, 1]);
     assert.equal(byPin.get(pin(6))!.kind, "Bank-Owned Sale");
     assert.equal(byPin.get(pin(8))!.alike, false, "three homes, not two");
+    const unsure = byPin.get(pin(10))!;
+    assert.deepEqual([unsure.alike, unsure.units, unsure.filedUnits, unsure.pricePerUnit], [false, 2, 3, null], "county says two, filing says three");
     const split = byPin.get(pin(5))!;
     assert.deepEqual([split.salePrice, split.other, split.pricePerSqft, split.advertised], [540000, { amount: 90000, items: "equipment" }, null, false], "full price shown, no price per square foot");
     assert.deepEqual(byPin.get(pin(1))!.permits, [{ type: "Renovation", date: "2025-01-05", cost: 40000 }]);
@@ -78,6 +80,7 @@ test("comps match the number of homes, leave bank sales out of the figures, and 
 test("sale history gains what the state says, and only sales newer than the county's", () => {
   const county: SaleRecord[] = [{ saleDate: "2024-05-01T00:00:00.000", salePrice: 400000, sellerName: "", buyerName: "", deedType: "Warranty", docNo: "0002412345", year: "2024" }];
   const state = (doc: string, date: string, over: object = {}) => ({ ...readStateSale(filing(1, 400000, { document_number: doc, line_4_instrument_date: date, ...over })), buyer: "B", seller: "S", items: null });
+  assert.equal(withStateFilings(county, [state("2412345", "2024-05-01", { line_8_current_use: "D", line_8_current_number_of: "3" })])[0].filedUnits, 3);
   const merged = withStateFilings(county, [state("2412345", "2024-05-01", { line_10h_bank_reo: true }), state("2699", "2026-12-01"), state("1999", "2019-01-01")]);
   assert.deepEqual(merged.map((s) => [s.saleDate.slice(0, 10), !!s.fromState, s.saleKind]), [["2026-12-01", true, undefined], ["2024-05-01", false, "Bank-Owned Sale"]]);
 });

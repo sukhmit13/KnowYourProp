@@ -1,7 +1,7 @@
 import { officialUse, useCategory } from '@shared/projectUses';
 import type { Run } from '@shared/schema';
 import { permitsAt } from '@shared/permitUnits';
-import { countyUnits, listingUnits, propertyUnits } from '@shared/propertyUnits';
+import { countyUnits, listingUnits, propertyUnits, filedUnits } from '@shared/propertyUnits';
 
 /** The same endpoint the report page uses, so an answer never depends on who asked. */
 export async function localApi<T = any>(pathname: string, body?: unknown): Promise<T | null> {
@@ -25,6 +25,7 @@ export async function localLookupIsOutside(address: string): Promise<boolean> {
 export const reportUnits = (run: { address: string; listingData?: unknown; manualUnits?: number | null }, d: { tax?: any; pinDetail?: any; listing?: any; permits?: any }) => propertyUnits({
   chosen: run.manualUnits,
   county: countyUnits(d.tax, d.pinDetail),
+  sale: filedUnits(d.pinDetail?.saleHistory),
   listing: listingUnits(d.listing, run.listingData),
   permits: permitsAt([run.address, d.pinDetail?.source === 'address_matcher' ? d.pinDetail.filedAs : null], d.permits),
 });

@@ -284,7 +284,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     hasGeo ? parcelReady.then(() => {
       const t0 = d.tax;
       return t0?.propertyClass
-        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass, rules: 3 }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, { sqft: t0.buildingSquareFeet ?? null })), 'comps')
+        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass, rules: 4 }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, { sqft: t0.buildingSquareFeet ?? null })), 'comps')
         : null;
     }) : null,
     hasGeo ? soft(record.use('/api/nearby-projects', at, () => getNearbyProjects(d.lat!, d.lon!)), 'developments') : null,

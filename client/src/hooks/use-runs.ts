@@ -3123,7 +3123,7 @@ export function useComparableSales(
 ) {
   const params = new URLSearchParams({ lat: String(lat), lng: String(lng), propertyClass: String(propertyClass) });
   // Raised when the counting rules change, so a report never keeps showing figures from the old ones.
-  params.set('rules', '3');
+  params.set('rules', '4');
   for (const [name, value] of Object.entries(subject ?? {})) if (value) params.set(name, String(value));
   return useQuery<any>({
     queryKey: ['/api/comparable-sales', params.toString()],
