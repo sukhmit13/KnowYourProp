@@ -2098,22 +2098,22 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <DollarSign className="w-3 h-3" />
                   SBA Commercial Loans
                 </h4>
-                {isLoadingSbaLoans ? <Skeleton className="h-10 w-full" /> : sbaLoansData && (sbaLoansData as any).loans?.length > 0 ? (
+                {isLoadingSbaLoans ? <Skeleton className="h-10 w-full" /> : sbaLoansData && sbaLoansData.summary?.totalLoans > 0 ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Recent SBA loans:</span>
-                      <span className="font-medium">{(sbaLoansData as any).loans.length}</span>
+                      <span className="text-muted-foreground">SBA loans approved since 2020:</span>
+                      <span className="font-medium">{sbaLoansData.summary.totalLoans}</span>
                     </div>
-                    {(sbaLoansData as any).totalAmount != null && (
+                    {sbaLoansData.summary.totalAmount != null && (
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Total amount:</span>
-                        <span className="font-medium">${((sbaLoansData as any).totalAmount / 1000000).toFixed(1)}M</span>
+                        <span className="font-medium">${(sbaLoansData.summary.totalAmount / 1000000).toFixed(1)}M</span>
                       </div>
                     )}
-                    {(sbaLoansData as any).loans.slice(0, 2).map((l: any, i: number) => (
+                    {[...sbaLoansData.loans7a, ...sbaLoansData.loans504].sort((a: any, b: any) => (b.approvalDate ?? '').localeCompare(a.approvalDate ?? '')).slice(0, 2).map((l: any, i: number) => (
                       <div key={i} className="flex justify-between gap-1 text-muted-foreground">
                         <span className="truncate">{l.borrowerName || 'Business'}</span>
-                        <span className="shrink-0">${(l.grossApproval / 1000).toFixed(0)}k</span>
+                        <span className="shrink-0">${(l.amount / 1000).toFixed(0)}k</span>
                       </div>
                     ))}
                   </div>
@@ -2129,22 +2129,22 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <Home className="w-3 h-3" />
                   Recently Sold Comps
                 </h4>
-                {isLoadingComparableSales ? <Skeleton className="h-10 w-full" /> : comparableSalesData && (comparableSalesData as any).sales?.length > 0 ? (
+                {isLoadingComparableSales ? <Skeleton className="h-10 w-full" /> : comparableSalesData && comparableSalesData.totalCandidates > 0 ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Comparable sales:</span>
-                      <span className="font-medium">{(comparableSalesData as any).sales.length}</span>
+                      <span className="text-muted-foreground">Sales nearby, 18 months:</span>
+                      <span className="font-medium">{comparableSalesData.totalCandidates}</span>
                     </div>
-                    {(comparableSalesData as any).medianPrice != null && (
+                    {comparableSalesData.marketAnalysis?.medianSalePrice != null && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Median price:</span>
-                        <span className="font-medium">${((comparableSalesData as any).medianPrice / 1000).toFixed(0)}k</span>
+                        <span className="text-muted-foreground">Median of closest matches:</span>
+                        <span className="font-medium">${(comparableSalesData.marketAnalysis.medianSalePrice / 1000).toFixed(0)}k</span>
                       </div>
                     )}
-                    {(comparableSalesData as any).medianPricePerSqFt != null && (
+                    {comparableSalesData.marketAnalysis?.medianPricePerSqft != null && (
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">$/sq ft:</span>
-                        <span className="font-medium">${(comparableSalesData as any).medianPricePerSqFt?.toFixed(0)}</span>
+                        <span className="font-medium">${Math.round(comparableSalesData.marketAnalysis.medianPricePerSqft)}</span>
                       </div>
                     )}
                   </div>

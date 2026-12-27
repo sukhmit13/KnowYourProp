@@ -2965,13 +2965,13 @@ export default function RunDetail() {
     if (rentLines.length > 0) { lines.push(`\nRENTAL MARKET:`); rentLines.forEach(r => lines.push(r)); }
 
     // Comparable sales
-    if (compsData?.sales?.length > 0) {
-      const recent = compsData.sales.slice(0, 3);
+    if (compsData?.comparables?.length > 0) {
+      const recent = compsData.comparables.slice(0, 3);
       lines.push(`\nCOMPARABLE SALES (nearby):`);
       for (const s of recent) {
-        lines.push(`  - ${s.address}: $${Number(s.salePrice).toLocaleString()} (${s.saleYear || '?'})`);
+        lines.push(`  - ${s.address}: $${Number(s.salePrice).toLocaleString()} (sold ${s.saleDate?.slice(0, 10) ?? 'date not given'})`);
       }
-      if (compsData.medianPrice) lines.push(`  Median comparable sale price: $${Number(compsData.medianPrice).toLocaleString()}`);
+      if (compsData.marketAnalysis?.medianSalePrice) lines.push(`  Median comparable sale price: $${Number(compsData.marketAnalysis.medianSalePrice).toLocaleString()}`);
     }
 
     // Active liens / debt
@@ -3058,10 +3058,10 @@ export default function RunDetail() {
     }
 
     // SBA Loans
-    if (sbaLoansData?.totalLoans > 0) {
+    if (sbaLoansData?.summary?.totalLoans > 0) {
       lines.push(`\nSBA LOAN ACTIVITY (ZIP ${facts.zipCode}):`);
-      lines.push(`  Total SBA loans: ${sbaLoansData.totalLoans.toLocaleString()}`);
-      if (sbaLoansData.totalAmount) lines.push(`  Total SBA loan amount: $${Number(sbaLoansData.totalAmount).toLocaleString()}`);
+      lines.push(`  SBA loans approved since fiscal 2020, leaving out canceled ones: ${sbaLoansData.summary.totalLoans.toLocaleString()}`);
+      lines.push(`  Total approved: $${Number(sbaLoansData.summary.totalAmount).toLocaleString()}`);
     }
 
     // Valuation / loan calculator inputs
@@ -9112,15 +9112,16 @@ export default function RunDetail() {
                         ) : transactionTrendsData?.years?.length > 0 ? (() => {
                           const td = transactionTrendsData;
                           const years = (td.years || []) as any[];
-                          if (years.every((year: any) => ['singleFamily', 'unit2to4', 'condo', 'commercial'].every(key => parseTransactionCount(year?.[key]) === 0))) {
-                            return <div className="kyp-emptypanel">No qualifying property sales were recorded for ZIP {facts?.zipCode} in the four-year source period.</div>;
+                          if (years.every((year: any) => ['singleFamily', 'unit2to6', 'condo', 'apartments', 'commercial'].every(key => parseTransactionCount(year?.[key]) === 0))) {
+                            return <div className="kyp-emptypanel">No market sales were recorded for ZIP {facts?.zipCode} from {years[0].year} to {years[years.length - 1].year}.</div>;
                           }
                           const latestYear = years[years.length - 1];
                           const prevYear = years[years.length - 2];
                            const TT_TYPES = [
                             { key: 'singleFamily', label: 'Single Family', color: '#2b3a9e' },
-                            { key: 'unit2to4', label: '2–4 Unit', color: '#b1466f' },
+                            { key: 'unit2to6', label: '2–6 Unit', color: '#b1466f' },
                             { key: 'condo', label: 'Condo', color: '#9a7fd0' },
+                            { key: 'apartments', label: 'Apartments, 7+', color: '#2f7d3f' },
                             { key: 'commercial', label: 'Commercial', color: '#f0a41c' },
                           ] as const;
                           // Missing/non-numeric counts stay null — never silently coerced to 0
@@ -9155,15 +9156,17 @@ export default function RunDetail() {
                             <div className="ttbox">
                               {/* Grouped bar chart */}
                               <div id="tt-chart">
-                               <div className="kyp-blocks four">
+                               <div className="kyp-blocks five">
                                  {TT_TYPES.map(t => {
                                    const count = ttVal(latestYear, t.key);
                                    const median = latestYear.medianPrice?.[t.key];
+                                   const firstMedian = years[0].medianPrice?.[t.key];
+                                   const money = (n: number) => n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}K`;
                                    const change = ttChange(t.key);
                                    return <div className="kyp-block ind" key={t.key}>
                                      <div className="bv">{count !== null ? count.toLocaleString() : '—'}</div>
                                      <div className="bl"><i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: t.color, marginRight: 6, verticalAlign: 1 }} />{t.label} · {latestYear.year} sales</div>
-                                     <div className="bd">{typeof median === 'number' ? `Median ${median.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}` : 'Median unavailable'}{change && <><br />{change.delta > 0 ? '▲' : change.delta < 0 ? '▼' : '—'} {change.text}{change.delta !== 0 ? ` than ${prevYear?.year}` : ''}</>}</div>
+                                     <div className="bd">{typeof median === 'number' ? <>Median {money(median)}{typeof firstMedian === 'number' && <><br />{money(firstMedian)} in {years[0].year}</>}</> : 'Too few sales for a median'}{change && <><br />{change.delta > 0 ? '▲' : change.delta < 0 ? '▼' : '—'} {change.text}{change.delta !== 0 ? ` than ${prevYear?.year}` : ''}</>}</div>
                                    </div>;
                                  })}
                                </div>
@@ -9188,7 +9191,7 @@ export default function RunDetail() {
                                             {TT_TYPES.map(t => (
                                               <span className="tr" key={t.key}>
                                                 <span className="sw" style={{ background: t.color }} />
-                                                {t.label}: {ttVal(y, t.key) !== null ? ttVal(y, t.key)!.toLocaleString() : '—'}
+                                                {t.label}: {ttVal(y, t.key) !== null ? ttVal(y, t.key)!.toLocaleString() : '—'}{typeof y.medianPrice?.[t.key] === 'number' && ` · median $${Math.round(y.medianPrice[t.key] / 1000).toLocaleString()}K`}
                                               </span>
                                             ))}
                                           </div>
@@ -9210,7 +9213,7 @@ export default function RunDetail() {
 
                               {/* ZIP ranking intentionally removed: only render a rank when benchmarked against N>1 real ZIPs (backend currently compares the ZIP against itself). */}
 
-                              <div className="kyp-src ttfoot">Describes ZIP {facts?.zipCode}, not this address. Counts are transaction volume, not price. Median price is the most recent complete year only. Source: Cook County Assessor parcel sales.</div>
+                              <div className="kyp-src ttfoot">Describes ZIP {facts?.zipCode}, not this address. Each recorded sale counts once, however many parcels it covered. Quit claim, executor and under-$10,000 transfers, garage spaces sold alone, and vacant land are left out. Medians use sales of a single property and need at least five. Commercial includes industrial and buildings with stores and apartments. Lots divided or combined since the sale may be missing. Source: Cook County Assessor parcel sales, latest complete year {latestYear.year}.</div>
                             </div>
                           );
                         })() : (

@@ -223,7 +223,7 @@ export function CommercialLenderRankingsView() {
                 rank={rank}
                 primaryLabel={isDeals ? 'deals' : 'avg loan'}
                 primaryValue={isDeals ? lender.dealCount.toLocaleString() : fmt(lender.avgAmount)}
-                secondaryLabel={isDeals ? 'total deployed' : 'deals'}
+                secondaryLabel={isDeals ? 'total approved' : 'deals'}
                 secondaryValue={isDeals ? fmt(lender.totalAmount) : lender.dealCount.toLocaleString()}
                 barValue={isDeals ? lender.dealCount : lender.avgAmount}
                 barMax={maxBarValue}

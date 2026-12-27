@@ -19,6 +19,7 @@ import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
+import { SBA_LOANS } from "./sbaLoans";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 import { ZIP_LANGUAGES } from "./zipLanguages";
 
@@ -307,21 +308,6 @@ export function sortMetra(rows: any[], generatedAt: string): Record<string, List
   return { "metra_system_ridership.json": { generatedAt, months } };
 }
 
-// ── SBA loan files ───────────────────────────────────────────────────
-// The SBA renames its loan files every quarter, so the current names are read from its page.
-async function buildSbaLinks(): Promise<Record<string, ListFile>> {
-  const existing = JSON.parse(fs.readFileSync(path.join(DATA_DIR, "sba_config.json"), "utf8"));
-  const res = await fetch(existing.datasetPage || "https://data.sba.gov/dataset/7a-504-foia", { signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} from data.sba.gov`);
-  return { "sba_config.json": { ...existing, ...sbaLinks(await res.text()), generatedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } };
-}
-export function sbaLinks(html: string): { csv7a: string; csv504: string } {
-  const csv7a = html.match(/https:\/\/data\.sba\.gov\/[^"']*FOIA[_-]7a[_-]FY2020[_-]Present[^"']*\.csv/i)?.[0];
-  const csv504 = html.match(/https:\/\/data\.sba\.gov\/[^"']*FOIA[_-]504[_-]FY2010[_-]Present[^"']*\.csv/i)?.[0];
-  if (!csv7a || !csv504) throw new Error("the SBA page no longer lists both loan files");
-  return { csv7a, csv504 };
-}
-
 export const CITY_LISTS: KeptList[] = [
   ...CITY_MAPS,
   { key: "businesses-v1", files: Object.keys(BUSINESS_LISTS), days: 14, build: buildBusinesses },
@@ -338,7 +324,7 @@ export const CITY_LISTS: KeptList[] = [
       $select: "date,upt", $where: "ntd_id='50118' AND mode='CR'", $order: "date DESC", $limit: "2000",
     })}`, 60_000), new Date().toISOString()),
   },
-  { key: "sba-links-v1", files: ["sba_config.json"], days: 7, build: buildSbaLinks },
+  SBA_LOANS,
   TAX_APPEAL_ATTORNEYS,
   CONTRACTOR_INDEX,
   ALDER_RECORD,

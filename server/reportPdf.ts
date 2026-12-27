@@ -280,11 +280,11 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
-    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode }, () => getSBALoans(d.zipCode!)), 'sba') : null,
+    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode, rules: 2 }, () => getSBALoans(d.zipCode!)), 'sba') : null,
     hasGeo ? parcelReady.then(() => {
       const t0 = d.tax;
       return t0?.propertyClass
-        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, t0.buildingSquareFeet ?? null, null, null)), 'comps')
+        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass, rules: 2 }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, t0.buildingSquareFeet ?? null, null, null)), 'comps')
         : null;
     }) : null,
     hasGeo ? soft(record.use('/api/nearby-projects', at, () => getNearbyProjects(d.lat!, d.lon!)), 'developments') : null,
@@ -656,7 +656,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h3 class="sub-h">SBA Commercial Lending${d.zipCode ? ` — ZIP ${esc(d.zipCode)}` : ''}</h3>
     ${S?.summary ? `
     <div class="grid3">
-      ${fact('SBA loans', fmtNum(S.summary.totalLoans), S.summary.yearRange?.min ? `${S.summary.yearRange.min}–${S.summary.yearRange.max}` : undefined)}
+      ${fact('SBA loans', fmtNum(S.summary.totalLoans), 'approved since fiscal 2020')}
       ${fact('Total approved', fmtMoney(S.summary.totalAmount))}
       ${fact('7(a) / 504 split', `${fmtNum(S.summary.total7aLoans)} / ${fmtNum(S.summary.total504Loans)}`)}
     </div>

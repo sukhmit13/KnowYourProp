@@ -2,7 +2,7 @@ import { pool } from './db';
 import type { TransactionTrendsCache } from './transactionTrends';
 
 // Bump this key when changing the year window, class mapping, or response shape.
-const CACHE_VERSION = '2022-2025-v1';
+const CACHE_VERSION = '2019-exact-zip-v2';
 
 export const persistentTransactionTrendsCache: TransactionTrendsCache = {
   async read(zip) {

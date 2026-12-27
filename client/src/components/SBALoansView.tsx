@@ -46,12 +46,18 @@ function niceName(raw: string): string {
 
 function LenderBar({ name, count, totalAmount, max }: { name: string; count: number; totalAmount: number; max: number }) {
   const pct = max > 0 ? Math.round((count / max) * 100) : 0;
+  const label = `${count} loan${count !== 1 ? 's' : ''} · ${fmt(totalAmount)}`;
   return (
     <div className="kyp-hbar wide">
       <span className="hl" title={name}><i className="tick ind" />{name}</span>
-      <span className="htrack"><i className="ind" style={{ width: `${pct}%` }}><span className="hbar-count">{count} loan{count !== 1 ? 's' : ''} · {fmt(totalAmount)}</span></i></span>
+      <span className="htrack"><i className="ind" style={{ width: `${pct}%` }}>{pct >= 50 && <span className="hbar-count">{label}</span>}</i>{pct < 50 && <b className="out" style={{ left: `calc(max(${pct}%, 26px) + 8px)` }}>{label}</b>}</span>
     </div>
   );
+}
+
+function LoanNotes({ loan }: { loan: { pending?: boolean; projectElsewhere?: string | null } }) {
+  const notes = [loan.projectElsewhere && `Project in ${loan.projectElsewhere}`, loan.pending && 'Approved, not shown as paid out yet'].filter(Boolean);
+  return notes.length ? <div className="lmeta">{notes.join(' · ')}</div> : null;
 }
 
 const SHOW_N = 10;
@@ -64,7 +70,7 @@ export function SBAKpiStrip({ data, isLoading, zipCode }: Pick<SBALoansViewProps
   return <div className="kyp-cxtiles opens">
     <div className="kyp-cxtile"><div className="l">7(a) Loans</div><div className="n">{summary.total7aLoans}</div><div className="s">{fmt(summary.total7aAmount)} total</div></div>
     <div className="kyp-cxtile"><div className="l">504 · CRE</div><div className="n">{summary.total504Loans}</div><div className="s">{fmt(summary.total504Amount)} total</div></div>
-    <div className="kyp-cxtile"><div className="l">Total Deployed</div><div className="n">{fmt(summary.totalAmount)}</div><div className="s">ZIP {zipCode}</div></div>
+    <div className="kyp-cxtile"><div className="l">Total Approved</div><div className="n">{fmt(summary.totalAmount)}</div><div className="s">ZIP {zipCode}</div></div>
     <div className="kyp-cxtile"><div className="l">Active Lenders</div><div className="n">{nLenders || new Set([...loans7a, ...loans504].map((l: any) => l.lender).filter(Boolean)).size}</div><div className="s">in this ZIP</div></div>
   </div>;
 }
@@ -143,6 +149,7 @@ export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideK
                       <div className="lnm">Undisclosed</div>
                     )}
                     {loan.naicsDescription && <div className="lmeta">{loan.naicsDescription}</div>}
+                    <LoanNotes loan={loan} />
                     {loan.lender && <div className="lvia">via {loan.lender}</div>}
                   </div>
                   <div className="lright">
@@ -161,7 +168,7 @@ export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideK
 
           {top504.length > 0 && (
             <>
-              <div className="kyp-charttitle">504 lenders (CDCs) · ranked by loans closed</div>
+              <div className="kyp-charttitle">504 lenders (CDCs) · ranked by loans approved</div>
               <div>
                 {top504.slice(0, visible504Lenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top504Max} />)}
                 <div className="hidden print:block">{top504.slice(visible504Lenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top504Max} />)}</div>
@@ -193,6 +200,7 @@ export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideK
                   <div className="lmain">
                     <a className="lnm" href={mapsUrl} target="_blank" rel="noopener noreferrer" data-testid={`link-7a-maps-${i}`}>{niceName(loan.borrowerName || 'Undisclosed')}</a>
                     {loan.address && <div className="lmeta">{loan.address}{loan.city ? `, ${loan.city}` : ''}</div>}
+                    <LoanNotes loan={loan} />
                     {loan.lender && <div className="lvia">via {loan.lender}</div>}
                   </div>
                   <div className="lright">
@@ -214,7 +222,7 @@ export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideK
 
           {top7a.length > 0 && (
             <>
-              <div id="sba-lenders" className="kyp-charttitle">7(a) lenders · ranked by loans closed</div>
+              <div id="sba-lenders" className="kyp-charttitle">7(a) lenders · ranked by loans approved</div>
               <div>
                 {top7a.slice(0, visible7aLenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top7aMax} />)}
                 <div className="hidden print:block">{top7a.slice(visible7aLenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top7aMax} />)}</div>
@@ -228,13 +236,13 @@ export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideK
         <p className="kyp-emptypanel">No SBA 7(a) loans found in ZIP {zipCode} (FY2020–present).</p>
       )}
 
-      <CommercialSourceFooter zipCode={zipCode} />
+      <CommercialSourceFooter zipCode={zipCode} dropped={summary.dropped ?? 0} asOf={summary.asOf} />
     </div>
   );
 }
 
-function CommercialSourceFooter({ zipCode }: { zipCode: string }) {
+function CommercialSourceFooter({ zipCode, dropped, asOf }: { zipCode: string; dropped: number; asOf?: string | null }) {
   const sectionNumber = useContext(SectionNumberContext);
   const base = sectionNumber == null ? null : String(sectionNumber).padStart(2, '0');
-  return <div className="kyp-src">{base ? `${base}.7–${base}.8` : 'Commercial lending'} describe ZIP {zipCode}, not this address. Source: SBA FOIA 7(a) and 504 loan data, FY2020–present. The 504 file reports borrower, industry, amount and CDC lender — not the financed address, so 504 records are ZIP-level, not property matches. 7(a) records do carry a borrower street address. Lender bars rank by loans closed; the dollar total on each bar is the sum for that lender.</div>;
+  return <div className="kyp-src">{base ? `${base}.7–${base}.8` : 'Commercial lending'} describe ZIP {zipCode}, not this address. Loans go by the borrower's address, which may not be the property the loan pays for. Counts are loans approved since fiscal 2020{dropped > 0 ? `; ${dropped} more were approved and later canceled or never funded, and are left out` : ''}. A 504 amount is only the SBA-backed part; a bank usually lends alongside it. Lender bars rank by loans approved, with each lender's dollar total. Source: SBA FOIA 7(a) and 504 loan data{asOf ? `, as of ${new Date(`${asOf}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</div>;
 }

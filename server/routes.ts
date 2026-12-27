@@ -3675,9 +3675,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     console.log('[ridership] In-memory cache cleared — will reload from updated files');
   });
 
-  const { clearSBACache } = await import('./sbaLoans.js');
   const { DATA_DIR } = await import('./keptLists.js');
-  onListChange('sba_config.json', clearSBACache);
   onListChange('metra_system_ridership.json', () => { metraSystem = undefined; });
 
   let ctaRidershipData: Record<string, { name: string; stationId: string; months: Record<string, { weekday: number; saturday: number; sunday: number; total: number }> }> | null = null;

@@ -3102,7 +3102,7 @@ export function useSBALoans(zipCode: string | null | undefined) {
     queryKey: ['/api/sba-loans', zipCode],
     enabled: !!(zipCode && /^\d{5}$/.test(zipCode)),
     queryFn: async () => {
-      const res = await fetch(`/api/sba-loans?zip=${zipCode}`, { credentials: 'include' });
+      const res = await fetch(`/api/sba-loans?zip=${zipCode}&rules=2`, { credentials: 'include' });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`SBA loans request failed (${res.status})`); // retryable — do NOT cache a transient failure as "no data"
       return await res.json();
@@ -3130,6 +3130,8 @@ export function useComparableSales(
       params.set('lat', String(lat));
       params.set('lng', String(lng));
       params.set('propertyClass', String(propertyClass));
+      // Raised when the counting rules change, so a report never keeps showing figures from the old ones.
+      params.set('rules', '2');
       if (sqft) params.set('sqft', String(sqft));
       if (beds) params.set('beds', String(beds));
       if (baths) params.set('baths', String(baths));
@@ -3420,7 +3422,7 @@ export function useTransactionTrends(zip: string | undefined | null) {
     queryKey: ['/api/transaction-trends', zip],
     enabled: !!zip && /^\d{5}$/.test(zip),
     queryFn: async () => {
-      const res = await fetch(`/api/transaction-trends?zip=${zip}`, { credentials: 'include' });
+      const res = await fetch(`/api/transaction-trends?zip=${zip}&rules=2`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch transaction trends');
       return await res.json();
     },

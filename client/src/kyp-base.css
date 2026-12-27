@@ -1425,10 +1425,10 @@ button.kyp-reclink:hover{text-decoration:underline}
   background: var(--kyp-line); pointer-events: none;
 }
 .kyp-ttchart .grp {
-  display: flex; align-items: flex-end; gap: 3px;
-  flex: 1; height: 100%; justify-content: center;
+  flex: 1; min-width: 0; display: flex; gap: min(4px, .4vw); align-items: flex-end; height: 100%;
+  position: relative; z-index: 1; justify-content: center; padding: 0 min(6px, .6vw);
 }
-.kyp-ttchart .grp i { display: block; width: 15px; border-radius: 3px 3px 0 0; }
+.kyp-ttchart .grp i { display: block; flex: 1; width: auto; max-width: 15px; min-width: 2px; border-radius: 3px 3px 0 0; }
 .kyp-ttchart .xlab {
   display: flex; justify-content: space-around; margin-top: 7px;
   font-family: var(--kyp-mono); font-size: 10px; font-weight: 700; color: var(--kyp-ink2);
@@ -1576,6 +1576,11 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-sba-view .kyp-loanrow .lmeta { font-size:10.5px; }
 .kyp-sba-view .kyp-charttitle { margin:14px 0 6px; }
 .kyp-sba-view .kyp-hbar { padding:6px 0; }
+.kyp-sba-view .hbar-count, .kyp-sba-view .htrack > b.out { white-space:nowrap; }
+@media (max-width: 600px) {
+  .kyp-sba-view .kyp-hbar.wide { flex-wrap:wrap; gap:6px; }
+  .kyp-sba-view .kyp-hbar.wide .hl, .kyp-sba-view .kyp-hbar.wide .htrack { width:auto; flex:1 0 100%; }
+}
 .kyp-sba-view .kyp-emptypanel { padding:14px 12px; margin:8px 0; }
 
 .kyp-comps-view .cmp-summary {

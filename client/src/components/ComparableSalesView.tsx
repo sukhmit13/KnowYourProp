@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
-  Home,
   Calendar,
   MapPin,
   Bed,
@@ -43,10 +42,6 @@ interface CompsData {
   marketAnalysis: MarketAnalysis;
   searchParams: { radiusMiles: number; monthsBack: number; propertyClass: string };
   totalCandidates: number;
-  rawSalesCount: number;
-  matchedCharacteristics: number;
-  geocodedSalesCount: number;
-  nearbySalesCount: number;
   error: string | null;
 }
 
@@ -258,7 +253,7 @@ export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props
               {suppressIndicatedValue ? (
                 <>
                   <div className="cmp-st-l">Indicated Value</div>
-                  <div className="cmp-st-s">No value estimate — comps are {searchParams.radiusMiles} mi out, too far to support one.</div>
+                  <div className="cmp-st-s">{searchParams.radiusMiles > 1.5 ? `No value estimate — comps are ${searchParams.radiusMiles} mi out, too far to support one.` : 'No value estimate — too few similar recent sales to support one.'}</div>
                 </>
               ) : marketAnalysis.estimatedValue ? (
                 <>
@@ -303,13 +298,7 @@ export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props
         ) : marketAnalysis.basedOnComps === 0 && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <AlertTriangle className="w-4 h-4" />
-            {compsData.rawSalesCount === 0
-              ? `No sales of class ${searchParams.propertyClass} were returned in the countywide recent-sales query for the last ${searchParams.monthsBack} months. This does not confirm that none occurred near this address.`
-              : compsData.matchedCharacteristics === 0
-                ? `${compsData.rawSalesCount} countywide class ${searchParams.propertyClass} sales were returned in the recent-sales sample, but the county characteristics file has no record for them. Their distance from this address cannot be confirmed; this affects commercial and recently-assessed parcels.`
-                : compsData.geocodedSalesCount === 0
-                  ? `${compsData.rawSalesCount} countywide candidate sales were returned; characteristics matched ${compsData.matchedCharacteristics}, but none had usable coordinates to establish proximity to this address.`
-                  : `None of the ${compsData.geocodedSalesCount} geocoded sales among ${compsData.rawSalesCount} countywide class ${searchParams.propertyClass} candidates in the recent-sales sample fell within ${searchParams.radiusMiles} mi. Sales outside the sample or without usable characteristics cannot be ruled out.`}
+            {`No market sales of the same property class (${searchParams.propertyClass}) were recorded within ${searchParams.radiusMiles} miles in the last ${searchParams.monthsBack} months. Recent deeds can take several weeks to appear in the county's records.`}
           </div>
         )}
       </div>
@@ -344,15 +333,7 @@ export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props
         </div>
       )}
 
-      <div className="kyp-src">Describes sales within {searchParams.radiusMiles} miles, not this address. Source: Cook County Assessor sales records; same property class required for matching. Informational only — not a certified appraisal.</div>
-
-      {comparables.length === 0 && marketAnalysis.basedOnComps === 0 && !compsData.error && (
-        <div className="text-center py-6 text-muted-foreground text-sm">
-          <Home className="w-8 h-8 mx-auto mb-2 opacity-40" />
-          <p>No comparable sales found within the search parameters.</p>
-          <p className="text-xs mt-1">Try checking back — data refreshes as new sales are recorded.</p>
-        </div>
-      )}
+      <div className="kyp-src">Describes sales within {searchParams.radiusMiles} miles, not this address. Source: Cook County Assessor sales records; every market sale of the same property class within that distance in the last {searchParams.monthsBack} months is considered. Sales of several properties at one price are left out. Sizes come from the Assessor's current records. Informational only — not a certified appraisal.</div>
     </div>
   );
 }

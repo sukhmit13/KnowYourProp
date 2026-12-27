@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUSINESS_LISTS, dispensaryRows, sbaLinks, sortAlderpeople, sortMetra, sortMichelin, type License } from "./cityLists";
+import { BUSINESS_LISTS, dispensaryRows, sortAlderpeople, sortMetra, sortMichelin, type License } from "./cityLists";
 
 const l = (license_description: string, business_activity: string, doing_business_as_name = "X"): License => ({ license_description, business_activity, doing_business_as_name });
 const lists = (x: License) => Object.entries(BUSINESS_LISTS).filter(([, b]) => b.match(x)).map(([f]) => f.replace(".json", ""));
@@ -41,10 +41,9 @@ test("alderpeople keep suffixes, and a short City answer is refused", () => {
   assert.throws(() => sortAlderpeople(rows.slice(0, 20), "2026-01-01"));
 });
 
-test("Metra months add both ways its trains are run, and a changed SBA page is refused", () => {
+test("Metra months add both ways its trains are run", () => {
   const rows = Array.from({ length: 24 }, (_, i) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`).flatMap((date) => [{ date, upt: "2" }, { date, upt: "3" }]);
   assert.equal((sortMetra(rows, "2026-01-01")["metra_system_ridership.json"] as any).months["2025-12"], 5);
-  assert.throws(() => sbaLinks("<html>moved</html>"));
 });
 
 test("a changed Michelin award replaces the old one, and other cities are left out", () => {
