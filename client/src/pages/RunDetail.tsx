@@ -110,6 +110,7 @@ import { hasUsePanel, officialUse, savedUse, useCategory, useScanDecision } from
 import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { ratioText } from "@shared/childcareDesert";
+import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
 import { licenseHistoryLine } from "@shared/licenseHistory";
 import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
 import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
@@ -584,6 +585,10 @@ function injectInsightForPrint(insightHtml: string): HTMLElement {
   return root;
 }
 
+/** Panels only the site owner sees in Competitors. */
+const OWNER_PRINT_SECTIONS = new Set(['childcare', 'childcare-demographics', 'parents-labor', 'daycare-estimator', 'site-daycare-details', 'childcare-capacity',
+  'grocery', 'vehicle-ownership', 'seniors', 'ev-registrations']);
+
 const PRINT_SECTIONS: PrintSection[] = [
   // Location & Overview
   { id: 'location-facts', label: 'Location Facts (Header)', defaultChecked: true, group: 'Location & Overview' },
@@ -596,25 +601,25 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'zoning-details', label: 'Zoning District Details', defaultChecked: true, level: 1, group: 'Project Use & Zoning' },
   { id: 'zoning-history', label: REPORT_SECTION_TITLES.zoningHistory, defaultChecked: true, level: 1, group: 'Project Use & Zoning' },
 
-  // Project Use Analysis (project-type-specific sections)
-  { id: 'childcare', label: 'Childcare Access', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'childcare-demographics', label: 'Childcare Demographics', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'parents-labor', label: 'Parents in Labor Force', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'daycare-estimator', label: 'Day Care Needs Estimator', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'site-daycare-details', label: 'Site Day Care Details', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'childcare-capacity', label: 'Childcare Capacity', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'nearby-business-daycare-centers', label: 'Nearby Day Care Centers', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'grocery', label: 'Grocery Access', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'vehicle-ownership', label: 'Vehicle Ownership / Auto Dependency', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'seniors', label: 'Senior Population Analysis', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business', label: 'Nearby Filling Stations', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'ev-registrations', label: 'EV Registration Trends', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business-ev', label: 'Nearby EV Charging Stations', defaultChecked: true, level: 1, group: 'Project Use Analysis' },
-  { id: 'nearby-business-hotels', label: 'Nearby Hotels', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business-restaurants', label: 'Nearby Restaurants', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business-coffee', label: 'Nearby Coffee Shops', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'nearby-business-bars', label: 'Nearby Bars & Lounges', defaultChecked: true, group: 'Project Use Analysis' },
-  { id: 'cannabis', label: 'Cannabis Dispensaries', defaultChecked: true, group: 'Project Use Analysis' },
+  // Competitors (depends on the business use picked)
+  { id: 'childcare', label: 'Childcare Access', defaultChecked: true, group: 'Competitors' },
+  { id: 'childcare-demographics', label: 'Childcare Demographics', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'parents-labor', label: 'Parents in Labor Force', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'daycare-estimator', label: 'Day Care Needs Estimator', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'site-daycare-details', label: 'Site Day Care Details', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'childcare-capacity', label: 'Childcare Capacity', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'nearby-business-daycare-centers', label: 'Nearby Day Care Centers', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'grocery', label: 'Grocery Access', defaultChecked: true, group: 'Competitors' },
+  { id: 'vehicle-ownership', label: 'Vehicle Ownership / Auto Dependency', defaultChecked: true, group: 'Competitors' },
+  { id: 'seniors', label: 'Senior Population Analysis', defaultChecked: true, group: 'Competitors' },
+  { id: 'nearby-business', label: 'Nearby Filling Stations', defaultChecked: true, group: 'Competitors' },
+  { id: 'ev-registrations', label: 'EV Registration Trends', defaultChecked: true, group: 'Competitors' },
+  { id: 'nearby-business-ev', label: 'Nearby EV Charging Stations', defaultChecked: true, level: 1, group: 'Competitors' },
+  { id: 'nearby-business-hotels', label: 'Nearby Hotels', defaultChecked: true, group: 'Competitors' },
+  { id: 'nearby-business-restaurants', label: 'Nearby Restaurants', defaultChecked: true, group: 'Competitors' },
+  { id: 'nearby-business-coffee', label: 'Nearby Coffee Shops', defaultChecked: true, group: 'Competitors' },
+  { id: 'nearby-business-bars', label: 'Nearby Bars & Lounges', defaultChecked: true, group: 'Competitors' },
+  { id: 'cannabis', label: 'Cannabis Dispensaries', defaultChecked: true, group: 'Competitors' },
 
   // Location-Based Incentives
   { id: 'location-incentives', label: 'Location-Based Incentives', defaultChecked: true, group: 'Location-Based Incentives' },
@@ -1866,13 +1871,17 @@ export default function RunDetail() {
   // Childcare hooks - fetch when Day Care or School project use is selected
   const isDaycare = scanUse === 'Day Care Center';
   const isDaycareOrSchool = hasUsePanel(scanUse, 'childcare');
+  // Demand and revenue panels are the site owner's own tools: kept, but shown to no one else and never on a shared report.
+  const ownerTools = !!authUser?.ownerTools && !isStandaloneReport;
+  const hasChildcareDemand = isDaycareOrSchool && ownerTools;
+  const hasSchoolDemand = hasChildcareDemand && !isDaycare;
   // Childcare access fetches for EVERY search (also shown under Schools → Day Care for primary-residence buyers)
   const { data: childcareData, isLoading: isLoadingChildcare, isError: isChildcareError, refetch: refetchChildcare } = useChildcareAccess(facts?.zipCode);
   const { data: communityChildcareData, isLoading: isLoadingCommunityChildcare, isError: isCommunityChildcareError, refetch: refetchCommunityChildcare } = useCommunityAreaChildcareAccess(facts?.communityArea);
-  const { data: childcareEnhancedData, isLoading: isLoadingChildcareEnhanced, isError: isChildcareEnhancedError, refetch: refetchChildcareEnhanced } = useChildcareEnhancedData(isDaycareOrSchool ? facts?.communityArea : undefined);
-  const { data: childcareEnhancedZipData, isLoading: isLoadingChildcareEnhancedZip, isError: isChildcareEnhancedZipError, refetch: refetchChildcareEnhancedZip } = useChildcareEnhancedZipData(isDaycareOrSchool ? facts?.zipCode : undefined);
-  const { data: childcareCapacityData, isLoading: isLoadingCapacity, isError: isChildcareCapacityError, refetch: refetchChildcareCapacity } = useChildcareCapacity(isDaycareOrSchool ? facts?.communityArea : undefined);
-  const { data: childcareCapacityZipData, isLoading: isLoadingCapacityZip, isError: isChildcareCapacityZipError, refetch: refetchChildcareCapacityZip } = useChildcareCapacityZip(isDaycareOrSchool ? facts?.zipCode : undefined);
+  const { data: childcareEnhancedData, isLoading: isLoadingChildcareEnhanced, isError: isChildcareEnhancedError, refetch: refetchChildcareEnhanced } = useChildcareEnhancedData(hasChildcareDemand ? facts?.communityArea : undefined);
+  const { data: childcareEnhancedZipData, isLoading: isLoadingChildcareEnhancedZip, isError: isChildcareEnhancedZipError, refetch: refetchChildcareEnhancedZip } = useChildcareEnhancedZipData(hasChildcareDemand ? facts?.zipCode : undefined);
+  const { data: childcareCapacityData, isLoading: isLoadingCapacity, isError: isChildcareCapacityError, refetch: refetchChildcareCapacity } = useChildcareCapacity(hasChildcareDemand ? facts?.communityArea : undefined);
+  const { data: childcareCapacityZipData, isLoading: isLoadingCapacityZip, isError: isChildcareCapacityZipError, refetch: refetchChildcareCapacityZip } = useChildcareCapacityZip(hasChildcareDemand ? facts?.zipCode : undefined);
 
   // Grocery hooks - fetch when Grocery Store project use is selected (with lat/lon for distance)
   const isGrocery = hasUsePanel(scanUse, 'grocery');
@@ -2015,28 +2024,30 @@ export default function RunDetail() {
   // Business location hooks - fetch when relevant project use is selected
   const isGasStation = hasUsePanel(scanUse, 'gasStation');
   const isEvStation = hasUsePanel(scanUse, 'evStation');
-  const hasAutoOwnershipPanel = hasUsePanel(scanUse, 'autoRepair');
-  const hasEvStationsPanel = isGasStation || isEvStation;
-  const hasEVRegistrationPanel = hasEvStationsPanel || hasAutoOwnershipPanel;
+  const hasAutoOwnershipPanel = ownerTools && hasUsePanel(scanUse, 'autoRepair');
+  // Chargers compete with a charging station. For a gas station they are the owner's market research.
+  const hasEvStationsPanel = isEvStation || (ownerTools && isGasStation);
+  const hasEVRegistrationPanel = ownerTools && (hasEvStationsPanel || hasAutoOwnershipPanel);
   const isHotel = hasUsePanel(scanUse, 'hotel');
   const isRestaurant = hasUsePanel(scanUse, 'restaurant');
   const isCoffeeShop = hasUsePanel(scanUse, 'coffee');
   const isBar = hasUsePanel(scanUse, 'bar');
   const isCannabis = hasUsePanel(scanUse, 'cannabis');
-  const isSeniorCare = hasUsePanel(scanUse, 'senior');
-  const hasSchoolCcap = isDaycareOrSchool && !isDaycare && !!(childcareCapacityZipData || childcareCapacityData);
+  const hasSeniorsPanel = ownerTools && hasUsePanel(scanUse, 'senior');
+  const hasFoodAccessPanel = ownerTools && isGrocery;
+  const hasSchoolCcap = hasSchoolDemand && !!(childcareCapacityZipData || childcareCapacityData);
   const projectUseSubsections = buildSubsectionNumbers([
-    ["childcareAccess", isDaycareOrSchool && !isDaycare],
-    ["childcareDemographics", isDaycareOrSchool && !isDaycare && !!(childcareEnhancedZipData || childcareEnhancedData)],
-    ["parentsLabor", isDaycareOrSchool && !isDaycare && !!(childcareEnhancedZipData || childcareEnhancedData)],
-    ["daycareEstimator", isDaycareOrSchool && !isDaycare && !!(childcareData || communityChildcareData)],
-    ["siteDetails", isDaycareOrSchool && !isDaycare],
+    ["childcareAccess", hasSchoolDemand],
+    ["childcareDemographics", hasSchoolDemand && !!(childcareEnhancedZipData || childcareEnhancedData)],
+    ["parentsLabor", hasSchoolDemand && !!(childcareEnhancedZipData || childcareEnhancedData)],
+    ["daycareEstimator", hasSchoolDemand && !!(childcareData || communityChildcareData)],
+    ["siteDetails", hasSchoolDemand],
     ["ccap", hasSchoolCcap],
     ["google", !isDaycare && !!scanUse],
-    ["grocery", isGrocery],
+    ["grocery", hasFoodAccessPanel],
     ["groceryLicenses", isGrocery],
     ["vehicle", hasAutoOwnershipPanel],
-    ["seniors", isSeniorCare],
+    ["seniors", hasSeniorsPanel],
     ["gasStations", isGasStation],
     ["evRegistrations", hasEVRegistrationPanel],
     ["evStations", hasEvStationsPanel],
@@ -2570,10 +2581,10 @@ export default function RunDetail() {
 
   // Seniors data hooks - fetch only for senior care project uses (not daycare)
   const { data: seniorsData, isLoading: isLoadingSeniors, isError: isSeniorsError, refetch: refetchSeniors } = useSeniorsData(
-    isSeniorCare ? facts?.communityArea : null
+    hasSeniorsPanel ? facts?.communityArea : null
   );
   const { data: seniorsZipData, isLoading: isLoadingSeniorsZip, isError: isSeniorsZipError, refetch: refetchSeniorsZip } = useSeniorsZipData(
-    isSeniorCare ? facts?.zipCode : null
+    hasSeniorsPanel ? facts?.zipCode : null
   );
 
   // Language data hooks - fetch for all properties
@@ -3152,7 +3163,7 @@ export default function RunDetail() {
     setSubmittedPin(pinLookupData?.pin ?? null);
   }, [pinLookupData?.pin, confirmedPin, run?.id]);
 
-  // Open Project Use Analysis, which holds the Google Maps results, when a search fires or data arrives
+  // Open Competitors, which holds the Google Maps results, when a search fires or data arrives
   useEffect(() => {
     if (!googlePlacesSearchTerm) return;
     if (isLoadingGooglePlaces || googlePlacesData) {
@@ -3561,7 +3572,7 @@ export default function RunDetail() {
     : bizLicenseHistoryData.missedAddresses.length ? "NOT FULLY CHECKED"
     : bizLicenseHistoryData.other.length ? "NO STOREFRONT LICENSE" : "NONE ON RECORD";
 
-  // Childcare readers follow the single Project Use Analysis area selector.
+  // Childcare readers follow the single area selector in Competitors.
   const childcareAccessTabs = (
     areaViewMode === 'zip' ? (
         isLoadingChildcare ? <Skeleton className="h-20 w-full" /> : childcareData ? (
@@ -3601,7 +3612,7 @@ export default function RunDetail() {
     listing: { title: "Active Listing", summary: "Live listing status for this address — price, status and terms.", info: ["AI listing lookup", "Price, status & broker", "Rent roll / unit mix when published"] },
     businessLicenses: { title: REPORT_SECTION_TITLES.businessLicenses, summary: "Every business ever licensed at this address.", info: ["City of Chicago license records since 2002", "Every address of the property", "Current, expired, cancelled and revoked"] },
     zoningHistory: { title: REPORT_SECTION_TITLES.zoningHistory, summary: "Every rezoning and Zoning Board case found for this property.", info: ["City Council filings", "Zoning Board decisions", "Filing documents and named professionals"] },
-    analysis: { title: "Project Use Analysis", summary: useScan === "not_allowed" && !scanAnyway ? `${selectedProjectType} is not allowed in ${facts?.zoning}, so nearby competitors were not looked up.` : useScan === "home" ? "Your use is a home, so there are no competing businesses to look up." : "Deep-dive analysis for your selected use.", info: ["Demand & demographics for your use", "Nearby competitors", "Use-specific estimators"] },
+    analysis: { title: "Competitors", summary: useScan === "not_allowed" && !scanAnyway ? `${selectedProjectType} is not allowed in ${facts?.zoning}, so nearby competitors were not looked up.` : useScan === "home" ? "Your use is a home, so there are no competing businesses to look up." : "Similar businesses near this property.", info: ["Licensed competitors", "Google Maps competitors", "Distance from this address"] },
     potential: { title: "Development Potential", summary: "What stands here against what the zoning allows.", info: ["Existing building against the zoning maximum", "Homes the lot size allows", "Coach house or extra unit (ADU)"] },
     rentalMarket: { title: "Rental Market", summary: "Rents here and nearby, and whether short-term rental is allowed.", info: ["Rental history at this address", "Asking rents nearby and HUD rents", "Short-term rental rules and asking rates", "Commercial leases"] },
     proximity: { title: REPORT_SECTION_TITLES.proximity, summary: "The closest everyday places, notable restaurants, murals and landmarks, and what surrounds the parcel.", info: ["Closest places", "Michelin Guide and James Beard restaurants", "Murals, landmarks and art galleries", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
@@ -3869,7 +3880,7 @@ export default function RunDetail() {
   const headerAreaLoans = headerMarketStats && "byAction" in headerMarketStats
     ? headerBadgeNumber(headerMarketStats.byAction.find(action => action.key === "1")?.count) : null;
   const headerProjects = nearbyProjects ? projectCounts(nearbyProjects.projects) : null;
-  const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || hasEVRegistrationPanel || isSeniorCare || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
+  const projectAnalysisApplicable = (isDaycareOrSchool || isGrocery || hasUsePanel(scanUse, 'gasStation', 'evStation', 'autoRepair', 'senior') || isHotel || isRestaurant || isCoffeeShop || isBar || isCannabis || !!googlePlacesSearchTerm);
   const headerFallbackStates: Record<string, HeaderBadgeState> = {
     ownership: { loading: isCheckingTitle, hasData: !!lienData, error: !!lienData?.searchFailed, emptyLabel: "Status unknown" },
     propertyTax: {
@@ -4559,7 +4570,7 @@ export default function RunDetail() {
       <PrintSettingsDialog
         open={printDialogOpen}
         onOpenChange={setPrintDialogOpen}
-        sections={PRINT_SECTIONS}
+        sections={ownerTools ? PRINT_SECTIONS : PRINT_SECTIONS.filter((s) => !OWNER_PRINT_SECTIONS.has(s.id))}
         onPrint={handlePrint}
         onPrintWithInsight={handlePrintWithInsight}
         insightEnabled={isReportUnlocked}
@@ -5303,7 +5314,7 @@ export default function RunDetail() {
             </motion.div>
           </AccordionSection>
 
-          {/* Project Use Specific Analysis - Collapsible Section */}
+          {/* Competitors - Collapsible Section */}
           <AccordionSection {...accProps("analysis")}>
           {projectAnalysisApplicable ? (
           <motion.div
@@ -5355,13 +5366,14 @@ export default function RunDetail() {
                 onDaycareScenarioKeyChange={setDaycareScenarioKey}
                 daycareRevenueRate={daycareRevenueRate}
                 onDaycareRevenueRateChange={setDaycareRevenueRate}
+                ownerTools={ownerTools}
               />
             ) : (
             <React.Fragment>
           {(
             (isGrocery && !!(groceryData || communityGroceryData))
-            || (isSeniorCare && !!(seniorsData || seniorsZipData))
-            || (isDaycareOrSchool && !isDaycare && !!(
+            || (hasSeniorsPanel && !!(seniorsData || seniorsZipData))
+            || (hasSchoolDemand && !!(
               childcareData || communityChildcareData
               || childcareEnhancedZipData || childcareEnhancedData
               || childcareCapacityZipData || childcareCapacityData
@@ -5377,7 +5389,7 @@ export default function RunDetail() {
           )}
 
           {/* Childcare Access Section - Only shown when Day Care or School is selected */}
-          {isDaycareOrSchool && !isDaycare && (
+          {hasSchoolDemand && (
           <div id="print-section-childcare">
             <KypSubhead subsection={projectUseSubsections.childcareAccess}><span className="lbl">Childcare access</span></KypSubhead>
               <div>
@@ -5391,7 +5403,7 @@ export default function RunDetail() {
           )}
 
           {/* Enhanced Childcare Demographics - Age Breakdown & Parent Labor Force */}
-          {isDaycareOrSchool && !isDaycare && (childcareEnhancedZipData || childcareEnhancedData) && (
+          {hasSchoolDemand && (childcareEnhancedZipData || childcareEnhancedData) && (
           <div id="print-section-childcare-demographics">
             <KypSubhead subsection={projectUseSubsections.childcareDemographics}><span className="lbl">Childcare demographics</span></KypSubhead>
               <div className="space-y-6">
@@ -5427,7 +5439,7 @@ export default function RunDetail() {
           )}
 
           {/* Parents in Labor Force */}
-          {isDaycareOrSchool && !isDaycare && (childcareEnhancedZipData || childcareEnhancedData) && (
+          {hasSchoolDemand && (childcareEnhancedZipData || childcareEnhancedData) && (
           <div id="print-section-parents-labor">
             <KypSubhead subsection={projectUseSubsections.parentsLabor}><span className="lbl">Parents in labor force</span></KypSubhead>
               <div className="space-y-4">
@@ -5460,7 +5472,7 @@ export default function RunDetail() {
           )}
 
           {/* Day Care Needs Estimator - Right after Childcare Demographics */}
-          {isDaycareOrSchool && !isDaycare && (childcareData || communityChildcareData) && (
+          {hasSchoolDemand && (childcareData || communityChildcareData) && (
           <div id="print-section-daycare-estimator">
             <KypSubhead subsection={projectUseSubsections.daycareEstimator}><span className="lbl">Day care needs estimator</span></KypSubhead>
               <div>
@@ -5572,7 +5584,7 @@ export default function RunDetail() {
           )}
 
           {/* Site Specific Day Care Details - Always show when day care is selected */}
-          {isDaycareOrSchool && !isDaycare && (
+          {hasSchoolDemand && (
           <div id="print-section-site-daycare-details">
             <KypSubhead subsection={projectUseSubsections.siteDetails}><span className="lbl">Site details</span></KypSubhead>
               <div>
@@ -5820,7 +5832,7 @@ export default function RunDetail() {
           {!isDaycare && scanUse && (
             <div id="section-google-places-inline">
               <KypSubhead subsection={projectUseSubsections.google}>
-                <span className="lbl">Nearby {selectedProjectType} · Google Maps</span>
+                <span className="lbl">Google Maps Competitors</span><span className="ct">{selectedProjectType}</span>
               </KypSubhead>
               <ProjectUseGoogleMaps
                 data={googlePlacesData}
@@ -5834,8 +5846,8 @@ export default function RunDetail() {
             </div>
           )}
 
-          {/* Grocery Access Section - Only shown when Grocery is selected */}
-          {isGrocery && (
+          {/* Food access: owner's tool */}
+          {hasFoodAccessPanel && (
             <div id="print-section-grocery">
               <KypSubhead subsection={projectUseSubsections.grocery}><span className="lbl">Food Access</span></KypSubhead>
                 <div>
@@ -5846,7 +5858,7 @@ export default function RunDetail() {
 
           {isGrocery && (
             <div id="print-section-grocery-licenses">
-              <KypSubhead subsection={projectUseSubsections.groceryLicenses}><span className="lbl">Grocery Stores</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.groceryLicenses}><span className="lbl">Licensed Competitors</span><span className="ct">grocery stores</span></KypSubhead>
               <div>
                 <GroceryLicenseList
                   data={areaViewMode === "zip" ? groceryData : communityGroceryData}
@@ -5869,7 +5881,7 @@ export default function RunDetail() {
             </div>
           )}
           {/* Senior Population Section - Shown only for senior care project uses */}
-          {isSeniorCare && (
+          {hasSeniorsPanel && (
             <div id="print-section-seniors">
               <KypSubhead subsection={projectUseSubsections.seniors}><span className="lbl">Senior population</span></KypSubhead>
               <div>
@@ -5887,7 +5899,7 @@ export default function RunDetail() {
           {/* Existing Gas Stations Section - Only shown when Gas Station is selected - FIRST */}
           {isGasStation && (
             <div id="print-section-nearby-business">
-              <KypSubhead subsection={projectUseSubsections.gasStations}><span className="lbl">Licensed Filling Stations</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.gasStations}><span className="lbl">Licensed Competitors</span><span className="ct">filling stations</span></KypSubhead>
                 <div>
                   {isLoadingGasStations ? (
                     <div className="space-y-3">
@@ -5932,7 +5944,7 @@ export default function RunDetail() {
           {/* Nearby Hotels Section - Only shown when Hotel is selected */}
           {isHotel && (
             <div id="print-section-nearby-business-hotels">
-              <KypSubhead subsection={projectUseSubsections.hotels}><span className="lbl">Nearby hotels</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.hotels}><span className="lbl">Licensed Competitors</span><span className="ct">hotels</span></KypSubhead>
                 <div>
                   {isLoadingHotels ? (
                     <div className="space-y-3">
@@ -5972,7 +5984,7 @@ export default function RunDetail() {
           {(isRestaurant || isCoffeeShop) && (
             <div id={isRestaurant ? "print-section-nearby-business-restaurants" : "print-section-nearby-business-coffee"}>
               <KypSubhead subsection={isRestaurant ? projectUseSubsections.restaurants : projectUseSubsections.coffee}>
-                <span className="lbl">{isRestaurant ? "Nearby restaurants" : "Nearby coffee shops"}</span>
+                <span className="lbl">Licensed Competitors</span><span className="ct">{isRestaurant ? "restaurants" : "coffee shops & cafes"}</span>
               </KypSubhead>
               <div>
                 <LicensedBusinessPanel
@@ -5990,7 +6002,7 @@ export default function RunDetail() {
           {/* Nearby Bars/Taverns Section - Only shown when Bar/Tavern is selected */}
           {isBar && (
             <div id="print-section-nearby-business-bars">
-              <KypSubhead subsection={projectUseSubsections.bars}><span className="lbl">Nearby bars</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.bars}><span className="lbl">Licensed Competitors</span><span className="ct">bars</span></KypSubhead>
                 <div>
                   {isLoadingBars ? (
                     <div className="space-y-3">
@@ -6023,7 +6035,7 @@ export default function RunDetail() {
           {/* Cannabis Dispensary Section */}
           {isCannabis && (
             <div id="print-section-cannabis">
-              <KypSubhead subsection={projectUseSubsections.cannabis}><span className="lbl">Licensed dispensaries</span></KypSubhead>
+              <KypSubhead subsection={projectUseSubsections.cannabis}><span className="lbl">Licensed Competitors</span><span className="ct">dispensaries</span></KypSubhead>
                 <div>
                   {isLoadingCannabis ? (
                     <div className="space-y-3">
@@ -7968,6 +7980,7 @@ export default function RunDetail() {
                             const dcData = areaViewMode === 'zip' ? childcareData : communityChildcareData;
                             const schoolSubsections = buildSubsectionNumbers([
                               ['childcare', true],
+                              ['prices', true],
                               ['neighborhood', !!zones],
                               ['elementary', elem.length > 0],
                               ['middle', middle.length > 0],
@@ -8004,6 +8017,11 @@ export default function RunDetail() {
                                     <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} />
                                   </>                                  )}
                                   </div>
+                                </div>
+
+                                <div className="subwrap" id="daycareprices">
+                                  <KypSubhead subsection={schoolSubsections.prices}><span className="lbl">Daycare Prices</span><span className="ct">{communityChildcareData?.prices ? `averages · ${communityChildcareData.prices.region}` : 'averages by age'}</span></KypSubhead>
+                                  <ChildcarePricesTable prices={communityChildcareData?.prices} loading={isLoadingCommunityChildcare} />
                                 </div>
 
                                 {/* ---- School lists ---- */}
@@ -9687,7 +9705,7 @@ export default function RunDetail() {
             key={run?.id ?? "new-run"}
             runId={id}
             onChatController={(controller) => { calculatorChatRef.current = controller; }}
-            isDaycare={selectedProjectType === 'Day Care Center'}
+            isDaycare={ownerTools && selectedProjectType === 'Day Care Center'}
             buildingSqFt={run?.manualBuildingSqFt || propertyTaxData?.buildingSquareFeet || pinLookupData?.commercialData?.bldgSf || 0}
             buildingAreaSource={run?.manualBuildingSqFt != null ? "Manual site entry" : propertyTaxData?.buildingSquareFeet != null ? "Cook County Assessor building record" : pinLookupData?.commercialData?.bldgSf != null ? "Commercial property record" : "No site-area record"}
             onUpdateProperty={({ id: propertyId, data }) => updateManualProperty.mutateAsync({ id: propertyId, data: data as any })}

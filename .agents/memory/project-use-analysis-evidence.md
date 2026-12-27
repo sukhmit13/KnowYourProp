@@ -1,7 +1,14 @@
 ---
-name: Project-use analysis evidence
+name: Competitors section (was Project Use Analysis)
 description: User-requested scope, classification, and ranking rules for Project Use Analysis
 ---
+
+**Changed 2026-12-27.** The section is now called **Competitors** and shows similar businesses only: licensed competitors and Google Maps competitors, with the same two headings for every business use. The internal id is still `analysis`.
+
+The demand and money panels were not deleted. They are the owner's own tools, shown only to accounts named in the private `OWNER_TOOLS_EMAILS` or `ADMIN_EMAILS` settings (`seesOwnerTools` in `server/auth.ts`, `ownerTools` on the page) and never on a shared report: slot gap estimator, site capacity & revenue, the calculator's daycare mode, CCAP, children's ages, working parents, EV registrations, chargers for a gas station, vehicle ownership, senior population, food access. `OWNER_TOOLS_EMAILS` gives no maintenance access. Never put an email address in the code.
+
+Daycare supply and average prices are in Schools & Childcare, for everyone. The rules below still hold for the owner's panels.
+
 
 Project Use Analysis uses one ZIP/community-area control for its area-scoped panels. Radius-only uses must not display that control. Its body presents numbers, source classifications, and evidence limitations rather than takeaway prose.
 

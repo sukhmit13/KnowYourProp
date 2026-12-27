@@ -129,6 +129,8 @@ interface DaycareAnalysisProps {
   onDaycareScenarioKeyChange?: (key: string) => void;
   daycareRevenueRate?: string;
   onDaycareRevenueRateChange?: (rate: string) => void;
+  /** Everyone sees the competitors. Demand, subsidy and revenue panels are the site owner's own tools. */
+  ownerTools?: boolean;
 }
 
 export function DaycareAnalysis({
@@ -139,12 +141,12 @@ export function DaycareAnalysis({
   googleSearchTerm, buildingSqFt, buildingType, landSqFt,
   stories, buildingSource, landSource, storiesSource, updateProperty, updatePending, runId,
   daycareScenarioKey = "100_efficient", onDaycareScenarioKeyChange,
-  daycareRevenueRate = "2,275", onDaycareRevenueRateChange,
+  daycareRevenueRate = "2,275", onDaycareRevenueRateChange, ownerTools = false,
 }: DaycareAnalysisProps) {
   const subsections = useMemo(() => buildSubsectionNumbers([
-    ["supply", true], ["demographics", true], ["estimator", true], ["ccap", true],
-    ["capacity", true], ["licensed", true], ["maps", true],
-  ]), []);
+    ["supply", ownerTools], ["demographics", ownerTools], ["estimator", ownerTools], ["ccap", ownerTools],
+    ["capacity", ownerTools], ["licensed", true], ["maps", true],
+  ]), [ownerTools]);
   const [buildingInput, setBuildingInput] = useState(() => inputValue(buildingSqFt));
   const [landInput, setLandInput] = useState(() => inputValue(landSqFt));
   const [storiesInput, setStoriesInput] = useState(() => inputValue(stories));
@@ -247,6 +249,7 @@ export function DaycareAnalysis({
 
   return (
     <div data-testid="daycare-analysis">
+      {ownerTools && <>
       <ProjectUseAreaControl
         value={scope}
         onChange={onScopeChange}
@@ -499,6 +502,7 @@ export function DaycareAnalysis({
         </div>
       </section>
 
+      </>}
       <section id="print-section-nearby-business-daycare-centers">
         <KypSubhead subsection={subsections.licensed}><span className="lbl">Licensed Competitors</span><span className="ct">State daycare licenses</span></KypSubhead>
         <div>

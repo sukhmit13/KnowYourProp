@@ -1,7 +1,9 @@
 import { classifyChildcare, type ChildcareStatus } from "../shared/childcareDesert";
 import { CHICAGO_ZIPS } from "../shared/chicagoZips";
 import { childcareSupply, type SupplyRow } from "./childcareSupply";
+import { childcarePrices } from "./childcarePrices";
 import { normalizeCommunity } from "./iecamRefresh";
+import type { ChildcarePrices } from "../shared/childcarePrices";
 
 interface ChildcareRecord {
   childrenUnder5: number;
@@ -20,7 +22,7 @@ interface ChildcareRecord {
   sources: { childrenSource: string; childrenYear: string; childcareSource: string; childcareYear: string };
 }
 export type ZipChildcare = ChildcareRecord & { zipCode: string };
-export type CommunityChildcare = ChildcareRecord & { communityArea: string };
+export type CommunityChildcare = ChildcareRecord & { communityArea: string; prices: ChildcarePrices | null };
 
 function record(row: SupplyRow): ChildcareRecord {
   const { checked, childrenYear, averageCenterSlots } = childcareSupply();
@@ -42,7 +44,7 @@ export async function getChildcareAccess(zipCode: string): Promise<ZipChildcare 
 }
 export async function getCommunityAreaChildcareAccess(communityArea: string): Promise<CommunityChildcare | null> {
   const name = normalizeCommunity(communityArea), row = childcareSupply().byCommunity[name];
-  return row ? { communityArea: name, ...record(row) } : null;
+  return row ? { communityArea: name, ...record(row), prices: childcarePrices(name) } : null;
 }
 
 /** Places with more children under 5 than licensed slots, fewest slots per child first. */
@@ -54,7 +56,7 @@ export function rankChildcareShortages<T extends ChildcareRecord>(records: Array
 }
 export async function getCommunityChildcareShortages() {
   const records = await Promise.all(Object.keys(childcareSupply().byCommunity).map(getCommunityAreaChildcareAccess));
-  return rankChildcareShortages(records).map((r) => ({ ...r, name: r.communityArea, id: r.communityArea, status: r.statusLabel }));
+  return rankChildcareShortages(records).map(({ prices, ...r }) => ({ ...r, name: r.communityArea, id: r.communityArea, status: r.statusLabel }));
 }
 export async function getZipChildcareShortages() {
   return rankChildcareShortages(await Promise.all(CHICAGO_ZIPS.map((zip) => getChildcareAccess(zip)))).map((r) => ({ ...r, status: r.statusLabel }));

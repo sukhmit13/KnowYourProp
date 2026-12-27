@@ -7,6 +7,7 @@ import { DATA_DIR, type KeptList, type ListFile } from "./keptLists";
 import { ALDER_RECORD } from "./alderRecord";
 import { AREA_INDEX } from "./areaIndex";
 import { CHILDCARE_PROVIDERS } from "./childcareProviders";
+import { CHILDCARE_PRICES } from "./childcarePrices";
 import { CHILDCARE_CHILDREN } from "./childcareSupply";
 import { COMMUNITY_PROFILE } from "./communityProfile";
 import { CONTRACTOR_INDEX } from "./contractorIndex";
@@ -350,7 +351,7 @@ export const CITY_LISTS: KeptList[] = [
   AREA_INDEX,
   CRIME_BY_AREA,
   CPS_SCHOOLS,
-  CHILDCARE_CHILDREN, CHILDCARE_PROVIDERS,
+  CHILDCARE_CHILDREN, CHILDCARE_PRICES, CHILDCARE_PROVIDERS,
   ELECTIONS,
   { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },
   JAMES_BEARD,

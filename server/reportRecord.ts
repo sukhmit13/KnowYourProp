@@ -117,6 +117,8 @@ export function isFinished(body: any): boolean {
   if ("avg_dem_margin" in body || "linguisticDiversity" in body || "autoDependencyLevel" in body) return false;
   // Reports saved before then also hold retired school ratings with shortened lists, and childcare bands nobody publishes.
   if (("elementary" in body && !("zones" in body)) || ("centerSlots" in body && !("olderOnlySlots" in body))) return false;
+  // And childcare by community area from before daycare prices were added.
+  if ("communityArea" in body && "olderOnlySlots" in body && !("prices" in body)) return false;
   // And crime counts limited to the ten commonest types, which left out homicides and robberies, with last calendar year's ranking.
   if ("cityMedianCount" in body || "crimesByType" in (body.quarterMile ?? {})) return false;
   // And a hand-typed James Beard list without the Best Chef awards or the date it was checked.

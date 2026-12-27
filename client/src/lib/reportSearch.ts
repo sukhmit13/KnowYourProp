@@ -25,7 +25,7 @@ const SECTION_WORDS: Record<string, string> = {
   valuation: "cash flow cap rate noi worth value estimate comps comparable sales profit return investment dscr",
   listing: "for sale for lease asking price list price broker agent on the market redfin zillow",
   permits: "violations building code permit inspection complaint citation contractor renovation work done construction",
-  analysis: "my project competition competitors demand customers",
+  analysis: "my project use analysis competition competitors similar businesses customers",
   newBusinessLicenses: "openings opened new restaurant new store competitors retail",
   market: "mortgage lender bank interest rate loan approval financing sba heloc refinance",
   proximity: "grocery hospital pharmacy park library amenities walkable vacant buildings railroad expressway noise lake airport restaurants restaurant michelin james beard food mural art gallery landmarks nightlife",

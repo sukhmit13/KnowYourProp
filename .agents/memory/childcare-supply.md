@@ -16,3 +16,5 @@ Limits to keep stating: slots are not openings. Centers licensed only for ages 5
 **Privacy:** family daycares are people's homes, and the built file is in a public repository. It holds no name, street address or phone for them, only area, a point rounded to about 100 yards, and slots. Never list them by name.
 
 CAP's 2026 study uses a 20-minute drive around each family. The page shows slots within 1 mile of the address, with no ratio, because children within a mile are not counted by any source used here.
+
+Prices (`server/childcarePrices.ts`): averages by age from Illinois Action for Children's yearly "Report on Child Care in Cook County", read from the newest PDF linked on its site, checked every 14 days. They are published for three parts of Chicago only. Always say so; never present one as a nearby daycare's price. The report is marked "All rights reserved": the numbers are credited and linked, and the owner is to ask the publisher before launch.

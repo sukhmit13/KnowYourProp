@@ -35,6 +35,7 @@ test("supply rank is shown only when its source value matches the supply record"
 test("every daycare numbered subsection body aligns flush beneath its heading", () => {
   const markup = renderToStaticMarkup(
     <DaycareAnalysis
+      ownerTools
       scope="zip"
       onScopeChange={() => {}}
       areaData={null}
@@ -62,6 +63,7 @@ test("every daycare numbered subsection body aligns flush beneath its heading", 
 test("daycare field map keeps the always-present site form, omits unknown outdoor space and missing city average", () => {
   const markup = renderToStaticMarkup(
     <DaycareAnalysis
+      ownerTools
       scope="zip"
       onScopeChange={() => {}}
       areaData={{
@@ -127,4 +129,9 @@ test("daycare field map keeps the always-present site form, omits unknown outdoo
   assert.match(markup, /Land size<\/td><td>0 sq ft/);
   assert.doesNotMatch(markup, /Estimated outdoor space/);
   assert.doesNotMatch(markup, /35 sq ft each/);
+});
+test("everyone but the site owner sees daycare competitors only", () => {
+  const $ = load(renderToStaticMarkup(<DaycareAnalysis scope="zip" onScopeChange={() => {}} areaData={null} enhancedData={null} capacityData={null} zipCode="60622" communityArea="West Town" />));
+  assert.deepEqual($(".lbl").toArray().map((e) => $(e).text()), ["Licensed Competitors", "Google Maps Competitors"]);
+  assert.equal($("form").length, 0);
 });

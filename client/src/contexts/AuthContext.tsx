@@ -8,6 +8,8 @@ interface AuthUser {
   email: string;
   plan: string;
   trialReportsRemaining: number | null;
+  /** The site owner's account, which also sees the owner's own analysis tools. */
+  ownerTools?: boolean;
 }
 
 interface AuthContextValue {
@@ -64,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               if (prev && prev.email.toLowerCase() !== String(data.email).toLowerCase()) {
                 queryClient.clear();
               }
-              return { id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null };
+              return { id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null, ownerTools: data.ownerTools === true };
             });
           } else if (result.kind === "unauthenticated") {
             // Only an explicit authentication rejection clears the durable
@@ -91,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const storeAuth = (data: AuthUser & { token?: string }) => {
     queryClient.clear();
-    setUser({ id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null });
+    setUser({ id: data.id, email: data.email, plan: data.plan, trialReportsRemaining: data.trialReportsRemaining ?? null, ownerTools: data.ownerTools === true });
     if (data.token) {
       setToken(data.token);
       try { localStorage.setItem(TOKEN_KEY, data.token); } catch {}

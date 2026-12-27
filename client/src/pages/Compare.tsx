@@ -107,28 +107,30 @@ interface SectionConfig {
   panels?: UsePanel[];
   alwaysAvailable?: boolean;
   group: string;
+  /** Shown to the site owner's account only. */
+  owner?: boolean;
 }
 
 const ALL_SECTIONS: SectionConfig[] = [
   { id: 'location', label: 'Location', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'zoning', label: 'Zoning / FAR / Height', isDefault: true, alwaysAvailable: true, group: 'Location & Zoning' },
   { id: 'zbaReps', label: 'Zoning Attorneys in the Ward', isDefault: false, alwaysAvailable: true, group: 'Location & Zoning' },
-  { id: 'childcareAccess', label: 'Childcare Access', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'childcareEnhanced', label: 'Childcare Demographics', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'daycareRatios', label: 'Day Care Needs Estimator', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'siteSpecificDaycare', label: 'Site Specific Day Care', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'quickCashflow', label: 'Quick Cashflow', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'nearbyDaycares', label: 'Nearby Day Cares', isDefault: false, panels: ['childcare'], group: 'Project Use Analysis' },
-  { id: 'groceryAccess', label: 'Grocery Access', isDefault: false, panels: ['grocery'], group: 'Project Use Analysis' },
-  { id: 'vehicleOwnership', label: 'Vehicle Ownership', isDefault: false, panels: ['autoRepair', 'gasStation', 'evStation'], group: 'Project Use Analysis' },
-  { id: 'seniorPopulation', label: 'Senior Population', isDefault: false, alwaysAvailable: true, group: 'Project Use Analysis' },
-  { id: 'gasStation', label: 'Nearby Filling Stations', isDefault: false, panels: ['gasStation'], group: 'Project Use Analysis' },
-  { id: 'evMarket', label: 'EV Registration Trends', isDefault: false, panels: ['evStation'], group: 'Project Use Analysis' },
-  { id: 'hotels', label: 'Nearby Hotels', isDefault: false, panels: ['hotel'], group: 'Project Use Analysis' },
-  { id: 'restaurants', label: 'Nearby Restaurants', isDefault: false, panels: ['restaurant'], group: 'Project Use Analysis' },
-  { id: 'coffeeShops', label: 'Nearby Coffee Shops', isDefault: false, panels: ['coffee'], group: 'Project Use Analysis' },
-  { id: 'bars', label: 'Nearby Bars', isDefault: false, panels: ['bar'], group: 'Project Use Analysis' },
-  { id: 'cannabisMarket', label: 'Cannabis Dispensary Market', isDefault: false, panels: ['cannabis'], group: 'Project Use Analysis' },
+  { id: 'childcareAccess', label: 'Childcare Access', isDefault: false, panels: ['childcare'], group: 'Competitors' },
+  { id: 'childcareEnhanced', label: 'Childcare Demographics', isDefault: false, panels: ['childcare'], group: 'Owner Tools', owner: true },
+  { id: 'daycareRatios', label: 'Day Care Needs Estimator', isDefault: false, panels: ['childcare'], group: 'Owner Tools', owner: true },
+  { id: 'siteSpecificDaycare', label: 'Site Specific Day Care', isDefault: false, panels: ['childcare'], group: 'Owner Tools', owner: true },
+  { id: 'quickCashflow', label: 'Quick Cashflow', isDefault: false, panels: ['childcare'], group: 'Owner Tools', owner: true },
+  { id: 'nearbyDaycares', label: 'Nearby Day Cares', isDefault: false, panels: ['childcare'], group: 'Competitors' },
+  { id: 'groceryAccess', label: 'Grocery Access', isDefault: false, panels: ['grocery'], group: 'Owner Tools', owner: true },
+  { id: 'vehicleOwnership', label: 'Vehicle Ownership', isDefault: false, panels: ['autoRepair', 'gasStation', 'evStation'], group: 'Owner Tools', owner: true },
+  { id: 'seniorPopulation', label: 'Senior Population', isDefault: false, alwaysAvailable: true, group: 'Owner Tools', owner: true },
+  { id: 'gasStation', label: 'Nearby Filling Stations', isDefault: false, panels: ['gasStation'], group: 'Competitors' },
+  { id: 'evMarket', label: 'EV Registration Trends', isDefault: false, panels: ['evStation'], group: 'Owner Tools', owner: true },
+  { id: 'hotels', label: 'Nearby Hotels', isDefault: false, panels: ['hotel'], group: 'Competitors' },
+  { id: 'restaurants', label: 'Nearby Restaurants', isDefault: false, panels: ['restaurant'], group: 'Competitors' },
+  { id: 'coffeeShops', label: 'Nearby Coffee Shops', isDefault: false, panels: ['coffee'], group: 'Competitors' },
+  { id: 'bars', label: 'Nearby Bars', isDefault: false, panels: ['bar'], group: 'Competitors' },
+  { id: 'cannabisMarket', label: 'Cannabis Dispensary Market', isDefault: false, panels: ['cannabis'], group: 'Competitors' },
   { id: 'incentives', label: 'Eligible Incentives', isDefault: true, alwaysAvailable: true, group: 'Location Based Incentives' },
   { id: 'todStatus', label: 'TOD Status', isDefault: false, alwaysAvailable: true, group: 'Location Based Incentives' },
   { id: 'sbifDetail', label: 'SBIF Eligibility', isDefault: false, alwaysAvailable: true, group: 'Location Based Incentives' },
@@ -2251,7 +2253,8 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
 }
 
 export default function Compare() {
-  const { isSubscriber, isLoading: authLoading } = useAuth();
+  const { isSubscriber, user, isLoading: authLoading } = useAuth();
+  const sections = useMemo(() => ALL_SECTIONS.filter((s) => !s.owner || user?.ownerTools), [user?.ownerTools]);
   const [, setLocation] = useLocation();
   const { compareItems, removeFromCompare, clearCompare, saveToHistory, updateItemProjectType } = useCompare();
   const [historySaved, setHistorySaved] = useState(false);
@@ -2323,7 +2326,7 @@ export default function Compare() {
   const handleProjectTypeChangeWithSections = (runId: number, projectType: string | null) => {
     updateItemProjectType(runId, projectType);
     if (projectType) {
-      const sectionsToAdd = ALL_SECTIONS
+      const sectionsToAdd = sections
         .filter(s => s.panels && hasUsePanel(projectType, ...s.panels))
         .map(s => s.id);
       if (sectionsToAdd.length > 0) {
@@ -2336,8 +2339,10 @@ export default function Compare() {
     }
   };
 
-  const activeCount = visibleSections.size;
-  const totalCount = ALL_SECTIONS.length;
+  // A saved choice can still hold a section this account no longer sees.
+  const shownSections = new Set(sections.filter((s) => visibleSections.has(s.id)).map((s) => s.id));
+  const activeCount = shownSections.size;
+  const totalCount = sections.length;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -2403,7 +2408,7 @@ export default function Compare() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
                 {(() => {
-                  const groups = Array.from(new Set(ALL_SECTIONS.map(s => s.group)));
+                  const groups = Array.from(new Set(sections.map(s => s.group)));
                   const shortLabels: Partial<Record<UsePanel, string>> = {
                     childcare: 'Daycare', grocery: 'Grocery', autoRepair: 'Auto', gasStation: 'Gas Station', evStation: 'EV',
                     hotel: 'Hotel', restaurant: 'Restaurant', coffee: 'Coffee', bar: 'Bar', cannabis: 'Cannabis',
@@ -2411,7 +2416,7 @@ export default function Compare() {
                   return groups.map((groupName, gi) => (
                     <div key={groupName}>
                       <DropdownMenuLabel>{groupName}</DropdownMenuLabel>
-                      {ALL_SECTIONS.filter(s => s.group === groupName).map(section => (
+                      {sections.filter(s => s.group === groupName).map(section => (
                         <DropdownMenuCheckboxItem
                           key={section.id}
                           checked={visibleSections.has(section.id)}
@@ -2439,7 +2444,7 @@ export default function Compare() {
                     variant="ghost" 
                     size="sm" 
                     className="flex-1 text-xs"
-                    onClick={() => setVisibleSections(new Set(ALL_SECTIONS.map(s => s.id)))}
+                    onClick={() => setVisibleSections(new Set(sections.map(s => s.id)))}
                     data-testid="button-show-all-sections"
                   >
                     <Eye className="w-3 h-3 mr-1" />
@@ -2524,7 +2529,7 @@ export default function Compare() {
                   onRemove={() => removeFromCompare(item.runId)}
                   onProjectTypeChange={(pt) => handleProjectTypeChangeWithSections(item.runId, pt)}
                   businessUsesData={businessUsesData || null}
-                  visibleSections={visibleSections}
+                  visibleSections={shownSections}
                 />
               ))}
             </div>

@@ -492,6 +492,7 @@ interface CommunityAreaChildcareData {
   centers: number;
   homes: number;
   averageCenterSlots: number;
+  prices?: import('@shared/childcarePrices').ChildcarePrices | null;
   sources: {
     childrenSource: string;
     childrenYear: string;

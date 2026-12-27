@@ -1709,9 +1709,8 @@ export async function registerRoutes(
 
   // Maintenance endpoints are off unless ADMIN_EMAILS names the signed-in account.
   const requireAdmin = async (req: any, res: any): Promise<boolean> => {
-    const email = (await getRequestUserEmail(req))?.toLowerCase();
-    const admins = (process.env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map(e => e.trim()).filter(Boolean);
-    if (email && admins.includes(email)) return true;
+    const { isAdminAccount } = await import('./auth.js');
+    if (isAdminAccount(await getRequestUserEmail(req))) return true;
     res.status(403).json({ message: 'Admin access required' });
     return false;
   };

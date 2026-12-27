@@ -168,10 +168,22 @@ test("rendered subsection headings follow the filtered numbering registry withou
   assert.deepEqual(rendered, declared);
 });
 
+const OWNER = { ownerTools: true };
+
+test("everyone else sees competitors only: no demand, subsidy, revenue, vehicle, senior, food or EV registration panels", () => {
+  const seen = (type) => visibleSubsections(type).map(([key]) => key);
+  assert.deepEqual(seen("School (Private K-12)"), ["google"]);
+  assert.deepEqual(seen("Gas Station"), ["google", "gasStations"]);
+  assert.deepEqual(seen("Auto Repair (Minor)"), ["google"]);
+  assert.deepEqual(seen("Grocery Store / Supermarket"), ["google", "groceryLicenses"]);
+  assert.deepEqual(seen("Assisted Living (Elderly Custodial Care)"), ["google"]);
+  assert.match(text, /const ownerTools = !!authUser\?\.ownerTools && !isStandaloneReport;/);
+});
+
 test("school without capacity data has no invisible numbered CCAP subsection", () => {
-  const unavailable = visibleSubsections("School (Private K-12)");
+  const unavailable = visibleSubsections("School (Private K-12)", OWNER);
   assert.deepEqual(unavailable, [["childcareAccess", 1], ["siteDetails", 2], ["google", 3]]);
-  const available = visibleSubsections("School (Private K-12)", { childcareCapacityZipData: { pct_slots_ccap: 0 } });
+  const available = visibleSubsections("School (Private K-12)", { ...OWNER, childcareCapacityZipData: { pct_slots_ccap: 0 } });
   assert.deepEqual(available, [["childcareAccess", 1], ["siteDetails", 2], ["ccap", 3], ["google", 4]]);
   const capacityWrapper = wrapperById("print-section-childcare-capacity");
   let guard = capacityWrapper.parent;
@@ -180,7 +192,7 @@ test("school without capacity data has no invisible numbered CCAP subsection", (
 });
 
 test("a gas station shows Google places, licensed stations, EV registrations and chargers", () => {
-  assert.deepEqual(visibleSubsections("Gas Station"), [["google", 1], ["gasStations", 2], ["evRegistrations", 3], ["evStations", 4]]);
+  assert.deepEqual(visibleSubsections("Gas Station", OWNER), [["google", 1], ["gasStations", 2], ["evRegistrations", 3], ["evStations", 4]]);
 });
 
 test("licensed aggregates survive capped detail lists and hotel rows hold hotels only", () => {
@@ -199,13 +211,13 @@ test("licensed aggregates survive capped detail lists and hotel rows hold hotels
 
 test("29c repair/body retain ownership and EV trends; grocery and senior use their domain-first spines", () => {
   for (const type of ["Auto Repair (Minor)", "Auto Repair (Major) / Body Shop"]) {
-    assert.deepEqual(visibleSubsections(type), [["google", 1], ["vehicle", 2], ["evRegistrations", 3]]);
+    assert.deepEqual(visibleSubsections(type, OWNER), [["google", 1], ["vehicle", 2], ["evRegistrations", 3]]);
   }
-  const grocery = visibleSubsections("Grocery Store / Supermarket");
+  const grocery = visibleSubsections("Grocery Store / Supermarket", OWNER);
   assert.equal(grocery.length, 3);
   assert.deepEqual(grocery.map(([key]) => key), ["google", "grocery", "groceryLicenses"]);
   assert.deepEqual(grocery.map(([, number]) => number), [1, 2, 3]);
-  assert.deepEqual(visibleSubsections("Assisted Living (Elderly Custodial Care)"), [["google", 1], ["seniors", 2]]);
+  assert.deepEqual(visibleSubsections("Assisted Living (Elderly Custodial Care)", OWNER), [["google", 1], ["seniors", 2]]);
 });
 
 test("the area-scope control appears once and is guarded by actual scoped data", () => {
@@ -218,7 +230,7 @@ test("the area-scope control appears once and is guarded by actual scoped data",
   assert.match(guard, /groceryData\s*\|\|\s*communityGroceryData/);
   assert.match(guard, /seniorsData\s*\|\|\s*seniorsZipData/);
   assert.match(guard, /childcareData\s*\|\|\s*communityChildcareData/);
-  assert.match(guard, /!isDaycare/);
+  assert.match(guard, /hasSchoolDemand/);
 });
 
 test("school-use childcare access keeps raw metrics but suppresses category takeaways", () => {

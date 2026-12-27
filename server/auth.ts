@@ -19,6 +19,15 @@ async function subscriptionInUse(subscriptionId: string): Promise<boolean> {
 }
 
 /** Someone who already had an account and then subscribed: turn their plan on once Stripe confirms payment. */
+const named = (setting: string | undefined, email: string | null | undefined) =>
+  !!email && (setting ?? "").toLowerCase().split(",").map((e) => e.trim()).filter(Boolean).includes(email.trim().toLowerCase());
+
+/** Accounts in the private ADMIN_EMAILS setting can run the site's maintenance tools. */
+export const isAdminAccount = (email: string | null | undefined): boolean => named(process.env.ADMIN_EMAILS, email);
+
+/** Accounts that see the owner's own analysis panels: OWNER_TOOLS_EMAILS, plus every admin. It gives no maintenance access. */
+export const seesOwnerTools = (email: string | null | undefined): boolean => named(process.env.OWNER_TOOLS_EMAILS, email) || isAdminAccount(email);
+
 export async function activateSubscription(paid: PaidSubscription): Promise<void> {
   if (!paid.email || await subscriptionInUse(paid.subscriptionId)) return;
   await db.update(users)
@@ -280,7 +289,7 @@ export function registerAuthRoutes(app: Express) {
         async (err) => {
           if (err) return res.status(500).json({ error: "Login after registration failed." });
           const token = await rotateUserToken(newUser.id);
-          res.json({ id: newUser.id, email: newUser.email, plan: newUser.plan, trialReportsRemaining: newUser.trialReportsRemaining ?? null, token });
+          res.json({ id: newUser.id, email: newUser.email, plan: newUser.plan, trialReportsRemaining: newUser.trialReportsRemaining ?? null, ownerTools: seesOwnerTools(newUser.email), token });
         }
       );
     } catch (err: any) {
@@ -307,7 +316,7 @@ export function registerAuthRoutes(app: Express) {
           await destroyOtherSessions(user.id, req.session?.id);
         }
         notifyTeamLogin(user.email);
-        res.json({ id: user.id, email: user.email, plan: user.plan, trialReportsRemaining: user.trialReportsRemaining ?? null, token });
+        res.json({ id: user.id, email: user.email, plan: user.plan, trialReportsRemaining: user.trialReportsRemaining ?? null, ownerTools: seesOwnerTools(user.email), token });
       });
     })(req, res, next);
   });
@@ -352,14 +361,14 @@ export function registerAuthRoutes(app: Express) {
   // Current user — accepts session cookie OR Bearer token (for iframe contexts where cookies are blocked)
   app.get("/api/auth/me", async (req: Request, res: Response) => {
     if (req.user) {
-      return res.json({ id: req.user.id, email: req.user.email, plan: req.user.plan, trialReportsRemaining: req.user.trialReportsRemaining ?? null });
+      return res.json({ id: req.user.id, email: req.user.email, plan: req.user.plan, trialReportsRemaining: req.user.trialReportsRemaining ?? null, ownerTools: seesOwnerTools(req.user.email) });
     }
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const token = authHeader.slice(7).trim();
       const user = await resolveUserFromToken(token);
       if (user) {
-        return res.json({ id: user.id, email: user.email, plan: user.plan, trialReportsRemaining: user.trialReportsRemaining ?? null });
+        return res.json({ id: user.id, email: user.email, plan: user.plan, trialReportsRemaining: user.trialReportsRemaining ?? null, ownerTools: seesOwnerTools(user.email) });
       }
     }
     return res.status(401).json({ error: "Not authenticated." });
