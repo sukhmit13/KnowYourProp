@@ -23,6 +23,7 @@ import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
 import { zoningAnswer } from "@shared/specialDistricts";
 import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
+import { layoutLines, type LotLayout } from "@shared/lotLayout";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages, getZipChildcareShortages } from "./childcare";
@@ -233,7 +234,7 @@ function rateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 // Builds a rich context block for a single run+geocode for use in the AI chat
-async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null }): Promise<string> {
+async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null; layout?: LotLayout | null }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
 
   // Basic geocode fields
@@ -331,7 +332,8 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       if (districtRules.length) lines.push(`\nSPECIAL DISTRICT RULES FOR THIS LOT (each worked out from the ordinance linked):`, ...ruleLines(districtRules));
       const twoFlat = twoFlatRule(geo.zoning, lot, block);
       if (twoFlat) lines.push(`  Two-flat lot-size rule (1,500 sq ft per home instead of 2,500): ${twoFlat.applies === 'yes' ? 'applies' : twoFlat.applies === 'no' ? 'does not apply' : 'not settled'}. ${twoFlat.why}`);
-      const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block });
+      const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block, layout: reportOptions?.layout });
+      lines.push(...layoutLines(reportOptions?.layout));
       lines.push(`\nCOACH HOUSE OR GARDEN UNIT (ADU): ${adu.answer}. ${adu.why}`, ...ruleLines(adu.rows));
 
       // FAR analysis — concrete numbers for this specific property
@@ -696,7 +698,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const scope = condoPurchasePolicy(run, parcel);
   const { block } = geo?.zoning && !scope.excludeDevelopmentAnalysis ? await record.use<{ block: BlockFacts | null }>('/api/block-facts', { address: run.address }, async () =>
     ({ block: await (await import('./blockFacts')).getBlockFacts(run.address, needsSideCount(geo.zoning, geo.officialAreas?.lot)) })).catch(() => ({ block: null })) : { block: null };
-  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
+  const layout = pin && !scope.excludeDevelopmentAnalysis ? await record.use<LotLayout>('/api/lot-layout', { pin, address: run.address }, async () =>
+    (await import('./lotLayout')).getLotLayout(run.address, pin)).catch(() => null) : null;
+  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, layout, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: await taxRequest?.catch(() => null) });
 
   const extraLines: string[] = [];
   let matchedHomegrownZone: "A" | "B" | null = null;
@@ -7523,6 +7527,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err: any) {
       console.warn('[block-facts]', err.message);
       res.status(503).json({ message: 'The block could not be checked' });
+    }
+  });
+
+  /** Setbacks, building outline and the space behind it, measured from the City and County maps. */
+  app.get('/api/lot-layout', async (req, res) => {
+    const pin = String(req.query.pin ?? '').replace(/\D/g, ''), address = String(req.query.address ?? '').trim();
+    if (pin.length !== 14 || !address) return res.status(400).json({ message: 'pin and address required' });
+    try {
+      const { getLotLayout } = await import('./lotLayout');
+      res.json(await getLotLayout(address, pin));
+    } catch (err: any) {
+      console.warn('[lot-layout]', err.message);
+      res.status(503).json({ message: 'The lot could not be measured' });
     }
   });
 

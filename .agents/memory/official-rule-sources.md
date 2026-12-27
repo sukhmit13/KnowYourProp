@@ -23,3 +23,16 @@
 - Certificate of Error: no comps. Tax years 2021 to 2025 and a specific reason. Tax year 2021 is due December 31, 2026. Comps must use that year's values, not the newest.
 - Board of Review: no comps on the form; evidence goes in separately. Asks for a purchase since January 1, 2023. Its notice says non-attorneys may not complete the form or present for a taxpayer, so the site never fills it in.
 - State appeal board (PTAB1A): at least three comps, nine columns, more pages allowed. Within 30 days of the Board's decision. Asks for neighborhood code and distance.
+
+## Measuring a lot (setbacks and the space behind a building)
+
+- **Buildings:** Cook County "Building Footprints 2022" (laser scan, spring 2022),
+  `gis.cookcountyil.gov/traditional/rest/services/buildingFootprint_2022`. The City's own
+  footprints (`syp8-uezg`) stopped updating in August 2015 and many outlines come from 1998
+  aerial photos, so never measure from them.
+- **Lots:** City parcel map. The County's parcel layer has the same lines.
+- **Check on 84 homes (December 2026):** 79 measured, 77 within 5% of the County lot size.
+  About 1 in 12 has an outline 3 or more feet past a front or rear lot line; there the two maps
+  do not line up, so the page shows a range. Building sizes and gaps between buildings are not affected.
+- **Coach house limits:** 22 feet tall, 3 feet open on one side (SO2020-2850); 15-foot gap, 2 feet
+  off an alley, no square-foot cap (SO2024-0008918; read the page images, struck text looks live in plain text).

@@ -1,6 +1,7 @@
 import type { AppealComps } from "@shared/appealComps";
 import { needsSideCount, type BlockFacts } from "@shared/lotRules";
 import type { LotRules } from "@shared/officialAreas";
+import type { LotLayout } from "@shared/lotLayout";
 import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { LicenseHistory } from "@shared/licenseHistory";
@@ -3237,6 +3238,20 @@ export function useBlockFacts(address: string | undefined, zoning: string | null
 }
 
 /** Lot size measured from the City's parcel map. Ask only when the county record has none. */
+export function useLotLayout(address: string | undefined, pin: string | null | undefined, needed: boolean) {
+  return useQuery<LotLayout>({
+    queryKey: ['/api/lot-layout', address, pin],
+    enabled: needed && !!address && !!pin,
+    queryFn: async () => {
+      const res = await fetch(`/api/lot-layout?${new URLSearchParams({ pin: pin!, address: address! })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to measure the lot');
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useLotArea(pin: string | null | undefined, needed: boolean) {
   return useQuery<number | null>({
     queryKey: ['/api/lot-area', pin],

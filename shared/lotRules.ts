@@ -1,4 +1,5 @@
 import type { LotRules } from "./officialAreas";
+import { spaceBehind, type LotLayout } from "./lotLayout";
 
 /** One side of the street between the two nearest cross streets, counted from county records. */
 export interface BlockLots {
@@ -38,6 +39,8 @@ export const ORDINANCES = {
   pilsen: clerk("O2021-1650", "FADA7C04-E20D-ED11-82E3-001DD80693B4"),
   milwaukee: clerk("SO2026-0027187", "2DB03E0C-6C80-F111-AB0E-001DD80216AA"),
   adu: clerk("SO2024-0008918", "54028B60-C4FC-EE11-A1FE-001DD804AF4C"),
+  /** The height and side-space limits. SO2024-0008918 leaves them as they were. */
+  adu2020: clerk("SO2020-2850", "C305F7EA-E10D-ED11-82E3-001DD80698CB"),
   aduAreas: clerk("SO2026-0022453", "DC280955-64F2-F011-8406-001DD8080B41"),
 };
 export const ADU_APPLICATIONS: RuleSource = { label: "City ADU applications", url: "https://data.cityofchicago.org/d/j4h8-ug9m" };
@@ -161,6 +164,7 @@ export interface AduInput {
   homes: number | null;
   yearBuilt: number | null;
   block?: BlockFacts | null;
+  layout?: LotLayout | null;
   year?: number;
 }
 export interface AduAnswer {
@@ -174,7 +178,7 @@ export interface AduAnswer {
 export const conversionUnits = (homes: number) => homes < 1 ? 0 : homes === 1 ? 1 : Math.round((homes * 33) / 100);
 
 /** Whether a garden unit or coach house can be added, under the rules in effect since April 1, 2026. */
-export function aduRules({ zoning, aduZone, limitations, mapAnswered, homes, yearBuilt, block, year = new Date().getFullYear() }: AduInput): AduAnswer {
+export function aduRules({ zoning, aduZone, limitations, mapAnswered, homes, yearBuilt, block, layout, year = new Date().getFullYear() }: AduInput): AduAnswer {
   const code = zone(zoning);
   const none = (allowed: "no" | "unknown", answer: string, why: string): AduAnswer => ({ allowed, answer, why, rows: [] });
   if (/^PD/.test(code)) return none("unknown", "Set by the planned development", "Its own ordinance decides.");
@@ -198,8 +202,13 @@ export function aduRules({ zoning, aduZone, limitations, mapAnswered, homes, yea
   });
   rows.push({
     key: "coach", rule: "Coach house", answer: "1, with one home",
-    why: `Needs 15 feet between the two buildings, or 10 with City approval on a lot under 125 feet deep.${business ? " Must sit in the rear 30 feet of the lot." : ""} No extra lot area needed. The measured space behind this building is not in the report.`,
+    why: `Needs 15 feet between the two buildings, or 10 with City approval on a lot under 125 feet deep.${business ? " Must sit in the rear 30 feet of the lot." : ""} No extra lot area needed. It must sit 2 feet off the rear lot line on an alley, unless it is 10 feet from the alley's center. Removing parking the main building must have needs City approval.${layout === undefined ? "" : ` ${spaceBehind(layout)}`}`,
     source: ORDINANCES.adu,
+  });
+  rows.push({
+    key: "size", rule: "Coach house size", answer: "Up to 22 feet tall",
+    why: "The City removed the old 700 square foot limit in April 2026. At least one side must keep 3 feet open to the lot line, unless it faces a street or alley.",
+    source: ORDINANCES.adu2020,
   });
   rows.push({
     key: "far", rule: "Counts toward the floor-area limit?", answer: "Coach house: no",
@@ -242,9 +251,9 @@ export function aduRules({ zoning, aduZone, limitations, mapAnswered, homes, yea
 
 type AduFacts = { zoning?: string | null; aduZone?: string | null; aduZoneLimitations?: string | null; aduCheck?: { status: string } | null };
 /** The answer for a saved location, with whatever is known about the building and block. */
-export const aduFor = (facts: AduFacts, known: Partial<Pick<AduInput, "homes" | "yearBuilt" | "block">> = {}): AduAnswer => aduRules({
+export const aduFor = (facts: AduFacts, known: Partial<Pick<AduInput, "homes" | "yearBuilt" | "block" | "layout">> = {}): AduAnswer => aduRules({
   zoning: facts.zoning, aduZone: facts.aduZone, limitations: facts.aduZoneLimitations, mapAnswered: facts.aduCheck?.status !== "unknown",
-  homes: known.homes ?? null, yearBuilt: known.yearBuilt ?? null, block: known.block,
+  homes: known.homes ?? null, yearBuilt: known.yearBuilt ?? null, block: known.block, layout: known.layout,
 });
 
 /** The same rows as plain lines, for the Insight Report and the chat. */

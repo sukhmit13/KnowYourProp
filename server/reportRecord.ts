@@ -72,6 +72,7 @@ const SECTIONS: Record<string, string> = {
   "/api/short-term-rental-rules": "Whether short-term rentals are allowed here",
   "/api/appeal-comps": "Property tax appeal comps: similar homes nearby and their County values",
   "/api/block-facts": "The block: homes on each lot and extra homes the City approved this year",
+  "/api/lot-layout": "Lot, building outline and setbacks measured from City and County maps",
   "/api/lot-area": "Lot size measured from the City parcel map",
   "/api/loopnet": "Commercial space for lease",
   "/api/loopnet-property": "Whether this property is listed on LoopNet",

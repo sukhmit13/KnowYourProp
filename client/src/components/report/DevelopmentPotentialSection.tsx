@@ -1,6 +1,7 @@
 import type { LocationFacts } from "@shared/schema";
 import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
+import { BUILDING_MAP, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, type LotLayout } from "@shared/lotLayout";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
@@ -26,11 +27,45 @@ export function lotConditions(p: DevelopmentPotential, homesOnRecord: number | n
   ];
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat }: {
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
+/** Distances between the building and the lot lines, or why there are none. */
+export function LotLayoutTable({ checking, found }: { checking: boolean; found: LotLayout | null | undefined }) {
+  if (checking) return <div className="kyp-status-empty unknown">Measuring the lot and building.</div>;
+  if (!found) return <div className="kyp-status-empty unknown">The lot could not be measured right now.</div>;
+  if (!isMeasured(found)) return <div className="kyp-status-empty unknown">{found.status === "irregular" ? "This lot's shape or corner position does not allow a reliable automatic measurement." : "The City parcel map does not show this lot."}</div>;
+  const b = found.building, disagree = mapsDisagree(found);
+  return (
+    <>
+      <table className="kyp-dtab" data-testid="development-layout-table">
+        <thead><tr><th>Measure</th><th>About</th></tr></thead>
+        <tbody>
+          <tr><td>Lot, width by depth</td><td>{found.lotWidth} × {found.lotDepth} ft</td></tr>
+          {b ? <>
+            <tr><td>Main building, width by depth<span className="why">Outside outline at its widest, including attached porches. It covers {n(b.footprint)} sq ft of ground, which is not floor area.</span></td><td>{b.width} × {b.depth} ft</td></tr>
+            <tr><td>Front setback<span className="why">Front lot line to the building</span></td><td>{frontFeet(found)} ft</td></tr>
+            <tr><td>Side setbacks<span className="why">At the narrowest point</span></td><td>{found.sides.map((x) => `${x.side} ${x.feet} ft`).join(" · ")}</td></tr>
+            <tr><td>Behind the building<span className="why">Back of the building to the rear lot line{disagree && `. ${disagree}`}</span></td><td data-testid="development-behind">{behindFeet(found)} ft</td></tr>
+            {found.rear.map((r, i) => <tr key={i}><td>Separate rear building<span className="why">{r.gap} ft from the main building{r.height ? `; highest point ${r.height} ft` : ""}. The map does not say what it is.</span></td><td>{r.width} × {r.depth} ft</td></tr>)}
+            {!found.rear.length && <tr><td>Separate rear building</td><td>None on the map</td></tr>}
+          </> : <tr><td>Building</td><td>None on the map</td></tr>}
+        </tbody>
+      </table>
+      <p className="kyp-src flow">
+        Measured from the <Out href={PARCEL_MAP}>City parcel map</Out> and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>. Not a survey; small distances can be off by a few feet.{" "}
+        {found.since == null ? `Permits since ${MAPPED_YEAR} could not be checked.` : found.since.length ? `Permits since then may have changed this: ${found.since.map((x) => `${x.what.toLowerCase()}, ${day(x.date)}`).join("; ")}.` : `No permit since then for new construction, demolition, an addition, a garage or a coach house at this address.`}
+      </p>
+    </>
+  );
+}
+
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
+  /** Left out for a condo unit and when there is no parcel. */
+  layout?: { checking: boolean; found: LotLayout | null | undefined };
 }) {
   if (loading) return <div className="kyp-status-empty unknown">Building and lot sizes are loading.</div>;
   const zoning = facts.zoning ?? "";
@@ -43,7 +78,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["adu", !!adu], ["lot", !planned]]);
+  const sub = buildSubsectionNumbers([["floor", true], ["homes", true], ["layout", !!layout], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -106,6 +141,11 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
           </table>
         </div>
       </section>
+
+      {layout && <section data-testid="development-layout">
+        <KypSubhead subsection={sub.layout}><span className="lbl">Lot & Building Layout</span><span className="ct">in feet · from {MAPPED_YEAR} maps</span><span className="rule" /></KypSubhead>
+        <div><LotLayoutTable {...layout} /></div>
+      </section>}
 
       {adu && <section data-testid="development-adu">
         <KypSubhead subsection={sub.adu}><span className="lbl">Coach house & garden unit (ADU)</span><span className="ct">rules in effect since April 2026</span><span className="rule" /></KypSubhead>
