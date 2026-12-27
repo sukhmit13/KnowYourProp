@@ -3,6 +3,8 @@ import { computeDaycareScenarios, formatNumberInput } from "@/lib/valuation";
 import { KypSubhead, buildSubsectionNumbers } from "./AccordionSection";
 import { agesText, centersNeeded, ratioText } from "@shared/childcareDesert";
 import { validateSiteDetails } from "./siteDetailsValidation";
+import { PostedNote, PostedPrice, postedFor } from "@/components/PostedPrice";
+import type { DaycarePosted } from "@shared/daycarePosted";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import {
   ProjectUseAreaControl,
@@ -106,6 +108,9 @@ interface DaycareAnalysisProps {
   isCapacityError?: boolean;
   onCapacityRetry?: () => void;
   nearbyData?: any;
+  posted?: DaycarePosted;
+  postedFailed?: boolean;
+  onPostedRetry?: () => void;
   isNearbyLoading?: boolean;
   isNearbyError?: boolean;
   onNearbyRetry?: () => void;
@@ -136,7 +141,10 @@ interface DaycareAnalysisProps {
 export function DaycareAnalysis({
   scope, onScopeChange, areaData, enhancedData, capacityData, communityArea, zipCode, ward,
   isAccessLoading, isAccessError, onAccessRetry, isEnhancedLoading, isEnhancedError, onEnhancedRetry,
-  isCapacityLoading, isCapacityError, onCapacityRetry, nearbyData, isNearbyLoading, isNearbyError,
+  isCapacityLoading, isCapacityError, onCapacityRetry, nearbyData,
+  posted,
+  postedFailed,
+  onPostedRetry, isNearbyLoading, isNearbyError,
   onNearbyRetry, googleData, isGoogleLoading, isGoogleError, onGoogleRetry, googleConfirmed,
   googleSearchTerm, buildingSqFt, buildingType, landSqFt,
   stories, buildingSource, landSource, storiesSource, updateProperty, updatePending, runId,
@@ -182,7 +190,8 @@ export function DaycareAnalysis({
     name: location.name || "Name unavailable",
     address: location.address || "Address unavailable",
     distance: typeof location.distanceMiles === "number" ? location.distanceMiles : null,
-    meta: [`${Number(location.slots).toLocaleString()} licensed slots`, location.ages && `Ages ${agesText(location.ages)}`].filter(Boolean),
+    meta: [`${Number(location.slots).toLocaleString()} licensed slots`, location.ages && `Ages ${agesText(location.ages)}`,
+      (postedFor(posted, location)?.status ?? "unchecked") !== "unchecked" && <PostedPrice center={postedFor(posted, location)} />].filter(Boolean),
     testId: `licensed-daycare-${index}`,
   }));
   const underFiveRank = enhancedData?.ranks?.childrenUnder5 as
@@ -518,6 +527,7 @@ export function DaycareAnalysis({
                 ]} />
                 {licensedRows.length ? <LicensedBusinessList listKey="licensed-daycare" rows={licensedRows} initialLimit={10} projectUse="Day Care Center" />
                   : <div className="kyp-status-empty" role="status">No licensed daycare centers within 3 miles.</div>}
+                <PostedNote posted={posted} failed={postedFailed} onRetry={onPostedRetry} />
                 <Evidence><b>New here</b> means no earlier business of this type is on record at the address; <b>Replaced</b> means one is; <b>Unclear</b> means the records do not settle it. The year shown is the first observed City license record for this business at this location; it is not a verified opening date.
                   {" "}Sources: centers, ages and slots, State of Illinois daycare license list (DCFS), checked {nearbyData.checked}; first year at the address, City of Chicago Business Licenses. Slots are the daytime number each license allows, not openings. <b>Centers</b> are separate facilities. <b>Home daycares</b> are run in the provider's own home, for up to about a dozen children, so they are counted but not named.</Evidence>
               </>

@@ -40,7 +40,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -2726,6 +2726,14 @@ export default function RunDetail() {
   useEffect(() => {
     if (id && accOpen.development && !document.body.hasAttribute('data-print-expanding')) setProjectNewsAsked((now) => now?.id === id ? now : { id, retry: 0 });
   }, [id, accOpen.development]);
+  // Prices nearby daycares post are looked up when a section that lists them is opened, for the same reason.
+  const [postedAsked, setPostedAsked] = useState<{ id: number; retry: number } | null>(null);
+  useEffect(() => {
+    if (id && (accOpen.schools || (isDaycare && accOpen.analysis)) && !document.body.hasAttribute('data-print-expanding')) setPostedAsked((now) => now?.id === id ? now : { id, retry: 0 });
+  }, [id, accOpen.schools, accOpen.analysis, isDaycare]);
+  const postedStarted = postedAsked?.id === id && !!id;
+  const posted = usePostedDaycares(shareKey ?? run?.id, postedStarted, postedStarted ? postedAsked!.retry : 0);
+  const retryPosted = isStandaloneReport ? undefined : () => setPostedAsked((now) => ({ id: id!, retry: (now?.retry ?? 0) + 1 }));
   const projectNewsStarted = projectNewsAsked?.id === id && !!id;
   const projectNews = useProjectNews(shareKey ?? run?.id, projectNewsStarted, projectNewsStarted ? projectNewsAsked!.retry : 0);
   const newsStarted = newsAsked?.id === id && !!id;
@@ -2856,7 +2864,7 @@ export default function RunDetail() {
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
     "Schools and attendance evidence": { schoolsData },
-    "Childcare access, demand and capacity": { childcareData, communityChildcareData, childcareEnhancedData, childcareEnhancedZipData, childcareCapacityData, childcareCapacityZipData, nearbyDayCaresData },
+    "Childcare access, demand and capacity": { childcareData, communityChildcareData, childcareEnhancedData, childcareEnhancedZipData, childcareCapacityData, childcareCapacityZipData, nearbyDayCaresData, pricesPostedByNearbyDaycares: posted.data?.centers.filter((c) => c.status === 'posted') },
     "Grocery access": { groceryData, communityGroceryData },
     "Project-use competitors and nearby businesses": { googlePlacesData, googlePlacesDaycareData, hotelsData, restaurantsData, coffeeShopsData, barsData, cannabisData },
     "EV charging, registrations and filling stations": { evStationsData, evRegistrationsData, gasStationsData },
@@ -5343,6 +5351,7 @@ export default function RunDetail() {
                 isCapacityError={areaViewMode === "zip" ? isChildcareCapacityZipError : isChildcareCapacityError}
                 onCapacityRetry={areaViewMode === "zip" ? () => refetchChildcareCapacityZip() : () => refetchChildcareCapacity()}
                 nearbyData={isDaycare ? nearbyDayCaresData : undefined}
+                posted={posted.data} postedFailed={posted.isError} onPostedRetry={retryPosted}
                 isNearbyLoading={isDaycare && isLoadingNearbyDayCares}
                 isNearbyError={isDaycare && isNearbyDayCaresError}
                 onNearbyRetry={() => refetchNearbyDayCares()}
@@ -8006,7 +8015,7 @@ export default function RunDetail() {
                                   <div>
                                   {dcData ? (
                                     <ChildcareDemandMeter data={dcData} nearby={nearbyDayCaresData?.rings?.[0]} locationLabel={areaViewMode === 'zip' ? `ZIP ${facts?.zipCode ?? ''}` : facts?.communityArea ?? 'Community area'}>
-                                      <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} />
+                                      <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} posted={posted.data} postedFailed={posted.isError} onPostedRetry={retryPosted} />
                                     </ChildcareDemandMeter>
                                   ) : (<>
                                     <div className="kyp-status-empty" role={(areaViewMode === 'zip' ? isChildcareError : isCommunityChildcareError) ? "alert" : "status"}>
@@ -8014,7 +8023,7 @@ export default function RunDetail() {
                                         ? "Childcare supply records are loading."
                                         : "Childcare supply records are unavailable."}
                                     </div>
-                                    <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} />
+                                    <NearbyCenters data={nearbyDayCaresData} loading={isLoadingNearbyDayCares} failed={isNearbyDayCaresError} posted={posted.data} postedFailed={posted.isError} onPostedRetry={retryPosted} />
                                   </>                                  )}
                                   </div>
                                 </div>

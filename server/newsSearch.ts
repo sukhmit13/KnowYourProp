@@ -97,8 +97,8 @@ export function checkStories(raw: any, pages: Map<string, { url: string; title: 
   return { stories, dropped };
 }
 
-const spent = (u: any, ms: number): Cost => ({ searches: u?.server_tool_use?.web_search_requests ?? 0, input: u?.input_tokens ?? 0, cachedRead: u?.cache_read_input_tokens ?? 0, cachedWrite: u?.cache_creation_input_tokens ?? 0, output: u?.output_tokens ?? 0, ms });
-const words = (content: any[]) => content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+export const usageCost = (u: any, ms: number): Cost => ({ searches: u?.server_tool_use?.web_search_requests ?? 0, input: u?.input_tokens ?? 0, cachedRead: u?.cache_read_input_tokens ?? 0, cachedWrite: u?.cache_creation_input_tokens ?? 0, output: u?.output_tokens ?? 0, ms });
+export const words = (content: any[]) => content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
 
 /** One question to the web search. Any failure comes back as `checked: false` with the reason. */
 export async function searchNews(client: Client, model: string, question: string, maxSearches: number, now = new Date(), years = 1): Promise<Finding> {
@@ -114,7 +114,7 @@ export async function searchNews(client: Client, model: string, question: string
         tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxSearches, blocked_domains: NOT_NEWS, user_location: { type: "approximate", city: "Chicago", region: "Illinois", country: "US", timezone: "America/Chicago" } }],
         ...({ thinking: { type: "adaptive" }, output_config: { effort: "low" } } as object),
       }).finalMessage();
-      cost = addCost(cost, spent(last.usage, 0));
+      cost = addCost(cost, usageCost(last.usage, 0));
       for (const block of last.content as any[]) {
         if (block.type !== "web_search_tool_result") continue;
         if (Array.isArray(block.content)) { searched++; for (const page of block.content) pages.set(pageKey(page.url), { url: page.url, title: page.title ?? "" }); }

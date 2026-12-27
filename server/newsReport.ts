@@ -101,12 +101,15 @@ const kept = (f: Finding) => f.checked;
 
 /** Dollars per million tokens, input and output. An unlisted model is priced at the highest, so the log never understates. */
 const PRICES: Record<string, [number, number]> = { "claude-sonnet-5": [2, 10], "claude-sonnet-5-5": [2, 10], "claude-sonnet-5-6": [2, 10], "claude-sonnet-4-6": [3, 15], "claude-opus-5-5": [4, 20], "claude-opus-5-6": [4, 20], "claude-haiku-5-5": [0.5, 2.5] };
+export function dollarsFor(model: string, c: Cost): number {
+  const [input, output] = PRICES[model] ?? [10, 50];
+  return c.searches * 0.01 + ((c.input + c.cachedWrite * 1.25 + c.cachedRead * 0.1) * input + c.output * output) / 1e6;
+}
 /** What this server has spent on news since it started. */
 export const spent = { dollars: 0 };
 /** Every paid request is logged with its cost. A shared answer that is reused costs nothing and logs nothing. */
 async function paid<T extends { cost: Cost }>(label: string, run: () => Promise<T>): Promise<T> {
-  const out = await run(), c = out.cost, [input, output] = PRICES[MODEL()] ?? [10, 50];
-  const dollars = c.searches * 0.01 + ((c.input + c.cachedWrite * 1.25 + c.cachedRead * 0.1) * input + c.output * output) / 1e6;
+  const out = await run(), c = out.cost, dollars = dollarsFor(MODEL(), c);
   spent.dollars += dollars;
   console.log(`[news] ${label}: ${c.searches} web searches, ${Math.round(c.ms / 1000)}s, about $${dollars.toFixed(2)}`);
   return out;

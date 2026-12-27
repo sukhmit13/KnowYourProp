@@ -2464,3 +2464,9 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-projnews .kyp-archthumb .tsrc{font-size:7px;line-height:1.1}
 .kyp-biz-card .kyp-projnews a{display:inline;margin:0;font:inherit;font-weight:600}
 .kyp-biz-card .kyp-projnews b{display:inline;font-size:inherit}
+
+/* What a daycare posts on its own website, under its name. */
+.kyp-posted{flex-basis:100%;font-size:12px;line-height:1.45;color:var(--kyp-muted)}
+.kyp-posted b{color:var(--kyp-ink)}
+.kyp-posted[data-testid]{color:var(--kyp-ink2)}
+.kyp-posted a{color:var(--kyp-indigo);font-weight:600;text-decoration:none;white-space:nowrap}

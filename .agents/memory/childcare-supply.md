@@ -18,3 +18,10 @@ Limits to keep stating: slots are not openings. Centers licensed only for ages 5
 CAP's 2026 study uses a 20-minute drive around each family. The page shows slots within 1 mile of the address, with no ratio, because children within a mile are not counted by any source used here.
 
 Prices (`server/childcarePrices.ts`): averages by age from Illinois Action for Children's yearly "Report on Child Care in Cook County", read from the newest PDF linked on its site, checked every 14 days. They are published for three parts of Chicago only. Always say so; never present one as a nearby daycare's price. The report is marked "All rights reserved": the numbers are credited and linked, and the owner is to ask the publisher before launch.
+
+Posted prices (`server/daycarePosted.ts`): what the 10 closest licensed centers within a mile post on their own websites, shown under each name. **User:** "we have to double and triple-check to make sure that everything is accurate if we're doing AI searches... we need the source, the links". Three checks must all pass, and none may be loosened to show more prices:
+1. Code finds the exact amount, age group, period and terms close together in the page text the fetch tool returned.
+2. The website is the center's own (never a directory such as Winnie) and gives this street address, not another branch's.
+3. A second model reads the page without seeing the first answer and gives the same price.
+
+"No posted price found" is never "does not post one". A failed lookup says it could not be checked and is not kept. Lookups start only when the owner opens Schools & Childcare (or Competitors for a daycare), are saved per center for 30 days and shared by every report. Home daycares are never searched. No neighborhood average is shown: on December 27, 2026 a search of about 15 centers near 522 N Claremont Ave found one that posts prices. `npx tsx scripts/daycare_price_test.ts "address"` prints results and cost; the log gives the reason each price was left out.
