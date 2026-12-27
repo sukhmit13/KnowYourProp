@@ -15,6 +15,7 @@ import { ELECTIONS } from "./elections";
 import { JAMES_BEARD } from "./jamesBeard";
 import { LODES } from "./lodes";
 import { CITY_MAPS } from "./cityMaps";
+import { R3_AREAS } from "./r3Areas";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { NEARBY_PLACES } from "./placesNearby";
@@ -310,6 +311,7 @@ export function sortMetra(rows: any[], generatedAt: string): Record<string, List
 
 export const CITY_LISTS: KeptList[] = [
   ...CITY_MAPS,
+  R3_AREAS,
   { key: "businesses-v1", files: Object.keys(BUSINESS_LISTS), days: 14, build: buildBusinesses },
   { key: "groceries-v1", files: ["grocery_stores.json", "grocery_by_zip.json", "grocery_by_community_area.json"], days: 14, build: buildGroceries },
   { key: "dispensaries-v1", files: ["cannabis_dispensaries.json"], days: 14, build: buildDispensaries },

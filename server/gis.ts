@@ -9,10 +9,9 @@ import { firstGeocodeMatch } from './utils/geocodeFallback';
 import { AmbiguousAddressError, findCityAddress, formatCityAddress, sameHouse } from './cityAddress';
 import * as turf from '@turf/turf';
 import axios from 'axios';
-import type { FeatureCollection, Polygon, MultiPolygon, Feature, Point } from 'geojson';
+import type { FeatureCollection, Polygon, MultiPolygon } from 'geojson';
 
 // Configuration Constants from instructions
-const ZONING_FIELD = 'zone_class';
 const COMMUNITY_AREA_FIELD = 'community';
 const WARD_ID_FIELD = 'ward_id';
 
@@ -163,8 +162,21 @@ async function queryChicagoZoningAPI(lat: number, lon: number): Promise<ZoningCa
   }
 }
 
-// Get zoning from live API with GeoJSON fallback
-async function getZoningWithCache(lat: number, lon: number, point: Feature<Point>): Promise<string> {
+export async function zoningFromPortal(lat: number, lon: number): Promise<ZoningCacheEntry | null> {
+  try {
+    const { data } = await axios.get('https://data.cityofchicago.org/resource/dj47-wfun.json', {
+      params: { $select: 'zone_class,zone_type', $where: `intersects(the_geom, 'POINT (${lon} ${lat})')`, $limit: 2 }, timeout: 8000,
+    });
+    const zone = Array.isArray(data) ? data[0] : null;
+    return zone?.zone_class ? { zoneClass: zone.zone_class, zoneType: zone.zone_type ?? null, ordinanceDate: null, updateTimestamp: null, cachedAt: Date.now() } : null;
+  } catch (error) {
+    console.error('[ZONING] City data portal:', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+// The City's zoning map, then the copy on its data portal
+async function getZoningWithCache(lat: number, lon: number): Promise<string> {
   const cacheKey = getZoningCacheKey(lat, lon);
   
   // Check in-memory cache first
@@ -182,29 +194,13 @@ async function getZoningWithCache(lat: number, lon: number, point: Feature<Point
     return apiResult.zoneClass;
   }
   
-  // API failed - try GeoJSON fallback
-  console.log('[ZONING] API failed - trying local GeoJSON fallback...');
-  if (geoData.zoning) {
-    for (const feature of geoData.zoning.features) {
-      if (turf.booleanPointInPolygon(point, feature)) {
-        const zoneClass = feature.properties?.[ZONING_FIELD] || 'Unknown';
-        console.log(`[ZONING] Found in local GeoJSON: ${zoneClass}`);
-        
-        // Cache the result from GeoJSON
-        const entry: ZoningCacheEntry = {
-          zoneClass,
-          zoneType: null,
-          ordinanceDate: null,
-          updateTimestamp: null,
-          cachedAt: Date.now() - ZONING_CACHE_TTL_MS + ZONING_FALLBACK_TTL_MS
-        };
-        zoningCache.set(cacheKey, entry);
-        return zoneClass;
-      }
-    }
-    console.log('[ZONING] Not found in local GeoJSON either');
+  // The City publishes the same map on its data portal, on different servers.
+  const portal = await zoningFromPortal(lat, lon);
+  if (portal) {
+    zoningCache.set(cacheKey, { ...portal, cachedAt: Date.now() - ZONING_CACHE_TTL_MS + ZONING_FALLBACK_TTL_MS });
+    return portal.zoneClass;
   }
-  
+
   return 'Zoning not found';
 }
 
@@ -223,7 +219,6 @@ interface AldermenData {
 }
 
 interface GeoConfig {
-  zoning?: FeatureCollection<Polygon | MultiPolygon>;
   communityAreas?: FeatureCollection<Polygon | MultiPolygon>;
   wards?: FeatureCollection<Polygon | MultiPolygon>;
 }
@@ -285,7 +280,6 @@ export function getAldermanStatsForWard(ward: string): AldermanStats | null {
 // Initialize data
 export function initGIS() {
   aldermenStatsData = loadAldermenStatsData();
-  geoData.zoning = loadGeoJSON('chicago_zoning.geojson');
   geoData.communityAreas = loadGeoJSON('chicago_community_areas.geojson');
   geoData.wards = loadGeoJSON('chicago_wards.geojson');
   aldermenData = loadAldermenData();
@@ -640,8 +634,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
       }
       console.log(`[ZONING] No parcel data available, using ${city ? 'the city address finder' : 'Census coordinates'}: ${zoningLat}, ${zoningLon}`);
     }
-    const zoningPoint = turf.point([zoningLon, zoningLat]);
-    zoning = await getZoningWithCache(zoningLat, zoningLon, zoningPoint);
+    zoning = await getZoningWithCache(zoningLat, zoningLon);
   }
 
   const officialAreas = await officialAreasPromise;

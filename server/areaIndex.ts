@@ -103,7 +103,7 @@ async function build(): Promise<Record<string, AreaIndex>> {
       nmtcTotalTracts: all.length, nmtcEligibleTracts: eligible, nmtcCoveragePct: all.length ? Math.round((eligible / all.length) * 100) : 0,
     };
   };
-  const zipShapes = new Map(shapes("chicago_zcta.geojson").map((s) => [String(s.properties?.ZCTA5CE10 ?? s.properties?.GEOID10), s]));
+  const zipShapes = new Map(shapes("chicago_zips.geojson").map((s) => [String(s.properties?.zip), s]));
   const index: AreaIndex = {
     generatedAt: new Date().toISOString(),
     byZip: Object.fromEntries(CHICAGO_ZIPS.map((zip) => [zip, facts(byZip.get(zip), zipShapes.get(zip))])),

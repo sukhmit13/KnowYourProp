@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
 import { pool } from "./db";
+import { DATA_DIR, onListChange } from "./keptLists";
 import { COMMERCIAL_LISTINGS_TTL_MS, readRentalSource, rentalCacheIsFresh, withRentalCacheLock, writeRentalSource } from "./rentalCache";
 import type { LeaseListing, LeaseMarket, LeaseSpace, OwnListing, OwnListings } from "../shared/leaseMarket";
 
@@ -131,10 +132,11 @@ export function saleHere(sale: SavedSale, address: string, pins: string[]): OwnL
 }
 
 let shapes: { zip: string; shape: any }[] | null = null;
+onListChange("chicago_zips.geojson", () => { shapes = null; });
 /** The report's own ZIP, and every Chicago ZIP that comes within reach of the point. */
 export function zipsWithinReach(lat: number, lon: number, own: string): string[] {
-  shapes ??= JSON.parse(fs.readFileSync(path.join(process.cwd(), "server/data/chicago_zcta.geojson"), "utf8")).features
-    .map((shape: any) => ({ zip: String(shape.properties.ZCTA5CE10), shape }));
+  shapes ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, "chicago_zips.geojson"), "utf8")).features
+    .map((shape: any) => ({ zip: String(shape.properties.zip), shape }));
   const reach = turf.circle([lon, lat], REACH_MI, { units: "miles", steps: 48 });
   return Array.from(new Set([own, ...shapes!.filter(({ shape }) => turf.booleanIntersects(shape, reach)).map(({ zip }) => zip)]));
 }

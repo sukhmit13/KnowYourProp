@@ -56,7 +56,7 @@ description: How News, Nearby Construction and New Businesses divide nearby acti
 ## City boundary maps (automatic since December 26, 2026)
 - `server/cityMaps.ts`: community areas, neighborhoods and wards monthly, TIF districts weekly, from the City Data Portal's free API. The saved TIF copy had 8 districts the City no longer lists; it was only a fallback, the map itself was already read daily.
 - **User:** any data still saved as a file goes to automatic updates "through City Data Portal or County Data Portal APIs. Free API is obviously preferred, as long as it's accurate and fast."
-- Still saved by hand: `chicago_zcta.geojson` (Census, once a decade), `chicago_adu_zones.geojson` (nothing reads it), `chicago_zoning.geojson` (only used when the City's live zoning map does not answer), and `community_areas.geojson`, which is really an old grocery list read only by a script.
+- ZIP outlines (`chicago_zips.geojson`) come from the City's own ZIP map `unjd-c2ca`, checked every 30 days.
 
 ## What's Nearby (was Proximity, rebuilt December 26, 2026)
 - `server/placesNearby.ts`: closest supermarket (USDA), park (Park District), library and bike route (City), hospital with its own emergency department (Medicare's quarterly certification file) and college (U.S. Department of Education). One citywide list, refreshed weekly, so a report makes no outside request for it.

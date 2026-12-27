@@ -107,7 +107,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Load polygon data for maps
-let zctaData: any = null;
+let zipShapes: any = null;
 let communityAreasData: any = null;
 let wardsData: any = null;
 let tifData: any = null;
@@ -115,13 +115,13 @@ let neighborhoodsData: any = null;
 
 function loadPolygonData() {
   try {
-    const zctaPath = path.join(__dirname, 'data', 'chicago_zcta.geojson');
+    const zipPath = path.join(__dirname, 'data', 'chicago_zips.geojson');
     const caPath = path.join(__dirname, 'data', 'chicago_community_areas.geojson');
     const wardsPath = path.join(__dirname, 'data', 'chicago_wards.geojson');
     const tifPath = path.join(__dirname, 'data', 'chicago_tif.geojson');
     
-    if (fs.existsSync(zctaPath)) {
-      zctaData = JSON.parse(fs.readFileSync(zctaPath, 'utf-8'));
+    if (fs.existsSync(zipPath)) {
+      zipShapes = JSON.parse(fs.readFileSync(zipPath, 'utf-8'));
     }
     if (fs.existsSync(caPath)) {
       communityAreasData = JSON.parse(fs.readFileSync(caPath, 'utf-8'));
@@ -6228,11 +6228,11 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
 
   app.get('/api/polygons/zip/:zipCode', async (req, res) => {
     const zipCode = req.params.zipCode;
-    if (!zipCode || !zctaData) {
+    if (!zipCode || !zipShapes) {
       return res.status(404).json({ message: "ZIP polygon not found" });
     }
 
-    const feature = zctaData.features.find((f: any) => f.properties.ZCTA5CE10 === zipCode);
+    const feature = zipShapes.features.find((f: any) => f.properties.zip === zipCode);
     if (!feature) {
       return res.status(404).json({ message: "ZIP polygon not found" });
     }

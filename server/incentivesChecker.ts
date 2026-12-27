@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as turf from '@turf/turf';
+import { onListChange } from './keptLists';
 import type { OfficialAreas } from "../shared/officialAreas";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
 import { INCENTIVE_RULES, propertyKind, historicMatch, isEntityType, type HistoricRecord } from "../shared/incentiveRules";
@@ -105,6 +106,7 @@ let config: IncentivesConfig | null = null;
 const geojsonCache = new Map<string, { data: any; until: number }>();
 const LAYER_MS = 24 * 60 * 60_000;
 let initPromise: Promise<void> | null = null;
+onListChange('r3_target_tracts.json', () => { tractDataCache.delete('r3_target_tracts.json'); });
 
 function loadConfig(): IncentivesConfig {
   if (config) return config;

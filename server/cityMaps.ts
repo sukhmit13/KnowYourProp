@@ -5,6 +5,8 @@ const MAPS = [
   { file: "chicago_community_areas.geojson", dataset: "igwz-8jzy", name: "community", days: 30, count: 77, exact: true },
   { file: "chicago_neighborhoods.geojson", dataset: "y6yq-dbs2", name: "pri_neigh", days: 30, count: 98, exact: false },
   { file: "chicago_wards.geojson", dataset: "p293-wvbd", name: "ward", days: 30, count: 50, exact: true },
+  // The City's outlines stop at the city limits, so ZIPs shared with a suburb show only their Chicago part.
+  { file: "chicago_zips.geojson", dataset: "unjd-c2ca", name: "zip", days: 30, count: 56, exact: false },
   // Districts start, end and are redrawn every year.
   { file: "chicago_tif.geojson", dataset: "eejr-xtfb", name: "name", days: 7, count: 60, exact: false },
 ];

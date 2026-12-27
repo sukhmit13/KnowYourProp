@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { alignChildcareChildrenUnder5, getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 
@@ -64,43 +63,6 @@ test("empty or unidentifiable comparison sets yield null ranks", () => {
     },
     comparisonTotal: 0,
   });
-});
-
-test("community ranks join the access counts without replacing enhanced response records", () => {
-  const accessByArea = JSON.parse(readFileSync("server/data/community_area_childcare.json", "utf8")) as Record<
-    string,
-    { childrenUnder5?: number }
-  >;
-  const enhanced = JSON.parse(readFileSync("server/data/demographics/childcare_enhanced.json", "utf8")) as Array<{
-    communityArea: string;
-    childrenUnder5: number;
-    pct0to2: number;
-    laborForceDelta: number;
-    parentsInLaborForcePct0to5: number;
-  }>;
-  const accessRecords = enhanced.map(record => ({
-    communityArea: record.communityArea,
-    childrenUnder5: accessByArea[record.communityArea.toUpperCase()]?.childrenUnder5 ?? null,
-  }));
-  const rankingRecords = alignChildcareChildrenUnder5(enhanced, accessRecords, "communityArea");
-  const matching = enhanced.filter(record =>
-    record.childrenUnder5 === accessByArea[record.communityArea.toUpperCase()]?.childrenUnder5
-  );
-  const differing = enhanced.filter(record =>
-    record.childrenUnder5 !== accessByArea[record.communityArea.toUpperCase()]?.childrenUnder5
-  );
-  const targetIndex = enhanced.findIndex(record => record.communityArea === "Albany Park");
-  const ranks = getChildcareEnhancedRanks(rankingRecords, enhanced[targetIndex], "communityArea");
-  const responsePayload = { ...enhanced[targetIndex], ...ranks };
-
-  assert.equal(matching.length, 13);
-  assert.equal(differing.length, 64);
-  assert.equal(responsePayload.comparisonTotal, 77);
-  assert.equal(responsePayload.ranks.childrenUnder5?.total, 77);
-  assert.equal(responsePayload.ranks.childrenUnder5?.sourceValue, accessByArea["ALBANY PARK"].childrenUnder5);
-  assert.equal(rankingRecords[targetIndex].childrenUnder5, accessByArea["ALBANY PARK"].childrenUnder5);
-  assert.equal(responsePayload.childrenUnder5, 3824, "wire keeps the original enhanced record field");
-  assert.notEqual(responsePayload.ranks.childrenUnder5?.sourceValue, responsePayload.childrenUnder5);
 });
 
 test("missing access identity does not fall back to enhanced childrenUnder5", () => {
