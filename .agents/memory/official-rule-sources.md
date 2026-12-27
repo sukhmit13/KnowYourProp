@@ -15,3 +15,11 @@
 - Comps stay within a quarter mile and the Assessor neighborhood, same block first. The Board of Review asks for the same block, or one or two away.
 - Test on 2024 and 2025 County results: homes passing within a quarter mile won 85% of appeals (426 cases); others won 48%. 89% of homes had enough comps. Never print a chance of winning.
 - Show at least five where they exist. The Assessor asks for three, recommends five, and warns against picking only low ones.
+- A purchase above the County's value weakens an appeal. In 2024 and 2025 Board results, homes that passed the rule won 90% with no recent sale (807) and 69% when bought for more than the County's value (101). Say it, without the odds, wherever an appeal is suggested.
+
+### What each official form takes (2026 editions)
+
+- Assessor appeal: six comps, PIN and class only, plus a free-text facts box, desired market value, and any purchase since January 1, 2024. One form covers the current year, a Certificate of Error, or both.
+- Certificate of Error: no comps. Tax years 2021 to 2025 and a specific reason. Tax year 2021 is due December 31, 2026. Comps must use that year's values, not the newest.
+- Board of Review: no comps on the form; evidence goes in separately. Asks for a purchase since January 1, 2023. Its notice says non-attorneys may not complete the form or present for a taxpayer, so the site never fills it in.
+- State appeal board (PTAB1A): at least three comps, nine columns, more pages allowed. Within 30 days of the Board's decision. Asks for neighborhood code and distance.

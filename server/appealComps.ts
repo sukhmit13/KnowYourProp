@@ -117,7 +117,7 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   const ownPer = perSqft(subject), marketValue = subject.total * MARKET, ageMiddle = middle(sameAge.map(perSqft));
   const lower = sameAge.filter((h) => perSqft(h) < ownPer * LOWER);
   const result: AppealComps = {
-    ...empty(null), answer, taxYear, permitWork,
+    ...empty(null), propertyClass: code, answer, taxYear, permitWork,
     stage: { board: "Board of Review", certified: "Assessor, after appeals", mailed: "Assessor, as mailed" }[stage] as AppealComps["stage"],
     subject: { sqft: card.sqft, yearBuilt: card.yearBuilt, perSqft: ownPer, marketValue },
     similar: { homes: similar.length, perSqft: middle(similar.map(perSqft)), sameAge: sameAge.length, sameAgePerSqft: ageMiddle, lower: lower.length },
@@ -128,11 +128,15 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   // The addresses are looked up only when there is a case to show.
   const since = new Date(Date.now() - SALE_MONTHS * 30.44 * 86_400_000).toISOString().slice(0, 10);
   const pins = homes.map((h) => h.pin);
-  const [sales, board, assessor] = await Promise.all([
+  const [sales, board, assessor, ownSales] = await Promise.all([
     forPins(get, SALES, pins, "pin,sale_date,sale_price", `sale_date>='${since}' AND is_multisale=false AND ${MARKET_SALE}`),
     forPins(get, BOARD, pins, "pin,tax_year,result,assessor_totalvalue,bor_totalvalue", `tax_year>=${taxYear - WON_YEARS} AND result='Decrease'`),
     forPins(get, ASSESSOR, pins, "pin,year,change,mailed_tot,certified_tot", `year>=${taxYear - WON_YEARS} AND change='change'`),
+    // The Board's form asks for a purchase since January 1 three years before the tax year; the Assessor's, two.
+    get(SALES, { $select: "sale_date,sale_price", $where: `pin='${pin}' AND sale_date>='${taxYear - 3}-01-01' AND is_multisale=false AND ${MARKET_SALE}`, $order: "sale_date DESC" }),
   ]);
+  const bought = ownSales.find((s) => num(s.sale_price) >= 50_000);
+  result.purchase = bought ? { date: String(bought.sale_date).slice(0, 10), price: num(bought.sale_price) } : null;
   const sold = byPin(sales.filter((s) => num(s.sale_price) >= 50_000)), boardWins = byPin(board), assessorWins = byPin(assessor);
   const comps: AppealComp[] = homes.flatMap((h) => {
     const wins = [

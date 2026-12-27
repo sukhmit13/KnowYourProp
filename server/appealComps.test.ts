@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appealLines, paidMore } from "../shared/appealComps";
 import { blockOf, findAppealComps, oneBuilding, type Read } from "./appealComps";
 
 const card = (pin: string, sqft = 1000, more = {}) => ({ pin, year: "2026.0", card: "1", char_bldg_sf: String(sqft), char_yrblt: "1920", pin_num_cards: "1", ...more });
@@ -15,6 +16,7 @@ const county = (own: number, seen: string[] = [], klass = "205"): Read => async 
   if (dataset === "x54s-btds") return alone ? [card(PIN)] : near.map((p) => card(p));
   if (dataset === "uzyt-m557") return alone ? [value(PIN, own)] : near.map((p) => value(p, 10_000));
   if (dataset === "7pny-nedm") return [{ pin: near[2], tax_year: "2025", result: "Decrease", assessor_totalvalue: "18000", bor_totalvalue: "15000" }];
+  if (dataset === "wvhk-k5uv" && alone) return [{ sale_date: "2024-05-01T00:00:00", sale_price: "250000" }];
   if (dataset === "wvhk-k5uv") return [{ pin: near[4], sale_date: "2026-06-01T00:00:00", sale_price: "100000" }];
   return [];
 };
@@ -26,6 +28,10 @@ test("a high value next to ten similar homes gives a case, nearest first, with a
   assert.equal(found.similar!.homes, 10);
   assert.equal(found.stage, "Assessor, after appeals");
   assert.equal(found.subject!.marketValue, 200_000);
+  assert.equal(found.propertyClass, "205");
+  assert.deepEqual(found.purchase, { date: "2024-05-01", price: 250_000 });
+  assert.ok(paidMore(found));
+  assert.ok(appealLines(found).some((line) => /weakens the case/.test(line)));
   assert.ok(Math.abs(found.cutShare! - 0.25) < 1e-9);
   assert.deepEqual(found.comps.map((c) => c.miles), [...found.comps.map((c) => c.miles)].sort((a, b) => a - b));
   assert.deepEqual(found.comps.find((c) => c.pin === near[2])!.won, { year: 2025, at: "Board of Review", before: 180_000, after: 150_000 });

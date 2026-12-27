@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { COMPS_GUIDE, type AppealComp, type AppealComps } from "@shared/appealComps";
+import { COMPS_GUIDE, paidMore, type AppealComp, type AppealComps } from "@shared/appealComps";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -49,6 +49,9 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         <div className="vh" data-testid="appeal-comps-answer">{verdict.head}</div>
         <p className="vp">{verdict.body}</p>
         {answer === "case" && found.permitWork == null && <p className="vp mt-1">City permits could not be checked. Major recent work could explain the higher value.</p>}
+        {answer === "case" && (paidMore(found)
+          ? <p className="vp mt-1" data-testid="appeal-purchase">The last sale was {money(found.purchase!.price)}, above the County's {money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case.</p>
+          : <p className="vp mt-1" data-testid="appeal-purchase">Appeal forms ask what a recent buyer paid. Paying more than the County's {money(subject.marketValue)} weakens the case.</p>)}
       </div>
       <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts">
         <div className="hi"><span className="k">This building, per sq ft</span><span className="v">{money(subject.perSqft)}</span></div>
@@ -83,7 +86,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         </>
       )}
       <p className="kyp-tax-muted">
-        Compared within a quarter mile: same Assessor neighborhood and class, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.
+        Compared within a quarter mile: same Assessor neighborhood and class{found.propertyClass ? ` (${found.propertyClass[0]}-${found.propertyClass.slice(1)})` : ""}, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.
         {" "}Tax year {found.taxYear} values, {found.stage}. Sources: <Source id="uzyt-m557">values</Source>, <Source id="x54s-btds">size and age</Source>, <Source id="7pny-nedm">Board</Source> and <Source id="y282-6ig3">Assessor</Source> appeals, <Source id="wvhk-k5uv">sales</Source>.
       </p>
     </div>

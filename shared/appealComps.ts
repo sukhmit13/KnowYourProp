@@ -33,6 +33,10 @@ export interface AppealComps {
   permitWork: number | null;
   /** Share of the total value that would go if the building were valued like the middle home of its age. */
   cutShare: number | null;
+  /** The County class every comp shares. The Assessor's appeal form asks for it beside each PIN. */
+  propertyClass?: string | null;
+  /** This home's own latest sale since the earliest date an appeal form asks about. */
+  purchase?: { date: string; price: number } | null;
   comps: AppealComp[];
 }
 
@@ -69,6 +73,9 @@ export function appealAnswer(subject: Neighbor, similar: Neighbor[], sameAge: Ne
   return permitWork != null && permitWork >= BIG_WORK ? "work" : "case";
 }
 
+/** Homes bought for more than the County's value still win, but less often. */
+export const paidMore = (found: AppealComps) => !!found.purchase && !!found.subject && found.purchase.price > found.subject.marketValue;
+
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 /** What the check found, in plain lines for the Insight Report and the chat. */
 export function appealLines(found: AppealComps): string[] {
@@ -81,6 +88,9 @@ export function appealLines(found: AppealComps): string[] {
     few: "Too few similar homes nearby to compare. Do not suggest an appeal.",
   }[found.answer!];
   const lines = [head, `County building value per sq ft: ${money(subject.perSqft)} here; the middle of ${similar.homes} similar homes within a quarter mile is ${similar.perSqft == null ? "unknown" : money(similar.perSqft)}; the middle of ${similar.sameAge} of similar age is ${similar.sameAgePerSqft == null ? "unknown" : money(similar.sameAgePerSqft)}. Tax year ${found.taxYear}.`];
+  if (found.answer === "case") lines.push(paidMore(found)
+    ? `The latest sale was ${money(found.purchase!.price)} on ${found.purchase!.date}, above the County's ${money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case. Say so with any mention of an appeal.`
+    : `Appeal forms ask for the price of a recent purchase. Paying more than the County's ${money(subject.marketValue)} weakens the case for the new owner. Tell a buyer this with any mention of an appeal.`);
   if (found.answer === "case") for (const c of found.comps.slice(0, 5)) lines.push(`Comp: ${c.address ?? `PIN ${c.pin}`}, ${c.sameBlock ? "same block" : `${c.miles} mi`}, ${c.sqft.toLocaleString("en-US")} sq ft, ${money(c.perSqft)} per sq ft${c.won ? `, won a reduction at the ${c.won.at} for ${c.won.year}` : ""}${c.sale ? `, sold ${c.sale.date} for ${money(c.sale.price)}` : ""}`);
   return lines;
 }
