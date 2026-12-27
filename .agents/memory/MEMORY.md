@@ -1,6 +1,7 @@
 - [Data refresh scheduler](data-refresh-scheduler.md) — self-refreshing lists, their sources, and the files that still have no automatic source.
 - [Socrata SoQL quirks](socrata-soql-quirks.md) — field names and query pitfalls for Chicago Data Portal datasets used in this project.
 - [SBA loan list](sba-url-detection.md) — kept Chicago list, refreshed when the SBA posts new files; canceled loans left out.
+- [Small Business Lending](small-business-lending.md) — organized by need, lenders of the chosen use first; hidden for homes; lender-name and 504 traps.
 - [County sales rules](county-sales-rules.md) — how sale trends and comps count sales, and the old mistakes.
 - [HomeGrown program](homegrown-program.md) — City-mapped zones, not Census proxies; treat household income and five-year grant recapture separately from geography.
 - [Incentive purchase purpose](incentive-purchase-purpose.md) — primary-residence condos may become rentals later; keep CHA context, but do not imply LIHTC eligibility.

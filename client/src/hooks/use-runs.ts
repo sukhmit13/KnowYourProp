@@ -3097,12 +3097,12 @@ export function useHmdaStats(tract: string | null | undefined, communityArea: st
   });
 }
 
-export function useSBALoans(zipCode: string | null | undefined) {
+export function useSBALoans(zipCode: string | null | undefined, projectUse?: string | null) {
   return useQuery<any>({
-    queryKey: ['/api/sba-loans', zipCode],
+    queryKey: ['/api/sba-loans', zipCode, projectUse ?? null],
     enabled: !!(zipCode && /^\d{5}$/.test(zipCode)),
     queryFn: async () => {
-      const res = await fetch(`/api/sba-loans?zip=${zipCode}&rules=2`, { credentials: 'include' });
+      const res = await fetch(`/api/sba-loans?zip=${zipCode}&rules=3${projectUse ? `&use=${encodeURIComponent(projectUse)}` : ''}`, { credentials: 'include' });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`SBA loans request failed (${res.status})`); // retryable — do NOT cache a transient failure as "no data"
       return await res.json();

@@ -16,7 +16,7 @@ import { propertyKind, type IncentiveContext } from "@shared/incentiveRules";
 import { neighborhoodName, possibleCoachHouse, propertyName } from "@shared/propertyName";
 import { RemovedSections } from "@/components/report/RemovedSections";
 import { readLayout } from "@shared/sectionLayout";
-import { isSettledHome, onCorridor, usesForHome } from "@shared/homeUse";
+import { isSettledHome, lendingFits, onCorridor, usesForHome } from "@shared/homeUse";
 import { isSiteOrder, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
@@ -75,7 +75,7 @@ import { CrimeSection } from "@/components/report/CrimeSection";
 import { comparedWithAreas } from "@shared/crime";
 import { NearbyCenters } from "@/components/NearbyCenters";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
-import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
+import { SBALoansView, sbaMoney } from "@/components/SBALoansView";
 import { buildingByYear, isProposed, isUnderWay, projectCounts } from "@shared/nearbyProjects";
 import { matchNews, type ReportStory } from "@shared/newsReport";
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
@@ -644,7 +644,7 @@ const PRINT_SECTIONS: PrintSection[] = [
   { id: 'hmda-stats', label: 'Residential Mortgage Market (HMDA)', defaultChecked: true, level: 1, group: 'Mortgage & Lending' },
   { id: 'transaction-trends', label: 'Area Transaction Trends', defaultChecked: true, level: 1, group: 'Mortgage & Lending' },
   { id: 'comparable-sales', label: 'Recently Sold Comps', defaultChecked: true, level: 1, group: 'Mortgage & Lending' },
-  { id: 'sba-loans', label: 'Commercial Lending (SBA)', defaultChecked: true, level: 1, group: 'Mortgage & Lending' },
+  { id: 'sba-loans', label: 'Small Business Lending', defaultChecked: true, group: 'Mortgage & Lending' },
 
   // Development Potential
   { id: 'development-potential', label: 'Development Potential', defaultChecked: true, group: 'Development Potential' },
@@ -1041,7 +1041,7 @@ export default function RunDetail() {
   const ACC_BEFORE_HISTORIC_CORRECTION = ["ownership", "zoning", "zoningHistory", "historic", "propertyTax", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "newConstruction", "debt", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_COUNTY_REORDER = ["ownership", "propertyTax", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_RENTAL_SPLIT = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
-  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "development", "people", "news", "professionals"];
+  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "businessLending", "proximity", "schools", "development", "people", "news", "professionals"];
   // These were once sections of their own, now each a part of another. Someone who took one out of a report, or a shared link, keeps it out.
   const REMOVABLE_PARTS = ["zoningHistory", "historic", "entCulture"];
   // Merge a saved order with the default list: drop unknown ids, and slot any
@@ -2625,6 +2625,9 @@ export default function RunDetail() {
   const homeName = settledHome ? propertyName({ propertyClass: assessorClass, buildings: propertyTaxData?.buildings, isCondo: isCondoUnit, rearBuilding: rearBuildingData?.rear }) ?? "Home" : null;
   // Nothing to compare for a home: the section comes back when a business use is chosen.
   const analysisLeftOut = settledHome && (!selectedProjectType || useScan === "home");
+  // Small Business Lending is for someone who will run a business from the space. For a home it is not shown or looked up.
+  const lendingLeftOut = !lendingFits({ businessUse: isCommercialProjectType, known: countyClassKnown, propertyClass: assessorClass, units: homes.count, isCondo: isCondoUnit, hasBusinessSpace });
+  const leftOut = (row: string) => (row === "analysis" && analysisLeftOut) || (row === "businessLending" && lendingLeftOut);
   // The starting order follows what the property is. A dragged order is left alone, and sections never move under
   // someone who has already opened one because the county's class arrived late.
   const starting = countyClassKnown ? startingOrder({ propertyClass: assessorClass, units: homes.count, isCondo: isCondoUnit }) : null;
@@ -2758,7 +2761,8 @@ export default function RunDetail() {
   const { data: hmdaData, isLoading: isLoadingHmda } = useHmdaStats(facts?.tractGeoid, facts?.communityArea);
   const { data: transactionTrendsData, isLoading: isLoadingTransactionTrends, isError: isTransactionTrendsError, refetch: refetchTransactionTrends } = useTransactionTrends(facts?.zipCode);
   const { data: schoolsData, isLoading: isLoadingSchools, isError: isSchoolsError } = useSchoolsNearby(facts?.lat, facts?.lon);
-  const { data: sbaLoansData, isLoading: isLoadingSBALoans, isError: isSBALoansError, refetch: refetchSBALoans } = useSBALoans(facts?.zipCode);
+  const { data: sbaLoansData, isLoading: isLoadingSBALoans, isError: isSBALoansError, refetch: refetchSBALoans } = useSBALoans(lendingLeftOut ? null : facts?.zipCode, isCommercialProjectType ? selectedProjectType : null);
+  const lending = sbaLoansData?.lending;
   const compPropertyClass = propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass;
 
   // reportSnapshot is built after all data hooks — see below
@@ -3057,6 +3061,13 @@ export default function RunDetail() {
       if (childcareData.childrenPerSlot != null) lines.push(`  Children per licensed slot: ${childcareData.childrenPerSlot.toFixed(2)}`);
     }
 
+    // Who finances this kind of business, or any business when no use is chosen
+    if (lending) {
+      const names = (g: any) => g.rows.filter((r: any) => !lending.use?.loans || r.use).slice(0, 5).map((r: any) => `${r.name} (${(r.use ?? r).count} loans, typical ${sbaMoney((r.use ?? r).typical)})`).join('; ') || 'none found';
+      lines.push(`\nSBA LENDERS IN COOK COUNTY since October 2019${lending.use?.loans ? `, loans to ${lending.use.many} only` : ''}:`);
+      lines.push(`  504 loans, bank side: ${names(lending.groups.bank504)}`, `  7(a) loans, likely real estate: ${names(lending.groups.realEstate7a)}`, `  Other 7(a) loans: ${names(lending.groups.other7a)}`);
+    }
+
     // SBA Loans
     if (sbaLoansData?.summary?.totalLoans > 0) {
       lines.push(`\nSBA LOAN ACTIVITY (ZIP ${facts.zipCode}):`);
@@ -3178,7 +3189,7 @@ export default function RunDetail() {
         if (row instanceof HTMLElement) return row;
       }
       if (!anchor) return null;
-      if (['business-licenses', 'professional-record'].includes(sectionId)) {
+      if (['business-licenses', 'professional-record', 'sba-loans'].includes(sectionId)) {
         const row = anchor.closest('.kyp-accrow');
         return row instanceof HTMLElement ? row : anchor;
       }
@@ -3209,7 +3220,7 @@ export default function RunDetail() {
     // disabled so no Radix slide delay is needed — extra time is for charts only.
     setTimeout(() => {
       // Apply user-selected include/exclude for top-level sections
-      const selectedMarketChild = ['hmda-stats', 'transaction-trends', 'comparable-sales', 'sba-loans']
+      const selectedMarketChild = ['hmda-stats', 'transaction-trends', 'comparable-sales']
         .some(sectionId => selectedSections.includes(sectionId));
       allSectionIds.forEach(sectionId => {
         if (sectionId === 'upcoming-developments') return;
@@ -3915,13 +3926,16 @@ export default function RunDetail() {
     newBusinessLicenses: { loading: isLoadingNewBusinesses, error: isErrorNewBusinesses, checked: headerHasCoordinates,
       hasData: !!newBusinessesData, label: newBusinessesData ? `${newBusinessesData.businesses.filter((b) => b.kind === "newLocation").length} new locations` : undefined, emptyLabel: "Status not verified" },
     market: {
-      loading: isLoadingHmda || isLoadingComps || isLoadingTransactionTrends || isLoadingSBALoans,
+      loading: isLoadingHmda || isLoadingComps || isLoadingTransactionTrends,
       checked: !!facts?.tractGeoid || !!facts?.communityArea || !!facts?.zipCode,
-      hasData: !!hmdaData || !!compsData || !!transactionTrendsData || !!sbaLoansData,
+      hasData: !!hmdaData || !!compsData || !!transactionTrendsData,
       label: marketMetricBadgeState.runId === id ? marketMetricBadge || "Selected market data unavailable"
         : headerAreaLoans != null ? `${headerAreaLoans.toLocaleString()} area loans closed · ${headerMarketYear}` : undefined,
       emptyLabel: "Partial market data",
     },
+    businessLending: { loading: isLoadingSBALoans, error: isSBALoansError, checked: !!facts?.zipCode, hasData: !!lending,
+      label: lending ? lending.use ? `${lending.use.loans.toLocaleString()} ${lending.use.one} loans` : `${(lending.total.loans7a + lending.total.loans504).toLocaleString()} county loans` : undefined,
+      emptyLabel: "Status not verified" },
     proximity: { loading: placesNearby.isLoading, error: placesNearby.isError, checked: headerHasCoordinates, hasData: !!placesNearby.data,
       label: headerParkMiles != null ? `Park ${headerParkMiles.toFixed(2)} mi` : undefined, emptyLabel: "Distance unavailable" },
     schools: { loading: isLoadingSchools, error: isSchoolsError, checked: headerHasCoordinates, hasData: !!schoolsData,
@@ -3943,8 +3957,8 @@ export default function RunDetail() {
     },
   };
   const sectionTitle = (rowId: string) => ACC_CUSTOM_META[rowId]?.title || accScanSections.find((s) => s.id === rowId)?.title || rowId;
-  const shownRows = accOrder.filter((row) => !accHidden[row] && !(row === "analysis" && analysisLeftOut));
-  const removedRows = [...accOrder, ...REMOVABLE_PARTS].filter((row) => accHidden[row] && !(row === "analysis" && analysisLeftOut));
+  const shownRows = accOrder.filter((row) => !accHidden[row] && !leftOut(row));
+  const removedRows = [...accOrder, ...REMOVABLE_PARTS].filter((row) => accHidden[row] && !leftOut(row));
   sectionTitleRef.current = sectionTitle;
   // Zoning History is one numbered part of the Zoning section: past cases start closed, anything still pending stays open.
   const zoningHistoryPart = accHidden.zoningHistory ? undefined : (subsection: number) => (
@@ -4479,7 +4493,7 @@ export default function RunDetail() {
       info: (scan?.info || custom?.info || []).join(" · "),
       open: accOpen[rowId] === true,
       onToggle: () => setAccOpen((m) => ({ ...m, [rowId]: !m[rowId] })),
-      off: !!accHidden[rowId] || (rowId === "analysis" && analysisLeftOut),
+      off: !!accHidden[rowId] || leftOut(rowId),
       onToggleOff: isStandaloneReport ? undefined : () => setAccHidden((m) => ({ ...m, [rowId]: true })),
       dragging: accDragId === rowId,
       over: accOverId === rowId,
@@ -4557,7 +4571,7 @@ export default function RunDetail() {
       />
 
       {sectionSearchOpen && <ReportSearch
-        sections={accOrder.filter((row) => !(isStandaloneReport && accHidden[row]) && !(row === "analysis" && analysisLeftOut)).map((row) => ({ id: row, title: sectionTitle(row), removed: !!accHidden[row],
+        sections={accOrder.filter((row) => !(isStandaloneReport && accHidden[row]) && !leftOut(row)).map((row) => ({ id: row, title: sectionTitle(row), removed: !!accHidden[row],
           words: [ACC_CUSTOM_META[row]?.summary ?? accScanSections.find((s) => s.id === row)?.summary, ...(ACC_CUSTOM_META[row]?.info ?? accScanSections.find((s) => s.id === row)?.info ?? [])].join(' ') }))}
         loading={shownRows.filter((row) => checkingHeaders[row]).map(sectionTitle)}
         onOpenSection={openSectionRow}
@@ -9238,29 +9252,14 @@ export default function RunDetail() {
                         </div>
                   </div>
                 )}
-
-                {facts?.zipCode && (
-                  <div id="print-section-sba-loans">
-                    <SBAKpiStrip data={sbaLoansData} isLoading={isLoadingSBALoans} zipCode={facts.zipCode} />
-                    <KypSubhead subsection={7} data-testid="trigger-sba-loans-subsection"><span className="lbl">Commercial Lending — SBA 504</span><span className="ct">owner-occupied CRE · borrower, not property address</span></KypSubhead>
-                      <div>
-                      <div className="kyp-market-panel">
-                        <SBALoansView
-                          data={sbaLoansData}
-                          isLoading={isLoadingSBALoans}
-                          isError={isSBALoansError}
-                          onRetry={() => refetchSBALoans()}
-                          zipCode={facts.zipCode}
-                          subjectIsCommercial={!isLoadingZoning && !!facts?.zoning && !!zoningInfo?.category && zoningInfo.category !== 'residential'}
-                          zoningCode={facts?.zoning ?? null}
-                          hideKpis
-                        />
-                      </div>
-                      </div>
-                  </div>
-                )}
               </div>
             </motion.div>
+          </AccordionSection>
+
+          <AccordionSection {...accProps("businessLending")}>
+            <div id="print-section-sba-loans">
+              <SBALoansView data={sbaLoansData} isLoading={isLoadingSBALoans} isError={isSBALoansError} onRetry={() => refetchSBALoans()} zipCode={facts?.zipCode} />
+            </div>
           </AccordionSection>
 
           <AccordionSection {...accProps("news")}>

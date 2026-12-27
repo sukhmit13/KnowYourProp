@@ -3553,7 +3553,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       return res.status(400).json({ message: "Valid 5-digit ZIP code required" });
     }
     try {
-      const data = await getSBALoans(zip);
+      const data = await getSBALoans(zip, typeof req.query.use === 'string' ? req.query.use : null);
       if (!data) return res.status(404).json({ message: "No SBA data available" });
       res.json(data);
     } catch (err) {

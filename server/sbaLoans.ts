@@ -3,6 +3,7 @@ import path from 'path';
 import { createInterface } from 'readline';
 import { Readable } from 'stream';
 import { DATA_DIR, keepCurrent, onListChange, type KeptList, type ListFile } from './keptLists';
+import { likelyRealEstate, sbaUse, type BusinessTypeRow, type LenderGroup, type LenderRow, type LendingNeed } from '../shared/sbaUses';
 
 /**
  * SBA-backed business loans approved since fiscal 2020 to borrowers in Chicago ZIPs, from the SBA's public loan files.
@@ -27,9 +28,16 @@ export interface SbaLoan {
   dropped: boolean;
   /** Set when the project the loan pays for is outside Cook County. */
   projectElsewhere: string | null;
+  naics: string; months: number; age: string;
+  /** Starting rate, on 7(a) loans only. */
+  rate: number | null; variable: boolean;
+  /** On a 504 loan, the bank that lends beside the nonprofit, and how much. */
+  bank: string; bankAmount: number;
 }
+/** One loan for a Cook County project, without the borrower: all that the lender lists need. */
+export type CookLoan = Pick<SbaLoan, 'lender' | 'amount' | 'approvalDate' | 'naics' | 'months' | 'age' | 'rate' | 'variable' | 'bank' | 'bankAmount'>;
 type LenderCounts = Record<string, { count: number; total: number; minYear: number; maxYear: number }>;
-interface SbaFile extends ListFile { source: { csv7a: string; csv504: string }; loans: Record<Program, SbaLoan[]>; cookLenders: Record<Program, LenderCounts> }
+interface SbaFile extends ListFile { source: { csv7a: string; csv504: string }; loans: Record<Program, SbaLoan[]>; cookLenders: Record<Program, LenderCounts>; cook: Record<Program, CookLoan[]> }
 
 /** The SBA renames its files every quarter, so the current names are read from its page. */
 export function sbaLinks(html: string): { csv7a: string; csv504: string } {
@@ -55,21 +63,30 @@ export function parseCsvLine(line: string): string[] {
 
 // Columns are found by name: the SBA has moved them before, and reading by position silently read the wrong ones.
 const COLUMNS = ['BorrName', 'BorrStreet', 'BorrCity', 'BorrZip', 'GrossApproval', 'ApprovalDate', 'ApprovalFY', 'NaicsDescription',
-  'JobsSupported', 'LoanStatus', 'ProjectCounty', 'ProjectState'] as const;
-export function columnFinder(header: string[], program: Program): (cells: string[], name: (typeof COLUMNS)[number] | 'Lender') => string {
+  'JobsSupported', 'LoanStatus', 'ProjectCounty', 'ProjectState', 'NaicsCode', 'TermInMonths', 'BusinessAge'] as const;
+/** Columns only one of the two files has. */
+const OWN = { '7a': ['InitialInterestRate', 'FixedorVariableInterestInd'], '504': ['ThirdPartyLender_Name', 'ThirdPartyDollars'] } as const;
+type Column = (typeof COLUMNS)[number] | 'Lender' | (typeof OWN)[Program][number];
+export function columnFinder(header: string[], program: Program): (cells: string[], name: Column) => string {
   const names = header.map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
   const at = new Map<string, number>();
-  for (const name of [...COLUMNS, 'Lender' as const]) {
+  for (const name of [...COLUMNS, 'Lender' as const, ...OWN[program]]) {
     const wanted = name === 'Lender' ? (program === '7a' ? 'bankname' : 'cdc_name') : name.toLowerCase();
     const i = names.indexOf(wanted);
     if (i < 0) throw new Error(`the SBA ${program} file has no ${wanted} column`);
     at.set(name, i);
   }
-  return (cells, name) => cells[at.get(name)!] ?? '';
+  return (cells, name) => cells[at.get(name) ?? -1] ?? '';
+}
+
+/** "U.S. Bank, National Association" and "US Bank" are one lender. */
+export function lenderName(raw: string): string {
+  const name = raw.trim().replace(/(?:, *| +)(A Division of .*|National Association|N\.? ?A\.?|LLC|L\.L\.C\.?|Inc\.?)$/i, '').replace(/,$/, '').replace(/^US Bank$/i, 'U.S. Bank').replace(/^Newtek/i, 'Newtek');
+  return name === name.toUpperCase() && / /.test(name) ? name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bOf\b/g, 'of').replace(/^Smbc\b/, 'SMBC') : name;
 }
 
 const DROPPED = /^(CANCLD|CANCELED|CANCELLED|NOT FUNDED)$/i;
-export function readLoan(get: (name: (typeof COLUMNS)[number] | 'Lender') => string): SbaLoan {
+export function readLoan(get: (name: Column) => string): SbaLoan {
   const day = new Date(get('ApprovalDate'));
   const status = get('LoanStatus');
   const county = get('ProjectCounty'), state = get('ProjectState');
@@ -77,17 +94,21 @@ export function readLoan(get: (name: (typeof COLUMNS)[number] | 'Lender') => str
     borrowerName: get('BorrName'), address: get('BorrStreet'), city: get('BorrCity'), zip: get('BorrZip').replace(/\D/g, '').slice(0, 5),
     amount: Number(get('GrossApproval')) || 0,
     approvalDate: Number.isNaN(day.getTime()) ? null : day.toISOString().slice(0, 10), approvalYear: Number(get('ApprovalFY')) || 0,
-    naicsDescription: get('NaicsDescription'), jobsSupported: Math.round(Number(get('JobsSupported'))) || 0, lender: get('Lender'),
+    naicsDescription: get('NaicsDescription'), jobsSupported: Math.round(Number(get('JobsSupported'))) || 0, lender: lenderName(get('Lender')),
     pending: /^COMMIT$/i.test(status), dropped: DROPPED.test(status),
     projectElsewhere: county && !(/^cook$/i.test(county) && state === 'IL') ? `${county.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} County, ${state}` : null,
+    naics: get('NaicsCode'), months: Math.round(Number(get('TermInMonths'))) || 0, age: get('BusinessAge'),
+    rate: Number(get('InitialInterestRate')) || null, variable: /^V/i.test(get('FixedorVariableInterestInd')),
+    bank: lenderName(get('ThirdPartyLender_Name')), bankAmount: Number(get('ThirdPartyDollars')) || 0,
   };
 }
 
-async function readFile(url: string, program: Program): Promise<{ loans: SbaLoan[]; lenders: LenderCounts }> {
+async function readFile(url: string, program: Program): Promise<{ loans: SbaLoan[]; lenders: LenderCounts; cook: CookLoan[] }> {
   const res = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: { Accept: 'text/csv, */*', 'User-Agent': 'property-report-site/1.0' } });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} from data.sba.gov`);
   const loans: SbaLoan[] = [];
   const lenders: LenderCounts = {};
+  const cook: CookLoan[] = [];
   const lenderSince = new Date().getFullYear() - LENDER_YEARS;
   let column: ReturnType<typeof columnFinder> | null = null, lines = 0;
   for await (const line of createInterface({ input: Readable.fromWeb(res.body as any), crlfDelay: Infinity })) {
@@ -98,7 +119,10 @@ async function readFile(url: string, program: Program): Promise<{ loans: SbaLoan
     const loan = readLoan((name) => find(cells, name));
     if (loan.approvalYear < FIRST_YEAR) continue;
     if (CHICAGO_ZIP.test(loan.zip)) loans.push(loan);
-    if (!loan.projectElsewhere && find(cells, 'ProjectState') === 'IL' && !loan.dropped && loan.lender && loan.approvalYear >= lenderSince) {
+    if (loan.projectElsewhere || find(cells, 'ProjectState') !== 'IL' || loan.dropped) continue;
+    const { lender, amount, approvalDate, naics, months, age, rate, variable, bank, bankAmount } = loan;
+    cook.push({ lender, amount, approvalDate, naics, months, age, rate, variable, bank, bankAmount });
+    if (loan.lender && loan.approvalYear >= lenderSince) {
       const cur = lenders[loan.lender] ??= { count: 0, total: 0, minYear: loan.approvalYear, maxYear: loan.approvalYear };
       cur.count++; cur.total += loan.amount;
       cur.minYear = Math.min(cur.minYear, loan.approvalYear); cur.maxYear = Math.max(cur.maxYear, loan.approvalYear);
@@ -106,7 +130,7 @@ async function readFile(url: string, program: Program): Promise<{ loans: SbaLoan
   }
   // Today's files hold about 400,000 and 120,000 loans. Far fewer means the download was cut short.
   if (lines < (program === '7a' ? 200_000 : 60_000) || loans.length < 200) throw new Error(`the SBA ${program} file looks cut short (${lines} loans)`);
-  return { loans, lenders };
+  return { loans, lenders, cook };
 }
 
 const onDisk = (): SbaFile | null => {
@@ -116,7 +140,7 @@ let held: SbaFile | null = null;
 onListChange(FILE, () => { held = null; });
 
 export const SBA_LOANS: KeptList = {
-  key: 'sba-chicago-v1', files: [FILE], days: 7,
+  key: 'sba-chicago-v2', files: [FILE], days: 7,
   build: async () => {
     const res = await fetch(PAGE, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status} from data.sba.gov`);
@@ -124,21 +148,22 @@ export const SBA_LOANS: KeptList = {
     const before = onDisk();
     const generatedAt = new Date().toISOString();
     // The same quarter's files as last week: nothing to download again.
-    if (before && before.source.csv7a === source.csv7a && before.source.csv504 === source.csv504) return { [FILE]: { ...before, generatedAt } };
+    if (before?.cook && before.source.csv7a === source.csv7a && before.source.csv504 === source.csv504) return { [FILE]: { ...before, generatedAt } };
     const [a, b] = await Promise.all([readFile(source.csv7a, '7a'), readFile(source.csv504, '504')]);
-    return { [FILE]: { generatedAt, source, loans: { '7a': a.loans, '504': b.loans }, cookLenders: { '7a': a.lenders, '504': b.lenders } } };
+    return { [FILE]: { generatedAt, source, loans: { '7a': a.loans, '504': b.loans }, cookLenders: { '7a': a.lenders, '504': b.lenders }, cook: { '7a': a.cook, '504': b.cook } } };
   },
 };
 
 let first: Promise<unknown> | null = null;
 async function list(): Promise<SbaFile> {
   held ??= onDisk();
-  if (!held) {
+  // A list saved before the lenders by kind of loan were kept is collected again.
+  if (!held?.cook) {
     first ??= keepCurrent(SBA_LOANS).finally(() => { first = null; });
     await first;
     held = onDisk();
   }
-  if (!held) throw new Error('The SBA loan files could not be read');
+  if (!held?.cook) throw new Error('The SBA loan files could not be read');
   return held;
 }
 
@@ -151,13 +176,12 @@ function topLenders(loans: SbaLoan[]) {
   return Array.from(map, ([name, s]) => ({ name, ...s })).sort((a, b) => b.count - a.count || b.totalAmount - a.totalAmount);
 }
 
-export function loansForZip(file: Pick<SbaFile, 'loans' | 'source'>, zip: string) {
+export function loansForZip(file: Pick<SbaFile, 'loans' | 'source' | 'generatedAt'>, zip: string) {
   const pick = (program: Program) => file.loans[program].filter((l) => l.zip === zip);
   const all7a = pick('7a'), all504 = pick('504');
   const newest = (loans: SbaLoan[]) => loans.filter((l) => !l.dropped).sort((a, b) => (b.approvalDate || '').localeCompare(a.approvalDate || ''));
   const loans7a = newest(all7a), loans504 = newest(all504);
   const sum = (loans: SbaLoan[]) => loans.reduce((n, l) => n + l.amount, 0);
-  const asOf = file.source.csv7a.match(/asof_(\d\d)(\d\d)(\d\d)/i);
   return {
     zip, loans7a, loans504,
     summary: {
@@ -165,14 +189,84 @@ export function loansForZip(file: Pick<SbaFile, 'loans' | 'source'>, zip: string
       totalLoans: loans7a.length + loans504.length, totalAmount: sum(loans7a) + sum(loans504),
       dropped: all7a.length + all504.length - loans7a.length - loans504.length,
       top7aLenders: topLenders(loans7a), top504Lenders: topLenders(loans504),
-      asOf: asOf ? `20${asOf[1]}-${asOf[2]}-${asOf[3]}` : null,
+      asOf: endOf(file),
     },
   };
 }
 
-export async function getSBALoans(zipCode: string) {
+const median = (values: number[]) => {
+  const v = [...values].sort((a, b) => a - b), mid = v.length >> 1;
+  return v.length ? (v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2) : 0;
+};
+const lastOf = (loans: { approvalDate: string | null }[]) => loans.reduce((d, l) => ((l.approvalDate ?? '') > d ? l.approvalDate! : d), '');
+const ROWS = 15;
+
+/** Who made these loans, those with loans to the report's kind of business first. */
+function lenderGroup(loans: { name: string; amount: number; loan: CookLoan }[], isUse: ((naics: string) => boolean) | null, asOf: string): LenderGroup {
+  const map = new Map<string, typeof loans>();
+  for (const l of loans) if (l.name) map.set(l.name, [...(map.get(l.name) ?? []), l]);
+  const facts = (rows: typeof loans) => ({ count: rows.length, typical: Math.round(median(rows.map((r) => r.amount))), last: lastOf(rows.map((r) => r.loan)) });
+  const same = isUse ? loans.filter((l) => l.name && isUse(l.loan.naics)) : [];
+  const rows: LenderRow[] = Array.from(map, ([name, all]) => {
+    const own = isUse ? all.filter((l) => isUse(l.loan.naics)) : [];
+    return { name, ...facts(all), ...(own.length ? { use: facts(own) } : {}) };
+  }).sort((a, b) => (b.use?.count ?? 0) - (a.use?.count ?? 0) || b.count - a.count || b.last.localeCompare(a.last));
+  const yearBefore = `${Number(asOf.slice(0, 4)) - 1}${asOf.slice(4)}`;
+  const recent = loans.filter((l) => l.loan.rate && (l.loan.approvalDate ?? '') > yearBefore).map((l) => l.loan);
+  return {
+    loans: loans.length, lenders: map.size, typical: Math.round(median(loans.map((l) => l.amount))),
+    rate: recent.length >= 5 ? { median: median(recent.map((l) => l.rate!)), variable: recent.filter((l) => l.variable).length, of: recent.length } : null,
+    use: isUse ? { loans: same.length, lenders: rows.filter((r) => r.use).length, typical: Math.round(median(same.map((l) => l.amount))) } : null,
+    rows: rows.slice(0, ROWS),
+  };
+}
+
+const endOf = (file: Pick<SbaFile, 'source' | 'generatedAt'>) => {
+  const d = file.source.csv7a.match(/asof_(\d\d)(\d\d)(\d\d)/i);
+  return d ? `20${d[1]}-${d[2]}-${d[3]}` : file.generatedAt.slice(0, 10);
+};
+
+/** Cook County's SBA lenders by what the money was for. With a project use, lenders who financed that kind of business come first. */
+export function lendersByNeed(file: Pick<SbaFile, 'cook' | 'source' | 'generatedAt'>, projectUse?: string | null) {
+  const wanted = sbaUse(projectUse), isUse = wanted?.matches ?? null, asOf = endOf(file);
+  const a = file.cook['7a'], b = file.cook['504'];
+  const own = (loans: CookLoan[]) => lenderGroup(loans.map((loan) => ({ name: loan.lender, amount: loan.amount, loan })), isUse, asOf);
+  const realEstate = (l: CookLoan) => likelyRealEstate(l.months, l.amount);
+  const change = (l: CookLoan) => /change of ownership/i.test(l.age), fresh = (l: CookLoan) => /^(startup|new business)/i.test(l.age);
+  const groups: Record<LendingNeed, LenderGroup> = {
+    bank504: lenderGroup(b.filter((l) => l.bank && l.bankAmount > 0).map((loan) => ({ name: loan.bank, amount: loan.bankAmount, loan })), isUse, asOf),
+    cdc504: own(b), realEstate7a: own(a.filter(realEstate)),
+    other7a: own(a.filter((l) => !realEstate(l))), new7a: own(a.filter(fresh)), change7a: own(a.filter(change)),
+  };
+  const all = [...a, ...b], same = isUse ? all.filter((l) => isUse(l.naics)) : [];
+  return {
+    asOf, groups, total: { loans7a: a.length, loans504: b.length },
+    use: wanted && { one: wanted.one, many: wanted.many, loans: same.length, last: lastOf(same) },
+  };
+}
+
+// The industry codes were renumbered in 2022. The old and new number of one trade are counted together.
+const SAME_TRADE: Record<string, string> = { '445310': '445320', '447110': '457110', '447190': '457120', '446110': '456110', '448140': '458110', '448110': '458110', '448120': '458110', '453910': '459910', '442110': '449110', '443142': '449210', '445299': '445298' };
+
+/** What kinds of businesses got the loans in a ZIP: how many each, and how much a loan usually was. */
+export function businessTypes(loans: SbaLoan[], projectUse?: string | null): BusinessTypeRow[] {
+  const isUse = sbaUse(projectUse)?.matches;
+  const map = new Map<string, SbaLoan[]>();
+  for (const l of loans) { const k = SAME_TRADE[l.naics] ?? l.naics; map.set(k, [...(map.get(k) ?? []), l]); }
+  return Array.from(map, ([code, group]) => {
+    const amounts = group.map((l) => l.amount), last = lastOf(group);
+    return {
+      type: group.find((l) => l.naics === code && l.approvalDate === last)?.naicsDescription || group.find((l) => l.naicsDescription)?.naicsDescription || 'Type not given',
+      count: group.length, typical: Math.round(median(amounts)), low: Math.min(...amounts), high: Math.max(...amounts), last, use: !!isUse?.(code),
+    };
+  }).sort((a, b) => Number(b.use) - Number(a.use) || b.count - a.count || b.typical - a.typical);
+}
+
+export async function getSBALoans(zipCode: string, projectUse?: string | null) {
   const zip = zipCode.replace(/\D/g, '').slice(0, 5);
-  return zip.length === 5 ? loansForZip(await list(), zip) : null;
+  if (zip.length !== 5) return null;
+  const file = await list(), near = loansForZip(file, zip);
+  return { ...near, types: businessTypes([...near.loans7a, ...near.loans504], projectUse), lending: lendersByNeed(file, projectUse) };
 }
 
 const ranked = (lenders: LenderCounts, by: 'count' | 'avg', fewest = 1) => Object.entries(lenders)

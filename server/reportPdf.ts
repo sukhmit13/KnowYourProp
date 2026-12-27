@@ -280,7 +280,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
-    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode, rules: 2 }, () => getSBALoans(d.zipCode!)), 'sba') : null,
+    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode, rules: 3 }, () => getSBALoans(d.zipCode!)), 'sba') : null,
     hasGeo ? parcelReady.then(() => {
       const t0 = d.tax;
       return t0?.propertyClass

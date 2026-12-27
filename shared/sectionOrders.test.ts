@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isSiteOrder, propertyGroup, SECTION_ORDERS, startingOrder } from "./sectionOrders";
+import { currentOrder } from "./sectionLayout";
 
 const page = readFileSync(new URL("../client/src/pages/RunDetail.tsx", import.meta.url), "utf8");
 const standard = Array.from(page.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/)![1].matchAll(/"([^"]+)"/g), (m) => m[1]);
@@ -26,4 +27,8 @@ test("the county's class decides, and an unsettled class changes nothing", () =>
 test("an order the reader dragged is never taken for one of ours", () => {
   assert.ok(isSiteOrder(standard, standard) && isSiteOrder(SECTION_ORDERS.home, standard));
   assert.ok(!isSiteOrder(["news", ...SECTION_ORDERS.home.filter((id) => id !== "news")], standard));
+});
+
+test("a report saved before Small Business Lending was a section still follows the site's order", () => {
+  for (const order of Object.values(SECTION_ORDERS)) assert.ok(isSiteOrder(currentOrder(order.filter((id) => id !== "businessLending"), standard), standard));
 });

@@ -17,3 +17,12 @@ export function isSettledHome(p: { zoning?: string | null; propertyClass?: strin
 export function usesForHome<T extends { name: string; category: string }>(uses: T[], ruledOut: (use: string) => boolean): T[] {
   return uses.filter((use) => use.category === "Residential" || !ruledOut(use.name));
 }
+
+/**
+ * Small Business Lending: SBA loans pay for businesses and the buildings they work from, never for a home or a building
+ * to rent out. Shown for stores, offices, mixed use and industry, and wherever a business use is chosen.
+ */
+export function lendingFits(p: { businessUse: boolean; known: boolean; propertyClass?: string | null; units?: number | null; isCondo?: boolean; hasBusinessSpace: boolean }): boolean {
+  if (p.businessUse) return true;
+  return p.known && (p.hasBusinessSpace || !["home", "flats", "apartments", "vacant"].includes(propertyGroup(p) ?? ""));
+}

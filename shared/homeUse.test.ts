@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
-import { isSettledHome, usesForHome } from "./homeUse";
+import { isSettledHome, usesForHome, lendingFits } from "./homeUse";
 
 const house = { zoning: "RS-3", propertyClass: "203", units: 1, hasBusinessSpace: false, nearby: { feet: 100, districts: [] as string[], mainStreet: null as string | null } };
 
@@ -23,4 +23,12 @@ test("the short list drops uses the district rules out and keeps every home use"
   assert.ok(!names.includes("Shelter (Animal)") && !names.includes("Hotel / Motel"));
   assert.ok(names.includes("Detached House") && names.includes("Multi-Unit Residential"));
   console.log(`# RS-3 offers ${names.length} of ${BUSINESS_USES.length}`);
+});
+
+test("small business lending is for business space or a chosen business use, never a plain home", () => {
+  const fits = (propertyClass: string, x = {}) => lendingFits({ businessUse: false, known: true, hasBusinessSpace: false, propertyClass, ...x });
+  for (const cls of ["203", "211", "299", "315", "100"]) assert.equal(fits(cls), false, cls);
+  for (const cls of ["517", "592", "593", "212"]) assert.equal(fits(cls), true, cls);
+  assert.ok(fits("211", { businessUse: true }) && fits("211", { hasBusinessSpace: true }));
+  assert.equal(fits("517", { known: false }), false);
 });

@@ -1,248 +1,132 @@
-import { useEffect, useState, useContext } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
-import { SectionNumberContext } from "@/components/report/AccordionSection";
+import type { BusinessTypeRow, LenderGroup } from "@shared/sbaUses";
 
-interface SBALoansViewProps {
-  data: any;
-  isLoading: boolean;
-  zipCode: string;
-  isError?: boolean;
-  onRetry?: () => void;
-  /** true only when the subject parcel is positively known to be non-residentially zoned */
-  subjectIsCommercial?: boolean;
-  zoningCode?: string | null;
-  hideKpis?: boolean;
-}
-
-function fmt(n: number) {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n.toFixed(0)}`;
-}
+export const sbaMoney = (n: number) => n >= 999_500 ? `$${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 1_000 ? `$${Math.round(n / 1_000)}K` : `$${Math.round(n)}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const month = (d?: string | null) => d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Date not given";
+const pct = (n: number) => `${Number(n.toFixed(2))}%`;
+const google = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+const maps = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
 // Some SBA borrower names arrive with HTML entities (e.g. "Josephine&#39;s Market")
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-}
+const decodeEntities = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+  .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
-function fmtDate(d: string | null) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-  } catch { return d; }
-}
-
-// Title-case an ALL-CAPS borrower name; leave mixed-case names untouched
+/** Title case for an ALL-CAPS borrower name. Mixed-case names are left alone. */
 function niceName(raw: string): string {
   const s = decodeEntities(raw);
   if (s !== s.toUpperCase()) return s;
-  return s.toLowerCase().replace(/(^|[\s\-\/("'.])([a-z])/g, (_, p, c) => p + c.toUpperCase())
-    .replace(/\b(Llc|Inc|Ltd|Pc|Sc|Nfp|Ii|Iii|Iv)\b\.?/g, m => m.toUpperCase());
+  return s.toLowerCase().replace(/(^|[\s\-\/("'.])([a-z])/g, (_, p, c) => p + c.toUpperCase()).replace(/'S\b/g, "'s")
+    .replace(/\b(Llc|Inc|Ltd|Pc|Sc|Nfp|Ii|Iii|Iv)\b\.?/g, (m) => m.toUpperCase());
 }
 
-function LenderBar({ name, count, totalAmount, max }: { name: string; count: number; totalAmount: number; max: number }) {
-  const pct = max > 0 ? Math.round((count / max) * 100) : 0;
-  const label = `${count} loan${count !== 1 ? 's' : ''} · ${fmt(totalAmount)}`;
-  return (
-    <div className="kyp-hbar wide">
-      <span className="hl" title={name}><i className="tick ind" />{name}</span>
-      <span className="htrack"><i className="ind" style={{ width: `${pct}%` }}>{pct >= 50 && <span className="hbar-count">{label}</span>}</i>{pct < 50 && <b className="out" style={{ left: `calc(max(${pct}%, 26px) + 8px)` }}>{label}</b>}</span>
-    </div>
-  );
-}
+const Subhead = ({ n, label, count, testid }: { n: number; label: string; count: string; testid: string }) =>
+  <KypSubhead subsection={n} data-testid={testid}><span className="lbl">{label}</span><span className="ct">{count}</span><span className="rule" /></KypSubhead>;
 
-function LoanNotes({ loan }: { loan: { pending?: boolean; projectElsewhere?: string | null } }) {
-  const notes = [loan.projectElsewhere && `Project in ${loan.projectElsewhere}`, loan.pending && 'Approved, not shown as paid out yet'].filter(Boolean);
-  return notes.length ? <div className="lmeta">{notes.join(' · ')}</div> : null;
-}
-
-const SHOW_N = 10;
-
-export function SBAKpiStrip({ data, isLoading, zipCode }: Pick<SBALoansViewProps, 'data' | 'isLoading' | 'zipCode'>) {
-  if (isLoading) return <div className="kyp-cxtiles opens" aria-label="Loading SBA lending summary">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>;
-  if (!data?.summary) return null;
-  const { summary, loans7a = [], loans504 = [] } = data;
-  const nLenders = new Set([...(summary.top7aLenders ?? []), ...(summary.top504Lenders ?? [])].map((l: any) => l.name)).size;
-  return <div className="kyp-cxtiles opens">
-    <div className="kyp-cxtile"><div className="l">7(a) Loans</div><div className="n">{summary.total7aLoans}</div><div className="s">{fmt(summary.total7aAmount)} total</div></div>
-    <div className="kyp-cxtile"><div className="l">504 · CRE</div><div className="n">{summary.total504Loans}</div><div className="s">{fmt(summary.total504Amount)} total</div></div>
-    <div className="kyp-cxtile"><div className="l">Total Approved</div><div className="n">{fmt(summary.totalAmount)}</div><div className="s">ZIP {zipCode}</div></div>
-    <div className="kyp-cxtile"><div className="l">Active Lenders</div><div className="n">{nLenders || new Set([...loans7a, ...loans504].map((l: any) => l.lender).filter(Boolean)).size}</div><div className="s">in this ZIP</div></div>
+/** Lenders in one kind of loan. Those that financed the report's kind of business come first, marked. */
+function Lenders({ title, about, group, use, amountOf = "loan" }: { title: string; about: string; group: LenderGroup; use?: { one: string; many: string } | null; amountOf?: string }) {
+  const [all, setAll] = useState(false);
+  const max = Math.max(1, ...group.rows.map((r) => r.count));
+  return <div className="kyp-lend">
+    <h4>{title}</h4>
+    <p className="about">{about}</p>
+    {group.loans === 0 ? <p className="kyp-emptypanel">None found in Cook County since October 2019.</p> : <>
+      <p className="sum"><b>{plural(group.loans, "loan")}</b> from {plural(group.lenders, "lender")}. Typical {amountOf} {sbaMoney(group.typical)}.
+        {group.rate && ` Starting rate about ${pct(group.rate.median)} in the past year, and ${group.rate.variable} of ${group.rate.of} can change later.`}</p>
+      {use && group.use && <p className={`sum use${group.use.loans ? "" : " none"}`}>{group.use.loans ? <><b>{plural(group.use.loans, "loan")} to {use.many}</b> from {plural(group.use.lenders, "lender")}. Typical {amountOf} {sbaMoney(group.use.typical)}.</> : `None of these went to ${use.many}.`}</p>}
+      {group.rows.map((r, i) => <div key={r.name} className={`kyp-lendrow${i >= 5 && !all ? " loan-overflow" : ""}`} data-testid="lender-row">
+        <a className="nm" href={google(`${r.name} SBA loans Chicago`)} target="_blank" rel="noopener noreferrer">{r.name}</a>
+        <span className="n">{plural(r.count, "loan")}</span>
+        <span className="meta">Typical {sbaMoney(r.typical)}</span><span className="meta r">Last {month(r.last)}</span>
+        {r.use && use && <span className="usechip">{plural(r.use.count, `${use.one} loan`)} · {r.use.count === 1 ? "" : "typical "}{sbaMoney(r.use.typical)} · {r.use.count === 1 ? "" : "last "}{month(r.use.last)}</span>}
+        <i className="bar" style={{ width: `${Math.max(1, (r.count / max) * 100)}%` }} />
+      </div>)}
+      {group.rows.length > 5 && <button type="button" className="kyp-morelink" aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? "Show fewer" : group.lenders > group.rows.length ? `Show top ${group.rows.length} of ${group.lenders}` : `Show all ${group.rows.length}`}</button>}
+    </>}
   </div>;
 }
 
-export function SBALoansView({ data, isLoading, zipCode, isError, onRetry, hideKpis = false }: SBALoansViewProps) {
-  const [visible504, setVisible504] = useState(SHOW_N);
-  const [visible7a, setVisible7a] = useState(SHOW_N);
-  const [visible504Lenders, setVisible504Lenders] = useState(SHOW_N);
-  const [visible7aLenders, setVisible7aLenders] = useState(SHOW_N);
-  useEffect(() => {
-    setVisible504(SHOW_N);
-    setVisible7a(SHOW_N);
-    setVisible504Lenders(SHOW_N);
-    setVisible7aLenders(SHOW_N);
-  }, [zipCode]);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-3 pt-2">
-        <div className="grid grid-cols-3 gap-3">
-          {[0, 1, 2].map(i => <Skeleton key={i} className="h-16 rounded-lg" />)}
-        </div>
-        <Skeleton className="h-32 rounded-lg" />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="pt-2 text-center py-8 text-muted-foreground text-sm" data-testid="sba-loans-error">
-        Couldn't load SBA lending data right now.
-        {onRetry && (
-          <button type="button" onClick={onRetry} className="ml-2 underline text-[#2b3a9e]" data-testid="button-sba-loans-retry">
-            Try again
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="pt-2 text-center py-8 text-muted-foreground text-sm">
-        No SBA loan data available for ZIP {zipCode}.
-      </div>
-    );
-  }
-
-  const { summary, loans7a = [], loans504 = [] } = data;
-
-  const top7a: any[] = summary.top7aLenders ?? [];
-  const top504: any[] = summary.top504Lenders ?? [];
-  const top7aMax = top7a[0]?.count ?? 1;
-  const top504Max = top504[0]?.count ?? 1;
-
-  const by504Amount = [...loans504].sort((a: any, b: any) => (b.amount ?? 0) - (a.amount ?? 0));
-  const by7aAmount = [...loans7a].sort((a: any, b: any) => (b.amount ?? 0) - (a.amount ?? 0));
-  return (
-    <div className="kyp-sba-view pt-2" data-testid="sba-loans-view">
-      {!hideKpis && <SBAKpiStrip data={data} isLoading={false} zipCode={zipCode} />}
-
-      {/* SBA 504 */}
-      {loans504.length > 0 && (
-        <>
-          <div>
-            {by504Amount.map((loan: any, i: number) => {
-              const mapsUrl = loan.borrowerName
-                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loan.borrowerName} ${loan.city || 'Chicago'} IL`)}`
-                : null;
-              return (
-                <div key={i} className={`kyp-loanrow${i >= visible504 ? ' loan-overflow' : ''}`}>
-                  <div className="lmain">
-                    {mapsUrl ? (
-                      <a className="lnm" href={mapsUrl} target="_blank" rel="noopener noreferrer" data-testid={`link-504-maps-${i}`}>{niceName(loan.borrowerName)}</a>
-                    ) : (
-                      <div className="lnm">Undisclosed</div>
-                    )}
-                    {loan.naicsDescription && <div className="lmeta">{loan.naicsDescription}</div>}
-                    <LoanNotes loan={loan} />
-                    {loan.lender && <div className="lvia">via {loan.lender}</div>}
-                  </div>
-                  <div className="lright">
-                    <div className="lamt">{fmt(loan.amount)}</div>
-                    <div className="ldate">{fmtDate(loan.approvalDate)}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {visible504 < by504Amount.length && (
-            <button type="button" className="kyp-morelink market-showmore" onClick={() => setVisible504(n => n + SHOW_N)} data-testid="more-504">
-              + Show {Math.min(SHOW_N, by504Amount.length - visible504)} more 504 loans →
-            </button>
-          )}
-
-          {top504.length > 0 && (
-            <>
-              <div className="kyp-charttitle">504 lenders (CDCs) · ranked by loans approved</div>
-              <div>
-                {top504.slice(0, visible504Lenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top504Max} />)}
-                <div className="hidden print:block">{top504.slice(visible504Lenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top504Max} />)}</div>
-              </div>
-              {visible504Lenders < top504.length && <button type="button" className="kyp-morelink market-showmore" data-testid="more-504-lenders" onClick={() => setVisible504Lenders(n => n + SHOW_N)}>+ Show {Math.min(SHOW_N, top504.length - visible504Lenders)} more 504 lenders →</button>}
-            </>
-          )}
-        </>
-      )}
-      {loans504.length === 0 && (
-        <p className="kyp-emptypanel">No SBA 504 loans found in ZIP {zipCode} (FY2020–present).</p>
-      )}
-
-      {/* SBA 7(a) */}
-      <KypSubhead subsection={8} id="sba7a">
-        <span className="lbl">Commercial Lending — SBA 7(a)</span>
-        <span className="ct">small business · borrower street address</span>
-      </KypSubhead>
-      {loans7a.length > 0 && (
-        <>
-          <div>
-            {by7aAmount.map((loan: any, i: number) => {
-              const query = loan.address
-                ? `${loan.address} ${loan.city || 'Chicago'} IL`
-                : `${loan.borrowerName} ${loan.city || 'Chicago'} IL`;
-              const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-              return (
-                <div key={i} className={`kyp-loanrow${i >= visible7a ? ' loan-overflow' : ''}`}>
-                  <div className="lmain">
-                    <a className="lnm" href={mapsUrl} target="_blank" rel="noopener noreferrer" data-testid={`link-7a-maps-${i}`}>{niceName(loan.borrowerName || 'Undisclosed')}</a>
-                    {loan.address && <div className="lmeta">{loan.address}{loan.city ? `, ${loan.city}` : ''}</div>}
-                    <LoanNotes loan={loan} />
-                    {loan.lender && <div className="lvia">via {loan.lender}</div>}
-                  </div>
-                  <div className="lright">
-                    <div className="lamt">{fmt(loan.amount)}</div>
-                    <div className="laux">
-                      {loan.jobsSupported > 0 && <span className="ljobs">{loan.jobsSupported} job{loan.jobsSupported !== 1 ? 's' : ''}</span>}
-                      <span className="ldate">{fmtDate(loan.approvalDate)}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {visible7a < by7aAmount.length && (
-            <button type="button" className="kyp-morelink market-showmore" onClick={() => setVisible7a(n => n + SHOW_N)} data-testid="more-7a">
-              + Show {Math.min(SHOW_N, by7aAmount.length - visible7a)} more 7(a) loans →
-            </button>
-          )}
-
-          {top7a.length > 0 && (
-            <>
-              <div id="sba-lenders" className="kyp-charttitle">7(a) lenders · ranked by loans approved</div>
-              <div>
-                {top7a.slice(0, visible7aLenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top7aMax} />)}
-                <div className="hidden print:block">{top7a.slice(visible7aLenders).map((l: any, i: number) => <LenderBar key={i} {...l} max={top7aMax} />)}</div>
-              </div>
-              {visible7aLenders < top7a.length && <button type="button" className="kyp-morelink market-showmore" data-testid="more-7a-lenders" onClick={() => setVisible7aLenders(n => n + SHOW_N)}>+ Show {Math.min(SHOW_N, top7a.length - visible7aLenders)} more 7(a) lenders →</button>}
-            </>
-          )}
-        </>
-      )}
-      {loans7a.length === 0 && (
-        <p className="kyp-emptypanel">No SBA 7(a) loans found in ZIP {zipCode} (FY2020–present).</p>
-      )}
-
-      <CommercialSourceFooter zipCode={zipCode} dropped={summary.dropped ?? 0} asOf={summary.asOf} />
+function Types({ types }: { types: BusinessTypeRow[] }) {
+  const [all, setAll] = useState(false);
+  return <>
+    <div className="kyp-lendtypes" role="table" aria-label="Loans by type of business">
+      <div className="hd" role="row"><span role="columnheader">Type of business</span><span role="columnheader">Loans</span><span role="columnheader">Typical loan</span><span role="columnheader">Smallest to largest</span></div>
+      {types.map((t, i) => <div key={t.type} role="row" className={i >= 5 && !all ? "loan-overflow" : undefined}>
+        <span role="cell">{t.type}{t.use && <em className="usechip">Your use</em>}</span><span role="cell">{t.count}</span><span role="cell"><b>{sbaMoney(t.typical)}</b></span>
+        <span role="cell">{t.count === 1 ? "One loan" : `${sbaMoney(t.low)} to ${sbaMoney(t.high)}`}</span></div>)}
     </div>
-  );
+    {types.length > 5 && <button type="button" className="kyp-morelink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${types.length}`}</button>}
+  </>;
 }
 
-function CommercialSourceFooter({ zipCode, dropped, asOf }: { zipCode: string; dropped: number; asOf?: string | null }) {
-  const sectionNumber = useContext(SectionNumberContext);
-  const base = sectionNumber == null ? null : String(sectionNumber).padStart(2, '0');
-  return <div className="kyp-src">{base ? `${base}.7–${base}.8` : 'Commercial lending'} describe ZIP {zipCode}, not this address. Loans go by the borrower's address, which may not be the property the loan pays for. Counts are loans approved since fiscal 2020{dropped > 0 ? `; ${dropped} more were approved and later canceled or never funded, and are left out` : ''}. A 504 amount is only the SBA-backed part; a bank usually lends alongside it. Lender bars rank by loans approved, with each lender's dollar total. Source: SBA FOIA 7(a) and 504 loan data{asOf ? `, as of ${new Date(`${asOf}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</div>;
+function Loan({ loan, is504 }: { loan: any; is504: boolean }) {
+  const place = `${loan.city || "Chicago"} IL`;
+  const notes = [loan.projectElsewhere && `Project in ${loan.projectElsewhere}`, loan.pending && "Approved, not shown as paid out yet"].filter(Boolean);
+  return <div className="kyp-loanrow">
+    <div className="lmain">
+      <a className="lnm" href={maps(is504 || !loan.address ? `${loan.borrowerName} ${place}` : `${loan.address} ${place}`)} target="_blank" rel="noopener noreferrer">{niceName(loan.borrowerName || "Name not given")}</a>
+      <div className="lmeta">{[loan.naicsDescription || "Type not given", loan.address && niceName(loan.address)].filter(Boolean).join(" · ")}</div>
+      {notes.length > 0 && <div className="lmeta">{notes.join(" · ")}</div>}
+      <div className="lvia">{is504 ? "504" : "7(a)"} · {is504 && loan.bank ? `${loan.bank} lent ${sbaMoney(loan.bankAmount)}, ${loan.lender} the SBA part` : loan.lender || "Lender not given"}{loan.months >= 12 ? ` · ${plural(Math.round(loan.months / 12), "year")}` : ""}</div>
+    </div>
+    <div className="lright"><div className="lamt">{sbaMoney(loan.amount)}</div><div className="ldate">{month(loan.approvalDate)}</div></div>
+  </div>;
+}
+
+export function SBALoansView({ data, isLoading, zipCode, isError, onRetry }: { data: any; isLoading: boolean; zipCode?: string | null; isError?: boolean; onRetry?: () => void }) {
+  const [shown, setShown] = useState(10);
+  useEffect(() => { setShown(10); }, [zipCode]);
+  if (isLoading) return <div className="space-y-3 pt-2" aria-label="Loading small business lending"><Skeleton className="h-16 rounded-lg" /><Skeleton className="h-32 rounded-lg" /></div>;
+  if (isError || !data?.lending) return <div className="kyp-emptypanel" data-testid="sba-loans-error">
+    The SBA loan files could not be checked right now.{onRetry && <> <button type="button" onClick={onRetry} className="underline text-[#2b3a9e]" data-testid="button-sba-loans-retry">Try again</button></>}
+  </div>;
+
+  const { summary, loans7a = [], loans504 = [], types = [], lending } = data;
+  const { groups: g, use } = lending;
+  const loans = [...loans7a.map((loan: any) => ({ loan, is504: false })), ...loans504.map((loan: any) => ({ loan, is504: true }))]
+    .sort((a, b) => (b.loan.approvalDate || "").localeCompare(a.loan.approvalDate || ""));
+  const sizes = loans.map((l) => l.loan.amount).sort((a, b) => a - b), mid = sizes.length >> 1;
+  const typical = sizes.length % 2 ? sizes[mid] : (sizes[mid - 1] + sizes[mid]) / 2;
+  const total = lending.total.loans7a + lending.total.loans504;
+  const asOf = new Date(`${lending.asOf}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return <div className="kyp-sba-view" data-testid="sba-loans-view">
+    {use && <p className="kyp-lenduse" data-testid="lending-use"><b>{use.loans ? `${plural(use.loans, "SBA loan")} to ${use.many}` : `No SBA loans to ${use.many}`}</b> in Cook County since October 2019{use.loans ? `, the last in ${month(use.last)}. Lenders that made them come first and are marked.` : ". The lists below show every lender."}</p>}
+
+    <Subhead n={1} label="Buy or Build Your Space" count="Cook County lenders" testid="lending-space" />
+    <div className="kyp-lendcols">
+      <Lenders title="504 Loan: The Bank" about="For a building your business will use itself, not one you rent out. A bank lends the larger part, so start there." group={g.bank504} use={use} amountOf="bank loan" />
+      <Lenders title="504 Loan: The Nonprofit" about="The other part is backed by the SBA and comes through an approved nonprofit." group={g.cdc504} use={use} amountOf="SBA-backed part" />
+    </div>
+    <Lenders title="7(a) Loan, Likely Real Estate" about="One lender for the whole loan. These ran 20 years or longer and were $150,000 or more." group={g.realEstate7a} use={use} />
+
+    <Subhead n={2} label="Open, Equip or Run the Business" count="Cook County lenders" testid="lending-run" />
+    <div className="kyp-lendcols">
+      <Lenders title="All Other 7(a) Loans" about="Build-out, equipment and working capital. Those longer than 10 years may include some real estate." group={g.other7a} use={use} />
+      <Lenders title="New Businesses" about="7(a) loans to businesses opening or up to two years old." group={g.new7a} use={use} />
+    </div>
+
+    <Subhead n={3} label="Buy an Existing Business" count="Cook County lenders" testid="lending-buy" />
+    <Lenders title="Change of Ownership" about="7(a) loans the SBA marks as a change of ownership." group={g.change7a} use={use} />
+
+    <Subhead n={4} label="Businesses Financed Nearby" count={`ZIP ${zipCode ?? data.zip}`} testid="lending-nearby" />
+    {loans.length === 0 ? <p className="kyp-emptypanel">No SBA loans found in ZIP {zipCode ?? data.zip} since October 2019.</p> : <>
+      <div className="kyp-cxtiles">
+        <div className="kyp-cxtile"><div className="l">Loans</div><div className="n">{loans.length}</div><div className="s">{loans7a.length} are 7(a), {loans504.length} are 504</div></div>
+        <div className="kyp-cxtile"><div className="l">Typical Loan</div><div className="n">{sbaMoney(typical)}</div><div className="s">{sbaMoney(sizes[0])} to {sbaMoney(sizes[sizes.length - 1])}</div></div>
+        <div className="kyp-cxtile"><div className="l">Total Approved</div><div className="n">{sbaMoney(summary.totalAmount)}</div><div className="s">since October 2019</div></div>
+        <div className="kyp-cxtile"><div className="l">Types of Business</div><div className="n">{types.length}</div><div className="s">as the SBA files name them</div></div>
+      </div>
+      <Types types={types} />
+      <details className="kyp-disclose kyp-lendwho" data-print-open data-testid="lending-borrowers">
+        <summary><span className="lbl">Who Got the Loans ({loans.length}), newest {month(loans[0].loan.approvalDate)}</span><span className="chv" aria-hidden="true">▾</span></summary>
+        {loans.map((l, i) => <div key={i} className={i >= shown ? "loan-overflow" : undefined}><Loan {...l} /></div>)}
+        {shown < loans.length && <button type="button" className="kyp-morelink" onClick={() => setShown(loans.length)}>Show all {loans.length}</button>}
+      </details>
+    </>}
+
+    <div className="kyp-src">Lender lists cover {total.toLocaleString("en-US")} loans approved for Cook County projects since October 2019, as of {asOf}. They show who has made these loans, not who will approve yours. New-business and ownership-change loans are also counted in the other 7(a) lists. “Typical” is the middle loan: half were larger and half smaller. The files do not say what a 7(a) loan paid for, so “likely real estate” goes by length and size: the SBA allows up to 25 years for real estate and usually 10 for the rest (<a href="https://www.sba.gov/partners/lenders/7a-loan-program/terms-conditions-eligibility" target="_blank" rel="noopener noreferrer">SBA loan terms</a>). Nearby loans go by the borrower's address, which may not be the property the loan paid for, and a nearby 504 amount is only the SBA-backed part. Canceled and never-funded loans are left out{summary.dropped > 0 ? `, ${summary.dropped} of them in this ZIP` : ""}. Lender names open a Google search. Source: <a href="https://data.sba.gov/dataset/7a-504-foia" target="_blank" rel="noopener noreferrer">SBA 7(a) and 504 loan files</a>.</div>
+  </div>;
 }

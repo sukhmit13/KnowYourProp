@@ -12,7 +12,7 @@ export const REPORT_SECTION_TITLES = {
 } as const;
 
 export const SECTION_ORDER = [
-  "countyRecord", "permits", "ownership", "historic", "zoning", "valuation", "market", "incentives", "transit", "newBusinessLicenses",
+  "countyRecord", "permits", "ownership", "historic", "zoning", "valuation", "market", "businessLending", "incentives", "transit", "newBusinessLicenses",
   "crime", "proximity", "schools", "entCulture", "development", "people", "news", "professionals",
 ] as const;
 
@@ -37,7 +37,10 @@ export const SECTION_META: Record<string, SectionMeta> = {
      info: ["Ownership & financing history", "Deed history", "Debt on title", "Title claims and filings", "Owner-name lien search", "Current owner & entity"] },
   market: { id: "market", anchorId: "print-section-mortgage-lending", title: "Mortgage & Lending Market",
     summary: "Who lends here, on what terms, and what has been changing hands.",
-    info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
+    info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps"] },
+  businessLending: { id: "businessLending", anchorId: "print-section-sba-loans", title: "Small Business Lending",
+    summary: "Who makes SBA loans here, by what the money is for.",
+    info: ["Buy or build your space: 504 and 7(a) lenders", "Open, equip or run the business", "Buy an existing business", "Types of businesses financed nearby, with loan sizes"] },
   transit: { id: "transit", anchorId: "print-section-transit", title: "Transit Access",
     summary: "Rail, Metra, bus and street traffic near the property.",
     info: ["CTA rail — nearest stations & ridership", "Metra — stations & ridership", "CTA bus — routes & ridership", "Street traffic volume (ADT)"] },

@@ -1582,6 +1582,37 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
   .kyp-sba-view .kyp-hbar.wide .hl, .kyp-sba-view .kyp-hbar.wide .htrack { width:auto; flex:1 0 100%; }
 }
 .kyp-sba-view .kyp-emptypanel { padding:14px 12px; margin:8px 0; }
+.kyp-lenduse { margin:4px 0 14px; padding:11px 13px; border-radius:9px; background:var(--kyp-indigoSoft); font-size:13px; line-height:1.5; }
+.kyp-lendcols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 30px; }
+.kyp-lend { min-width:0; margin-bottom:18px; }
+.kyp-sba-view .kyp-lend h4 { margin:12px 0 2px; font-family:inherit; letter-spacing:0; text-transform:none; font-size:14px; font-weight:700; }
+.kyp-lend .about { margin:0 0 6px; font-size:12px; line-height:1.5; color:var(--kyp-ink2); }
+.kyp-lend .sum { margin:0 0 4px; font-size:12px; line-height:1.5; }
+.kyp-lend .sum.use { color:var(--kyp-indigo); }
+.kyp-lend .sum.use.none { color:var(--kyp-ink2); }
+.kyp-lendrow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 12px; padding:9px 0; border-bottom:1px solid var(--kyp-line); }
+.kyp-lendrow .nm { font-size:13px; font-weight:600; color:var(--kyp-indigo); text-decoration:none; overflow-wrap:anywhere; }
+.kyp-lendrow .nm:hover { text-decoration:underline; }
+.kyp-lendrow .n { font-size:13px; font-weight:700; white-space:nowrap; text-align:right; }
+.kyp-lendrow .meta { font-size:11.5px; color:var(--kyp-ink2); }
+.kyp-lendrow .meta.r { text-align:right; }
+.kyp-lendrow .bar { grid-column:1/-1; height:4px; margin-top:5px; border-radius:2px; background:var(--kyp-indigo); }
+.usechip { justify-self:start; border-radius:5px; padding:2px 7px; background:var(--kyp-indigo); color:#fff; font-size:11px; font-style:normal; font-weight:600; line-height:1.45; }
+.kyp-lendrow .usechip { grid-column:1/-1; margin-top:4px; }
+.kyp-lendtypes { font-size:12.5px; }
+.kyp-lendtypes > div { display:grid; grid-template-columns:minmax(0,1fr) 52px 92px 132px; gap:0 12px; padding:9px 0; border-bottom:1px solid var(--kyp-line); font-variant-numeric:tabular-nums; }
+.kyp-lendtypes > .hd { font-size:11px; color:var(--kyp-ink2); border-bottom-color:var(--kyp-ink); }
+.kyp-lendtypes span:not(:first-child) { text-align:right; }
+.kyp-lendtypes .usechip { margin-left:8px; white-space:nowrap; }
+.kyp-lendwho { margin-top:14px; }
+.kyp-sba-view .loan-overflow { display:none; }
+@media print { .kyp-sba-view .loan-overflow { display:block; } .kyp-sba-view :is(.kyp-lendrow,.kyp-lendtypes > div).loan-overflow { display:grid; } }
+@media (max-width: 700px) {
+  .kyp-lendcols { grid-template-columns:minmax(0,1fr); }
+  .kyp-lendtypes > div { grid-template-columns:minmax(0,1fr) 40px 74px; }
+  .kyp-lendtypes > div > span:nth-child(4) { grid-column:1/-1; text-align:left; font-size:11.5px; color:var(--kyp-ink2); }
+  .kyp-lendtypes > .hd > span:nth-child(4) { display:none; }
+}
 
 .kyp-comps-view .cmp-summary {
   background:var(--kyp-card); border-color:var(--kyp-line);
