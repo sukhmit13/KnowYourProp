@@ -3,7 +3,7 @@ import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
-import { filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { likelyCashSale, filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
 import { courtCaseSearch } from "@shared/courtCase";
 import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { claimTarget, hearingTarget, revealRecord, targetToken, violationTarget } from "@/lib/revealRecord";
@@ -110,6 +110,7 @@ export type SaleHistoryDerivationInputs = {
       multiParcelSale?: boolean;
       nonMarketDeed?: boolean;
       repeatOfSale?: boolean;
+      saleKind?: string; relatedParties?: boolean; otherAmount?: number; otherItems?: string | null; recordUrl?: string; fromState?: boolean;
     }> | null;
   } | null;
   lienData?: {
@@ -151,6 +152,11 @@ export type DerivedSale = {
   parcels?: number | null;
   nonMarketDeed?: boolean;
   repeatOfSale?: boolean;
+  saleKind?: string | null;
+  relatedParties?: boolean;
+  /** The state's own row for the sale, and whether only the state has it so far. */
+  recordUrl?: string | null;
+  fromState?: boolean;
 };
 
 export type SaleHistoryDerivation = {
@@ -257,7 +263,8 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
         parcels: s.parcelsInSale ?? null,
         nonMarketDeed: !!s.nonMarketDeed,
         repeatOfSale: !!s.repeatOfSale,
-        priceNote: null as string | null,
+        saleKind: s.saleKind ?? null, relatedParties: !!s.relatedParties, recordUrl: s.recordUrl ?? null, fromState: !!s.fromState,
+        priceNote: s.otherAmount ? `Price includes ${fmtFull$(s.otherAmount)} for ${s.otherItems || "equipment or other items"}` : null as string | null,
         trust: false,
         naflag: null as string | null,
       };
@@ -296,6 +303,8 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
     let naflag: string | null = null;
     if (s.nonMarketDeed) naflag = "Quit claim, executor or similar deed — may not be a market sale";
     else if (/judicial|sheriff|selling officer|court officer|commissioner|judge'?s deed|tax deed|in lieu/i.test(s.deedType)) naflag = "Court-ordered or distressed transfer — may not reflect market value";
+    else if (s.relatedParties) naflag = "The filing says buyer and seller are related";
+    else if (s.saleKind) naflag = `${s.saleKind} — may not reflect market value`;
     else if (s.price < 10_000) naflag = "Token price — not a market sale";
     else if (s.repeatOfSale) naflag = "Same price recorded within a year — may be the same sale";
     else if (trust) naflag = "Sold by a trustee — confirm it was an open-market sale";
@@ -562,6 +571,8 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
   const liens = allPropertyLiens.filter(isOpenClaim).sort((a: any, b: any) => Number(a.scope === "building") - Number(b.scope === "building"));
   const historicalLiens = allPropertyLiens.filter((l: any) => !isOpenClaim(l));
   const unconfirmed = historicalLiens.filter((l: any) => !l.isReleased);
+  const cashSale = hasVerifiedRecorderSearch(lienData) && debtSnapshotReady && !!latest && !latest.isRecorder && !latest.sharedDeed
+    && likelyCashSale(lienData, snap, pinLookupData?.saleHistory);
   const releaseDocuments = (lienData?.documents || []).filter((doc: any) =>
     doc.category === "release" || /release|satisfaction/i.test(doc.documentType || "")
   );
@@ -750,10 +761,12 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
             return (
               <div id={event.targetId} className="kyp-fht__copy" data-testid={index === 0 ? "sale-recent" : `sale-item-${index}`}>
                 <strong className="kyp-fht__label">{event.label === "Transfer recorded" ? "Transfer" : "Sale"} to {sale.grantee || "a buyer not recorded"}</strong>
-                <span className="kyp-fht__description">From {sale.grantor || "a seller not recorded"} · {sale.deedType || "Deed"} · {sale.isRecorder ? "Recorder" : "Assessor"}</span>
+                <span className="kyp-fht__description">From {sale.grantor || "a seller not recorded"} · {sale.deedType || "Deed"} · {sale.isRecorder ? "Recorder" : sale.fromState ? "Illinois transfer filing, not in the county's list yet" : "Assessor"}</span>
                 {sale.sharedDeed && <span className="kyp-fht__flag">* One price for {sale.parcels && sale.parcels > 1 ? `${sale.parcels} parcels` : "several parcels"} — this address’s share is not stated</span>}
                 {sale.naflag && <span className="kyp-fht__flag">{sale.naflag}</span>}
                 {sale.priceNote && <span className="kyp-fht__flag">{sale.priceNote}</span>}
+                {cashSale && sale === latest && <span className="kyp-fht__flag" data-testid="likely-cash">Likely cash: no mortgage was found recorded around this sale</span>}
+                {sale.recordUrl && <a className="kyp-fht__flag underline" href={sale.recordUrl} target="_blank" rel="noopener noreferrer">State filing</a>}
                 <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} dateIsApprox={sale.approx} />
               </div>
             );
@@ -1014,7 +1027,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         subsection={subsections.ownerLiens}
       />
       <div className="kyp-src">
-        Sources: Cook County Assessor transfer records and Cook County Recorder instruments. Sale prices are declared transfer amounts. Loan amounts are original recorded principal, not balances; positions and refinance relationships are inferred from recording evidence and must be confirmed at title.
+        Sources: Cook County Assessor transfer records, Illinois transfer filings and Cook County Recorder instruments. Sale prices are declared transfer amounts. Loan amounts are original recorded principal, not balances; positions and refinance relationships are inferred from recording evidence and must be confirmed at title.
       </div>
     </div>
   );

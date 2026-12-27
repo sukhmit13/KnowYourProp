@@ -403,6 +403,23 @@ async function permitsByPin(parcels: string[]): Promise<BuildingPermit[]> {
   return rows.map(readPermit).map(placed);
 }
 
+/**
+ * Renovation and new-construction permits at several properties, in one question to the City. Found by parcel number and
+ * by address, because the City puts a parcel number on only about half. A condo's permits are its building's.
+ */
+export async function workNear(places: { pin: string; address: string }[], since: string): Promise<Map<string, { type: 'Renovation' | 'New Construction'; date: string; cost: number | null }[]>> {
+  const asked = places.map(({ pin, address }) => ({ pin, ten: pin.slice(0, 10), at: address ? cityAddress(address) : null }));
+  const either = asked.flatMap(({ ten, at }) => [`pin_list like ${quote(`%${ten}%`)}`, ...(at ? [`(${permitStreet(at)})`] : [])]);
+  if (!either.length) return new Map();
+  const rows = await cityRows('ydr8-5enu', {
+    $select: 'permit_type,issue_date,reported_cost,pin_list,street_number,street_direction,street_name', $order: 'issue_date DESC',
+    $where: `issue_date>='${since}' AND (permit_type like '%RENOVATION%' OR permit_type like '%NEW CONSTRUCTION%') AND (${either.join(' OR ')})`,
+  });
+  return new Map(asked.map(({ pin, ten, at }) => [pin, rows.filter((row) => String(row.pin_list ?? '').replace(/-/g, '').includes(ten)
+    || (at && row.street_number === at.number && (!at.direction || row.street_direction === at.direction) && at.names.some((name) => row.street_name === name || row.street_name === `${name} ${at.type}`)))
+    .map((row) => ({ type: /NEW CONSTRUCTION/.test(row.permit_type) ? 'New Construction' as const : 'Renovation' as const, date: String(row.issue_date).slice(0, 10), cost: Number(row.reported_cost) > 1 ? Number(row.reported_cost) : null }))]));
+}
+
 const parcelNumbers = (pins: string[]) =>
   Array.from(new Set(pins.map(pin => pin.replace(/\D/g, '').slice(0, 10)).filter(pin => pin.length === 10 && !/^0+$/.test(pin)))).sort();
 

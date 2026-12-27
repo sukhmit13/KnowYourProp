@@ -7288,6 +7288,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       const sqft = req.query.sqft ? parseInt(req.query.sqft as string) : null;
       const beds = req.query.beds ? parseInt(req.query.beds as string) : null;
       const baths = req.query.baths ? parseInt(req.query.baths as string) : null;
+      const whole = (name: string) => parseInt(String(req.query[name] ?? '')) || null;
       const radiusMiles = parseFloat(req.query.radius as string || '0.75');
       const monthsBack = parseInt(req.query.months as string || '18');
 
@@ -7296,7 +7297,9 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const { getComparableSales } = await import('./comparableSales');
-      const result = await getComparableSales(lat, lng, propertyClass, sqft, beds, baths, radiusMiles, monthsBack);
+      const result = await getComparableSales(lat, lng, propertyClass, {
+        sqft, beds, baths, units: whole('units'), buildings: whole('buildings'), pin: (req.query.pin as string) || null,
+      }, radiusMiles, monthsBack);
       res.json(result);
     } catch (err) {
       console.error('[COMPS ROUTE] Error:', err);

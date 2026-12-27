@@ -1,3 +1,4 @@
+import { digits, stateRecordUrl, stateSalesOf, worthNoting } from './stateSales';
 import type { ParcelSurroundings } from '../shared/whatsNearby';
 import { mergeExemptions } from '@shared/exemptions';
 import { billedExemptions } from './taxBillHistory';
@@ -156,6 +157,42 @@ export interface SaleRecord {
   nonMarketDeed?: boolean;
   /** County flag: same price recorded again within a year. */
   repeatOfSale?: boolean;
+  /** From the sale's Illinois transfer filing: a bank or court selling, a sale between relatives, and any part of the price not for the building. */
+  saleKind?: string;
+  relatedParties?: boolean;
+  otherAmount?: number;
+  otherItems?: string | null;
+  /** The state's own row. `fromState` marks a sale the county has not published yet. */
+  recordUrl?: string;
+  fromState?: boolean;
+}
+
+/** The county's sales, with what the state filing adds to each, and any newer sale only the state has so far. */
+export function withStateFilings(county: SaleRecord[], filings: Awaited<ReturnType<typeof stateSalesOf>>): SaleRecord[] {
+  const number = (doc: string) => digits(doc).replace(/^0+/, '');
+  const adds = (f: (typeof filings)[number]) => ({
+    recordUrl: stateRecordUrl(f.id), ...(f.kind ? { saleKind: f.kind } : {}),
+    ...(f.related ? { relatedParties: true } : {}),
+    ...(worthNoting(f) ? { otherAmount: f.other, otherItems: f.items } : {}),
+  });
+  const byDoc = new Map(filings.map((f) => [number(f.doc), f]));
+  const known = new Set(county.map((sale) => number(sale.docNo)));
+  const newest = county.reduce((d, sale) => (sale.saleDate > d ? sale.saleDate : d), '').slice(0, 10);
+  return [
+    ...county.map((sale) => { const f = byDoc.get(number(sale.docNo)); return f ? { ...sale, ...adds(f) } : sale; }),
+    // Older ones the county left out stay out: it had reason to, and its list is the baseline.
+    ...filings.filter((f) => !known.has(number(f.doc)) && f.date > newest).map((f): SaleRecord => ({
+      saleDate: f.date, salePrice: f.price, sellerName: f.seller, buyerName: f.buyer, deedType: f.deed, docNo: f.doc, year: f.date.slice(0, 4), dateIsExact: true, fromState: true,
+      ...(f.parcels > 1 ? { parcelsInSale: f.parcels, multiParcelSale: true } : {}), ...(f.notMarket ? { nonMarketDeed: true } : {}), ...adds(f),
+    })),
+  ].sort((a, b) => b.saleDate.localeCompare(a.saleDate));
+}
+
+/** The parcel's recorded sales. If only the state fails to answer, the county's list stands as it was. */
+export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null> {
+  const filings = stateSalesOf(pin).catch((err) => { console.error('[SALE HISTORY] State filings not read:', err.message); return []; });
+  const county = await countySaleHistory(pin);
+  return county && withStateFilings(county, await filings);
 }
 
 /** The county's sale date is used exactly as published. Document numbers do not
@@ -180,7 +217,7 @@ export function saleRecordFromCounty(record: any): SaleRecord {
 }
 
 /** An empty list means the county answered and has no sale; null means it did not answer. */
-export async function fetchSaleHistory(pin: string): Promise<SaleRecord[] | null> {
+async function countySaleHistory(pin: string): Promise<SaleRecord[] | null> {
   try {
     const cleanPin = pin.replace(/[^0-9]/g, '');
     

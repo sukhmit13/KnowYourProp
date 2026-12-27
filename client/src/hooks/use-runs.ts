@@ -3102,7 +3102,7 @@ export function useSBALoans(zipCode: string | null | undefined, projectUse?: str
     queryKey: ['/api/sba-loans', zipCode, projectUse ?? null],
     enabled: !!(zipCode && /^\d{5}$/.test(zipCode)),
     queryFn: async () => {
-      const res = await fetch(`/api/sba-loans?zip=${zipCode}&rules=3${projectUse ? `&use=${encodeURIComponent(projectUse)}` : ''}`, { credentials: 'include' });
+      const res = await fetch(`/api/sba-loans?zip=${zipCode}&rules=4${projectUse ? `&use=${encodeURIComponent(projectUse)}` : ''}`, { credentials: 'include' });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`SBA loans request failed (${res.status})`); // retryable — do NOT cache a transient failure as "no data"
       return await res.json();
@@ -3114,27 +3114,21 @@ export function useSBALoans(zipCode: string | null | undefined, projectUse?: str
   });
 }
 
+/** Waits for the property's own size and unit count, so the sales are matched once, against the right building. */
 export function useComparableSales(
   lat: number | null | undefined,
   lng: number | null | undefined,
   propertyClass: string | null | undefined,
-  sqft: number | null | undefined,
-  beds: number | null | undefined,
-  baths: number | null | undefined,
+  subject: { sqft?: number | null; beds?: number | null; baths?: number | null; units?: number | null; buildings?: number | null; pin?: string | null } | null,
 ) {
+  const params = new URLSearchParams({ lat: String(lat), lng: String(lng), propertyClass: String(propertyClass) });
+  // Raised when the counting rules change, so a report never keeps showing figures from the old ones.
+  params.set('rules', '3');
+  for (const [name, value] of Object.entries(subject ?? {})) if (value) params.set(name, String(value));
   return useQuery<any>({
-    queryKey: ['/api/comparable-sales', lat, lng, propertyClass],
-    enabled: !!(lat && lng && propertyClass),
+    queryKey: ['/api/comparable-sales', params.toString()],
+    enabled: !!(lat && lng && propertyClass && subject),
     queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set('lat', String(lat));
-      params.set('lng', String(lng));
-      params.set('propertyClass', String(propertyClass));
-      // Raised when the counting rules change, so a report never keeps showing figures from the old ones.
-      params.set('rules', '2');
-      if (sqft) params.set('sqft', String(sqft));
-      if (beds) params.set('beds', String(beds));
-      if (baths) params.set('baths', String(baths));
       const res = await fetch(`/api/comparable-sales?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch comparable sales');
       return await res.json();

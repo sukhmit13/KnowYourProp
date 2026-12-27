@@ -1,339 +1,105 @@
-import { useState } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
-import {
-  Calendar,
-  MapPin,
-  Bed,
-  Bath,
-  Square,
-  AlertTriangle,
-  ChevronRight,
-  ExternalLink,
-} from 'lucide-react';
+import { useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface Comparable {
-  pin: string;
-  address: string;
-  salePrice: number;
-  saleDate: string;
-  sqft: number | null;
-  beds: number | null;
-  fullBaths: number | null;
-  halfBaths: number | null;
-  distanceMiles: number;
-  pricePerSqft: number | null;
-  similarityScore: number;
-  propertyClass: string;
-  buyerName: string | null;
+  pin: string; address: string; salePrice: number; saleDate: string;
+  sqft: number | null; beds: number | null; fullBaths: number | null; halfBaths: number | null; units?: number | null; buildings?: number | null;
+  distanceMiles: number; pricePerSqft: number | null; pricePerUnit?: number | null; propertyClass: string;
+  alike?: boolean; kind?: string | null; advertised?: boolean | null; work?: string | null;
+  other?: { amount: number; items: string | null } | null;
+  permits?: { type: string; date: string; cost: number | null }[] | null;
+  recordUrl?: string | null;
 }
-
-interface MarketAnalysis {
-  estimatedValue: number | null;
-  medianSalePrice: number | null;
-  medianPricePerSqft: number | null;
-  priceRange: { low: number; high: number } | null;
-  basedOnComps: number;
-  confidence: 'High' | 'Medium' | 'Low' | 'None';
-}
-
 interface CompsData {
   comparables: Comparable[];
-  marketAnalysis: MarketAnalysis;
+  marketAnalysis: {
+    medianSalePrice: number | null; medianPricePerSqft: number | null; medianPricePerUnit?: number | null;
+    priceRange: { low: number; high: number; middleHalf?: boolean } | null;
+    basedOnComps: number; basis?: "units" | "size" | "class"; notCounted?: number;
+  };
   searchParams: { radiusMiles: number; monthsBack: number; propertyClass: string };
+  subject?: { units: number | null; buildings: number | null; sqft: number | null };
   totalCandidates: number;
+  source?: "state" | "county"; through?: string | null;
   error: string | null;
 }
 
-function fmt(n: number): string {
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n.toLocaleString()}`;
-}
+const money = (n: number) => n >= 999_500 ? `$${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M` : n >= 1_000 ? `$${Math.round(n / 1_000)}K` : `$${Math.round(n)}`;
+const month = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+const day = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-function fmtFull(n: number): string {
-  return `$${n.toLocaleString()}`;
-}
-
-function daysAgo(dateStr: string): string {
-  const d = new Date(dateStr);
-  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return months === 1 ? '1 mo ago' : `${months} mo ago`;
-}
-
-function saleMonth(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-}
-
-const CONFIDENCE_CLASS = {
-  High: 'cmp-conf-high',
-  Medium: 'cmp-conf-med',
-  Low: 'cmp-conf-low',
-  None: 'cmp-conf-none',
-};
-
-const CONFIDENCE_LABEL = {
-  High: 'High Confidence',
-  Medium: 'Medium Confidence',
-  Low: 'Low Confidence',
-  None: 'No Comps Found',
-};
-
-// Tier thresholds match the confidence model in server/comparableSales.ts:
-// avg score >= 55 supports High confidence, >= 40 Medium — so per-comp
-// green >= 55 (strong), amber 40–54 (usable), red < 40 (weak).
-function matchTier(score: number): string {
-  if (score >= 55) return 'cmp-match-g';
-  if (score >= 40) return 'cmp-match-a';
-  return 'cmp-match-r';
-}
-
-function CompCard({ comp, rank }: { comp: Comparable; rank: number }) {
-  const [expanded, setExpanded] = useState(false);
-
-  return (
-    <div
-      className="cmp-card"
-      data-testid={`card-comp-${rank}`}
-      role="group"
-      tabIndex={0}
-      aria-expanded={expanded}
-      aria-label={`Comparable sale ${rank}: ${comp.address || `PIN ${comp.pin}`}. Press Enter or Space to ${expanded ? 'hide' : 'show'} details.`}
-      onClick={() => {
-        // Don't toggle when the click ends a text selection
-        if (window.getSelection()?.toString()) return;
-        setExpanded(!expanded);
-      }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-        event.preventDefault();
-        setExpanded((open) => !open);
-      }}
-    >
-      <div className="cmp-crow">
-        <span className="cmp-rk">#{rank}</span>
-        <div className="cmp-bd">
-          <div className="cmp-addr">
-            {comp.address ? (
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${comp.address}, Chicago, IL`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-                onClick={(e) => e.stopPropagation()}
-                data-testid={`text-comp-address-${rank}`}
-              >
-                {comp.address}
-              </a>
-            ) : (
-              <span data-testid={`text-comp-address-${rank}`}>PIN {comp.pin}</span>
-            )}
-          </div>
-          <div className="cmp-meta">
-            <span className="cmp-m">
-              <MapPin className="w-3 h-3" />
-              {comp.distanceMiles < 0.1 ? '< 0.1 mi' : `${comp.distanceMiles} mi`}
-            </span>
-            <span className="cmp-m">
-              <Calendar className="w-3 h-3" />
-              {saleMonth(comp.saleDate)} · {daysAgo(comp.saleDate)}
-            </span>
-          </div>
-        </div>
-        <div className="cmp-right">
-          <div className="cmp-price" data-testid={`text-comp-price-${rank}`}>{fmt(comp.salePrice)}</div>
-          {comp.pricePerSqft && <div className="cmp-ppsf">${comp.pricePerSqft}/sqft</div>}
-        </div>
-        <span
-          className={`cmp-chev ${expanded ? 'cmp-chev-open' : ''}`}
-          data-testid={`btn-comp-expand-${rank}`}
-        >
-          <ChevronRight className="w-4 h-4" />
-        </span>
+function Sale({ sale, rank }: { sale: Comparable; rank: number }) {
+  const condo = sale.propertyClass === "299";
+  const facts = [
+    sale.units && sale.units > 1 && !condo ? `${sale.units} units${sale.buildings && sale.buildings > 1 ? ` in ${sale.buildings} buildings` : ""}` : null,
+    sale.sqft && `${sale.sqft.toLocaleString("en-US")} sq ft`, sale.beds != null && `${sale.beds} bed`,
+    sale.fullBaths != null && `${sale.fullBaths}${sale.halfBaths ? ".5" : ""} bath`,
+  ].filter(Boolean);
+  // Work after the sale is the new owner's, and says nothing about what the buyer paid for.
+  const permits = (sale.permits ?? []).slice(0, 3);
+  return <div className="cmp-card" data-testid={`card-comp-${rank}`}>
+    <div className="cmp-crow">
+      <span className="cmp-rk">{rank}</span>
+      <div className="cmp-bd">
+        <div className="cmp-addr">{sale.address
+          ? <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${sale.address}, Chicago, IL`)}`} target="_blank" rel="noopener noreferrer" data-testid={`text-comp-address-${rank}`}>{sale.address}</a>
+          : `PIN ${sale.pin}`}</div>
+        <div className="cmp-meta"><span>Sold {month(sale.saleDate)}</span><span>{sale.distanceMiles < 0.1 ? "Under 0.1 mi" : `${sale.distanceMiles} mi`}</span>{facts.length > 0 && <span>{facts.join(" · ")}</span>}</div>
       </div>
-
-      <div className="cmp-cbot">
-        <div className="cmp-specs">
-          {comp.sqft && (
-            <span className="cmp-sp">
-              <Square className="w-3 h-3" />
-              {comp.sqft.toLocaleString()} sqft
-            </span>
-          )}
-          {comp.beds !== null && (
-            <span className="cmp-sp">
-              <Bed className="w-3 h-3" />
-              {comp.beds} bd
-            </span>
-          )}
-          {comp.fullBaths !== null && (
-            <span className="cmp-sp">
-              <Bath className="w-3 h-3" />
-              {comp.fullBaths}{comp.halfBaths ? `.${comp.halfBaths > 0 ? '5' : '0'}` : ''} ba
-            </span>
-          )}
-        </div>
-        <div className={`cmp-match ${matchTier(comp.similarityScore)}`}>
-          <span className="cmp-ml">Match</span>
-          <span className="cmp-mt"><span style={{ width: `${Math.min(Math.max(comp.similarityScore, 0), 100)}%` }} /></span>
-          <span className="cmp-mv">{comp.similarityScore}</span>
-        </div>
+      <div className="cmp-right">
+        <div className="cmp-price" data-testid={`text-comp-price-${rank}`}>{money(sale.salePrice)}</div>
+        {sale.pricePerSqft ? <div className="cmp-ppsf">${sale.pricePerSqft} / sq ft</div> : null}
+        {sale.pricePerUnit ? <div className="cmp-ppsf">{money(sale.pricePerUnit)} / unit</div> : null}
       </div>
-
-      {expanded && (
-        <div className="cmp-detail" onClick={(e) => e.stopPropagation()}>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-            <div><span style={{ fontWeight: 600, color: '#141414' }}>Sale Price:</span> {fmtFull(comp.salePrice)}</div>
-            {comp.pricePerSqft && <div><span style={{ fontWeight: 600, color: '#141414' }}>$/Sqft:</span> ${comp.pricePerSqft}</div>}
-            {comp.sqft && <div><span style={{ fontWeight: 600, color: '#141414' }}>Size:</span> {comp.sqft.toLocaleString()} sqft</div>}
-            <div><span style={{ fontWeight: 600, color: '#141414' }}>Class:</span> {comp.propertyClass}</div>
-            <div><span style={{ fontWeight: 600, color: '#141414' }}>Distance:</span> {comp.distanceMiles} mi</div>
-            <div><span style={{ fontWeight: 600, color: '#141414' }}>Sold:</span> {saleMonth(comp.saleDate)}</div>
-            {comp.buyerName && <div className="col-span-2"><span style={{ fontWeight: 600, color: '#141414' }}>Buyer:</span> {comp.buyerName}</div>}
-          </div>
-          <a
-            href={`https://www.cookcountyassessor.com/pin/${comp.pin.replace(/-/g, '')}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 hover:underline mt-2"
-            style={{ color: '#2b3a9e', fontWeight: 500 }}
-            data-testid={`link-comp-assessor-${rank}`}
-          >
-            View on Assessor <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      )}
     </div>
-  );
-}
-
-interface Props {
-  compsData: CompsData | null | undefined;
-  isLoading: boolean;
-  subjectSqft?: number | null;
-}
-
-export function ComparableSalesView({ compsData, isLoading, subjectSqft }: Props) {
-  const [showAll, setShowAll] = useState(false);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-2 pt-2">
-        <Skeleton className="h-24 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
+    <div className="cmp-notes">
+      {(sale.kind || sale.advertised === false || sale.work) && <div className="cmp-chips">
+        {sale.kind && <span className="cmp-chip warn">{sale.kind}, Not Counted</span>}
+        {sale.advertised === false && <span className="cmp-chip">Not Advertised for Sale</span>}
+        {sale.work && <span className="cmp-chip">{sale.work}, per Filing</span>}
+      </div>}
+      {sale.other && <div>Price includes {money(sale.other.amount)} for {sale.other.items || "equipment or other items"}</div>}
+      {permits.map((p, i) => <div key={i}>{p.type} permit{condo ? " on the building" : ""}, {month(p.date)}, {p.date <= sale.saleDate.slice(0, 10) ? "before" : "after"} the sale{p.cost ? `, ${money(p.cost)} reported cost` : ""}</div>)}
+      {sale.permits === null && <div>City permits could not be checked</div>}
+      <div className="cmp-links">
+        {sale.recordUrl && <a href={sale.recordUrl} target="_blank" rel="noopener noreferrer">State filing</a>}
+        <a href={`https://www.cookcountyassessor.com/pin/${sale.pin.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" data-testid={`link-comp-assessor-${rank}`}>Assessor record</a>
       </div>
-    );
-  }
+    </div>
+  </div>;
+}
 
+const Tile = ({ l, n, s }: { l: string; n: string; s: string }) => <div className="kyp-cxtile"><div className="l">{l}</div><div className="n">{n}</div><div className="s">{s}</div></div>;
+
+export function ComparableSalesView({ compsData, isLoading }: { compsData: CompsData | null | undefined; isLoading: boolean }) {
+  const [all, setAll] = useState(false);
+  if (isLoading) return <div className="space-y-2 pt-2" aria-label="Loading nearby sales"><Skeleton className="h-24 w-full rounded-lg" /><Skeleton className="h-16 w-full rounded-lg" /><Skeleton className="h-16 w-full rounded-lg" /></div>;
   if (!compsData) return null;
 
-  const { comparables, marketAnalysis, searchParams, totalCandidates } = compsData;
-  const suppressIndicatedValue = marketAnalysis.confidence === 'Low' || searchParams.radiusMiles > 1.5;
-
-  return (
-    <div className="kyp-comps-view space-y-3 pt-1">
-      {/* Market Analysis Summary */}
-      <div className="cmp-summary">
-        <div className="cmp-stop">
-          <span className={`cmp-conf ${CONFIDENCE_CLASS[marketAnalysis.confidence]}`}>
-            ◎ {CONFIDENCE_LABEL[marketAnalysis.confidence]}
-          </span>
-          <span className="cmp-pill">
-            {marketAnalysis.basedOnComps} comp{marketAnalysis.basedOnComps !== 1 ? 's' : ''}
-          </span>
-        </div>
-
-        {(marketAnalysis.estimatedValue || marketAnalysis.medianSalePrice || marketAnalysis.medianPricePerSqft) && (
-          <div className="cmp-stats">
-            <div>
-              {suppressIndicatedValue ? (
-                <>
-                  <div className="cmp-st-l">Indicated Value</div>
-                  <div className="cmp-st-s">{searchParams.radiusMiles > 1.5 ? `No value estimate — comps are ${searchParams.radiusMiles} mi out, too far to support one.` : 'No value estimate — too few similar recent sales to support one.'}</div>
-                </>
-              ) : marketAnalysis.estimatedValue ? (
-                <>
-                  <div className="cmp-st-l">Indicated Value</div>
-                  <div className="cmp-st-n" data-testid="text-comps-indicated-value">
-                    {fmtFull(marketAnalysis.estimatedValue)}
-                  </div>
-                  <div className="cmp-st-s">median $/sqft × subject sqft</div>
-                </>
-              ) : (
-                <>
-                  <div className="cmp-st-l">Indicated Value</div>
-                  <div className="cmp-st-s">Insufficient data for a value estimate — sqft data unavailable for comps.</div>
-                </>
-              )}
-            </div>
-            {marketAnalysis.medianSalePrice && (
-              <div>
-                <div className="cmp-st-l">Median Sale Price</div>
-                <div className="cmp-st-n">{fmt(marketAnalysis.medianSalePrice)}</div>
-              </div>
-            )}
-            {marketAnalysis.medianPricePerSqft && (
-              <div>
-                <div className="cmp-st-l">Median $/Sqft</div>
-                <div className="cmp-st-n">${marketAnalysis.medianPricePerSqft}</div>
-              </div>
-            )}
-          </div>
-        )}
-        {marketAnalysis.priceRange && (
-          <div className="cmp-range">
-            Range: {fmt(marketAnalysis.priceRange.low)} – {fmt(marketAnalysis.priceRange.high)}
-            {' · '}{searchParams.radiusMiles} mi radius · last {searchParams.monthsBack} months · {totalCandidates} total nearby sales
-          </div>
-        )}
-        {compsData.error ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AlertTriangle className="w-4 h-4" />
-            {compsData.error}
-          </div>
-        ) : marketAnalysis.basedOnComps === 0 && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AlertTriangle className="w-4 h-4" />
-            {`No market sales of the same property class (${searchParams.propertyClass}) were recorded within ${searchParams.radiusMiles} miles in the last ${searchParams.monthsBack} months. Recent deeds can take several weeks to appear in the county's records.`}
-          </div>
-        )}
+  const { comparables, marketAnalysis: m, searchParams: { radiusMiles, monthsBack, propertyClass }, subject, error } = compsData;
+  const units = subject?.units, sales = (n: number) => `${n} sale${n === 1 ? "" : "s"}`;
+  const what = m.basis === "units" ? (units! <= 6 ? `of ${units}-unit properties` : "of buildings with a similar number of units")
+    : m.basis === "size" ? "within 25% of this property's size" : "of the same property type, any size";
+  return <div className="kyp-comps-view" data-testid="comparable-sales-view">
+    {m.priceRange && <>
+      <div className="kyp-cxtiles">
+        {m.medianSalePrice != null && <Tile l="Typical Sale Price" n={money(m.medianSalePrice)} s="half sold for more, half for less" />}
+        <Tile l="Price Range" n={`${money(m.priceRange.low)} to ${money(m.priceRange.high)}`} s={m.priceRange.middleHalf ? "the middle half of these sales" : "lowest to highest"} />
+        {m.medianPricePerSqft != null && <Tile l="Typical per Sq Ft" n={`$${Math.round(m.medianPricePerSqft)}`} s="building size from the Assessor" />}
+        {m.medianPricePerUnit != null && <Tile l="Typical per Unit" n={money(m.medianPricePerUnit)} s="price divided by homes" />}
       </div>
+      <p className="cmp-basis" data-testid="text-comps-basis">From <b>{sales(m.basedOnComps)}</b> {what}, within {radiusMiles} miles in the last {monthsBack} months.
+        {m.notCounted ? ` Another ${sales(m.notCounted)} by a bank, court, government or auction ${m.notCounted === 1 ? "is" : "are"} left out of these figures.` : ""} Condition is not known.</p>
+    </>}
+    {error ? <p className="kyp-emptypanel">{error}</p>
+      : comparables.length === 0 ? <p className="kyp-emptypanel">No market sales of the same property class ({propertyClass}) were recorded within {radiusMiles} miles in the last {monthsBack} months. Recent deeds can take several weeks to appear.</p>
+      : radiusMiles > 0.75 && <p className="cmp-basis">No sales were found within 0.75 miles, so this looks out to {radiusMiles} miles.</p>}
 
-      {/* Expanded radius notice */}
-      {searchParams.radiusMiles > 0.75 && comparables.length > 0 && (
-        <div className="cmp-note">
-          <AlertTriangle className="w-3.5 h-3.5" />
-          <div>
-            No comps found within 0.75 mi — expanded search to <strong>{searchParams.radiusMiles} mi</strong> to find the nearest sales. These comps are further away and may be less representative.
-          </div>
-        </div>
-      )}
+    {comparables.map((sale, i) => <div key={sale.pin + sale.saleDate} className={!all && i >= 5 ? "hidden print:block" : undefined}><Sale sale={sale} rank={i + 1} /></div>)}
+    {comparables.length > 5 && <button type="button" className="kyp-morelink" aria-expanded={all} onClick={() => setAll(!all)} data-testid="btn-comps-show-all">{all ? "Show fewer" : `Show all ${comparables.length}`}</button>}
 
-      {/* Comp Cards */}
-      {comparables.length > 0 && (
-        <div className="space-y-2">
-          {comparables.map((comp, i) => (
-            <div key={comp.pin + comp.saleDate} className={!showAll && i >= 5 ? "hidden print:block" : undefined}><CompCard comp={comp} rank={i + 1} /></div>
-          ))}
-          {comparables.length > 5 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full text-xs"
-              onClick={() => setShowAll(!showAll)}
-              data-testid="btn-comps-show-all"
-            >
-              {showAll ? 'Show Top 5' : `Show All ${comparables.length} Comps`}
-            </Button>
-          )}
-        </div>
-      )}
-
-      <div className="kyp-src">Describes sales within {searchParams.radiusMiles} miles, not this address. Source: Cook County Assessor sales records; every market sale of the same property class within that distance in the last {searchParams.monthsBack} months is considered. Sales of several properties at one price are left out. Sizes come from the Assessor's current records. Informational only — not a certified appraisal.</div>
-    </div>
-  );
+    <div className="kyp-src">Public records do not say what condition a property was in, so permits are shown as a clue: City renovation and new-construction permits since five years before the search period. {comparables.length > 0 && `The closest matches come first, by ${units && units >= 2 ? "number of units" : "size"}, then distance, size and date. `}Several properties sold at one price are left out, and so are transfers between relatives. Not an appraisal. {compsData.source === "county"
+      ? "The state's sale filings could not be read, so these come from the county's sale file, which is slower and does not mark bank-owned sales. Source: Cook County Assessor sales."
+      : <>Sources: <a href="https://data.illinois.gov/d/it54-y4c6" target="_blank" rel="noopener noreferrer">Illinois transfer filings</a>{compsData.through ? ` recorded through ${day(compsData.through)}` : ""}; Cook County Assessor for type, size and units; City of Chicago permits.</>}</div>
+  </div>;
 }

@@ -3,7 +3,9 @@ import path from 'path';
 import { createInterface } from 'readline';
 import { Readable } from 'stream';
 import { DATA_DIR, keepCurrent, onListChange, type KeptList, type ListFile } from './keptLists';
-import { likelyRealEstate, sbaUse, type BusinessTypeRow, type LenderGroup, type LenderRow, type LendingNeed } from '../shared/sbaUses';
+import { purchasesFor } from './sbaPurchases';
+import { remember } from './sharedCache';
+import { likelyRealEstate, sbaUse, type BusinessTypeRow, type LenderGroup, type LenderRow, type LendingNeed, type LoanPurchase } from '../shared/sbaUses';
 
 /**
  * SBA-backed business loans approved since fiscal 2020 to borrowers in Chicago ZIPs, from the SBA's public loan files.
@@ -266,7 +268,10 @@ export async function getSBALoans(zipCode: string, projectUse?: string | null) {
   const zip = zipCode.replace(/\D/g, '').slice(0, 5);
   if (zip.length !== 5) return null;
   const file = await list(), near = loansForZip(file, zip);
-  return { ...near, types: businessTypes([...near.loans7a, ...near.loans504], projectUse), lending: lendersByNeed(file, projectUse) };
+  // Null when the state did not answer: the loans still show, and the page says the sales were not checked.
+  const purchases = near.loans7a.length === 0 ? [] : await remember<(LoanPurchase | null)[]>('sba-purchases', [zip, file.source.csv7a, near.loans7a.length], 7, () => purchasesFor(zip, near.loans7a))
+    .catch((err) => { console.error('[SBA] Sale filings not read:', err.message); return null; });
+  return { ...near, loans7a: near.loans7a.map((loan, i) => ({ ...loan, purchase: purchases?.[i] ?? null })), salesChecked: !!purchases, types: businessTypes([...near.loans7a, ...near.loans504], projectUse), lending: lendersByNeed(file, projectUse) };
 }
 
 const ranked = (lenders: LenderCounts, by: 'count' | 'avg', fewest = 1) => Object.entries(lenders)

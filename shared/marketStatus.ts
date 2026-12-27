@@ -46,7 +46,32 @@ function dateRange(text: string | null | undefined): { from: number; to: number 
 const money = (value: unknown) => typeof value === "number" && value > 0 ? `$${Math.round(value).toLocaleString("en-US")}` : null;
 const join = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ") || null;
 
-type CountySales = Array<{ saleDate?: string | null }> | null | undefined;
+interface RecordedSale {
+  saleDate?: string | null; salePrice?: number | null; docNo?: string | null; dateIsExact?: boolean; parcelsInSale?: number; multiParcelSale?: boolean;
+  nonMarketDeed?: boolean; relatedParties?: boolean; saleKind?: string; deedType?: string | null; fromState?: boolean; recordUrl?: string;
+}
+type CountySales = RecordedSale[] | null | undefined;
+
+/** Still seen for sale this long after a deed, the property is on the market again, or the deed was not that sale. */
+const RELISTED_DAYS = 60;
+/** A deed that does not end a listing: a gift, a family transfer, or a foreclosure moving the property to a lender. */
+const notTheSale = (sale: RecordedSale) => !((sale.salePrice ?? 0) >= 10_000) || !!sale.nonMarketDeed || !!sale.relatedParties || sale.dateIsExact === false
+  || /foreclosure|court/i.test(sale.saleKind ?? "") || /quit\s*-?claim|judicial|sheriff|selling officer|in lieu/i.test(sale.deedType ?? "");
+
+/**
+ * The recorded sale that ended a listing: on the same parcel, dated on or after the day the property was listed
+ * (or, with no listing date, the day it was seen listed). The records settle it, whatever the listing sites still say.
+ */
+function saleSinceListed(s: any, sales: CountySales): RecordedSale | null {
+  const onMarket = s.status === "active" || s.status === "pending";
+  if (!(onMarket || s.wasOnMarket) || s.soldDate || isLease(s.statusLabel)) return null;
+  const listed = dateRange(s.listedDate)?.to ?? Date.parse(String(s.detailsCheckedAt ?? s.checkedAt ?? "").slice(0, 10));
+  const seen = onMarket ? Date.parse(s.checkedAt ?? "") : NaN;
+  return (sales ?? []).filter((sale) => {
+    const deed = Date.parse(String(sale.saleDate ?? "").slice(0, 10));
+    return !notTheSale(sale) && deed >= listed && !(seen > deed + RELISTED_DAYS * DAY);
+  }).sort((a, b) => String(b.saleDate).localeCompare(String(a.saleDate)))[0] ?? null;
+}
 const SALE_CLAIM = /\b(?:last )?sold\s+(?:on|in|for|date|price|:|\$|\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(?:last|closed|recent) sale\b|\bsale (?:date|price|closed)\b/i;
 const withoutSaleSentences = (text: unknown) => typeof text !== "string" ? text ?? null
   : text.split(/(?<=[.;!?])\s+/).filter(sentence => !SALE_CLAIM.test(sentence)).join(" ") || null;
@@ -58,7 +83,17 @@ const withoutSaleSentences = (text: unknown) => typeof text !== "string" ? text 
  */
 export function listingAsShown<T>(snapshot: T, countySales?: CountySales): T {
   const s = snapshot as any;
-  if (!s?.status || s.status === "active") return snapshot;
+  if (!s?.status) return snapshot;
+  const ended = saleSinceListed(s, countySales);
+  if (ended) {
+    const { unconfirmedAt: _settled, ...rest } = s;
+    const parcels = ended.parcelsInSale && ended.parcelsInSale > 1 ? ended.parcelsInSale : ended.multiParcelSale ? 2 : 1;
+    return {
+      ...rest, status: "off_market", statusLabel: "Sold", wasOnMarket: true, soldDate: String(ended.saleDate).slice(0, 10), soldPrice: ended.salePrice,
+      soldRecord: { doc: ended.docNo ?? null, url: ended.recordUrl ?? null, state: !!ended.fromState, severalParcels: parcels > 1 },
+    };
+  }
+  if (s.status === "active") return snapshot;
   const text = String(s.statusLabel ?? ""), labelled = /\bsold\b/i.test(text);
   const claims = [s.whyHistorical, s.remarksSummary, ...(s.keyFacts ?? [])].some(line => SALE_CLAIM.test(String(line ?? "")));
   if (!s.soldDate && s.soldPrice == null && !labelled && !claims) return snapshot;
@@ -100,13 +135,14 @@ export function marketStatus(listing: any, countySales?: CountySales, now = Date
 
   const sold = snapshot.status === "off_market" ? dateRange(snapshot.soldDate) ?? (/\bsold\b/i.test(text) ? dateRange(text) : null) : null;
   // Judged from the day it was looked up, so a saved report keeps the status it was given.
-  const asOf = Date.parse(snapshot.checkedAt ?? "") || now;
+  const asOf = snapshot.soldRecord ? now : Date.parse(snapshot.checkedAt ?? "") || now;
   if (sold && sold.from <= asOf && asOf - sold.to <= RECENT_SALE_DAYS * DAY) {
-    const recorded = inCounty(sold, countySales);
+    const recorded = inCounty(sold, countySales), record = snapshot.soldRecord;
     const when = new Date(sold.from).toLocaleDateString("en-US", { month: "short", day: sold.from === sold.to ? "numeric" : undefined, year: "numeric", timeZone: "UTC" });
     return {
-      ...base, state: "sold", label: `${recorded ? "Sold" : "Reported sold"} ${when}`,
-      detail: join(money(snapshot.soldPrice), !!countySales && (recorded ? "also in county sale records" : "not in county sale records yet")),
+      ...base, ...(record ? { sourceName: record.url ? "Illinois transfer filing" : "Cook County sale records", sourceUrl: record.url } : {}),
+      state: "sold", label: `${recorded ? "Sold" : "Reported sold"} ${when}`,
+      detail: join(money(snapshot.soldPrice), record?.severalParcels && "one price for several parcels", record?.state ? "from the state's transfer filing" : !!countySales && (recorded ? "also in county sale records" : "not in county sale records yet")),
     };
   }
   return { ...base, state: "not_listed", label: snapshot.unverifiedUrl ? "Listing not confirmed" : "No current listing found", detail: null };
@@ -140,14 +176,15 @@ export interface HeaderListing { label: string; price: string | null; checkedAt:
  * Active Listing section what was missing. For sale or for lease: checked within a day, two sources agree, and no deed
  * was recorded since it was listed. Sold: the county has the deed. The price: both sources give the same one.
  */
-export function headerListing(listing: any, countySales?: CountySales, now = Date.now()): { shown: HeaderListing | null; why: string | null } {
+export function headerListing(saved: any, countySales?: CountySales, now = Date.now()): { shown: HeaderListing | null; why: string | null } {
+  const listing: any = listingAsShown(saved, countySales);
   const status = marketStatus(listing, countySales, now);
   const no = (why: string | null) => ({ shown: null, why });
   if (!status || status.state === "not_listed") return no(null);
   if (status.state === "sold") {
     const sold = dateRange(listing.soldDate) ?? dateRange(listing.statusLabel);
     if (!sold || !inCounty(sold, countySales)) return no("County records do not show this sale.");
-    return now - sold.to > RECENT_SALE_DAYS * DAY ? no(null) : { shown: { label: status.label, price: null, checkedAt: null }, why: null };
+    return now - sold.to > RECENT_SALE_DAYS * DAY ? no(null) : { shown: { label: status.label, price: listing.soldRecord && !listing.soldRecord.severalParcels ? money(listing.soldPrice) : null, checkedAt: null }, why: null };
   }
   const age = now - (Date.parse(listing.checkedAt ?? "") || 0);
   if (listing.unconfirmedAt) return no("The latest search did not find this listing again.");

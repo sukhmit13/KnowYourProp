@@ -250,3 +250,14 @@ export function mergePropertyClaims(index: any, snap: any, sales?: SaleRowLike[]
         : after.length ? `Sold in ${after[0].year} with no mortgage found. No release on record` : null };
   });
 }
+
+const CASH_WAIT = 90 * DAY;
+/**
+ * The newest sale when no mortgage of any borrower was recorded around it, so it was likely paid in cash. Only for a
+ * finished county search, and only once a loan would have had time to be recorded. Private loans may never be recorded.
+ */
+export function likelyCashSale(index: any, snap: any, sales?: SaleRowLike[] | null, now = Date.now()): { time: number; year: number } | null {
+  const { loans, closings } = titleSequence(index, snap, sales), sale = closings[0];
+  if (!sale || sale.financed || now - sale.time < CASH_WAIT) return null;
+  return loans.some(loan => loan.time >= sale.time - 30 * DAY && loan.time <= sale.time + CASH_WAIT) ? null : { time: sale.time, year: sale.year };
+}

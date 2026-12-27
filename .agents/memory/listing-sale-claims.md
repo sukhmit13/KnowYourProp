@@ -15,3 +15,10 @@ Report, assistant. Without county support:
 
 Cost of the rule: a real sale not yet in county records, on a property never looked up while it
 was for sale, is not mentioned until the county publishes the deed. The user puts accuracy first.
+
+**Automatic "Sold":** the same gate turns a tracked listing to Sold when a deed on the same parcel is dated on or after the
+listing date (state filings bring this weeks sooner than the county). Not for leases, gifts, relatives, quit claims,
+foreclosures, month-only dates, or a listing still seen for sale more than 60 days after the deed (listed again).
+
+**"Likely cash"** (`likelyCashSale`) needs a finished Recorder search, 90 days since the sale, and no mortgage under any name from
+30 days before to 90 days after.

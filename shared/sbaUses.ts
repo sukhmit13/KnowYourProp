@@ -99,3 +99,6 @@ export type LendingNeed = "bank504" | "cdc504" | "realEstate7a" | "other7a" | "n
 export interface BusinessTypeRow { type: string; count: number; typical: number; low: number; high: number; last: string; use: boolean }
 /** A 7(a) loan of 20 years or more and $150,000 or more. The SBA allows 25 years only for real estate, and 10 for most else. */
 export const likelyRealEstate = (months: number, amount: number) => months >= 240 && amount >= 150_000;
+
+/** A recorded sale at the borrower's address that goes with a 7(a) loan: the buyer is the borrower, or the price and date fit the loan. */
+export interface LoanPurchase { by: "name" | "price"; price: number; date: string; parcels: number; id: string; other?: number; items?: string | null }

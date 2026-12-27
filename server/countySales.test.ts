@@ -76,7 +76,7 @@ test("a county that does not answer is an error, never zero sales", async () => 
   const c = county({});
   try {
     await assert.rejects(getTransactionTrends("60699"), /did not answer/);
-    const comps = await getComparableSales(41.89, -87.68, "211", null, null, null);
+    const comps = await getComparableSales(41.89, -87.68, "211");
     assert.match(comps.error!, /could not be retrieved/);
   } finally { c.restore(); }
 });
@@ -103,8 +103,9 @@ test("comps come from every nearby sale, with sizes, and leave out sales farther
     "3723-97qp": [{ pin: "near", prop_address_full: "2247 W RACE AVE" }],
   });
   try {
-    const r = await getComparableSales(41.8911, -87.686, "211", 2500, null, null);
+    const r = await getComparableSales(41.8911, -87.686, "211", { sqft: 2500 });
     assert.equal(r.totalCandidates, 1);
+    assert.equal(r.source, "county", "the state did not answer, so the county's file stands in and the page says so");
     const [comp] = r.comparables;
     assert.deepEqual([comp.pin, comp.sqft, comp.beds, comp.pricePerSqft, comp.address], ["near", 2500, 5, 280, "2247 W Race Ave"]);
   } finally { c.restore(); }

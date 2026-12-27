@@ -38,7 +38,7 @@ async function searched(address: string, saved: ListingSnapshot | null): Promise
   const check = await checkListingStatus(address, saved);
   // Newly on the market: a new listing, so its price, remarks and claims are all new.
   if (onMarket(check.status) && !onMarket(saved.status)) return fetchListingSnapshot(address);
-  if (check.status === "not_found") return reconcileListing(saved, { ...saved, ...check });
+  if (check.status === "not_found") return reconcileListing(saved, { ...saved, ...check, ...(onMarket(saved.status) ? { wasOnMarket: true } : {}) });
   const next = applyStatusCheck(saved, check);
   if (!onMarket(next.status) || !detailsAreOld(saved)) return next;
   // Still listed a month later: read the remarks, dues and rents again. If that fails, today's status still stands.

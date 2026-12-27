@@ -280,11 +280,11 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
-    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode, rules: 3 }, () => getSBALoans(d.zipCode!)), 'sba') : null,
+    d.zipCode ? soft(record.use('/api/sba-loans', { zip: d.zipCode, rules: 4 }, () => getSBALoans(d.zipCode!)), 'sba') : null,
     hasGeo ? parcelReady.then(() => {
       const t0 = d.tax;
       return t0?.propertyClass
-        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass, rules: 2 }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, t0.buildingSquareFeet ?? null, null, null)), 'comps')
+        ? soft(record.use('/api/comparable-sales', { ...atLng, propertyClass: t0.propertyClass, rules: 3 }, () => getComparableSales(d.lat!, d.lon!, t0.propertyClass!, { sqft: t0.buildingSquareFeet ?? null })), 'comps')
         : null;
     }) : null,
     hasGeo ? soft(record.use('/api/nearby-projects', at, () => getNearbyProjects(d.lat!, d.lon!)), 'developments') : null,
@@ -616,15 +616,15 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Market &amp; Valuation</h2>
     ${C?.marketAnalysis ? `
     <div class="grid3">
-      ${fact('Estimated value', C.marketAnalysis.estimatedValue ? fmtMoney(C.marketAnalysis.estimatedValue) : '—', `Based on ${C.marketAnalysis.basedOnComps} comps • ${C.marketAnalysis.confidence} confidence`)}
+      ${fact('Sale price range', C.marketAnalysis.priceRange ? `${fmtMoney(C.marketAnalysis.priceRange.low)} to ${fmtMoney(C.marketAnalysis.priceRange.high)}` : '—', `${C.marketAnalysis.priceRange?.middleHalf ? 'Middle half of' : 'From'} ${C.marketAnalysis.basedOnComps} nearby recorded sales. Condition not known.`)}
       ${fact('Median sale price', fmtMoney(C.marketAnalysis.medianSalePrice))}
       ${fact('Median $/sq ft', C.marketAnalysis.medianPricePerSqft ? '$' + Math.round(C.marketAnalysis.medianPricePerSqft) : '—')}
     </div>
     ${C.comparables?.length ? `
-    <h3 class="sub-h">Recently Sold Comparables (${esc(String(C.searchParams.radiusMiles))} mi, last ${esc(String(C.searchParams.monthsBack))} months)</h3>
+    <h3 class="sub-h">Nearby Recorded Sales (${esc(String(C.searchParams.radiusMiles))} mi, last ${esc(String(C.searchParams.monthsBack))} months)</h3>
     <table class="dt">
       <thead><tr><th>Address</th><th>Sold</th><th>Price</th><th>Sq ft</th><th>$/sq ft</th><th>Dist</th></tr></thead>
-      <tbody>${C.comparables.slice(0, 10).map((c) => `<tr><td>${esc(c.address)}</td><td>${esc(c.saleDate?.slice(0, 10) ?? '—')}</td><td>${fmtMoney(c.salePrice)}</td><td>${fmtNum(c.sqft)}</td><td>${c.pricePerSqft ? '$' + Math.round(c.pricePerSqft) : '—'}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody>
+      <tbody>${C.comparables.slice(0, 10).map((c) => `<tr><td>${esc(c.address)}${c.kind ? `<br><i>${esc(c.kind)}, not counted</i>` : ''}</td><td>${esc(c.saleDate?.slice(0, 10) ?? '—')}</td><td>${fmtMoney(c.salePrice)}</td><td>${fmtNum(c.sqft)}</td><td>${c.pricePerSqft ? '$' + Math.round(c.pricePerSqft) : '—'}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody>
     </table>` : ''}` : '<p class="unavail">Comparable sales unavailable (requires property class from tax records).</p>'}
     <h3 class="sub-h">Short-Term Rental Market${A ? ` — ${esc(A.neighbourhood)}` : ''}</h3>
     ${A ? `

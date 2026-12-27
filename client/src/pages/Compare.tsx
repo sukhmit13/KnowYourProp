@@ -399,7 +399,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('recentlySoldComps') ? facts?.lat : undefined,
     visibleSections.has('recentlySoldComps') ? facts?.lon : undefined,
     visibleSections.has('recentlySoldComps') ? (propertyTaxData?.propertyClass || null) : null,
-    null, null, null
+    {},
   );
 
   const { data: airbnbMarketData, isLoading: isLoadingAirbnbMarket } = useAirbnbStats(
@@ -2127,7 +2127,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
               <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
                 <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
                   <Home className="w-3 h-3" />
-                  Recently Sold Comps
+                  Nearby Recorded Sales
                 </h4>
                 {isLoadingComparableSales ? <Skeleton className="h-10 w-full" /> : comparableSalesData && comparableSalesData.totalCandidates > 0 ? (
                   <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
@@ -2137,7 +2137,7 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     </div>
                     {comparableSalesData.marketAnalysis?.medianSalePrice != null && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Median of closest matches:</span>
+                        <span className="text-muted-foreground">Typical sale price:</span>
                         <span className="font-medium">${(comparableSalesData.marketAnalysis.medianSalePrice / 1000).toFixed(0)}k</span>
                       </div>
                     )}

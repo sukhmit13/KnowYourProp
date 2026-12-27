@@ -2770,9 +2770,12 @@ export default function RunDetail() {
   const { data: compsData, isLoading: isLoadingComps } = useComparableSales(
     facts?.lat, facts?.lon,
     compPropertyClass,
-    pinLookupData?.characteristicsData?.buildingSf ?? null,
-    pinLookupData?.characteristicsData?.bedrooms ?? null,
-    pinLookupData?.characteristicsData?.fullBaths ?? null,
+    isLoadingPinLookup ? null : {
+      // For a condo, the size of the home, not of the whole building.
+      sqft: pinLookupData?.characteristicsData?.isCondo ? pinLookupData.characteristicsData.unitSf : pinLookupData?.characteristicsData?.buildingSf,
+      beds: pinLookupData?.characteristicsData?.bedrooms, baths: pinLookupData?.characteristicsData?.fullBaths,
+      units: pinLookupData?.characteristicsData?.isCondo ? null : pinLookupData?.units?.dwellings, buildings: pinLookupData?.characteristicsData?.buildingCount, pin: pinLookupData?.pin,
+    },
   );
 
   const { data: newBusinessesData, isLoading: isLoadingNewBusinesses, isError: isErrorNewBusinesses } = useNewBusinesses(facts?.lat, facts?.lon);
@@ -2973,9 +2976,9 @@ export default function RunDetail() {
       const recent = compsData.comparables.slice(0, 3);
       lines.push(`\nCOMPARABLE SALES (nearby):`);
       for (const s of recent) {
-        lines.push(`  - ${s.address}: $${Number(s.salePrice).toLocaleString()} (sold ${s.saleDate?.slice(0, 10) ?? 'date not given'})`);
+        lines.push(`  - ${s.address}: $${Number(s.salePrice).toLocaleString()} (sold ${s.saleDate?.slice(0, 10) ?? 'date not given'}${s.kind ? `; ${s.kind}, not a typical sale` : ''})`);
       }
-      if (compsData.marketAnalysis?.medianSalePrice) lines.push(`  Median comparable sale price: $${Number(compsData.marketAnalysis.medianSalePrice).toLocaleString()}`);
+      if (compsData.marketAnalysis?.medianSalePrice) lines.push(`  Median of ${compsData.marketAnalysis.basedOnComps} nearby recorded sales (condition not known): $${Number(compsData.marketAnalysis.medianSalePrice).toLocaleString()}`);
     }
 
     // Active liens / debt
@@ -9240,13 +9243,12 @@ export default function RunDetail() {
 
                 {(compsData || isLoadingComps) && compPropertyClass && (
                   <div id="print-section-comparable-sales">
-                    <KypSubhead subsection={6} data-testid="trigger-recently-sold-comps"><span className="lbl">Recently Sold Comps</span><span className="ct">within {compsData?.searchParams?.radiusMiles ?? 0.75} mi · class-matched</span></KypSubhead>
+                    <KypSubhead subsection={6} data-testid="trigger-recently-sold-comps"><span className="lbl">Nearby Recorded Sales</span><span className="ct">{compsData?.totalCandidates ? `${compsData.totalCandidates} within` : "within"} {compsData?.searchParams?.radiusMiles ?? 0.75} mi</span><span className="rule" /></KypSubhead>
                         <div>
                         <div className="kyp-market-panel">
                           <ComparableSalesView
                             compsData={compsData}
                             isLoading={isLoadingComps}
-                            subjectSqft={pinLookupData?.characteristicsData?.buildingSf ?? null}
                           />
                         </div>
                         </div>
