@@ -1,3 +1,4 @@
+import { useReportTitle } from "@/lib/reportTitle";
 import { useEffect, useRef, useState } from "react";
 import { useRoute } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ export default function InsightReport() {
   const { data: privateRun } = useRun(isPublicRoute ? 0 : runId);
   const { data: publicRun } = usePublicRun(publicParams?.id ?? null);
   const run = privateRun || publicRun;
+  useReportTitle(run?.address, "Insight Report");
 
   const hasPurchased = !!(run as any)?.purchasedAt;
   const canAccess = isSubscriber || hasPurchased;

@@ -102,6 +102,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { motion } from "framer-motion";
 import { formatAddress } from "@/lib/formatAddress";
+import { useReportTitle } from "@/lib/reportTitle";
 import { savedReportAddress } from "@shared/addressUnit";
 import { ParcelNotice } from "@/components/report/ParcelNotice";
 import { CondoUnitNotice } from "@/components/report/CondoUnitNotice";
@@ -1466,6 +1467,8 @@ export default function RunDetail() {
       setHasSetFreddieMacRate(true);
     }
   }, [mortgageRateData, hasSetFreddieMacRate, valuationLoanType]);
+
+  useReportTitle(run?.address);
 
   // Re-geocode only when the run ID or address changes — NOT on project use change.
   // Including lastProjectType here would cause geocode.reset() to fire on every
