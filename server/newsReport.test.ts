@@ -55,3 +55,13 @@ test("a site's old failed plans each stay their own story, newest first", async 
 test("only a company's name is sent to a search, never a person's", () => {
   assert.deepEqual([companyOnly("2121 W Grand LLC"), companyOnly("Pat Example"), companyOnly("Pat Example Living Trust"), companyOnly(null)], ["2121 W Grand LLC", null, null, null]);
 });
+
+test("a neighborhood story that is elsewhere, or that no map can place, is left out; a map that is down removes nothing", async () => {
+  const where: Record<string, { lat: number; lon: number } | null> = { "1 N Far St": { lat: 41.75, lon: -87.61 }, "2 W New Pl": null, "3 W Near St": { lat: 41.9031, lon: -87.677 } };
+  const report = await buildNews(place, fake({
+    areas: (p) => p.lat < 41.8 ? { neighborhood: "Chatham", wider: "Chatham" } : { neighborhood: "East Village", wider: "West Town" },
+    area: async (_, topic) => ({ ...found(topic === "scene" ? 4 : 0), stories: topic === "scene" ? [...Object.keys(where), "4 W Down St"].map((address) => story({ address })) : [] }),
+    point: async (a) => { if (!(a in where)) throw new Error("down"); return where[a]; },
+  }).sources);
+  assert.deepEqual(report.neighborhoodNews.map((s) => s.address).sort(), ["3 W Near St", "4 W Down St"]);
+});

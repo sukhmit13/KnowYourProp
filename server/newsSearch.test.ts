@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkStories, joinStories, propertyQuestion, neighborhoodsNear, pageKey, sameStory, searchNews, unsupportedNumbers, type NewsStory } from "./newsSearch";
+import { checkStories, joinStories, propertyQuestion, neighborhoodsNear, pageKey, sameStory, searchNews, tidy, unsupportedNumbers, type NewsStory } from "./newsSearch";
 
 const BLOCK = "https://blockclubchicago.org/2026/10/14/flo-to-close/", now = new Date("2026-12-26T12:00:00Z");
 const raw = (over = {}) => ({ headline: "Flo to close", summary: "The building sold.", kind: "closing", status: "planned", date: "2026-10-14", address: "1434 W Chicago Ave", homes: null, sources: [BLOCK], ...over });
@@ -68,4 +68,12 @@ test("the address search asks for past plans and goes back further than the neig
   const reply = () => client({ content: [results([BLOCK]), text({ stories: [raw({ date: "2012-05-01" })] })] });
   assert.equal((await searchNews(reply(), "m", q, 5, now, 20)).stories.length, 1);
   assert.equal((await searchNews(reply(), "m", q, 5, now)).stories.length, 0);
+});
+
+test("the report's own web address corrects an event date, and a restaurant's opening counts as food", () => {
+  const flo = story({ headline: "Flo Cafe & Bar to close", kind: "closing", date: "2026-12-20", sources: [{ name: "b", url: BLOCK, title: "" }] });
+  assert.deepEqual([tidy(flo).date, tidy(flo).kind], ["2026-10-14", "food"]);
+  const month = story({ date: "2026-07-22", sources: [{ name: "y", url: "https://chicagoyimby.com/2026/07/plan.html", title: "" }] });
+  assert.equal(tidy(month).date, "2026-07-22");
+  assert.equal(tidy(story({ headline: "A barbershop opens", summary: "s", kind: "opening" })).kind, "opening");
 });

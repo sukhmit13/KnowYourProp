@@ -11,7 +11,7 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 ## What is searched (`server/newsReport.ts`)
 1. The City's neighborhood, twice: its scene (food, bars, art, design), and what is changing. The community area fills in only the topic that returns fewer than 4 newsroom stories.
 2. The property itself, 20 years back, with the businesses licensed there and its City zoning cases as clues. Company names only; a person's name is never sent.
-3. The 3 biggest development projects within a mile, named by City permits and zoning filings. City records are used for nothing else here; new businesses are not searched one by one.
+3. Up to 5 development projects within a mile: the best one on each main street within half a mile first, then the biggest left. Named by City permits and zoning filings. City records are used for nothing else here; new businesses are not searched one by one.
 
 ## Rules that must hold
 - Starts only when the owner opens the section. Printing, shared links and reads never start a search.
@@ -21,7 +21,8 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 - The takeaway uses newsroom or City-backed stories only; it is refused for a number not in its facts, general advice, or calling a place "nearby" past half a mile.
 - No publisher feed is read and no article text is stored. See nearby-activity-merge.md for what publishers allow.
 - Distance is set again for each property, because a search is shared.
-- Every paid search logs its cost as `[news] ...`. `npx tsx scripts/news_search_test.ts "address"` prints one address's stories, time and cost. The live cost of the new plan is not measured yet.
+- Every paid search logs its cost as `[news] ...`. `npx tsx scripts/news_search_test.ts "address"` prints one address's stories, time and cost. First live run (522 N Claremont Ave, December 26, 2026): 24 s, $0.77, with 3 projects.
+- That run also showed: event dates given as report dates, restaurants filed as other openings, a Lincoln Yards story under West Town, "within a mile" said of a place 1.2 miles away, and 536 N Western Ave (9 homes, 0.06 mi) never searched because Grand took all 3 places. `tidy`, `belongs`, `pickLeads` and `takeawayProblems` now guard each one.
 
 ## Retired
 Google News and publisher feeds, the podcast list, the momentum score, corridor articles, and Upcoming Developments. The old database columns and tables stay. The first test (whole neighborhood only) found 6 of 15 known stories, so the section never claims to be complete.

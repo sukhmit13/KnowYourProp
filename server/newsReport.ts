@@ -5,20 +5,20 @@ import { communityAreaAt } from "./incentiveFit";
 import { getZoningHistory } from "./zoningHistory";
 import { getLicenseHistory } from "./licenseHistory";
 import { mainStreetAt } from "./mainStreets";
-import { areaQuestion, arrange, pickLeads, plainAddress, searchLead, takeawayFacts, TOPICS, writeNearbyTakeaway, type CheckedStory, type Lead, type NewsAround, type PlacedStory, type Topic } from "./nearbyNews";
+import { areaQuestion, arrange, NEWS_MILES, pickLeads, plainAddress, searchLead, takeawayFacts, TOPICS, writeNearbyTakeaway, type CheckedStory, type Lead, type NewsAround, type PlacedStory, type Topic } from "./nearbyNews";
 import { getNearbyProjects } from "./nearbyProjects";
-import { neighborhoodsNear, noCost, PROPERTY_YEARS, propertyQuestion, searchNews, type Cost, type Finding, type PropertyClues } from "./newsSearch";
+import { neighborhoodsNear, noCost, PROPERTY_YEARS, propertyQuestion, searchNews, tidy, type Cost, type Finding, type NewsStory, type PropertyClues } from "./newsSearch";
 import { titleCase } from "../shared/professionalRollUp";
 import { getShared, putShared, remember } from "./sharedCache";
 import { milesBetween } from "./zoningCases/store";
 
 /**
  * In the News for one property: the neighborhood's news, filled in from the larger community area when that is thin, one
- * search on the building itself, and the biggest development projects close by, which City records name. Each search belongs
+ * search on the building itself, and the biggest development projects on each main street close by, which City records name. Each search belongs
  * to a neighborhood or an address, not to a report, so the next property nearby reuses it. A failed search is never kept.
  */
 const DAYS = 14, POINT_DAYS = 60;
-const PROJECTS = 3;
+const PROJECTS = 5;
 /** With fewer reported stories than this on a topic, the larger community area is searched for it too. */
 const ENOUGH = 4;
 const MODEL = () => process.env.REPORT_MODEL || "claude-sonnet-5";
@@ -64,11 +64,20 @@ export async function buildNews(place: Place, sources: Sources, progress: (done:
     sources.here(place, missed).then(async (here) => ({ here, found: await ask(() => sources.property(address, here)) })),
     sources.projects(place, missed).then((leads) => { of += leads.length; return Promise.all(leads.map(async (lead) => ({ lead, found: await ask(() => sources.lead(lead)) }))); }),
   ]);
-  const points = new Map<string, { lat: number; lon: number }>(), said = [own.found, ...areas.map((a) => a.found)].flatMap((f) => f.stories);
+  // Also corrects answers saved before a correction was added, at no cost.
+  for (const f of [own.found, ...areas.map((a) => a.found), ...projects.map((p) => p.found)]) f.stories = f.stories.map(tidy);
+  const points = new Map<string, { lat: number; lon: number }>(), nowhere = new Set<string>(), said = [own.found, ...areas.map((a) => a.found)].flatMap((f) => f.stories);
   await Promise.all(Array.from(new Set(said.map((s) => s.address).filter((a): a is string => !!a)))
-    .map(async (a) => { const at = await sources.point(a).catch(() => null); if (at) points.set(a, at); }));
+    .map(async (a) => { const at = await sources.point(a).catch(() => undefined); if (at) points.set(a, at); else if (at === null) nowhere.add(a); }));
   const milesTo = (a: string) => { const at = points.get(a); return at ? milesBetween(place.lat, place.lon, at.lat, at.lon) : null; };
-  const news = arrange(address, own.found.stories, projects.flatMap((p) => p.found.stories as CheckedStory[]), projects.map((p) => p.lead), areas.map((a) => ({ name: a.name, stories: a.found.stories })), milesTo, (a) => mainStreetAt(a));
+  // A neighborhood search can return the next neighborhood over. A story stays when it is within a mile or in the same community area; an address no map knows cannot be confirmed.
+  const belongs = (s: NewsStory) => {
+    if (!s.address) return true;
+    if (nowhere.has(s.address)) return false;
+    const at = points.get(s.address), miles = milesTo(s.address);
+    return !at || miles! <= NEWS_MILES || sources.areas({ ...place, ...at }).wider === wider;
+  };
+  const news = arrange(address, own.found.stories, projects.flatMap((p) => p.found.stories as CheckedStory[]), projects.map((p) => p.lead), areas.map((a) => ({ name: a.name, stories: a.found.stories.filter(belongs) })), milesTo, (a) => mainStreetAt(a));
   const search = (part: NewsSearch["part"], label: string, why: string, found: Finding) => ({ part, label, why, stories: found.stories.length, checked: found.checked });
   let takeawayMissed = false;
   const takeaway = news.property.length + news.neighborhood.length + news.development.length
@@ -171,7 +180,7 @@ export async function newsFor(place: Place, { start, retry = false }: { start: b
   const running = () => { const job = jobs.get(id); return job && !job.result && !job.error ? blank(place, "working", job.done, job.of) : null; };
   const now = running();
   if (now) return now;
-  const saved = await getShared<NewsReport>("news-report", key, DAYS);
+  const saved = await getShared<NewsReport>("news-report-2", key, DAYS);
   if (saved) return saved.body;
   const last = jobs.get(id), fresh = last && !retry && Date.now() - last.at < PARTIAL_MS;
   if (fresh && last.result) return last.result;
@@ -185,7 +194,7 @@ export async function newsFor(place: Place, { start, retry = false }: { start: b
   if (jobs.size > 500) jobs.delete(jobs.keys().next().value!);
   buildNews(place, sources, (done, of) => { run.done = done; run.of = of; }).then(async (news) => {
     run.result = news; run.at = Date.now();
-    if (fullyChecked(news)) await putShared("news-report", key, news);
+    if (fullyChecked(news)) await putShared("news-report-2", key, news);
   }).catch((err) => { console.error("[news]", err?.message ?? err); run.error = String(err?.message ?? err); run.at = Date.now(); });
   return blank(place, "working");
 }

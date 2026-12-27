@@ -16,12 +16,14 @@ export interface Lead { address: string; miles: number; mainStreet: string | nul
 
 const inReach = (miles: number, main: string | null, large = false) => miles <= SIDE_STREET_MILES || (miles <= NEWS_MILES && (!!main || large));
 
-/** The few projects most worth a news search: large, close, and on a main street. One place, one search. */
+/** The few projects most worth a news search: large, close, and on a main street. Each main street within half a mile gets its best one first, so three large projects on one street never hide the next street over. */
 export function pickLeads(projects: NearbyProject[], since: string, most: number): Lead[] {
   const score = (p: NearbyProject) => 1 - p.distanceMi + (p.mainStreet ? 0.2 : 0) + Math.min(p.units ?? 0, 60) / 60;
-  return projects.filter((p) => (p.work === "new" || p.work === "plan") && !p.turnedDown && !p.sponsored && p.stage !== "requested" && (p.date ?? "") >= since
+  const ranked = projects.filter((p) => (p.work === "new" || p.work === "plan") && !p.turnedDown && !p.sponsored && p.stage !== "requested" && (p.date ?? "") >= since
     && ((p.units ?? 0) >= 3 || (!p.singleHome && p.kind !== "residential" && p.kind !== null)) && inReach(p.distanceMi, p.mainStreet, (p.units ?? 0) >= LARGE_HOMES))
-    .sort((a, b) => score(b) - score(a)).filter((p, i, all) => !all.slice(0, i).some((q) => atSame(p.address, q.address))).slice(0, most)
+    .sort((a, b) => score(b) - score(a)).filter((p, i, all) => !all.slice(0, i).some((q) => atSame(p.address, q.address)));
+  const first = ranked.filter((p, i) => p.mainStreet && p.distanceMi <= SIDE_STREET_MILES && ranked.findIndex((q) => q.mainStreet === p.mainStreet && q.distanceMi <= SIDE_STREET_MILES) === i);
+  return [...first, ...ranked.filter((p) => !first.includes(p))].slice(0, most)
     .map((p) => ({ address: p.address, miles: p.distanceMi, mainStreet: p.mainStreet, status: p.status, date: p.date,
       homes: p.unitsAmbiguous ? null : p.units ?? (p.homes && p.homes.change > 1 ? p.homes.change : null), dates: [p.date, p.firstPermit, ...p.records.map((r) => r.date)].filter((d): d is string => !!d) }));
 }
@@ -99,6 +101,10 @@ export function takeawayProblems(text: string, ids: number[], facts: TakeawayFac
   if (FILLER.test(text)) problems.push("it gave general advice that is not in the facts");
   const cited = facts.items.filter((x) => ids.includes(x.id)), far = cited.filter((x) => x.miles == null || x.miles > SIDE_STREET_MILES);
   if (/\bnearby\b|\bsteps\b|\baround the corner\b/i.test(text) && far.length === cited.length) problems.push("it called something nearby that is more than half a mile away");
+  const said = text.match(/\bwithin (?:a |one |1 )?(half[- ](?:a )?)?mile\b/i), reach = said?.[1] ? 0.5 : 1;
+  if (said && cited.some((x) => x.miles == null || x.miles > reach)) problems.push("it said \"within a mile\" about something farther away, or with no known distance");
+  if (/\b(boom\w*|surg\w+|thriv\w+|hot spot|hotbed|up-and-coming|on the rise|keeps? (?:growing|expanding)|rapidly)\b/i.test(text)) problems.push("it called something a trend, which a list of stories cannot show");
+  if (/\b(rise|rises|rising|going up|being built|under construction|underway|under way)\b/i.test(text) && !cited.some((x) => /construction/i.test(`${x.status} ${x.cityRecord ?? ""}`) || /permit active/i.test(x.cityRecord ?? ""))) problems.push("it said something is being built that is only planned, approved or permitted");
   return problems;
 }
 

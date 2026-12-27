@@ -24,6 +24,12 @@ test("the closest and largest come first, one search per place", () => {
   assert.equal(pickLeads([project({ address: "931 N Halsted St" }), project({ address: "931 N. Halsted St" })], SINCE, 3).length, 1);
 });
 
+test("each main street close by gets its best project before one street gets a second", () => {
+  const on = (address: string, mainStreet: string, units: number, distanceMi: number) => project({ address, mainStreet, units, distanceMi });
+  const near = [on("2323 W Grand Ave", "Grand Ave", 52, 0.1), on("2315 W Grand Ave", "Grand Ave", 40, 0.1), on("2119 W Grand Ave", "Grand Ave", 48, 0.3), on("536 N Western Ave", "Western Ave", 9, 0.06), on("2345 W Chicago Ave", "Chicago Ave", 6, 0.29), on("2652 W Madison St", "Madison St", 8, 0.8)];
+  assert.deepEqual(pickLeads(near, SINCE, 5).map((l) => l.address), ["2323 W Grand Ave", "536 N Western Ave", "2345 W Chicago Ave", "2315 W Grand Ave", "2119 W Grand Ave"]);
+});
+
 test("a search is asked for the street address, without the City's unit marks", () => {
   assert.equal(plainAddress("2109-2111 W Chicago Ave 1-2"), "2109-2111 W Chicago Ave");
   assert.equal(plainAddress("356 E 79th St 1st"), "356 E 79th St");
@@ -66,6 +72,11 @@ test("a takeaway cannot use general advice, unknown numbers, unnamed sources, or
   assert.equal(takeawayProblems("70 homes are coming.", [1], facts).length, 1);
   assert.equal(takeawayProblems("16 homes are approved nearby.", [2], facts).length, 1);
   assert.equal(takeawayProblems("52 homes are approved nearby.", [1], facts).length, 0);
+});
+
+test("a takeaway cannot stretch a distance, claim a trend, or call an approved building under way", () => {
+  const far = { ...facts, items: facts.items.map((x) => x.id === 2 ? { ...x, miles: 1.2 } : x) }, about = (text: string, ids: number[]) => takeawayProblems(text, ids, far).length;
+  assert.deepEqual([about("Within a mile, a cafe closed.", [1, 2]), about("Within a mile, a building was approved.", [1]), about("The dining boom continues.", [1]), about("New apartments rise on Grand.", [1]), about("New apartments are approved on Grand.", [1])], [1, 0, 1, 1, 0]);
 });
 
 test("a refused takeaway is told why and written again", async () => {
