@@ -2431,3 +2431,42 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-posted b{color:var(--kyp-ink)}
 .kyp-posted[data-testid]{color:var(--kyp-ink2)}
 .kyp-posted a{color:var(--kyp-indigo);font-weight:600;text-decoration:none;white-space:nowrap}
+
+/* ── the home calculator ─────────────────────────────────────
+   Dials on one side, the month they add up to on the other. */
+.kyp-seg.wide{display:flex;margin:0 0 14px}
+.kyp-seg.wide button{flex:1;min-height:38px;padding:7px 8px}
+.kyp-homegrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:start;margin-top:16px}
+.kyp-homegrid .kyp-ledger{margin-top:0}
+@media(min-width:761px){.kyp-homegrid>.kyp-ledger{position:sticky;top:76px}}
+.kyp-dials{display:flex;flex-direction:column}
+.kyp-dials .kyp-lrow{padding:9px 0}
+.kyp-dials .kyp-lrow.total{padding:9px 12px;border-radius:8px}
+.kyp-dial{padding:11px 0;border-bottom:1px solid var(--kyp-line)}
+.kyp-dial .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.kyp-dial .nm{font-size:13.5px;font-weight:600;color:var(--kyp-ink);display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.kyp-dial .kyp-inprefix{flex:none}
+.kyp-dial .kyp-inprefix .kyp-input{width:112px;padding:7px 9px}
+.kyp-dial input[type=range]{display:block;width:100%;height:24px;margin:6px 0 0;accent-color:var(--kyp-indigo);cursor:pointer}
+.kyp-dial .kyp-seg.wide{margin:8px 0 0}
+.kyp-homeside .nt{font-size:12px;line-height:1.55;color:var(--kyp-ink2);margin-top:5px}
+.kyp-homeside .nt:empty{display:none}
+.kyp-dial .beds{display:inline-flex;align-items:center;gap:7px;margin-right:8px}
+.kyp-dial .beds .kyp-input{width:auto;padding:4px 7px;font-size:12px}
+.kyp-rents{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.kyp-homegrid .kyp-rents li{font-size:12px;line-height:1.5;margin:0;padding:0}
+.kyp-pick{font-family:var(--kyp-mono);font-size:11px;font-weight:700;color:var(--kyp-indigo);background:var(--kyp-card);border:1px solid var(--kyp-line);border-radius:7px;padding:4px 8px;margin:2px 5px 2px 0;cursor:pointer}
+.kyp-pick:hover{border-color:var(--kyp-indigo)}
+.kyp-pick.on{background:var(--kyp-indigoSoft);border-color:var(--kyp-indigo)}
+.kyp-linkbtn{font:inherit;font-size:12px;color:var(--kyp-indigo);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.kyp-homesaved{font-size:12px;color:var(--kyp-ink2);margin-top:10px}
+@media(max-width:760px){
+  .kyp-homegrid{grid-template-columns:minmax(0,1fr)}
+  .kyp-homedeal .kyp-lrow{grid-template-columns:minmax(0,1fr) auto auto}
+  .kyp-homedeal .kyp-lrow .v{grid-column:auto}
+  .kyp-blocks.three.homedeal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .kyp-blocks.three.homedeal .kyp-block:not(:first-child) .bv{font-size:25px}
+  .kyp-blocks.three.homedeal .kyp-block:first-child{grid-column:1/-1}
+  .kyp-seg.wide button{padding:7px 4px;letter-spacing:.02em}
+  .kyp-dial .kyp-inprefix .kyp-input{width:104px}
+}

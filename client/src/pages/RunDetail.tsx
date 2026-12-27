@@ -113,6 +113,7 @@ import { ratioText } from "@shared/childcareDesert";
 import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
 import { licenseHistoryLine } from "@shared/licenseHistory";
 import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
+import type { HomeDeal, HomeDealInputs } from "@/lib/residentialDeal";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
 import InsightReportSection from "@/components/InsightReportSection";
@@ -134,6 +135,7 @@ import { lastFullBill, nextChicagoReassessment, taxBillRows } from "@shared/taxB
 import { hasTaxBillEvidence } from "@shared/countyRecordEvidence";
 import { ZeroTaxExemptionReview } from "@/components/report/ZeroTaxExemptionReview";
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
+import { ResidentialCalculator, type HomeEdits } from "@/components/report/ResidentialCalculator";
 import { activeListingMonthlyHoa } from "@shared/listingHoa";
 import { questionnaireContext, reportAssistantSections } from "@shared/reportAssistantContext";
 import type { CalculatorChatController } from "@shared/calculatorChat";
@@ -1362,7 +1364,6 @@ export default function RunDetail() {
   const updateProjectType = useUpdateProjectType();
   const updateFunnelAnswers = useUpdateFunnelAnswers();
   const updateManualProperty = useUpdateManualProperty();
-  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [showFunnelEdit, setShowFunnelEdit] = useState(false);
   const toggleFavorite = useToggleFavorite();
 
@@ -1416,9 +1417,13 @@ export default function RunDetail() {
   }, [sbaRatesData, hasSetSbaRates]);
 
   // Latest computed valuation snapshot (written each render by the calculator,
-  // read by handleSaveReportContext so saved report inputs match the screen)
+  // read by saveReportContext so saved report inputs match the screen)
   const valuationSnapshotRef = useRef<ValuationSnapshot | null>(null);
   const calculatorChatRef = useRef<CalculatorChatController | null>(null);
+  // A house or flat can still be bought together with a business; that loan has its own calculator.
+  const [otherLoansFor, setOtherLoansFor] = useState<number | null>(null);
+  // Closing the section or opening the other calculator must not lose what was typed.
+  const homeEditsRef = useRef<{ runId: number | null; edits: HomeEdits } | null>(null);
   const [valuationMetricBadgeState, setValuationMetricBadgeState] = useState<{
     runId: number | null;
     value: string | undefined;
@@ -1714,108 +1719,104 @@ export default function RunDetail() {
     });
   };
 
-  const handleSaveReportContext = async () => {
-    if (!id || !run) return;
-    setIsSubmittingReport(true);
-    try {
-      await fetch(`/api/runs/${id}/report-context`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
-        credentials: 'include',
-        body: JSON.stringify({
+  /** Keeps the calculator's numbers with the report, so a reload and the Insight Report both have them. */
+  const saveReportContext = async (): Promise<boolean> => {
+    if (!id || !run) return false;
+    const response = await fetch(`/api/runs/${id}/report-context`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...listingSnapshotAuthHeaders() },
+      credentials: 'include',
+      body: JSON.stringify({
+        projectType: selectedProjectType,
+        funnelAnswers: {
+          role: (run as any).lastRole ?? null,
+          transactionType: (run as any).lastTransactionType ?? null,
+          entityType: (run as any).lastEntityType ?? null,
           projectType: selectedProjectType,
-          funnelAnswers: {
-            role: (run as any).lastRole ?? null,
-            transactionType: (run as any).lastTransactionType ?? null,
-            entityType: (run as any).lastEntityType ?? null,
-            projectType: selectedProjectType,
-            freeformDescription: (run as any).lastFreeformDescription ?? null,
-            referralNeeds: (run as any).lastReferralNeeds ?? null,
-          },
-          manualProperty: {
-            manualBuildingSqFt: manualBuildingSqFt.trim() !== "" ? parseInt(manualBuildingSqFt, 10) : null,
-            manualLandSqFt: manualLandSqFt.trim() !== "" ? parseInt(manualLandSqFt, 10) : null,
-            manualStories: manualStories.trim() !== "" ? parseFloat(manualStories) : null,
-            sourceListingUrl: run?.sourceListingUrl || null,
-            askingPrice: valuationPurchasePrice ? Math.round(parseFormattedNumber(valuationPurchasePrice)) : null,
-          },
-          valuation: (() => {
-            const isSbaSave = valuationLoanType === 'sba_business' || valuationLoanType === 'sba_biz_re';
-            const snap = valuationSnapshotRef.current;
-            const calculationComplete = snap !== null && snap.calculationComplete !== false;
-            const m = calculationComplete ? snap?.metrics : undefined;
-            const round2 = (n: number) => Math.round(n * 100) / 100;
-            const inputSnapshot = snap?.inputSnapshot;
-            const calculatorInputs = !inputSnapshot ? null : calculationComplete ? inputSnapshot : Object.fromEntries(
-              Object.entries(inputSnapshot).filter(([key]) =>
-                !["selectedNoi", "noiSource", "fullyNetOfPropertyExpenses", "grossIncomeForReport"].includes(key),
-              ),
-            );
-            return {
-              purchasePrice: valuationPurchasePrice ? Math.round(parseFormattedNumber(valuationPurchasePrice)) : null,
-              noiOption: valuationNoiOption || null,
-              manualNoi: valuationManualNoi ? Math.round(parseFormattedNumber(valuationManualNoi)) : null,
-              loanType: valuationLoanType || null,
-              interestRate: valuationInterestRate ? parseFloat(valuationInterestRate) : null,
-              annualTaxes: valuationAnnualTaxes ? Math.round(parseFormattedNumber(valuationAnnualTaxes)) : null,
-              annualInsurance: valuationAnnualInsurance ? Math.round(parseFormattedNumber(valuationAnnualInsurance)) : null,
-              monthlyHoa: typeof inputSnapshot?.monthlyHoa === "number" ? inputSnapshot.monthlyHoa : null,
-              hoaSource: inputSnapshot?.hoaSource ?? null,
-              grossIncome: valuationGrossIncome ? Math.round(parseFormattedNumber(valuationGrossIncome)) : null,
-              rentalNoiOption: valuationRentalNoiOption || null,
-              sbaBusinessPrice: isSbaSave && sbaBusinessPrice ? Math.round(parseFormattedNumber(sbaBusinessPrice)) : null,
-              sbaRealEstatePrice: isSbaSave && sbaRealEstatePrice ? Math.round(parseFormattedNumber(sbaRealEstatePrice)) : null,
-              sbaBusinessDownPercent: isSbaSave ? (parseFloat(sbaBusinessDownPercent) || null) : null,
-              sbaBusinessTermYears: isSbaSave ? (parseFloat(sbaBusinessTermYears) || null) : null,
-              sbaBusinessInterestRate: isSbaSave ? (parseFloat(sbaBusinessInterestRate) || null) : null,
-              sbaRealEstateDownPercent: isSbaSave ? (parseFloat(sbaRealEstateDownPercent) || null) : null,
-              sbaRealEstateTermYears: isSbaSave ? (parseFloat(sbaRealEstateTermYears) || null) : null,
-              sbaRealEstateInterestRate: isSbaSave ? (parseFloat(sbaRealEstateInterestRate) || null) : null,
-              noiModel: calculationComplete && snap?.noiModel ? {
-                tier: snap.noiModel.tier,
-                mode: snap.noiModel.mode,
-                manualOverride: snap.noiModel.manualOverride,
-                inputs: Object.fromEntries(Object.entries(snap.noiModel.inputs).map(([k, v]) => [k, Math.round((v as number) * 100) / 100])),
-                computed: {
-                  grossIncome: Math.round(snap.noiModel.result.grossIncome),
-                  vacancyLoss: Math.round(snap.noiModel.result.vacancyLoss),
-                  egi: Math.round(snap.noiModel.result.egi),
-                  management: Math.round(snap.noiModel.result.management),
-                  totalExpenses: Math.round(snap.noiModel.result.totalExpenses),
-                  noi: Math.round(snap.noiModel.result.noi),
-                  dscrLoanRatio: snap.noiModel.dscrLoanRatio,
-                },
-              } : null,
-              businessIncomeModel: calculationComplete ? snap?.businessIncomeModel ?? null : null,
-              daycareModel: calculationComplete ? snap?.daycareModel ?? null : null,
-              calculatorInputs,
-              computed: calculationComplete && snap && m ? {
-                purchasePrice: Math.round(m.purchasePrice),
-                selectedNoi: Math.round(snap.selectedNoi),
-                noiSource: snap.noiSource,
-                downPayment: Math.round(m.downPayment),
-                loanAmount: Math.round(m.loanAmount),
-                annualDebtService: Math.round(m.annualDebtService),
-                annualCashFlow: Math.round(m.annualCashFlow),
-                annualHoa: m.annualHoa,
-                monthlyHoa: m.monthlyHoa,
-                monthlyHousingCost: m.monthlyHousingCost,
-                 dscr: m.annualDebtService > 0 ? round2(m.dscr) : null,
-                 capRate: !isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
-                 operatingYield: isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
-                 roi: m.downPayment > 0 ? round2(m.roi) : null,
-              } : null,
-            };
-          })(),
-        }),
-      });
-      toast({
-        title: "Report inputs saved",
-        description: isSubscriber ? "You can re-run the report with these inputs." : "Your one-time report will use these inputs.",
-      });
-    } finally {
-      setIsSubmittingReport(false);
-    }
+          freeformDescription: (run as any).lastFreeformDescription ?? null,
+          referralNeeds: (run as any).lastReferralNeeds ?? null,
+        },
+        manualProperty: {
+          manualBuildingSqFt: manualBuildingSqFt.trim() !== "" ? parseInt(manualBuildingSqFt, 10) : null,
+          manualLandSqFt: manualLandSqFt.trim() !== "" ? parseInt(manualLandSqFt, 10) : null,
+          manualStories: manualStories.trim() !== "" ? parseFloat(manualStories) : null,
+          sourceListingUrl: run?.sourceListingUrl || null,
+          askingPrice: valuationPurchasePrice ? Math.round(parseFormattedNumber(valuationPurchasePrice)) : null,
+        },
+        valuation: (() => {
+          const isSbaSave = valuationLoanType === 'sba_business' || valuationLoanType === 'sba_biz_re';
+          const snap = valuationSnapshotRef.current;
+          const calculationComplete = snap !== null && snap.calculationComplete !== false;
+          const m = calculationComplete ? snap?.metrics : undefined;
+          const round2 = (n: number) => Math.round(n * 100) / 100;
+          const inputSnapshot = snap?.inputSnapshot;
+          const home = inputSnapshot?.residential as { inputs: HomeDealInputs; deal: HomeDeal } | undefined;
+          const rental = !home || home.inputs.use === "rent";
+          const calculatorInputs = !inputSnapshot ? null : calculationComplete ? inputSnapshot : Object.fromEntries(
+            Object.entries(inputSnapshot).filter(([key]) =>
+              !["selectedNoi", "noiSource", "fullyNetOfPropertyExpenses", "grossIncomeForReport"].includes(key),
+            ),
+          );
+          return {
+            purchasePrice: home ? home.inputs.price : valuationPurchasePrice ? Math.round(parseFormattedNumber(valuationPurchasePrice)) : null,
+            noiOption: valuationNoiOption || null,
+            manualNoi: valuationManualNoi ? Math.round(parseFormattedNumber(valuationManualNoi)) : null,
+            loanType: (inputSnapshot?.loanType as string | undefined) ?? (valuationLoanType || null),
+            interestRate: home ? home.inputs.rate : valuationInterestRate ? parseFloat(valuationInterestRate) : null,
+            annualTaxes: home ? home.inputs.annualTaxes : valuationAnnualTaxes ? Math.round(parseFormattedNumber(valuationAnnualTaxes)) : null,
+            annualInsurance: home ? home.inputs.annualInsurance : valuationAnnualInsurance ? Math.round(parseFormattedNumber(valuationAnnualInsurance)) : null,
+            monthlyHoa: typeof inputSnapshot?.monthlyHoa === "number" ? inputSnapshot.monthlyHoa : null,
+            hoaSource: inputSnapshot?.hoaSource ?? null,
+            grossIncome: valuationGrossIncome ? Math.round(parseFormattedNumber(valuationGrossIncome)) : null,
+            rentalNoiOption: valuationRentalNoiOption || null,
+            sbaBusinessPrice: isSbaSave && sbaBusinessPrice ? Math.round(parseFormattedNumber(sbaBusinessPrice)) : null,
+            sbaRealEstatePrice: isSbaSave && sbaRealEstatePrice ? Math.round(parseFormattedNumber(sbaRealEstatePrice)) : null,
+            sbaBusinessDownPercent: isSbaSave ? (parseFloat(sbaBusinessDownPercent) || null) : null,
+            sbaBusinessTermYears: isSbaSave ? (parseFloat(sbaBusinessTermYears) || null) : null,
+            sbaBusinessInterestRate: isSbaSave ? (parseFloat(sbaBusinessInterestRate) || null) : null,
+            sbaRealEstateDownPercent: isSbaSave ? (parseFloat(sbaRealEstateDownPercent) || null) : null,
+            sbaRealEstateTermYears: isSbaSave ? (parseFloat(sbaRealEstateTermYears) || null) : null,
+            sbaRealEstateInterestRate: isSbaSave ? (parseFloat(sbaRealEstateInterestRate) || null) : null,
+            noiModel: calculationComplete && snap?.noiModel ? {
+              tier: snap.noiModel.tier,
+              mode: snap.noiModel.mode,
+              manualOverride: snap.noiModel.manualOverride,
+              inputs: Object.fromEntries(Object.entries(snap.noiModel.inputs).map(([k, v]) => [k, Math.round((v as number) * 100) / 100])),
+              computed: {
+                grossIncome: Math.round(snap.noiModel.result.grossIncome),
+                vacancyLoss: Math.round(snap.noiModel.result.vacancyLoss),
+                egi: Math.round(snap.noiModel.result.egi),
+                management: Math.round(snap.noiModel.result.management),
+                totalExpenses: Math.round(snap.noiModel.result.totalExpenses),
+                noi: Math.round(snap.noiModel.result.noi),
+                dscrLoanRatio: snap.noiModel.dscrLoanRatio,
+              },
+            } : null,
+            businessIncomeModel: calculationComplete ? snap?.businessIncomeModel ?? null : null,
+            daycareModel: calculationComplete ? snap?.daycareModel ?? null : null,
+            calculatorInputs,
+            computed: calculationComplete && snap && m ? {
+              purchasePrice: Math.round(m.purchasePrice),
+              selectedNoi: rental ? Math.round(snap.selectedNoi) : null,
+              noiSource: rental ? snap.noiSource : null,
+              downPayment: Math.round(m.downPayment),
+              loanAmount: Math.round(m.loanAmount),
+              annualDebtService: Math.round(m.annualDebtService),
+              annualCashFlow: rental ? Math.round(m.annualCashFlow) : null,
+              annualHoa: m.annualHoa,
+              monthlyHoa: m.monthlyHoa,
+              monthlyHousingCost: m.monthlyHousingCost,
+               ...(home ? { cashNeeded: Math.round(home.deal.cashNeeded), mortgageInsuranceMonthly: Math.round(home.deal.mortgageInsurance), rentKeptMonthly: Math.round(home.deal.rentKept), costAfterRentMonthly: rental ? null : Math.round(home.deal.payment - home.deal.rentKept) } : {}),
+               dscr: rental && m.annualDebtService > 0 ? round2(m.dscr) : null,
+               capRate: rental && !isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
+               operatingYield: isSbaSave && m.purchasePrice > 0 ? round2(m.capRate) : null,
+               roi: rental && m.downPayment > 0 ? round2(m.roi) : null,
+            } : null,
+          };
+        })(),
+      }),
+    });
+    return response.ok;
   };
 
   const facts = geocode.data;
@@ -2261,6 +2262,16 @@ export default function RunDetail() {
     || /^299$/.test(String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || "").replace(/\D/g, ""));
   const { data: rearBuildingData, isLoading: isRearBuildingLoading } = useRearBuilding(possibleCoachHouse(propertyTaxData?.buildings) ? run?.address : null);
   const assessorClass: string | null = String(propertyTaxData?.propertyClass || pinLookupData?.characteristicsData?.propertyClass || '') || null;
+  const condoValued = (pinLookupData?.characteristicsData as { isCondo?: boolean } | undefined)?.isCondo === true || /^(204|299)$/.test(String(propertyTaxData?.propertyClass ?? "").replace(/\D/g, "")) || /\bcondo(?:minium)?\b/i.test(selectedProjectType ?? "");
+  // Houses, condos and buildings of two to four homes get the home calculator. Land, storefronts and bigger buildings do not.
+  const homeClass = String(assessorClass ?? "").replace(/\D/g, "");
+  const homeCalculator = !(ownerTools && selectedProjectType === "Day Care Center") && !(Number(unitInputs.county?.commercial) > 0)
+    && !(Number(pinLookupData?.commercialData?.bldgSf) > 0) && (homes.count ?? 1) <= 4
+    && (condoValued || (/^2/.test(homeClass) ? !/^(200|212|241)$/.test(homeClass) : !homeClass && !!homes.count));
+  const lastPricedSale = (() => {
+    const sale = (pinLookupData?.saleHistory ?? []).find((row: any) => Number(row.salePrice) > 10_000 && !row.multiParcelSale && !((row.parcelsInSale ?? 1) > 1) && row.saleDate);
+    return sale ? { price: Number(sale.salePrice), date: String(sale.saleDate) } : null;
+  })();
   // The City's ADU map did not answer: neither a yes nor a no.
   const aduUnchecked = !facts?.aduZone && facts?.aduCheck?.status === "unknown";
   const { data: incentivesData, isLoading: isLoadingIncentives } = useIncentivesCheck(
@@ -3081,7 +3092,16 @@ export default function RunDetail() {
 
     // Valuation / loan calculator inputs
     const purchasePrice = parseFloat(valuationPurchasePrice.replace(/,/g, '')) || 0;
-    if (purchasePrice > 0 || valuationLoanType) {
+    const homeDeal = valuationSnapshotRef.current?.inputSnapshot?.residential as { inputs: HomeDealInputs; deal: HomeDeal } | undefined;
+    if (homeDeal?.inputs.price) {
+      const { inputs, deal } = homeDeal, money = (n: number) => `$${Math.round(n).toLocaleString()}`;
+      lines.push(`\nVALUATION CALCULATOR (the reader's numbers, not records):`);
+      lines.push(`  ${inputs.use === "live" ? "Living in it" : "Renting it out"}; ${inputs.homes} home${inputs.homes === 1 ? "" : "s"}; price ${money(inputs.price!)}`);
+      if (inputs.loan !== "cash") lines.push(`  ${inputs.loan === "fha" ? "FHA" : "Conventional"} loan: ${inputs.downPct}% down (${money(deal.down)}), ${money(deal.loanAmount)} at ${inputs.rate}% for ${inputs.years} years`);
+      lines.push(`  Full monthly payment: ${money(deal.payment)}; cash needed: ${money(deal.cashNeeded)}`);
+      if (inputs.rents.length) lines.push(`  Monthly rent: ${money(deal.rent)}; kept after costs: ${money(deal.rentKept)}`);
+      if (deal.missing.length) lines.push(`  Not counted yet: ${deal.missing.join(", ")}`);
+    } else if (purchasePrice > 0 || valuationLoanType) {
       lines.push(`\nVALUATION CALCULATOR:`);
       const preset = loanTypePresets[valuationLoanType] || loanTypePresets['conventional'];
       lines.push(`  Loan type: ${preset.label}`);
@@ -3154,7 +3174,7 @@ export default function RunDetail() {
     todData, sbifData, nmtcData, mmrpData, locationIncentivesData,
     rentcastData, fmrData, compsData, censusACSData, crimeData, crimeTractData,
     combinedPermitViolations, nearbyProjects, childcareData, sbaLoansData,
-    valuationPurchasePrice, valuationLoanType, valuationInterestRate, mortgageRateData, loanTypePresets,
+    valuationPurchasePrice, valuationLoanType, valuationInterestRate, mortgageRateData, loanTypePresets, valuationMetricBadge,
     zbaApprovalsData, wardNumber,
   ]);
 
@@ -9651,6 +9671,37 @@ export default function RunDetail() {
           </AccordionSection>
 
           <AccordionSection {...accProps("valuation")}>
+          {homeCalculator && otherLoansFor !== id ? <ResidentialCalculator
+            key={run?.id ?? "new-run"}
+            runId={id}
+            isCondo={condoValued}
+            homes={homes}
+            onHomesForReport={isStandaloneReport || !id ? undefined : (manualUnits) => updateManualProperty.mutate({ id, data: { manualUnits } as any })}
+            savedPrice={parseFormattedNumber(valuationPurchasePrice) || null}
+            listingPrice={listingSnapshot?.status === "active" ? listingSnapshot.listPrice ?? null : null}
+            lastSale={lastPricedSale}
+            taxBill={{ amount: parseFormattedNumber(valuationAnnualTaxes), year: lastFullBill(propertyTaxData)?.year ?? null }}
+            exemptions={pinLookupData?.exemptionHistory?.find((row: any) => String(row.year) === String(lastFullBill(propertyTaxData)?.year)) ?? null}
+            insuranceEstimate={insuranceEstimated ? parseFormattedNumber(valuationAnnualInsurance) : null}
+            listingMonthlyHoa={activeListingMonthlyHoa(listingSnapshot)}
+            loans={mortgageRateData}
+            rentRoll={listingSnapshot?.status === "active" ? listingSnapshot.rentRoll : null}
+            rentHistory={rentcastHistoryData?.items}
+            nearbyRents={rentcastRadiusData} zipRents={rentcastData} zipCode={facts?.zipCode} hudRents={fmrData}
+            totalBeds={pinLookupData?.characteristicsData?.bedrooms ?? null}
+            investor={(run as any)?.lastRole === "investor"}
+            savedEdits={(homeEditsRef.current?.runId === id ? homeEditsRef.current.edits : (run?.reportContext as any)?.valuation?.calculatorInputs?.residential?.edits as HomeEdits | undefined) ?? null}
+            onSave={isStandaloneReport ? undefined : saveReportContext}
+            onPriceChange={(value) => setValuationPurchasePrice(formatNumberWithCommas(value))}
+            onSnapshot={(snapshot) => {
+              valuationSnapshotRef.current = snapshot;
+              homeEditsRef.current = { runId: id, edits: (snapshot.inputSnapshot!.residential as { edits: HomeEdits }).edits };
+            }}
+            onMetric={handleValuationMetricBadge}
+            onChatController={(controller) => { calculatorChatRef.current = controller; }}
+            onOtherLoans={() => setOtherLoansFor(id)}
+          /> : <>
+          {homeCalculator && <button type="button" className="kyp-linkbtn" onClick={() => setOtherLoansFor(null)}>Back to the home calculator</button>}
           <ValuationCalculator
             key={run?.id ?? "new-run"}
             runId={id}
@@ -9669,7 +9720,7 @@ export default function RunDetail() {
             initialPurchasePrice={valuationPurchasePrice}
             listingListPrice={listingSnapshot?.status === "active" ? listingSnapshot.listPrice ?? null : null}
             listingMonthlyHoa={activeListingMonthlyHoa(listingSnapshot)}
-            isCondo={(pinLookupData?.characteristicsData as { isCondo?: boolean } | undefined)?.isCondo === true || /^(204|299)$/.test(String(propertyTaxData?.propertyClass ?? "").replace(/\D/g, "")) || /\bcondo(?:minium)?\b/i.test(selectedProjectType ?? "")}
+            isCondo={condoValued}
             onPurchasePriceChange={(value) => setValuationPurchasePrice(formatNumberWithCommas(value))}
             onSavePrice={handleSaveAskingPrice}
             savePending={updateManualProperty.isPending}
@@ -9740,6 +9791,7 @@ export default function RunDetail() {
               (homes.count ?? 1),
             )}
           />
+          </>}
           </AccordionSection>
           </div>{/* /kyp-acc */}
           <RemovedSections sections={isStandaloneReport ? [] : removedRows.map((row) => ({ id: row, title: sectionTitle(row) }))}

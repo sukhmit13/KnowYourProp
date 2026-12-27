@@ -2,6 +2,7 @@
 export const CALCULATOR_CHAT_FIELDS = {
   purchasePrice: { label: "Purchase price", unit: "$", max: 1e12 },
   interestRate: { label: "Mortgage interest rate", unit: "%", max: 100 },
+  downPayment: { label: "Down payment", unit: "%", max: 100 },
   annualRent: { label: "Residential rent", unit: "$/year", max: 1e12 },
   annualNoi: { label: "Fully net operating income", unit: "$/year", max: 1e12, signed: true },
   annualTaxes: { label: "Property tax assumption", unit: "$/year", max: 1e12 },

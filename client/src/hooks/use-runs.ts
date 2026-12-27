@@ -2967,6 +2967,11 @@ export interface MortgageRateData {
   date: string;
   fetchedAt: number;
   stale?: boolean;
+  /** Average 15-year rate and average FHA 30-year rate, each with its own date. */
+  fifteen?: { rate: number; date: string } | null;
+  fha?: { rate: number; date: string } | null;
+  /** The largest loan in Cook County this year for one, two, three and four homes. */
+  limits?: { year: number; fha: number[]; conventional: number[] } | null;
 }
 
 export function useMortgageRate() {

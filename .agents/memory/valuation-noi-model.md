@@ -48,3 +48,22 @@ prefill using the existing calculator design.
 Annualize dues in rental expenses and the rent-based loan coverage denominator,
 without subtracting them again from a full net-NOI override. Do not assume
 special assessments are recurring dues or infer a dues amount from property type.
+
+## The home calculator (December 2026)
+
+Houses, condos and buildings of two to four homes use `ResidentialCalculator.tsx`, with the math in
+`client/src/lib/residentialDeal.ts` and the rents in `client/src/lib/rentSuggestions.ts`. Everything else,
+and business loans, still use `ValuationCalculator.tsx`.
+
+- Only what the person changed is stored (`HomeEdits`); every other number keeps following the records. It is saved
+  with the report about a second after a change, never before one.
+- Rent order: rent roll (not projected) > an advert for that unit in the last 24 months > nearby homes with the same
+  bedrooms > HUD. Older adverts, and adverts that name no unit, are offered but never filled in. No bedroom count
+  means no rent. Another condo unit's rent is never offered.
+- Taxes are the last full bill plus the current owner's exemptions, except the homeowner exemption for someone moving in.
+- 25% of the rent is set aside in place of separate vacancy, repairs and reserves (Fannie Mae B3-3.8-02).
+- Loan limits refresh from HUD's yearly files (`server/loanLimits.ts`); this year's limits or none, never last year's.
+- FHA premiums and smallest down payments are not published as data. They are constants in `residentialDeal.ts` with
+  their source and must be checked by hand when HUD or the agencies change them.
+- A cost nobody knows is named beside the total. Cap rate and cash-on-cash wait until every number is known.
+- Still a guess: home insurance ($200 a square foot x 0.7%), labelled as one. Planned: Census table B25141 by ZIP.

@@ -99,7 +99,8 @@ import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPr
 import { cachedInsightParcel, insightListing, insightReportSources, startInsightSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
 import type { ListingSnapshot } from "./listingSnapshot";
-import { getMortgageRateCached, lastMortgageRate } from "./mortgageRate";
+import { getMortgageRateCached, lastMortgageRate, otherMortgageRates } from "./mortgageRate";
+import { loanLimits } from "./loanLimits";
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7783,13 +7784,14 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.get('/api/mortgage-rate', async (_req, res) => {
+    const others = otherMortgageRates();
     try {
-      res.json(await getMortgageRateCached());
+      res.json({ ...await getMortgageRateCached(), ...await others, limits: loanLimits() });
     } catch (err) {
       console.error('Mortgage rate fetch error:', err);
       const cachedMortgageRate = lastMortgageRate();
       if (cachedMortgageRate) {
-        return res.json({ ...cachedMortgageRate, stale: true });
+        return res.json({ ...cachedMortgageRate, ...await others, limits: loanLimits(), stale: true });
       }
       res.status(500).json({ error: 'Unable to fetch mortgage rate', fallbackRate: 6.5 });
     }

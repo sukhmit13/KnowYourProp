@@ -34,3 +34,9 @@ code changed. Get the user's go-ahead before building.
 - No source is recorded for insurance ($200/sf x 0.7%), repairs ($1,250 per home),
   utilities ($750), reserves ($250), vacancy (5%/10%) or management (6%).
 - HUD rents include utilities; the model deducts utilities separately.
+
+## Status, December 2026
+
+For homes of one to four units, items 1, 2, 3 and 6 are fixed, along with the FHA down payment, the exemptions in the
+tax bill, and the unsourced repairs, utilities, reserves and vacancy figures (see `valuation-noi-model.md`). They are
+still open in the calculator for businesses, storefronts and buildings with five or more homes, as are items 4 and 5.
