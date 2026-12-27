@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { conceptFor, searchUses, shownUse } from "@shared/projectUses";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -16,29 +17,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-// Custom filter that does word-based matching instead of fuzzy matching
-function customFilter(value: string, search: string): number {
-  const searchLower = search.toLowerCase().trim();
-  const valueLower = value.toLowerCase();
-  
-  // Exact match gets highest score
-  if (valueLower === searchLower) return 1;
-  
-  // Contains the full search term
-  if (valueLower.includes(searchLower)) return 0.8;
-  
-  // Check if all search words are found in the value
-  const searchWords = searchLower.split(/\s+/).filter(w => w.length > 0);
-  const allWordsFound = searchWords.every(word => valueLower.includes(word));
-  if (allWordsFound) return 0.6;
-  
-  // Partial word match - at least one word matches
-  const someWordsFound = searchWords.some(word => valueLower.includes(word));
-  if (someWordsFound) return 0.3;
-  
-  return 0;
-}
-
 interface BusinessUse {
   name: string;
   category: string;
@@ -49,7 +27,8 @@ interface ProjectTypeComboboxProps {
   uses: BusinessUse[];
   categories: string[];
   value: string | null;
-  onValueChange: (value: string | null) => void;
+  /** `concept` is what was picked when the City has only a broader name for it, such as "Law Office" under offices. */
+  onValueChange: (value: string | null, concept?: string | null) => void;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -71,16 +50,8 @@ export function ProjectTypeCombobox({
     const isSearching = query.length > 0;
     
     if (isSearching) {
-      // Score and sort all uses by match quality
-      const scored = uses.map(use => ({
-        use,
-        score: customFilter(use.name, query)
-      })).filter(item => item.score > 0);
-      
-      scored.sort((a, b) => b.score - a.score);
-      
       return {
-        sortedUses: scored.map(item => item.use),
+        sortedUses: searchUses(uses, query),
         usesByCategory: {} as Record<string, BusinessUse[]>,
         isSearching: true
       };
@@ -94,7 +65,7 @@ export function ProjectTypeCombobox({
         }
       }
       return {
-        sortedUses: [] as BusinessUse[],
+        sortedUses: [] as ReturnType<typeof searchUses<BusinessUse>>,
         usesByCategory: result,
         isSearching: false
       };
@@ -103,8 +74,9 @@ export function ProjectTypeCombobox({
 
   const selectedUse = uses.find((u) => u.name === value);
 
-  const handleSelect = (currentValue: string) => {
-    onValueChange(currentValue === value ? null : currentValue);
+  const handleSelect = (currentValue: string, as: string | null = null) => {
+    const concept = conceptFor(as);
+    onValueChange(currentValue === value && !concept ? null : currentValue, concept);
     setOpen(false);
     setSearchQuery("");
   };
@@ -121,29 +93,29 @@ export function ProjectTypeCombobox({
           data-testid="select-project-type"
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
-            {selectedUse ? selectedUse.name : placeholder}
+            {selectedUse ? shownUse(selectedUse.name) : placeholder}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[400px] p-0" align="start">
+      <PopoverContent className="w-[min(400px,calc(100vw-2rem))] p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput 
-            placeholder="Type to search use types..." 
+            placeholder="Type any name, such as condo or law office" 
             value={searchQuery}
             onValueChange={setSearchQuery}
             data-testid="input-project-type-search"
           />
           <CommandList>
-            <CommandEmpty>No use type found.</CommandEmpty>
+            <CommandEmpty>No match. Try another word.</CommandEmpty>
             {isSearching ? (
               // Flat list sorted by relevance when searching
               <CommandGroup heading="Search Results">
-                {sortedUses.map((use) => (
+                {sortedUses.map(({ use, as }) => (
                   <CommandItem
                     key={use.name}
                     value={use.name}
-                    onSelect={handleSelect}
+                    onSelect={() => handleSelect(use.name, as)}
                     data-testid={`option-${use.name.replace(/\s+/g, '-').toLowerCase()}`}
                   >
                     <Check
@@ -153,9 +125,9 @@ export function ProjectTypeCombobox({
                       )}
                     />
                     <div className="flex flex-col">
-                      <span>{use.name}</span>
+                      <span>{as ?? shownUse(use.name)}</span>
                       <span className="text-xs text-muted-foreground">
-                        {use.category} · Zoning: {use.zoningCategory}
+                        {(as || shownUse(use.name) !== use.name) && <>City name: {use.name} · </>}{use.category}{use.zoningCategory !== use.name && <> · Zoning: {use.zoningCategory}</>}
                       </span>
                     </div>
                   </CommandItem>
@@ -169,7 +141,7 @@ export function ProjectTypeCombobox({
                     <CommandItem
                       key={use.name}
                       value={use.name}
-                      onSelect={handleSelect}
+                      onSelect={() => handleSelect(use.name)}
                       data-testid={`option-${use.name.replace(/\s+/g, '-').toLowerCase()}`}
                     >
                       <Check
@@ -179,7 +151,8 @@ export function ProjectTypeCombobox({
                         )}
                       />
                       <div className="flex flex-col">
-                        <span>{use.name}</span>
+                        <span>{shownUse(use.name)}</span>
+                        {shownUse(use.name) !== use.name && <span className="text-xs text-muted-foreground">City name: {use.name}</span>}
                         {use.zoningCategory !== use.name && (
                           <span className="text-xs text-muted-foreground">
                             Zoning: {use.zoningCategory}

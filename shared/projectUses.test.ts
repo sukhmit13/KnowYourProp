@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
-import { hasUsePanel, officialUse, savedUse, useCategory, useScanDecision, USE_PANELS, type UsePanel } from "./projectUses";
+import { conceptFor, searchUses, shownUse, hasUsePanel, officialUse, savedUse, useCategory, useScanDecision, USE_PANELS, type UsePanel } from "./projectUses";
 import { propertyKind } from "./incentiveRules";
 
 const modal = fs.readFileSync(new URL("../client/src/components/FunnelModal.tsx", import.meta.url), "utf8");
@@ -69,4 +69,31 @@ test("every lookup tied to the use asks the zoning rule first", () => {
   assert.doesNotMatch(page, /const (is|has)[A-Za-z]+ = hasUsePanel\(selectedProjectType/);
   assert.match(page, /const googlePlacesSearchTerm = scanUse &&/);
   assert.match(page, /const isDaycare = scanUse ===/);
+});
+
+test("the report's picker finds a use by the name people use, and saves the City's", () => {
+  const first = (typed: string) => { const hit = searchUses(BUSINESS_USES, typed)[0]; return hit && [hit.use.name, hit.as]; };
+  for (const typed of ["single family", "Single-Family", "house"]) assert.equal(first(typed)?.[0], "Detached House", typed);
+  assert.deepEqual(first("condo")?.[0], "Multi-Unit Residential");
+  assert.deepEqual(first("coach house")?.[0], "Accessory Dwelling Unit (ADU)");
+  assert.deepEqual(first("law office"), ["Office (Professional / Business)", "Law Office"]);
+  assert.deepEqual(first("dentist"), ["Medical / Dental Office", "Dentist"]);
+  assert.equal(first("tavern")?.[0], "Tavern / Bar");
+  assert.equal(first("post office")?.[0], "Post Office");
+  assert.equal(first("zzz"), undefined);
+  assert.ok(!searchUses(BUSINESS_USES, "single family").some((x) => /Occupancy|Assembly/.test(x.use.name)));
+});
+
+test("every everyday name that has one City use can be searched for", () => {
+  for (const name of offered) {
+    const use = officialUse(name);
+    if (use && BUSINESS_USES.some((u) => u.name === use)) assert.ok(searchUses(BUSINESS_USES, name).some((x) => x.use.name === use), name);
+  }
+});
+
+test("a narrower pick keeps its name as the concept", () => {
+  assert.equal(conceptFor("Law Office"), "Law Office");
+  assert.equal(conceptFor("Grocery Store"), null);
+  assert.equal(shownUse("Detached House"), "Single-Family Home");
+  assert.equal(officialUse("Detached House"), "Detached House");
 });

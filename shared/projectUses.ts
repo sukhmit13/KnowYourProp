@@ -75,6 +75,50 @@ const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 const CITY_USES = new Map(BUSINESS_USES.map((u) => [norm(u.name), u]));
 const INTAKE = new Map(Object.entries(INTAKE_USES).map(([name, match]) => [norm(name), match]));
 
+/** Everyday words people type that the intake does not offer as a choice. They only help a search; nothing is saved under them. */
+const SEARCH_WORDS: Record<string, string[]> = {
+  "Detached House": ["House"],
+  "Two-Flat": ["Duplex", "2-Flat"],
+  "Townhouse": ["Townhome", "Row House"],
+  "Multi-Unit Residential": ["Condo Building", "Three-Flat", "Apartments"],
+  "Accessory Dwelling Unit (ADU)": ["Coach House", "Basement Apartment", "Granny Flat"],
+  "Day Care Center": ["Daycare"],
+  "Medical / Dental Office": ["Doctor's Office", "Dentist"],
+  "Hair Salon / Barbershop": ["Barber"],
+  "Pharmacy / Drug Store": ["Drugstore"],
+};
+const EVERYDAY = new Map<string, string[]>();
+for (const [name, match] of Object.entries(INTAKE_USES)) if (match && "use" in match) EVERYDAY.set(match.use, [...(EVERYDAY.get(match.use) ?? []), name]);
+for (const [use, names] of Object.entries(SEARCH_WORDS)) EVERYDAY.set(use, [...(EVERYDAY.get(use) ?? []), ...names]);
+
+/** The name to show first for a use: the everyday one for homes, where the City's own name is one nobody searches for. */
+const SHOWN_AS: Record<string, string> = { "Detached House": "Single-Family Home", "Multi-Unit Residential": "Apartment or Condo Building", "Accessory Dwelling Unit (ADU)": "Coach House or Extra Unit (ADU)" };
+export const shownUse = (use: string): string => SHOWN_AS[use] ?? use;
+
+/**
+ * Uses that match what was typed, by the City's name or an everyday one, best first. `as` is the everyday name that
+ * matched, so the picker can say why a use is listed. Every word typed must be in one name: matching any single word
+ * listed "Family" uses for "single family".
+ */
+export function searchUses<T extends { name: string }>(uses: T[], typed: string): { use: T; as: string | null }[] {
+  const wanted = norm(typed);
+  if (!wanted) return uses.map((use) => ({ use, as: null }));
+  const words = wanted.split(" "), score = (name: string) => {
+    const n = norm(name), parts = n.split(" ");
+    if (n === wanted) return 4;
+    if (n.startsWith(wanted)) return 3;
+    return !words.every((w) => parts.some((part) => part.startsWith(w))) ? 0 : n.includes(wanted) ? 2 : 1;
+  };
+  return uses.map((use, at) => {
+    const own = Math.max(score(use.name), score(shownUse(use.name)));
+    const [as, best] = (EVERYDAY.get(use.name) ?? []).reduce<[string | null, number]>((top, name) => score(name) > top[1] ? [name, score(name)] : top, [null, 0]);
+    return { use, as: best > own ? as : null, score: Math.max(own, best), at };
+  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.at - b.at).map(({ use, as }) => ({ use, as }));
+}
+
+/** The concept a picked everyday name stands for, when the City's name is broader than it: "Law Office" under offices. */
+export const conceptFor = (as: string | null): string | null => as && BROADER.has(norm(as)) ? as : null;
+
 /** The City's name for a use. A name with no sure match comes back unchanged, never guessed. */
 export function officialUse(name: string | null | undefined): string | null {
   const key = norm(name ?? "");

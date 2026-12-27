@@ -91,5 +91,22 @@ test("a refused takeaway is told why and written again", async () => {
 test("a street that several food stories share is counted by the code, not the model", () => {
   const eat = (address: string, miles: number, kind = "food") => at({ kind, address, homes: null }, null, miles);
   const { streets } = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [eat("2500 W. Chicago Ave", 0.42), eat("1711 W Chicago Ave", 1), eat("1432 W. Chicago Ave", 1.2), eat("1046 N. Milwaukee Ave", 1.4), eat("1361 W. Chicago Ave", 1.3, "development")] }, "2026-12-27");
-  assert.deepEqual(streets.map(({ items, ...x }) => x), [{ street: "Chicago Ave", stories: 3, ofStoriesWithAnAddress: 4, closestMiles: 0.4 }]);
+  assert.deepEqual(streets.map(({ items, ...x }) => x), [{ street: "Chicago Ave", stories: 3, ofStoriesWithAnAddress: 4, closestMiles: 0.4, farthestMiles: 1.2 }]);
+});
+
+test("each place in a takeaway is held to its own distance and its own status", () => {
+  const eat = (headline: string, address: string, miles: number, status: string, date: string) => at({ kind: "food", headline, address, status, date, homes: null }, null, miles);
+  const f = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [
+    eat("Persian restaurant Shemroon Kabab House opens in West Town", "2109 W. Chicago Ave", 0.4, "open", "2026-12-03"),
+    eat("Flo Cafe & Bar to close after 25 years in West Town", "1432 W. Chicago Ave", 1.2, "planned", "2026-10-14"),
+    eat("Soul Prime to reopen as Cafe LaRoyce, honoring late chef", "2500 W. Chicago Ave", 0.4, "planned", "2026-12-04")] }, "2026-12-27");
+  const n = (text: string) => takeawayProblems(text, [1, 2, 3], f).length;
+  assert.equal(n("Three stories cluster along Chicago Ave., just 0.4 miles away."), 1);
+  assert.equal(n("Three stories are on Chicago Ave., the closest 0.4 miles away."), 0);
+  assert.equal(n("Three stories are on Chicago Ave., from 0.4 to 1.2 miles away."), 0);
+  assert.equal(n("Nearby, Flo Cafe & Bar announced in October that it would close."), 1);
+  assert.equal(n("Flo Cafe & Bar closed after 25 years, 1.2 miles away."), 1);
+  assert.equal(n("Flo Cafe & Bar, 1.2 miles away, announced in October that it would close."), 0);
+  assert.equal(n("Shemroon Kabab House opened 0.4 miles away, and Cafe LaRoyce is planned."), 0);
+  assert.equal(n("Chicago Ave anchors dining growth."), 1);
 });

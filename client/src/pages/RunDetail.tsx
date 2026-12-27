@@ -1655,7 +1655,7 @@ export default function RunDetail() {
   };
 
   // Save project use when it changes
-  const handleProjectTypeChange = (projectType: string | null) => {
+  const handleProjectTypeChange = (projectType: string | null, concept?: string | null) => {
     if (isProjectTypeLocked) return;
     setSelectedProjectType(projectType);
     // Reset places search — must wait for concept confirmation
@@ -1665,8 +1665,8 @@ export default function RunDetail() {
       updateProjectType.mutate({ id, projectType });
     }
     // Show drill-down prompt for types that benefit from more specificity
-    if (projectType && DRILLABLE_TYPES[projectType]) {
-      setDrillDownText("");
+    if (projectType && (DRILLABLE_TYPES[projectType] || concept)) {
+      setDrillDownText(concept ?? "");
       setDrillDownOpen(true);
     } else {
       setDrillDownOpen(false);

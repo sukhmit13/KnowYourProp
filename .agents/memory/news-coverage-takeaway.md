@@ -27,5 +27,7 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 - Second live run (December 27, 2026): all five project articles matched City projects. It showed a small project on a side street left in What's Changing, a takeaway about small buildings "relevant to anyone living in" the area, and a bar closed by the City after a shooting listed with ordinary closings. The takeaway now uses only the stories this section shows, and every development story within a mile goes to Nearby Construction.
 - The new searches in that run cost $0.04 and $0.12, so allow 20 to 60 cents for five.
 
+- Third live run (December 27, 2026): the takeaway gave the closest story's distance to all six, called a place 1.2 miles away "nearby", and said a cafe "closed" from an October article that only announced it for December. The user confirmed the cafe did close, but the article could not show it. Each place is now checked against its own story, and an old plan is worded with the month it was announced.
+
 ## Retired
 Google News and publisher feeds, the podcast list, the momentum score, corridor articles, and Upcoming Developments. The old database columns and tables stay. The first test (whole neighborhood only) found 6 of 15 known stories, so the section never claims to be complete.

@@ -47,7 +47,8 @@ UI/UX pass follows once every section is done.
 
 ### Project Use Analysis (noted December 26, 2026; not fixed, look when that section is reviewed)
 - `RunDetail.tsx` still compares the chosen use with names the City list does not have: "Grocery Store" (the list says "Grocery Store / Supermarket"), "Hotel", "Bar / Tavern", "Auto Repair Shop", "Auto Body Shop", "School (Private)", "Senior Care Facility". Those panels may never open.
-- The intake picker and the "Change use" picker offer different lists of names.
+- Fixed December 27, 2026: the "Change use" picker is now searchable by the everyday names too (`searchUses` in `shared/projectUses.ts`). The two pickers still list different names when nothing is typed; the new opening questions should settle that.
+- The highlighted row in the use picker is pink, which reads as an error.
 
 ### Transit Access (noted December 26, 2026; not fixed)
 - Two list styles for the same thing: stations and routes sit in one block, their ridership in another, so each name appears twice.
