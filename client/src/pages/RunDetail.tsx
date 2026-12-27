@@ -41,7 +41,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -78,7 +78,6 @@ import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
 import { buildingByYear, isProposed, isUnderWay, projectCounts } from "@shared/nearbyProjects";
 import { matchNews, type ReportStory } from "@shared/newsReport";
-import CorridorIntelligenceView, { type CorridorCardData } from "@/components/CorridorIntelligenceView";
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -114,7 +113,6 @@ import { ratioText } from "@shared/childcareDesert";
 import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
 import { licenseHistoryLine } from "@shared/licenseHistory";
 import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
-import { groupLicenseEstablishments, licenseEstablishmentKey, titleCaseBusiness as titleCaseBiz } from "@shared/businessLicenses";
 import { computeValuationMetrics, computeNoiModel, computeDscrLoanRatio, isSbaRealEstateDominant, type ValuationSnapshot } from "@/lib/valuation";
 import StatTile from "@/components/StatTile";
 import InsightReportSection from "@/components/InsightReportSection";
@@ -673,11 +671,9 @@ const PRINT_SECTIONS: PrintSection[] = [
 
   // Neighborhood News & Intelligence
   { id: 'news', label: 'In the News', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
-  { id: 'corridor-news', label: 'Corridor Intelligence', defaultChecked: true, group: 'Neighborhood News & Intelligence' },
 ];
 
 interface SectionStates {
-  corridorNews: boolean;
   locationIncentives: boolean;
   propertyDetails: boolean;
   transitAccess: boolean;
@@ -718,7 +714,6 @@ interface SectionStates {
 }
 
 const DEFAULT_SECTION_STATES: SectionStates = {
-  corridorNews: false,
   locationIncentives: false, propertyDetails: false,
   transitAccess: false,
   dob: false, recentLicenses: false,
@@ -1046,7 +1041,7 @@ export default function RunDetail() {
   const ACC_BEFORE_HISTORIC_CORRECTION = ["ownership", "zoning", "zoningHistory", "historic", "propertyTax", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "newConstruction", "debt", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_COUNTY_REORDER = ["ownership", "propertyTax", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "countyRecord", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news"];
   const ACC_BEFORE_RENTAL_SPLIT = ["ownership", "propertyTax", "countyRecord", "historic", "zoning", "zoningHistory", "potential", "incentives", "transit", "crime", "businessLicenses", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals"];
-  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "corridor", "development", "people", "news", "professionals"];
+  const ACC_DEFAULT_ORDER = ["ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing", "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "development", "people", "news", "professionals"];
   // These were once sections of their own, now each a part of another. Someone who took one out of a report, or a shared link, keeps it out.
   const REMOVABLE_PARTS = ["zoningHistory", "historic", "entCulture"];
   // Merge a saved order with the default list: drop unknown ids, and slot any
@@ -2829,24 +2824,6 @@ export default function RunDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, hmdaTakeawayFetched, hmdaData]);
 
-  const { data: corridorNewsData, isLoading: isLoadingCorridorNews, isError: isErrorCorridorNews } = useCorridorNews(
-    facts?.lat,
-    facts?.lon,
-    run?.address,
-    facts?.neighborhood,
-    facts?.communityArea,
-  );
-  const corridorRollupReady = !!corridorNewsData?.kpis
-    && ["permits", "permitUnits", "licenses", "zoningAppeals", "dpdApplications"]
-      .every((key) => Object.prototype.hasOwnProperty.call(corridorNewsData.kpis, key))
-    && Array.isArray(corridorNewsData.cards)
-    && corridorNewsData.cards.length > 0
-    && Array.isArray(corridorNewsData.corridors)
-    && corridorNewsData.corridors.length > 0
-    && !!corridorNewsData.sourceCoverage
-    && ["licenses", "permits", "zoningAppeals", "dpdApplications"]
-      .every((key) => Object.prototype.hasOwnProperty.call(corridorNewsData.sourceCoverage, key));
-
   // Read on send (not on accordion expansion): includes every loaded source and
   // full arrays, and sees the calculator's latest unsaved inputs through its ref.
   const getReportSections = () => reportAssistantSections({
@@ -2894,7 +2871,6 @@ export default function RunDetail() {
     } : null,
     "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData: bizLicenseHistoryData && { ...bizLicenseHistoryData, businesses: bizLicenseHistoryData.businesses.slice(0, 60), other: bizLicenseHistoryData.other.slice(0, 20), businessCount: bizLicenseHistoryData.businesses.length }, newBusinessesData, sidewalkCafeData },
     "In the News": news.data?.status === "ready" ? (({ development, ...rest }) => rest)(news.data) : null,
-    "Main shopping streets nearby": { corridorNewsData },
     "Calculator — current inputs and calculated results": (() => {
       const current = valuationSnapshotRef.current;
       if (!current) return null;
@@ -3607,7 +3583,6 @@ export default function RunDetail() {
     assemblage,
     incMeta,
     news: news.data,
-    corridor: corridorRollupReady ? corridorNewsData : null,
     lienDistress,
     lienData,
     isLoadingLiens: isCheckingTitle,
@@ -3951,11 +3926,6 @@ export default function RunDetail() {
       label: headerParkMiles != null ? `Park ${headerParkMiles.toFixed(2)} mi` : undefined, emptyLabel: "Distance unavailable" },
     schools: { loading: isLoadingSchools, error: isSchoolsError, checked: headerHasCoordinates, hasData: !!schoolsData,
       label: schoolsData ? `${headerSchoolIds.size} nearby schools` : undefined },
-    corridor: {
-      loading: isLoadingCorridorNews, checked: headerHasCoordinates, hasData: !!corridorNewsData,
-      applicable: corridorNewsData ? corridorNewsData.is_near_corridor !== false : undefined,
-      emptyLabel: "Activity not verified",
-    },
     development: {
       loading: isLoadingNearbyProjects, checked: headerHasCoordinates, error: isErrorNearbyProjects, hasData: !!headerProjects,
       label: headerProjects ? `${nearbyProjects!.sources.permits === "ok" ? `${headerProjects.underWay} under way · ` : ""}${headerProjects.proposed} proposed` : undefined,
@@ -9295,42 +9265,6 @@ export default function RunDetail() {
               onRetry={() => id && setNewsAsked((now) => ({ id, retry: (now?.retry ?? 0) + 1 }))}
               construction={nearbyProjects && Object.values(nearbyProjects.sources).every((state) => state !== 'failed') ? projectCounts(nearbyProjects.projects) : undefined}
               onOpenConstruction={() => goToSection('development')} />
-          </AccordionSection>
-
-          <AccordionSection {...accProps("corridor")}>
-            <div id="print-section-corridor-news">
-              {isLoadingCorridorNews ? (
-                <p className="text-sm text-muted-foreground">Loading corridor intelligence…</p>
-              ) : isErrorCorridorNews ? (
-                <p className="text-sm text-muted-foreground">Corridor intelligence could not be loaded.</p>
-              ) : corridorNewsData?.is_near_corridor === false ? (
-                <p className="text-sm text-muted-foreground">No major corridor was identified within 0.5 miles of this property.</p>
-              ) : corridorNewsData?.is_near_corridor !== true ? (
-                <p className="text-sm text-muted-foreground">Corridor proximity data is not available for this property.</p>
-              ) : (
-                <>
-                  {!corridorRollupReady && (
-                    <p className="text-sm text-muted-foreground">
-                      Corridor rollup data is not ready yet; counts and corridor details are unavailable.
-                    </p>
-                  )}
-                  <CorridorIntelligenceView
-                    kpis={{
-                      permits: corridorNewsData.kpis?.permits ?? null,
-                      licenses: corridorNewsData.kpis?.licenses ?? null,
-                      zoningAppeals: corridorNewsData.kpis?.zoningAppeals ?? null,
-                      dpdApplications: corridorNewsData.kpis?.dpdApplications ?? null,
-                    }}
-                    corridors={(corridorNewsData.cards || []) as CorridorCardData[]}
-                    sourceCoverage={Object.fromEntries(
-                      Object.entries(corridorNewsData.sourceCoverage || {})
-                        .filter(([, coverage]: [string, any]) => coverage?.status && coverage.status !== "available")
-                        .map(([key, coverage]: [string, any]) => [key, coverage.status]),
-                    )}
-                  />
-                </>
-              )}
-            </div>
           </AccordionSection>
 
           {/* Upcoming Developments Section */}

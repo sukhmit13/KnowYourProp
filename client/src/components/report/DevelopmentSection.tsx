@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
+import { CorridorFilter, CorridorTag, corridorWords, CORRIDOR_SOURCE, isOn, type CorridorPick } from "@/components/report/CorridorFilter";
 import { linkable, when } from "@/components/report/InTheNewsSection";
 import { LogoTile, publisherName } from "@/components/report/LogoTile";
 import { matchNews, type NewsOnlyProject, type ProjectNews, type ReportStory } from "@shared/newsReport";
@@ -67,7 +68,7 @@ function Project({ p, stories }: { p: NearbyProject; stories?: ReportStory[] }) 
     <div className="kyp-biz-cardmeta">
       <span className="kyp-pill ind">{p.status}</span>{p.date && <span>{day(p.date)}</span>}
       {stories && <span className="kyp-pill ctx">In the news</span>}
-      {p.mainStreet && <span className="kyp-corridor">On {p.mainStreet}</span>}
+      <CorridorTag street={p.mainStreet} />
       {p.zoning && <span>{p.zoning}</span>}{p.applicant && <span>{p.applicant}</span>}{p.cost ? <span>${n(Math.round(p.cost))}</span> : null}
     </div>
     {(p.alsoAt?.length > 0 || p.permittedHomes > 0 || !!p.standingHomes) && <div className="kyp-biz-cardmeta">
@@ -96,6 +97,7 @@ const List = ({ items, noun, about }: { items: NearbyProject[]; noun: string; ab
 const NewsOnly = ({ x }: { x: NewsOnlyProject }) => <article className="kyp-biz-card" data-testid="news-only-project">
   <div><a className="nm" href={gmaps(x.address)} target="_blank" rel="noopener noreferrer"><b>{x.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{x.homes ? `${some(x.homes, "home")}, as reported` : "Home count not reported"}</span></div>
   <span className="kyp-biz-distance">{x.miles.toFixed(2)} mi</span>
+  {x.mainStreet && <div className="kyp-biz-cardmeta"><CorridorTag street={x.mainStreet} /></div>}
   <Articles stories={x.stories} />
 </article>;
 const Closed = ({ items, label, about }: { items: NearbyProject[]; label: string; about: About }) => items.length === 0 ? null :
@@ -108,10 +110,12 @@ const ROWS: [keyof YearOfBuilding, string][] = [
 
 export function DevelopmentSection({ data, loading, error, news, newsFailed = false, otherStories = [], shared = false, onRetryNews }: Props) {
   const [radius, setRadius] = useState<0.5 | 1>(1);
-  const near = (data?.projects ?? []).filter((p) => p.distanceMi <= radius);
+  const [corridor, setCorridor] = useState<CorridorPick>(null);
+  const within = (data?.projects ?? []).filter((p) => p.distanceMi <= radius);
+  const near = within.filter((p) => isOn(p, corridor));
   const counts = projectCounts(near);
   const permitted = near.filter((p) => p.stage === "permit" && p.work !== "demolition");
-  const scope = radius === 1 ? "1 mile" : "½ mile";
+  const scope = `${radius === 1 ? "1 mile" : "½ mile"}${corridorWords(corridor)}`;
   const s = data?.sources;
   const unknown = error || !data;
   const permitsUnknown = unknown || s?.permits === "failed";
@@ -121,7 +125,9 @@ export function DevelopmentSection({ data, loading, error, news, newsFailed = fa
   const years = data ? buildingByYear(near, new Date(data.checkedAt).getFullYear()) : [];
   const built = (y: YearOfBuilding) => y.one + y.small + y.mid + y.large + y.commercial;
   const most = Math.max(1, ...years.map(built));
-  const { byProject: about, newsOnly } = matchNews(near, [news?.stories ?? [], otherStories], radius);
+  // Matched against every project close by, so a story about one the filter hides never looks like a project the City has no record of.
+  const { byProject: about, newsOnly: allNewsOnly } = matchNews(within, [news?.stories ?? [], otherStories], radius);
+  const newsOnly = allNewsOnly.filter((x) => isOn(x, corridor));
   // A project can look missing only because the record holding it could not be read, so the wording says which it is.
   const cityRead = !!s && Object.values(s).every((state) => state === "ok");
   const inNews = near.filter((p) => about.has(p.id)).length;
@@ -154,6 +160,7 @@ export function DevelopmentSection({ data, loading, error, news, newsFailed = fa
     <div className="kyp-segrow"><div className="kyp-seg" role="group" aria-label="Distance from this property">
       {([0.5, 1] as const).map((r) => <button key={r} type="button" className={radius === r ? "on" : ""} aria-pressed={radius === r} onClick={() => setRadius(r)}>{r === 1 ? "1 mile" : "½ mile"}</button>)}
     </div></div>
+    {!loading && !unknown && <CorridorFilter items={[...within, ...allNewsOnly]} pick={corridor} onPick={setCorridor} />}
     <div className="kyp-blocks" data-testid="nearby-construction-counts" aria-live="polite">
       <div className="kyp-block ind"><div className="bv">{block(counts.homesUnderWay, permitsUnknown)}</div><div><div className="bl">Homes under way</div><div className="bd">{permitsUnknown && !loading ? "Permits could not be checked" : `${some(counts.residentialUnderWay, "residential project")} with an active permit${counts.homesNotStated ? ` · ${n(counts.homesNotStated)} with no home count` : ""}`}</div></div></div>
       <div className="kyp-block slate"><div className="bv">{block(counts.commercialUnderWay, permitsUnknown)}</div><div><div className="bl">Commercial projects under way</div><div className="bd">with an active permit</div></div></div>
@@ -200,7 +207,7 @@ export function DevelopmentSection({ data, loading, error, news, newsFailed = fa
     <div className="kyp-src">
       <p>Describes records within {scope}, not this address. Each project is counted once, at its furthest stage, even when the City filed its zoning and its permit under different addresses. Homes already standing are not counted as new. Articles never change a count. Major renovations are jobs with a reported cost of $1 million or more. A permit's status is the City's own.{data?.councilCheckedAt ? ` Clerk filings last checked ${day(data.councilCheckedAt)}.` : ""}</p>
       <p>Homes are the City's own count where it has entered one, otherwise read from the permit or filing. The City started that count in 2024 and fills in the newest months late, so conversions in 2023 and the latest months can be low.</p>
-      <p>Sources: Chicago Building Permits, City Clerk (rezoning applications), Plan Commission, Zoning Board of Appeals, and the City's street map for main streets.</p>
+      <p>Sources: Chicago Building Permits, City Clerk (rezoning applications), Plan Commission, Zoning Board of Appeals, and the City's street map. {CORRIDOR_SOURCE}</p>
     </div>
 
   </div>;

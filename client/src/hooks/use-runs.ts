@@ -2920,43 +2920,6 @@ function useNewsSearch<T extends { status: string }>(path: string, reportKey: st
   });
 }
 
-export function useCorridorNews(
-  lat: number | undefined,
-  lng: number | undefined,
-  address?: string,
-  neighborhood?: string,
-  communityArea?: string,
-) {
-  const refreshStartedAt = useRef<number | null>(null);
-  return useQuery<any>({
-    queryKey: ['/api/corridor-news', 'annual-license-history', lat, lng, address, neighborhood, communityArea],
-    enabled: Number.isFinite(lat) && Number.isFinite(lng),
-    queryFn: async () => {
-      const res = await fetch(
-        '/api/corridor-news',
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lat, lng, address, neighborhood, communityArea }),
-        }
-      );
-      if (!res.ok) throw new Error('Failed to fetch corridor news');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-    refetchInterval: (query) => {
-      const refreshing = query.state.data?.sourceCoverage?.zoningAppeals?.refreshing;
-      if (!refreshing) {
-        refreshStartedAt.current = null;
-        return false;
-      }
-      if (refreshStartedAt.current === null) refreshStartedAt.current = Date.now();
-      return Date.now() - refreshStartedAt.current < 90_000 ? 10_000 : false;
-    },
-  });
-}
 
 export interface ZbaApproval {
   caseNumber: string;

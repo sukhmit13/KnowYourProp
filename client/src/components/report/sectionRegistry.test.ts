@@ -64,14 +64,14 @@ test("approved report titles are bound consistently to section, print, and jump 
 test("canonical title updates preserve the established report section order", () => {
   assert.deepEqual(SECTION_ORDER, [
     "countyRecord", "permits", "ownership", "historic", "zoning", "valuation", "market", "incentives", "transit", "newBusinessLicenses",
-    "crime", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals",
+    "crime", "proximity", "schools", "entCulture", "development", "people", "news", "professionals",
   ]);
   const runDetail = readFileSync(new URL("../../pages/RunDetail.tsx", import.meta.url), "utf8");
   const defaultOrder = runDetail.match(/const ACC_DEFAULT_ORDER = \[([^\]]*)\];/);
   assert.ok(defaultOrder, "accordion default order remains declared");
   assert.deepEqual([...defaultOrder[1].matchAll(/"([^"]+)"/g)].map(([, id]) => id), [
     "ownership", "propertyTax", "countyRecord", "zoning", "potential", "incentives", "transit", "crime", "businessLicenses", "rentalMarket", "valuation", "listing",
-    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "corridor", "development", "people", "news", "professionals",
+    "permits", "analysis", "newBusinessLicenses", "market", "proximity", "schools", "development", "people", "news", "professionals",
   ]);
 });
 

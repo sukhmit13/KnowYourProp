@@ -110,7 +110,6 @@ The owner wants one consistent card system. They named this as a problem across 
 - Transit: see above; "2006 baseline" is green. Street traffic and the station survey have cards, L and bus ridership do not.
 - Mortgage & Market: twelve cards in five rows and three number sizes. "Originated" is green, "Denied" is slate.
 - News: red card for low activity.
-- Corridor Intelligence: five narrow cards, often three with dashes.
 - Nearby Development: one full-width card, then two, then four. Its permit counts and Corridor's use different areas and dates, so they look like they disagree.
 - Professional Record: the date range is smaller than the numbers beside it.
 - Neighborhood & People: rows of two and four in one section; the voting label is text at 24px beside a 36px number.

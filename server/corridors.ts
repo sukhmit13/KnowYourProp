@@ -266,116 +266,88 @@ export const CORRIDOR_KEYWORDS: Record<string, {
   },
 };
 
-function pointToSegmentDistMiles(
-  pLat: number, pLng: number,
-  lat1: number, lng1: number,
-  lat2: number, lng2: number
+export interface DevelopmentCorridor {
+  key: string;
+  name: string;
+  tier: number;
+}
+
+const STREET_SUFFIXES: Record<string, string> = {
+  avenue: "ave", ave: "ave", av: "ave",
+  street: "st", st: "st",
+  road: "rd", rd: "rd",
+  boulevard: "blvd", blvd: "blvd",
+  drive: "dr", dr: "dr",
+  place: "pl", pl: "pl",
+  court: "ct", ct: "ct",
+  lane: "ln", ln: "ln",
+  parkway: "pkwy", pkwy: "pkwy", pky: "pkwy",
+};
+const DIRECTION_WORDS = new Set(["n", "north", "s", "south", "e", "east", "w", "west"]);
+
+function streetKey(value: string): { words: string[]; suffix?: string } {
+  const tokens = value.toLowerCase().replace(/[.,]/g, "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length && /^\d+(?:-\d+)?$/.test(tokens[0])) tokens.shift();
+  if (tokens.length && DIRECTION_WORDS.has(tokens[0])) {
+    const remaining = tokens.slice(1);
+    const nameWords = [...remaining];
+    if (nameWords.length && STREET_SUFFIXES[nameWords[nameWords.length - 1]]) nameWords.pop();
+    // Treat a leading direction as an address prefix only when an actual
+    // street-name token follows. This preserves North Avenue as a street name.
+    if (nameWords.length) tokens.shift();
+  }
+  const last = tokens[tokens.length - 1];
+  const suffix = last ? STREET_SUFFIXES[last] : undefined;
+  if (suffix) tokens.pop();
+  return { words: tokens, suffix };
+}
+
+function addressMatchesCorridorName(address: string, names: string[]): boolean {
+  const recordStreet = streetKey(address);
+  if (!recordStreet.words.length) return false;
+  return names.some(name => {
+    const corridorStreet = streetKey(name);
+    if (!corridorStreet.words.length) return false;
+    if (recordStreet.words.join(" ") !== corridorStreet.words.join(" ")) return false;
+    return !corridorStreet.suffix || recordStreet.suffix === corridorStreet.suffix;
+  });
+}
+
+function distanceToSegmentMeters(
+  latitude: number,
+  longitude: number,
+  line: { lat1: number; lng1: number; lat2: number; lng2: number },
 ): number {
-  const cosLat = Math.cos(pLat * Math.PI / 180);
-  const px = (pLng - lng1) * cosLat;
-  const py = pLat - lat1;
-  const dx = (lng2 - lng1) * cosLat;
-  const dy = lat2 - lat1;
-  const lenSq = dx * dx + dy * dy;
-  let t = lenSq === 0 ? 0 : ((px * dx + py * dy) / lenSq);
-  t = Math.max(0, Math.min(1, t));
-  const closestX = (lng1 + t * (lng2 - lng1)) * cosLat;
-  const closestY = lat1 + t * (lat2 - lat1);
-  const ex = pLng * cosLat - closestX;
-  const ey = pLat - closestY;
-  return Math.sqrt(ex * ex + ey * ey) * 69.0;
+  const radians = Math.PI / 180;
+  const cosine = Math.cos(latitude * radians);
+  const x = (longitude - line.lng1) * radians * 6_371_000 * cosine;
+  const y = (latitude - line.lat1) * radians * 6_371_000;
+  const dx = (line.lng2 - line.lng1) * radians * 6_371_000 * cosine;
+  const dy = (line.lat2 - line.lat1) * radians * 6_371_000;
+  const lengthSquared = dx * dx + dy * dy;
+  const projection = lengthSquared ? Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSquared)) : 0;
+  return Math.hypot(x - projection * dx, y - projection * dy);
 }
 
-function distanceToCorridorMiles(lat: number, lng: number, corridorKey: string): number {
-  const corridor = CORRIDOR_KEYWORDS[corridorKey];
-  if (!corridor) return Infinity;
-
-  if (corridor.line) {
-    return pointToSegmentDistMiles(lat, lng, corridor.line.lat1, corridor.line.lng1, corridor.line.lat2, corridor.line.lng2);
-  }
-
-  const latRange = corridor.lat_max - corridor.lat_min;
-  const lngRange = corridor.lng_max - corridor.lng_min;
-  const cosLat = Math.cos(lat * Math.PI / 180);
-  const latRangeMi = latRange * 69.0;
-  const lngRangeMi = lngRange * 69.0 * cosLat;
-
-  if (latRangeMi > 3 * lngRangeMi) {
-    const centerLng = (corridor.lng_min + corridor.lng_max) / 2;
-    return pointToSegmentDistMiles(lat, lng, corridor.lat_min, centerLng, corridor.lat_max, centerLng);
-  } else {
-    const centerLat = (corridor.lat_min + corridor.lat_max) / 2;
-    return pointToSegmentDistMiles(lat, lng, centerLat, corridor.lng_min, centerLat, corridor.lng_max);
-  }
-}
-
-const CORRIDOR_PROXIMITY_MILES = 0.5;
-
-function addressMatchesCorridor(address: string, corridorInfo: typeof CORRIDOR_KEYWORDS[string]): boolean {
-  if (!address) return false;
-  const streetPart = address.split(',')[0]?.toLowerCase().trim() || '';
-  if (!streetPart) return false;
-  
-  const streetVariants = corridorInfo.names.map(n => n.toLowerCase());
-  
-  for (const variant of streetVariants) {
-    const variantWords = variant.replace(/\./g, '').split(/\s+/);
-    const streetWords = streetPart.replace(/\./g, '').split(/\s+/);
-    
-    const streetSuffix = variantWords[variantWords.length - 1];
-    const streetName = variantWords.filter(w => 
-      !['n', 's', 'e', 'w', 'north', 'south', 'east', 'west'].includes(w) && w !== streetSuffix
-    ).join(' ');
-    
-    if (!streetName) continue;
-    
-    const streetPartNorm = streetPart.replace(/\./g, '');
-    
-    const suffixAbbrevs: Record<string, string[]> = {
-      'avenue': ['ave', 'av'],
-      'street': ['st'],
-      'road': ['rd'],
-      'drive': ['dr'],
-      'boulevard': ['blvd'],
-      'parkway': ['pkwy', 'pky'],
-      'place': ['pl'],
-    };
-    const allSuffixes = [streetSuffix];
-    for (const [full, abbrs] of Object.entries(suffixAbbrevs)) {
-      if (streetSuffix === full) allSuffixes.push(...abbrs);
-      if (abbrs.includes(streetSuffix)) allSuffixes.push(full);
-    }
-    
-    for (const suf of allSuffixes) {
-      if (streetPartNorm.includes(streetName) && streetPartNorm.includes(suf)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-export function findNearbyCorridors(
-  lat: number,
-  lng: number,
-  address?: string
-): { corridorKey: string; corridorName: string; tier: number; description: string; distanceMiles: number }[] {
-  const nearby: { corridorKey: string; corridorName: string; tier: number; description: string; distanceMiles: number }[] = [];
+/** Corridor classification always requires both a matching street name and geography. */
+export function getDevelopmentCorridor(
+  address: string | null | undefined,
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+): DevelopmentCorridor | null {
+  if (!address || latitude == null || longitude == null ||
+    !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
   for (const [key, info] of Object.entries(CORRIDOR_KEYWORDS)) {
-    const geoDist = distanceToCorridorMiles(lat, lng, key);
-    const onCorridor = address ? addressMatchesCorridor(address, info) : false;
-    const dist = onCorridor ? 0 : geoDist;
-    if (dist <= CORRIDOR_PROXIMITY_MILES) {
-      const displayName = info.names[0].replace(/\b\w/g, c => c.toUpperCase());
-      nearby.push({
-        corridorKey: key,
-        corridorName: displayName,
-        tier: info.tier,
-        description: info.description,
-        distanceMiles: Math.round(dist * 100) / 100,
-      });
-    }
+    if (!addressMatchesCorridorName(address, info.names)) continue;
+    const inBounds = latitude! >= info.lat_min && latitude! <= info.lat_max &&
+      longitude! >= info.lng_min && longitude! <= info.lng_max;
+    const onDiagonal = !!info.line && distanceToSegmentMeters(latitude!, longitude!, info.line) <= 120;
+    if (info.line ? !onDiagonal : !inBounds) continue;
+    return {
+      key,
+      name: info.names[0].replace(/\b\w/g, character => character.toUpperCase()),
+      tier: info.tier,
+    };
   }
-  nearby.sort((a, b) => a.distanceMiles - b.distanceMiles);
-  return nearby;
+  return null;
 }

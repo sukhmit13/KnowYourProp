@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { CorridorFilter, CorridorTag, corridorWords, CORRIDOR_SOURCE, isOn, type CorridorPick } from "@/components/report/CorridorFilter";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { LogoTile, publisherName } from "@/components/report/LogoTile";
 import { Long } from "@/components/report/Long";
@@ -33,7 +34,7 @@ function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
       </div>
       <a className="kyp-archtitle" href={first.url} target="_blank" rel="noopener noreferrer">{s.headline}</a>
       <div className="kyp-archsum">{s.summary}</div>
-      {place && <div className="kyp-biz-cardmeta"><span>{place}</span></div>}
+      {(place || s.mainStreet) && <div className="kyp-biz-cardmeta">{place && <span>{place}</span>}<CorridorTag street={s.mainStreet} /></div>}
       {s.cityRecord && <div className="kyp-archrec"><b>City record:</b> {s.cityRecord.status}{s.cityRecord.date ? `, ${when(s.cityRecord.date)}` : ""}</div>}
       <div className="kyp-archfoot">{[first, ...more.slice(0, 2)].map((p) => <a key={p.url} className="kyp-archread" href={p.url} target="_blank" rel="noopener noreferrer">Read at {publisherName(p.url)} ↗</a>)}</div>
     </div>
@@ -41,6 +42,7 @@ function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
 }
 
 export function InTheNewsSection({ news, failed, shared, onRetry, construction, onOpenConstruction }: Props) {
+  const [corridor, setCorridor] = useState<CorridorPick>(null);
   const retry = !shared && <button type="button" className="kyp-morelink no-print" onClick={onRetry}>Try again →</button>;
   const wrap = (body: React.ReactNode) => <div id="print-section-news" aria-live="polite">{body}</div>;
   if (failed) return wrap(<><p className="kyp-status-empty unknown" role="alert">The news could not be searched.</p>{retry}</>);
@@ -50,7 +52,9 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
     <p className="kyp-emptypanel" role="status">Searching the news{news.of > 1 ? `: ${news.done} of ${news.of} searches done` : ""}. The first search in a neighborhood can take a few minutes. You can keep reading and come back.</p></>);
 
   const missed = failedSearches(news), area = news.neighborhood ?? "the Neighborhood";
-  const scene = news.neighborhoodNews.filter(isScene), change = news.neighborhoodNews.filter((s) => !isScene(s));
+  const around = news.neighborhoodNews.filter((s) => isOn(s, corridor));
+  const scene = around.filter(isScene), change = around.filter((s) => !isScene(s));
+  const none = corridor ? "None of the stories found is on that corridor." : "This search found no stories.";
   const part = (n: number, name: string, scope: string, key: NewsSearch["part"], stories: ReportStory[], none: string, here = false) => {
     const mine = news.searches.filter((s) => s.part === key), down = mine.filter((s) => !s.checked);
     return <section id={`news-${key}`} aria-label={name}>
@@ -63,8 +67,9 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
   return wrap(<>
     {/* The one-line takeaway is in the section header; these stories are its evidence. */}
     {part(1, "This Property", "past 20 years", "property", news.property, "No story about this exact address was found in the past 20 years.", true)}
-    {part(2, "Restaurants, Bars & Culture", areaScope, "scene", scene, "This search found no stories.")}
-    {part(3, "What's Changing", areaScope, "change", change, "This search found no stories.")}
+    <CorridorFilter items={news.neighborhoodNews} pick={corridor} onPick={setCorridor} />
+    {part(2, "Restaurants, Bars & Culture", `${areaScope}${corridorWords(corridor)}`, "scene", scene, none)}
+    {part(3, "What's Changing", `${areaScope}${corridorWords(corridor)}`, "change", change, none)}
     <section id="news-development" aria-label="Development Close By">
       <KypSubhead subsection={4}><span className="lbl">Development Close By</span><span className="ct">within 1 mile</span></KypSubhead>
       <p className="kyp-emptypanel">{construction && <>City records show <b>{construction.homesUnderWay.toLocaleString("en-US")} homes</b> under way and <b>{construction.homesProposed.toLocaleString("en-US")}</b> in proposals. </>}Articles about projects close by are shown with each project in Nearby Construction, so no building is counted twice.</p>
@@ -76,7 +81,7 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
       <ul>{news.searches.map((s) => <li key={`${s.part}${s.label}`}><b>{s.label}</b> · {s.why} · {s.checked ? some(s.stories) : "could not be checked"}</li>)}</ul>
     </details>
     <div className="kyp-src">
-      <p>Web search, checked {when(news.checkedAt)}. This property is searched back 20 years and the neighborhood one year. Homes are never added up from articles. Summaries are ours; each headline links to the original report. A search does not find every story, so a short list does not mean little is happening. Where an article and a City record disagree on a home count or permit date, the City record is shown.</p>
+      <p>Web search, checked {when(news.checkedAt)}. This property is searched back 20 years and the neighborhood one year. Homes are never added up from articles. Summaries are ours; each headline links to the original report. A search does not find every story, so a short list does not mean little is happening. Where an article and a City record disagree on a home count or permit date, the City record is shown. {CORRIDOR_SOURCE}</p>
       {news.missedRecords.length > 0 && <p>Could not be read, so fewer places were searched: {news.missedRecords.join(", ")}.</p>}
     </div>
   </>);

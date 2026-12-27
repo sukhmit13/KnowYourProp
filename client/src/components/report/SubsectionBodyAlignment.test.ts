@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 const numberedSubsectionConsumers = [
   "client/src/pages/RunDetail.tsx",
   "client/src/components/HMDAStats.tsx",
-  "client/src/components/CorridorIntelligenceView.tsx",
   "client/src/components/SBALoansView.tsx",
   "client/src/components/report/OwnershipTitleSection.tsx",
   "client/src/components/report/CountyRecordSection.tsx",

@@ -18,7 +18,7 @@ const part = (html: string, id: string) => html.split(`id="development-${id}"`)[
 test("each project lands in one list, with its main street and records", () => {
   const html = render([project({ mainStreet: "Damen Ave" }), project({ id: "2", address: "200 N Main St", kind: "commercial", units: null }),
     project({ id: "3", address: "300 N Main St", work: "plan", stage: "requested", permitState: null, status: "Zoning change requested", zoning: "RS-3 to RT-4" })]);
-  assert.match(part(html, "residential"), /100 N Main St[\s\S]*New building · 3 homes · 3 stories[\s\S]*On Damen Ave[\s\S]*1 City record/);
+  assert.match(part(html, "residential"), /100 N Main St[\s\S]*New building · 3 homes · 3 stories[\s\S]*Major corridor · Damen Ave[\s\S]*1 City record/);
   assert.match(part(html, "commercial"), /200 N Main St/);
   assert.match(part(html, "proposed"), /300 N Main St[\s\S]*Zoning change requested[\s\S]*RS-3 to RT-4/);
   assert.equal((html.match(/data-testid="nearby-project"/g) || []).length, 3);

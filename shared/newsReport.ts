@@ -52,7 +52,7 @@ export const fullyChecked = (n: Pick<NewsReport, "status" | "searches" | "missed
 /** Every address the City uses for a project, so an article under the zoning case's number finds the building's permit. */
 const namesOf = (p: Pick<NearbyProject, "address" | "alsoAt">) => [p.address, ...(p.alsoAt ?? [])];
 export const isAbout = (story: Pick<ReportStory, "address">, p: Pick<NearbyProject, "address" | "alsoAt">) => !!story.address && namesOf(p).some((a) => atSame(a, story.address!));
-export interface NewsOnlyProject { address: string; miles: number; homes: number | null; stories: ReportStory[] }
+export interface NewsOnlyProject { address: string; miles: number; homes: number | null; mainStreet: string | null; stories: ReportStory[] }
 /**
  * Puts each development story with the City project it is about. The rest are projects only the news reports. They never join
  * a total: an article can be wrong or out of date, and the City may have the same project under another address.
@@ -69,7 +69,7 @@ export function matchNews(projects: NearbyProject[], lists: ReportStory[][], wit
     if (p) { byProject.set(p.id, [...(byProject.get(p.id) ?? []), s]); continue; }
     if (s.miles == null || s.miles > within || !s.newsroom || /withdrawn|rejected|cancel|denied/i.test(s.status)) continue;
     const known = newsOnly.find((n) => atSame(n.address, s.address!));
-    if (known) { known.stories.push(s); known.homes ??= s.homes; } else newsOnly.push({ address: s.address, miles: s.miles, homes: s.homes, stories: [s] });
+    if (known) { known.stories.push(s); known.homes ??= s.homes; } else newsOnly.push({ address: s.address, miles: s.miles, homes: s.homes, mainStreet: s.mainStreet ?? null, stories: [s] });
   }
   return { byProject, newsOnly: newsOnly.sort((a, b) => a.miles - b.miles) };
 }

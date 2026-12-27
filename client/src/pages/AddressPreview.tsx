@@ -5,7 +5,7 @@ import {
   MapPin, ChevronDown, Lock, Map, Building2, BarChart3, Users, Train, Loader2,
   ExternalLink, Ruler, DollarSign, Newspaper, Globe,
   CheckCircle2, XCircle, Menu, Star,
-  Layers, Navigation, HardHat, ClipboardList, Link2, Printer, Search, CreditCard,
+  Layers, HardHat, ClipboardList, Link2, Printer, Search, CreditCard,
   Eye, Landmark,
 } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
@@ -33,7 +33,6 @@ const SECTION_BADGES: Record<string, string[]> = {
   "Transit Access & Ridership":    ["5 CTA Rail Stations", "2 Metra Stations", "5 Bus Routes"],
   "Can I Finance This Property?":  ["LIKELY FINANCEABLE", "Score: 100/100", "SBA Active"],
   "In the News":                   ["This Property", "Restaurants & Bars", "Neighborhood Changes"],
-  "Corridor Intelligence":         ["Milwaukee Ave (On corridor)", "3 Nearby Corridors", "16 New Permits", "8 New Business Licenses"],
   "Nearby Construction":           ["Under Way", "Proposed", "Homes Added & Removed"],
   "Neighborhood People Profile":   ["Pop: -3.0%", "Median Income: $119,796", "Moderate Diversity", "2BR FMR: $2,220/mo"],
   "Valuation Calculator":          ["Enter purchase price", "DSCR", "Cap Rate", "ROI"],
@@ -47,7 +46,6 @@ const SECTIONS = [
   { icon: <Train className="w-5 h-5" />,      title: "Transit Access & Ridership" },
   { icon: <DollarSign className="w-5 h-5" />, title: "Can I Finance This Property?" },
   { icon: <Search className="w-5 h-5" />,     title: "In the News" },
-  { icon: <Navigation className="w-5 h-5" />, title: "Corridor Intelligence" },
   { icon: <HardHat className="w-5 h-5" />,    title: "Nearby Construction" },
   { icon: <Users className="w-5 h-5" />,      title: "Neighborhood People Profile" },
   { icon: <BarChart3 className="w-5 h-5" />,  title: "Valuation Calculator" },

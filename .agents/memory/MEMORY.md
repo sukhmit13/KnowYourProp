@@ -63,7 +63,7 @@
 - [Publisher icon vetting](publisher-icon-vetting.md) — redirects can return another brand's favicon; verify app name/seller before using higher-resolution publisher artwork.
 - [Business license evidence](business-license-evidence.md) — ISSUE excludes renewals but does not prove a new business opening; issuance status is not proof of current operation.
 - [Development pipeline evidence](development-pipeline-evidence.md) — permit units are description estimates; incomplete observed proposal counts are not complete totals or guaranteed lower bounds.
-- [Corridor layout decision](corridor-layout-decision.md) — user chose the compact-row visual target over contradictory counts-only wording.
+- [Corridor layout decision](corridor-layout-decision.md) — ended: Corridor Intelligence was folded into Nearby Construction, New Businesses and News.
 - [Accordion order migrations](accordion-order-migrations.md) — Fast Refresh preserves old state; mark per-run reorders complete only after their intended placement is applied.
 - [Project-use analysis evidence](project-use-analysis-evidence.md) — one area scope; ranks follow the displayed source value; local labor-force bands need an explicit planning-convention disclaimer.
 - [EV source reports](ev-source-reports.md) — monthly PDFs contain county and place-and-ZIP tables; discover published links rather than assuming filename dates.

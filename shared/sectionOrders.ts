@@ -4,7 +4,7 @@ import { classHasSpace } from "./commercialSpace";
 export type PropertyGroup = "home" | "flats" | "apartments" | "commercial" | "industrial" | "vacant";
 
 const HOME = ["ownership", "propertyTax", "countyRecord", "permits", "listing", "zoning", "schools", "crime", "transit", "proximity", "market",
-  "professionals", "potential", "rentalMarket", "people", "incentives", "valuation", "development", "news", "corridor", "newBusinessLicenses", "businessLicenses", "analysis"];
+  "professionals", "potential", "rentalMarket", "people", "incentives", "valuation", "development", "news", "newBusinessLicenses", "businessLicenses", "analysis"];
 
 /**
  * The order a report's sections start in, by what the property is. Every section stays in every order, and an order
@@ -15,15 +15,15 @@ export const SECTION_ORDERS: Record<PropertyGroup, string[]> = {
   /** The house order, with rents fifth. */
   flats: [...HOME.slice(0, 4), "rentalMarket", ...HOME.slice(4).filter((id) => id !== "rentalMarket")],
   apartments: ["ownership", "propertyTax", "countyRecord", "zoning", "permits", "rentalMarket", "valuation", "listing", "people", "market", "potential",
-    "incentives", "transit", "crime", "professionals", "development", "proximity", "schools", "corridor", "newBusinessLicenses", "news", "businessLicenses", "analysis"],
+    "incentives", "transit", "crime", "professionals", "development", "proximity", "schools", "newBusinessLicenses", "news", "businessLicenses", "analysis"],
   /** Stores and offices, and buildings with a store under apartments. */
   commercial: ["ownership", "propertyTax", "zoning", "countyRecord", "permits", "businessLicenses", "rentalMarket", "valuation", "people", "analysis", "incentives",
-    "listing", "potential", "newBusinessLicenses", "corridor", "transit", "development", "professionals", "market", "crime", "proximity", "news", "schools"],
+    "listing", "potential", "newBusinessLicenses", "transit", "development", "professionals", "market", "crime", "proximity", "news", "schools"],
   /** Zoning decides what a plant may do, and the large tax programs are for industry, so both come early. */
   industrial: ["ownership", "propertyTax", "zoning", "countyRecord", "permits", "incentives", "businessLicenses", "potential", "rentalMarket", "valuation", "listing",
-    "analysis", "transit", "market", "professionals", "development", "newBusinessLicenses", "corridor", "crime", "people", "proximity", "news", "schools"],
+    "analysis", "transit", "market", "professionals", "development", "newBusinessLicenses", "crime", "people", "proximity", "news", "schools"],
   vacant: ["zoning", "potential", "ownership", "propertyTax", "countyRecord", "permits", "development", "incentives", "people", "listing", "valuation",
-    "market", "rentalMarket", "transit", "crime", "schools", "proximity", "newBusinessLicenses", "corridor", "professionals", "news", "analysis", "businessLicenses"],
+    "market", "rentalMarket", "transit", "crime", "schools", "proximity", "newBusinessLicenses", "professionals", "news", "analysis", "businessLicenses"],
 };
 
 /** What the county's class and the home count say the property is. Null (tax-exempt, railroad, no class) keeps the standard order. */

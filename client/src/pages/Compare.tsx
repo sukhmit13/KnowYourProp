@@ -17,7 +17,7 @@ import { useCompare } from "@/contexts/CompareContext";
 import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
 import { isProposed, isUnderWay } from "@shared/nearbyProjects";
-import { useNearbyProjects, useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useVacantBuildings, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast } from "@/hooks/use-runs";
+import { useNearbyProjects, useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useVacantBuildings, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast } from "@/hooks/use-runs";
 import { projectCounts } from "@shared/nearbyProjects";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -88,7 +88,6 @@ type SectionId =
   | 'newConstruction'
   | 'developmentPotential'
   | 'vacantBuildings'
-  | 'corridorNews'
   | 'nearbyBusinessLicenses'
   | 'murals'
   | 'designatedLandmarks'
@@ -163,7 +162,6 @@ const ALL_SECTIONS: SectionConfig[] = [
   { id: 'languagesSpoken', label: 'Languages Spoken', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'demographicTrends', label: 'Demographic Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
   { id: 'electionData', label: 'Voting Trends', isDefault: false, alwaysAvailable: true, group: 'Neighborhood People Profile' },
-  { id: 'corridorNews', label: 'Corridor Intelligence', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'nearbyBusinessLicenses', label: 'New Businesses Nearby', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'upcomingDevelopments', label: 'Nearby Construction', isDefault: false, alwaysAvailable: true, group: 'Neighborhood Intelligence' },
   { id: 'mortgageMarket', label: 'Local Mortgage Market (HMDA)', isDefault: false, alwaysAvailable: true, group: 'Market Data' },
@@ -367,11 +365,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     visibleSections.has('vacantBuildings') ? facts?.lon : undefined
   );
 
-
-  const { data: corridorNewsData, isLoading: isLoadingCorridorNews } = useCorridorNews(
-    visibleSections.has('corridorNews') ? facts?.lat : undefined,
-    visibleSections.has('corridorNews') ? facts?.lon : undefined
-  );
 
   const { data: nearbyBusinessLicensesData, isLoading: isLoadingBusinessLicenses } = useNewBusinesses(
     visibleSections.has('nearbyBusinessLicenses') ? facts?.lat : undefined,
@@ -1983,30 +1976,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                     </div>
                   );
                 })()}
-              </div>
-            )}
-
-            {visibleSections.has('corridorNews') && (
-              <div className="space-y-2 p-3 rounded-xl bg-[#faf9f6] border border-[#eae8e2]">
-                <h4 className="font-jbmono text-[10px] font-bold uppercase tracking-widest text-[#8b8a84] flex items-center gap-1">
-                  <Navigation className="w-3 h-3" />
-                  Corridor Intelligence
-                </h4>
-                {isLoadingCorridorNews ? <Skeleton className="h-10 w-full" /> : corridorNewsData?.corridors?.length > 0 ? (
-                  <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Nearby Corridors:</span>
-                      <span className="font-medium">{corridorNewsData.corridors.length}</span>
-                    </div>
-                    {corridorNewsData.corridors.slice(0, 3).map((c: any, i: number) => (
-                      <div key={i} className="flex justify-between gap-1 text-muted-foreground">
-                        <span className="truncate">{c.corridorName || c.name}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">No corridor data</p>
-                )}
               </div>
             )}
 

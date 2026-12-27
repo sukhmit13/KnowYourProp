@@ -13,7 +13,7 @@ export const REPORT_SECTION_TITLES = {
 
 export const SECTION_ORDER = [
   "countyRecord", "permits", "ownership", "historic", "zoning", "valuation", "market", "incentives", "transit", "newBusinessLicenses",
-  "crime", "proximity", "schools", "entCulture", "corridor", "development", "people", "news", "professionals",
+  "crime", "proximity", "schools", "entCulture", "development", "people", "news", "professionals",
 ] as const;
 
 export const SECTION_META: Record<string, SectionMeta> = {
@@ -56,9 +56,6 @@ export const SECTION_META: Record<string, SectionMeta> = {
   entCulture: { id: "entCulture", anchorId: "print-section-entertainment-culture", title: "Entertainment & Culture",
     summary: "Michelin and James Beard dining, murals, landmarks and galleries within a mile.",
     info: ["Michelin Guide and James Beard restaurants", "Registered murals and architectural landmarks", "Licensed art galleries"] },
-  corridor: { id: "corridor", anchorId: "print-section-corridor-news", title: "Corridor Intelligence",
-    summary: "Nearby major corridors and recent activity.",
-    info: ["Corridors within ~0.5 mi", "Activity counts linked to their source section"] },
   development: { id: "development", anchorId: "print-section-upcoming-developments", title: "Nearby Construction",
     summary: "What is being built, converted and proposed within a mile.",
     info: ["New buildings, conversions and major renovations", "Rezoning requests at the City Clerk", "Plan Commission and Zoning Board cases", "Building by year"] },

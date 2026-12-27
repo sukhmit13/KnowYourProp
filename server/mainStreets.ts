@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { parseAddresses } from "../shared/recordAddress";
 import { titleCase } from "../shared/professionalRollUp";
-import { getDevelopmentCorridor } from "./developmentPipeline";
+import { getDevelopmentCorridor } from "./corridors";
 import { DATA_DIR, type KeptList } from "./keptLists";
 
 const FILE = "main_streets.json";

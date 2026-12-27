@@ -1,11 +1,4 @@
 import * as turf from '@turf/turf';
-import { licenseComparisonDates, compareCorridorLicenses } from '@shared/corridorLicenseComparison';
-import {
-  groupLicenseEstablishments,
-  type LicenseCategory,
-  type NearbyLicense,
-  type NearbyLicensesResponse,
-} from '@shared/businessLicenses';
 
 interface RawLicense {
   id: string;
@@ -25,168 +18,7 @@ interface RawLicense {
   business_activity: string;
 }
 
-export type { NearbyLicense, NearbyLicensesResponse } from '@shared/businessLicenses';
-
-let cachedLicenses: RawLicense[] | null = null;
-let cacheTimestamp = 0;
 const CACHE_TTL = 6 * 60 * 60 * 1000;
-
-const LICENSE_TYPES = [
-  'Liquor License',
-  'Retail Food Establishment',
-  'Tavern',
-  'Package Goods',
-  'Consumption on Premises - Incidental Activity',
-  'Manufacturing Establishment',
-  'Public Place of Amusement',
-  'Late Hour',
-  'Outdoor Patio',
-];
-
-function categorizeLicense(desc: string, activity?: string): LicenseCategory {
-  const upper = desc.toUpperCase();
-  const actUpper = (activity || '').toUpperCase();
-  if (actUpper.includes('SALE OF ART')) {
-    return 'gallery';
-  }
-  if (actUpper.includes('HOTEL')) {
-    return 'hotel';
-  }
-  if (upper.includes('LIQUOR') || upper.includes('TAVERN') || upper.includes('PACKAGE GOODS') || upper.includes('CONSUMPTION ON PREMISES') || upper.includes('LATE HOUR')) {
-    return 'liquor';
-  }
-  if (upper.includes('RETAIL FOOD') || upper.includes('FOOD')) {
-    return 'food';
-  }
-  if (upper.includes('PUBLIC PLACE OF AMUSEMENT') || upper.includes('OUTDOOR PATIO')) {
-    return 'entertainment';
-  }
-  if (upper.includes('MANUFACTURING')) {
-    return 'manufacturing';
-  }
-  return 'other';
-}
-
-async function fetchRecentLicenses(): Promise<RawLicense[]> {
-  if (cachedLicenses && Date.now() - cacheTimestamp < CACHE_TTL) {
-    return cachedLicenses;
-  }
-
-  const { historyStart: startDate, end: endDate } = licenseComparisonDates();
-
-  const licenseFilter = LICENSE_TYPES.map(t => `license_description='${t}'`).join(' OR ');
-  const whereClause = encodeURIComponent(
-    `license_status='AAI' AND application_type='ISSUE' AND license_start_date>='${startDate}' AND license_start_date<'${endDate}' AND (${licenseFilter})`
-  );
-  const selectFields = encodeURIComponent(
-    'id,license_id,legal_name,doing_business_as_name,address,city,state,zip_code,license_description,business_activity,license_start_date,license_status,latitude,longitude,application_type'
-  );
-
-  const allLicenses: RawLicense[] = [];
-  const pageSize = 2000;
-
-  const BUSINESS_ACTIVITY_TYPES = [
-    'Hotel - 7 or More Sleeping Rooms',
-    'Sale of Art',
-  ];
-  const activityFilter = BUSINESS_ACTIVITY_TYPES.map(t => `business_activity='${t}'`).join(' OR ');
-  const activityWhereClause = encodeURIComponent(
-    `license_status='AAI' AND application_type='ISSUE' AND license_start_date>='${startDate}' AND license_start_date<'${endDate}' AND (${activityFilter})`
-  );
-
-  const queries = [
-    { where: whereClause, label: 'license_description' },
-    { where: activityWhereClause, label: 'business_activity' },
-  ];
-
-  for (const q of queries) {
-    let offset = 0;
-    let hasMore = true;
-    while (hasMore) {
-      const url = `https://data.cityofchicago.org/resource/r5kz-chrr.json?$select=${selectFields}&$where=${q.where}&$limit=${pageSize}&$offset=${offset}&$order=license_start_date%20DESC,id%20ASC`;
-      try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-        if (!response.ok) throw new Error(`API returned ${response.status} for ${q.label}`);
-        const data = await response.json() as RawLicense[];
-        allLicenses.push(...data);
-        if (data.length < pageSize) {
-          hasMore = false;
-        } else {
-          offset += pageSize;
-        }
-      } catch (err) {
-        console.error(`[BUSINESS LICENSES] Error fetching ${q.label}:`, (err as Error).message);
-        throw new Error(`Could not load complete business license data (${q.label})`);
-      }
-    }
-  }
-
-  const seen = new Map<string, RawLicense>();
-  for (const l of allLicenses) {
-    const key = l.id || `${l.license_id}|${l.license_start_date}|${l.doing_business_as_name || l.legal_name}|${l.address}`;
-    const existing = seen.get(key);
-    if (!existing || (l.license_start_date || '') > (existing.license_start_date || '')) {
-      seen.set(key, l);
-    }
-  }
-  const deduped = Array.from(seen.values());
-
-  console.log(`[BUSINESS LICENSES] Fetched ${allLicenses.length} raw, deduplicated to ${deduped.length} (last 36 months)`);
-  cachedLicenses = deduped;
-  cacheTimestamp = Date.now();
-  return deduped;
-}
-
-export async function getNearbyBusinessLicenses(lat: number, lng: number, radiusMiles = 1, includeHistory = false): Promise<NearbyLicensesResponse> {
-  const licenses = await fetchRecentLicenses();
-  const fromPoint = turf.point([lng, lat]);
-  const nearby: NearbyLicense[] = [];
-  const { currentStart: currentDate, priorStart: priorDate, end: endDate } = licenseComparisonDates();
-
-  for (const l of licenses) {
-    const pLat = parseFloat(l.latitude);
-    const pLng = parseFloat(l.longitude);
-    if (isNaN(pLat) || isNaN(pLng)) continue;
-
-    const toPoint = turf.point([pLng, pLat]);
-    const dist = turf.distance(fromPoint, toPoint, { units: 'miles' });
-    if (dist <= radiusMiles) {
-      nearby.push({
-        businessName: l.doing_business_as_name || l.legal_name || 'Unknown',
-        address: l.address || 'Address unavailable',
-        licenseType: l.license_description || '',
-        licenseCategory: categorizeLicense(l.license_description || '', l.business_activity || ''),
-        startDate: l.license_start_date?.substring(0, 10) || '',
-        distanceMiles: Math.round(dist * 100) / 100,
-        latitude: pLat,
-        longitude: pLng,
-      });
-    }
-  }
-
-  const currentLicenses = nearby.filter((license) => license.startDate >= currentDate && license.startDate < endDate);
-  const priorLicenses = nearby.filter((license) => license.startDate >= priorDate && license.startDate < currentDate);
-
-  currentLicenses.sort((a, b) => {
-    const distDiff = a.distanceMiles - b.distanceMiles;
-    if (distDiff !== 0) return distDiff;
-    return new Date(b.startDate).getTime() - new Date(a.startDate).getTime();
-  });
-
-  return {
-    licenses: currentLicenses,
-    totalCount: groupLicenseEstablishments(currentLicenses).length,
-    licenseCount: currentLicenses.length,
-    priorPeriodCount: groupLicenseEstablishments(priorLicenses).length,
-    changePct: groupLicenseEstablishments(priorLicenses).length === 0
-      ? null
-      : Math.round(((groupLicenseEstablishments(currentLicenses).length - groupLicenseEstablishments(priorLicenses).length) / groupLicenseEstablishments(priorLicenses).length) * 1000) / 10,
-    radiusMiles,
-    periodMonths: 12,
-    issuanceComparison: compareCorridorLicenses(nearby),
-    ...(includeHistory ? { issuanceHistory: nearby } : {}),
-  };
-}
 
 export interface ArtGallery {
   businessName: string;
@@ -241,8 +73,8 @@ async function fetchArtGalleries(): Promise<RawLicense[]> {
         offset += pageSize;
       }
     } catch (err) {
-      console.error('[ART GALLERIES] Error fetching:', (err as Error).message);
-      hasMore = false;
+      // A failed read must not be kept as "no galleries".
+      throw new Error(`Could not load art galleries: ${(err as Error).message}`);
     }
   }
 

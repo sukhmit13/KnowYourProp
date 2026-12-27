@@ -91,7 +91,6 @@ const SECTIONS: Record<string, string> = {
   "/api/elections": "Elections",
   "/api/news-nearby": "In the News",
   "/api/project-news": "Nearby construction in the news",
-  "/api/corridor-news": "Main shopping streets nearby",
 };
 /** Google does not allow this content to be stored. It is looked up live and never written to a report's record. */
 export const NEVER_STORED: ReadonlySet<string> = new Set(["/api/google-places", "/api/open-status"]);

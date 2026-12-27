@@ -30,7 +30,6 @@ const SECTION_WORDS: Record<string, string> = {
   market: "mortgage lender bank interest rate loan approval financing sba heloc refinance",
   proximity: "grocery hospital pharmacy park library amenities walkable vacant buildings railroad expressway noise lake airport restaurants restaurant michelin james beard food mural art gallery landmarks nightlife",
   schools: "school elementary high school daycare day care childcare preschool cps kids children education",
-  corridor: "main street retail corridor storefront foot traffic",
   development: "new construction developers building permits nearby condos going up proposed projects",
   people: "demographics population income age race language households voting election politics residents who lives here jobs",
   news: "news articles stories press coverage headlines",

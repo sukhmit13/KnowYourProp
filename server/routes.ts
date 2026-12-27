@@ -7234,25 +7234,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  const handleCorridorNewsRequest = async (req: Request, res: Response) => {
-    try {
-      const raw = req.method === 'POST' ? req.body : req.query;
-      const { validateCorridorNewsInput, getCorridorNews } = await import('./corridorIntelligence');
-      const input = validateCorridorNewsInput(raw);
-      if (!input) {
-        return res.status(400).json({
-          error: 'lat and lng must be valid coordinates; address, neighborhood and communityArea must be bounded valid values',
-        });
-      }
-      return res.json(await getCorridorNews(input));
-    } catch (err) {
-      console.error('Corridor news error:', err);
-      return res.status(500).json({ error: 'Error fetching corridor news' });
-    }
-  };
-  app.get('/api/corridor-news', handleCorridorNewsRequest);
-  app.post('/api/corridor-news', handleCorridorNewsRequest);
-
   app.get('/api/zba-approvals', async (req, res) => {
     try {
       const ward = parseInt(req.query.ward as string);

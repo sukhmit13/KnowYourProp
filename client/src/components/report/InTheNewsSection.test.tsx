@@ -40,3 +40,9 @@ test("projects close by are pointed to in Nearby Construction, never listed or c
   assert.doesNotMatch(page, /52 homes on Grand/);
   assert.doesNotMatch(html(news()), /City records show/);
 });
+
+test("a story on a major corridor is tagged, and corridors can be picked out", () => {
+  const out = html(news({ neighborhoodNews: [story({ mainStreet: "Division St" }), story({ mainStreet: null, headline: "Elsewhere" })] }));
+  assert.match(out, /Major corridor · Division St/);
+  assert.match(out, /Everywhere<\/span><b>2<.*On a major corridor<\/span><b>1</);
+});

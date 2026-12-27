@@ -1,6 +1,6 @@
 ---
 name: Nearby activity merge
-description: Owner's direction and proposed plan for combining News, Corridor Intelligence and Nearby Development; proposal not approved, nothing built.
+description: How News, Nearby Construction and New Businesses divide nearby activity; Corridor Intelligence was folded into them on December 27, 2026.
 ---
 
 **User (December 2026):** likes the data in News, Corridor Intelligence and Nearby Development & Construction, but sees "a lot of potential overlap". Wants it streamlined to "the most pertinent info for each project or for each address between all the datasets". The idea is "to understand what's happening on major corridors nearby", and the other nearby construction is the single-family and multifamily work in the neighborhood that is not on a major corridor. For news, wants articles read and summarized with a takeaway; "at the very least, we could use that for the insight report".
@@ -84,3 +84,15 @@ description: Owner's direction and proposed plan for combining News, Corridor In
 - **Bugs in the live section:** story cards use the small neighborhood name without "Chicago", so East Village returns New York restaurants, while the count uses the community area. "chicago avenue" as a West Town alias pulls in Evanston.
 - City licenses confirm openings, not closings: a closed business can keep a renewed license for two years.
 - Publisher permission is still to be asked before launch.
+
+## Corridor Intelligence folded in (December 27, 2026)
+- **User:** "let's roll corridor intelligence into other sections, but highlight that it's on a major corridor", with a way to pick out what is going on there. Everything it listed was already in Nearby Construction and New Businesses: 26 of 26 records at 522 N Claremont.
+- `client/src/components/report/CorridorFilter.tsx`: one tag ("Major corridor · Grand Ave") and one filter (Everywhere, On a major corridor, then each street with its count), used by Nearby Construction, New Businesses and In the News. `mainStreet` comes from `server/mainStreets.ts`; `server/corridors.ts` holds the named-street fallback.
+- The filter narrows lists and counts, never the matching of articles to projects: an article about a hidden project must not look like one the City has no record of. By Year and the neighborhood table in New Businesses stay unfiltered and say their own scope.
+- Removed: the section, its hook, `/api/corridor-news`, `developmentPipeline.ts` and the nine-type license lookup. Saved orders drop the old id on their own.
+
+## The same information in more than one place (reviewed December 27, 2026; nothing below was cut)
+- The full list of professionals on this building's permits is in Permits & Violations and again in Professional Record. The user has said a name repeating is fine; the whole list twice is the open question.
+- Zoning Board cases: Zoning lists decisions on the same use, citywide and nearest first; Nearby Construction lists cases within a mile. Different questions, but one case can be in both.
+- Homes allowed and lot limits: Zoning ("What you can build") and Development Potential.
+- Daycare centers: Schools & Childcare and, for a daycare use, Competitors.

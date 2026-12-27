@@ -37,7 +37,7 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - **Entertainment & Culture is inside "Places, Culture & Surroundings"** (was What's Nearby): closest places first, then restaurants, murals, landmarks and galleries, then surroundings and vacant buildings.
 - A landmark, landmark district or demolition hold also shows at the top of Development Potential.
 - Someone who removed either old section from a report or a shared link keeps it out (`REMOVABLE_PARTS` in RunDetail.tsx).
-- Recommended, not built: retire Corridor Intelligence after In the News; hide Development Potential for condo units, SBA loans for homes; a Developer order led by Zoning; Neighborhood & People about 9th for investors, businesses and commercial.
+- Recommended, not built: hide Development Potential for condo units, SBA loans for homes; a Developer order led by Zoning; Neighborhood & People about 9th for investors, businesses and commercial.
 - **Childcare stays in both places (user, December 2026):** the numbers in Schools & Childcare are "just kind of general data"; the ones in Project Use are "about a business". At a home, the Project Use daycare data does not apply "unless they're trying to open up a home daycare".
 
 ## Hiding sections by reader: on hold (user, December 2026)
@@ -69,8 +69,8 @@ Compare what is there, or what someone plans, with what the lot allows by right.
 - Goal: a short, true story for every property, built only from the data, with as much done automatically for the reader as possible.
 - Funnel mockup trims, so the reader sees fewer choices: five roles (home owner or buyer; investor or developer; business owner; renting a home; just looking or helping a client), at most four answers on the second question, and the recommended sections as a plain list with one "Looks good" button and a "Change sections" link.
 - Section orders by property type (approved and switched on December 26, 2026):
-  - House or condo: ownership propertyTax countyRecord permits listing zoning schools crime transit proximity market professionals potential rentalMarket people incentives valuation development news corridor newBusinessLicenses businessLicenses analysis
+  - House or condo: ownership propertyTax countyRecord permits listing zoning schools crime transit proximity market professionals potential rentalMarket people incentives valuation development news newBusinessLicenses businessLicenses analysis
   - Two or three flats: the house order with rentalMarket at 5
-  - Apartment building: ownership propertyTax countyRecord zoning permits rentalMarket valuation listing people market potential incentives transit crime professionals development proximity schools corridor newBusinessLicenses news businessLicenses analysis
-  - Commercial: ownership propertyTax zoning countyRecord permits businessLicenses rentalMarket valuation people analysis incentives listing potential newBusinessLicenses corridor transit development professionals market crime proximity news schools
-  - Vacant land: zoning potential ownership propertyTax countyRecord permits development incentives people listing valuation market rentalMarket transit crime schools proximity newBusinessLicenses corridor professionals news analysis businessLicenses
+  - Apartment building: ownership propertyTax countyRecord zoning permits rentalMarket valuation listing people market potential incentives transit crime professionals development proximity schools newBusinessLicenses news businessLicenses analysis
+  - Commercial: ownership propertyTax zoning countyRecord permits businessLicenses rentalMarket valuation people analysis incentives listing potential newBusinessLicenses transit development professionals market crime proximity news schools
+  - Vacant land: zoning potential ownership propertyTax countyRecord permits development incentives people listing valuation market rentalMarket transit crime schools proximity newBusinessLicenses professionals news analysis businessLicenses
