@@ -50,6 +50,7 @@
 - City permits were tested first. Underpinning does not signal an added floor: 36 of 294 underpinning permits on homes added a story or
   dormer, 34 more added something else. The rest repaired the foundation or lowered a basement. Basement type did not predict it either.
 - Cost comes from permits for underpinning alone (`server/foundationCosts.ts`), rolling five years, refreshed monthly.
+- Shown only for building up: another floor or a roof deck. A rear or side addition gets its own new foundation, so it does not trigger this.
 - The site gives the permits and their range only. It never prices the work for a property.
 - Cost per foot and per square foot were tested on 33 permits and dropped: both spread wider than the plain total.
 

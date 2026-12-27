@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { additionEvidence, additionFinding, basementDisagrees, buildingWords, describesBuilding, wantsAddition, type FoundationCosts } from "../shared/additionCheck";
+import { additionEvidence, additionFinding, basementDisagrees, buildingWords, describesBuilding, mayAddFloor, type FoundationCosts } from "../shared/additionCheck";
 import { summarize, underpinningOnly } from "./foundationCosts";
 import { numberEvidence } from "./insightProvenance";
 
 const costs: FoundationCosts = { permits: 24, typical: 49_600, low: 42_800, high: 61_200, years: 5, through: "2026-12-27" };
 const house = { propertyClass: "205", basement: "Full", exteriorWall: "Masonry", yearBuilt: 1908 };
 
-test("only a reader who wants an addition gets the check", () => {
-  for (const yes of ["I want an addition", "thinking about adding a second story", "add another floor", "dormer the attic", "build up"]) assert.ok(wantsAddition(yes), yes);
-  for (const no of ["Buying to live in. In addition, we have two dogs", "no addition planned", "additional parking", "a two-story house", "", null]) assert.ok(!wantsAddition(no), String(no));
+test("only a reader who may build up gets the check", () => {
+  for (const yes of ["considering an addition", "thinking about adding a second story", "add another floor", "dormer the attic", "build up", "second-story addition",
+    "rear addition and add a third floor", "put a roof deck on it", "rooftop deck", "roof-top terrace"]) assert.ok(mayAddFloor(yes), yes);
+  for (const no of ["rear addition", "an addition off the back", "two-story rear addition", "adding a two-story addition at the rear", "build back", "garage roof deck", "it has a roof deck", "back deck", "side addition for a mudroom",
+    "Buying to live in. In addition, we have two dogs", "no addition planned", "additional parking", "a two-story house", "", null]) assert.ok(!mayAddFloor(no), String(no));
 });
 
 test("the building is described only where the County describes it", () => {
@@ -31,7 +33,7 @@ test("a listing that claims a basement the County does not record is pointed out
 test("the finding never says the building can carry it, and drops a cost it does not have", () => {
   const known = additionFinding({ structure: house, costs, listingDisagrees: false });
   assert.match(known.body, /24 recent City permits for that work alone reported \$43,000 to \$61,000\. That's a range from other homes, not a price/);
-  assert.match(known.body, /An engineer has to see whether it can carry/);
+  assert.match(known.body, /An engineer has to see whether the building can carry another floor or a roof deck/);
   assert.deepEqual(known.sources, ["Parcel & Building", "Development Potential"]);
   assert.doesNotMatch(additionFinding({ structure: house, costs: null, listingDisagrees: false }).body, /\$/);
   const { sections } = numberEvidence(["X:\n a", additionEvidence({ structure: house, costs, listingDisagrees: true })].join("\n"));

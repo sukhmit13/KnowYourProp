@@ -91,7 +91,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
   /** Left out for a condo unit and when there is no parcel. */
   layout?: { checking: boolean; found: LotLayout | null | undefined };
-  /** Only for a reader who wants an addition. */
+  /** Only for a reader who may add a floor or a roof deck. */
   addition?: Parameters<typeof AdditionTable>[0] | null;
 }) {
   if (loading) return <div className="kyp-status-empty unknown">Building and lot sizes are loading.</div>;
@@ -175,7 +175,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
       </section>
 
       {addition && <section data-testid="development-addition">
-        <KypSubhead subsection={sub.addition}><span className="lbl">Before an Addition</span><span className="ct">what the building sits on</span><span className="rule" /></KypSubhead>
+        <KypSubhead subsection={sub.addition}><span className="lbl">Before Building Up</span><span className="ct">another floor or a roof deck</span><span className="rule" /></KypSubhead>
         <div><AdditionTable {...addition} /></div>
       </section>}
 

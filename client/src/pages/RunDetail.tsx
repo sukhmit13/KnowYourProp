@@ -92,7 +92,7 @@ import { applySpecialDistricts } from "@shared/specialDistricts";
 import { aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
 import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
-import { describesBuilding, wantsAddition } from "@shared/additionCheck";
+import { describesBuilding, mayAddFloor } from "@shared/additionCheck";
 import { DevelopmentPotentialSection } from "@/components/report/DevelopmentPotentialSection";
 import { hasCommercialSpace, loopNetSaleCheck } from "@shared/commercialSpace";
 import { AlsoOnLoopNet, OwnLoopNet } from "@/components/report/OwnLoopNet";
@@ -2702,7 +2702,7 @@ export default function RunDetail() {
   // The building under an addition, for a reader who says they want one.
   const structure = { propertyClass: propertyTaxData?.propertyClass ?? pinLookupData?.characteristicsData?.propertyClass, basement: propertyTaxData?.basement ?? pinLookupData?.characteristicsData?.basement,
     exteriorWall: pinLookupData?.characteristicsData?.exteriorWall, yearBuilt: propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt };
-  const wantsMore = !isCondoUnit && describesBuilding(structure) && wantsAddition(run?.lastFreeformDescription, run?.lastProjectType);
+  const wantsMore = !isCondoUnit && describesBuilding(structure) && mayAddFloor(run?.lastFreeformDescription, run?.lastProjectType);
   const { data: foundationCosts, isLoading: isCheckingFoundations } = useFoundationCosts(wantsMore);
   const addition = wantsMore ? { structure, costs: foundationCosts, checking: isCheckingFoundations, listing: [listingSnapshot?.remarksSummary, ...(listingSnapshot?.keyFacts ?? [])].filter(Boolean).join(". ") } : null;
 

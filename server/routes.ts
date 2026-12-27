@@ -22,7 +22,7 @@ import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
 import { zoningAnswer } from "@shared/specialDistricts";
-import { additionFinding, basementDisagrees, describesBuilding, structureLines, wantsAddition, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
+import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { layoutLines, type LotLayout } from "@shared/lotLayout";
 import { parkingRelief } from "@shared/officialAreas";
@@ -708,7 +708,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     exteriorWall: countyFacts?.exteriorWall, yearBuilt: shownTax?.yearBuilt ?? countyFacts?.yearBuilt,
   };
   // Only for someone who says they want an addition, and never for one condo unit.
-  const addition: AdditionCheck | null = !scope.condoUnitPurchase && describesBuilding(structure) && wantsAddition(run.lastFreeformDescription, run.lastProjectType) ? {
+  const addition: AdditionCheck | null = !scope.condoUnitPurchase && describesBuilding(structure) && mayAddFloor(run.lastFreeformDescription, run.lastProjectType) ? {
     structure,
     costs: await record.use<{ costs: FoundationCosts | null }>('/api/foundation-costs', {}, async () => ({ costs: await (await import('./foundationCosts')).getFoundationCosts() })).then((r) => r.costs, () => null),
     listingDisagrees: basementDisagrees(structure, [run.listingSnapshot?.remarksSummary, ...(run.listingSnapshot?.keyFacts ?? [])].filter(Boolean).join('. ')),
