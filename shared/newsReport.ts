@@ -1,4 +1,6 @@
-/** In the News: what the server sends the section. */
+import type { NearbyProject } from "./nearbyProjects";
+import { atSame } from "./recordAddress";
+/** In the News, and the articles attached to projects in Nearby Construction: what the server sends. */
 /** "food" is anything about a restaurant, bar or cafe, openings and closings included; "opening" and "closing" are every other business. */
 export type StoryKind = "food" | "culture" | "development" | "opening" | "closing" | "street" | "other";
 /** The scene: where people eat, drink and go out, and the area's art, music and design. */
@@ -15,6 +17,13 @@ export interface ReportStory {
   place: string | null;
   /** What the City has on file for the same address. */
   cityRecord: { status: string; date: string | null } | null;
+  /** The article's own home count, where the City has another. Plans often shrink before a permit. `homes` is always the City's when it has one. */
+  saidHomes?: number | null;
+}
+/** Articles about the largest projects close by. */
+export interface ProjectNews {
+  status: "off" | "working" | "ready"; done: number; of: number; checkedAt: string;
+  stories: ReportStory[]; searches: NewsSearch[]; missedRecords: string[];
 }
 /** One search, so the reader can see what was looked for and what came back. */
 export interface NewsSearch { part: "property" | "scene" | "change" | "development"; label: string; why: string; stories: number; checked: boolean }
@@ -34,7 +43,33 @@ export interface NewsReport {
   /** The takeaway could not be written this time, so the report is not kept as finished. */
   takeawayMissed?: boolean;
 }
-export const storiesIn = (n: Pick<NewsReport, "property" | "neighborhoodNews" | "development">) => n.property.length + n.neighborhoodNews.length + n.development.length;
+/** Stories In the News shows. Development stories with an address close by are shown with their project in Nearby Construction. */
+export const storiesIn = (n: Pick<NewsReport, "property" | "neighborhoodNews">) => n.property.length + n.neighborhoodNews.length;
 export const failedSearches = (n: Pick<NewsReport, "searches">) => n.searches.filter((s) => !s.checked);
 /** Every search and City record answered, so "none found" may be said. */
-export const fullyChecked = (n: NewsReport) => n.status === "ready" && n.searches.length > 0 && !failedSearches(n).length && !n.missedRecords.length && !n.takeawayMissed;
+export const fullyChecked = (n: Pick<NewsReport, "status" | "searches" | "missedRecords" | "takeawayMissed">) => n.status === "ready" && n.searches.length > 0 && !failedSearches(n).length && !n.missedRecords.length && !n.takeawayMissed;
+
+/** Every address the City uses for a project, so an article under the zoning case's number finds the building's permit. */
+const namesOf = (p: Pick<NearbyProject, "address" | "alsoAt">) => [p.address, ...(p.alsoAt ?? [])];
+export const isAbout = (story: Pick<ReportStory, "address">, p: Pick<NearbyProject, "address" | "alsoAt">) => !!story.address && namesOf(p).some((a) => atSame(a, story.address!));
+export interface NewsOnlyProject { address: string; miles: number; homes: number | null; stories: ReportStory[] }
+/**
+ * Puts each development story with the City project it is about. The rest are projects only the news reports. They never join
+ * a total: an article can be wrong or out of date, and the City may have the same project under another address.
+ */
+export function matchNews(projects: NearbyProject[], lists: ReportStory[][], within: number): { byProject: Map<string, ReportStory[]>; newsOnly: NewsOnlyProject[] } {
+  const byProject = new Map<string, ReportStory[]>(), newsOnly: NewsOnlyProject[] = [], seen = new Set<string>();
+  for (const s of lists.flat()) {
+    const link = s.sources[0]?.url;
+    if (!link || seen.has(link) || s.kind !== "development" || !s.address) continue;
+    seen.add(link);
+    const about = projects.filter((p) => isAbout(s, p));
+    // One address can hold an old finished job and a new plan. The story goes with the newest.
+    const p = about.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
+    if (p) { byProject.set(p.id, [...(byProject.get(p.id) ?? []), s]); continue; }
+    if (s.miles == null || s.miles > within || !s.newsroom || /withdrawn|rejected|cancel|denied/i.test(s.status)) continue;
+    const known = newsOnly.find((n) => atSame(n.address, s.address!));
+    if (known) { known.stories.push(s); known.homes ??= s.homes; } else newsOnly.push({ address: s.address, miles: s.miles, homes: s.homes, stories: [s] });
+  }
+  return { byProject, newsOnly: newsOnly.sort((a, b) => a.miles - b.miles) };
+}

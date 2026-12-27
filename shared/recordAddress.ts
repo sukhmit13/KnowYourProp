@@ -44,6 +44,9 @@ export function sameAddress(a: RecordAddress, b: RecordAddress): boolean {
   return a.lo <= b.hi && b.lo <= a.hi;
 }
 
+/** Two written addresses, or lists of them, that name the same building. */
+export const atSame = (a: string, b: string) => parseAddresses(a).some((x) => parseAddresses(b).some((y) => sameAddress(x, y)));
+
 export function anyMatch(recorded: string | null | undefined, wanted: string): boolean {
   const target = parseAddresses(wanted)[0];
   return !!target && parseAddresses(recorded).some((r) => sameAddress(r, target));

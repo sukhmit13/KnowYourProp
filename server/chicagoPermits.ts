@@ -170,7 +170,7 @@ let cached: { permits: NewConstructionPermit[]; fetchedAt: number } | null = nul
 let inFlight: Promise<NewConstructionPermit[]> | null = null;
 const CACHE_MS = 24 * 60 * 60 * 1000;
 // Change the name when the rules above change, so a copy built by older rules is not used.
-const STORE = ["construction-permits", "v3"] as const;
+const STORE = ["construction-permits", "v4"] as const;
 
 async function download(): Promise<NewConstructionPermit[]> {
   const startDate = `${new Date().getFullYear() - 3}-01-01`;

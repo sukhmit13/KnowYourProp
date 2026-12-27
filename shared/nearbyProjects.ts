@@ -5,7 +5,10 @@ export type ProjectStage = "permit" | "approved" | "hearing" | "requested";
 export type PermitState = "active" | "complete" | "stalled" | "canceled" | "unknown";
 export interface ProjectRecord { source: "Building permit" | "City Council" | "Plan Commission" | "Zoning Board"; status: string; date: string | null; id: string | null; url: string | null; text: string | null }
 export interface NearbyProject {
-  id: string; address: string; distanceMi: number; mainStreet: string | null;
+  id: string; address: string;
+  /** Other addresses the City has used for the same project: a new building often gets a new number. */
+  alsoAt: string[];
+  distanceMi: number; mainStreet: string | null;
   /** new: a new building. renovation: homes added, or a large job, inside a standing one. plan: no permit yet. demolition: a teardown and nothing else on record. */
   work: "new" | "renovation" | "plan" | "demolition";
   kind: BuildingKind | null; singleHome: boolean; units: number | null; unitsAmbiguous: boolean; stories: number | null;
@@ -13,6 +16,10 @@ export interface NearbyProject {
   /** A conversion that changes how many homes a standing building has. Before and after only where the permit states them. */
   homes: { before: number | null; after: number | null; change: number } | null;
   firstPermit: string | null; teardown: string | null;
+  /** Homes already in a building that the filing keeps. They are not new, so no total counts them. */
+  standingHomes: number | null;
+  /** Homes of the same plan that already have permits, counted there and not here. */
+  permittedHomes: number;
   /** The Board or Council said no, or it was withdrawn. */
   turnedDown: boolean;
   /** Filed by an alderperson, so not a builder's project. */

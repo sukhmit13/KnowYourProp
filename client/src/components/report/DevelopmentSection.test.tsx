@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describeProject, DevelopmentSection } from "./DevelopmentSection";
+import type { ReportStory } from "@shared/newsReport";
+import { countNote, describeProject, DevelopmentSection } from "./DevelopmentSection";
 import { SectionNumberContext } from "./AccordionSection";
 
 const project = (over: object = {}) => ({ id: "1", address: "100 N Main St", distanceMi: 0.2, mainStreet: null, work: "new", kind: "residential", singleHome: false, units: 3, unitsAmbiguous: false, stories: 3, stage: "permit", permitState: "active",
@@ -48,4 +49,50 @@ test("the report uses the one list, and every link into the section has a target
   assert.equal((section.match(/id="print-section-upcoming-developments"/g) || []).length, 1);
   for (const [, id] of Array.from(report.matchAll(/return '(development-[a-z]+)'/g))) assert.ok(section.includes(`id="${id}"`), id);
   assert.doesNotMatch(report, /development-permits|development-zba|print-section-new-construction/);
+});
+
+const story = (over: Partial<ReportStory> = {}): ReportStory => ({ headline: "Homes planned on Main", summary: "s", kind: "development", status: "planned", date: "2025-03-01", address: "100 N Main St", homes: 3, saidHomes: 50, sources: [{ name: "x", url: "https://blockclubchicago.org/a", title: "" }], newsroom: true, miles: 0.2, mainStreet: null, place: null, cityRecord: null, ...over });
+const search = (checked = true) => ({ part: "development" as const, label: "100 N Main St", why: "", stories: 1, checked });
+const ready = (stories: ReportStory[], over: object = {}) => ({ news: { status: "ready", done: 1, of: 1, checkedAt: "2026-12-27T00:00:00Z", stories, searches: [search()], missedRecords: [], ...over } });
+const homes = (html: string) => html.match(/class="bv">([^<]+)</)![1];
+test("an article sits with its project, found under any address the City used, and changes no count", () => {
+  const nearer = project({ id: "0", address: "50 N Main St", distanceMi: 0.1 }), about = project({ alsoAt: ["104 N Main St"] });
+  const html = render([nearer, about], ready([story({ address: "104 North Main Street" })]));
+  const list = part(html, "residential");
+  assert.ok(list.indexOf("100 N Main St") < list.indexOf("50 N Main St"));
+  assert.match(list, /In the news[\s\S]*href="https:\/\/blockclubchicago\.org\/a"[\s\S]*First reported as 50 homes; the permit says 3\./);
+  assert.equal(homes(html), homes(render([nearer, about])));
+  assert.doesNotMatch(html, /Reported in the News Only/);
+});
+test("the article's count is only noted when it is not the City's", () => {
+  assert.equal(countNote(story({ saidHomes: null }), project()), null);
+  assert.equal(countNote(story({ date: "2026-08-01" }), project()), "The article says 50 homes; the permit says 3.");
+  assert.equal(countNote(story(), project({ units: null, stage: "approved" })), "The article says 50 homes. The City filing does not state a count.");
+});
+test("a project only the news reports is listed apart and never added", () => {
+  const only = [story({ address: "900 N Oak St", homes: 40, saidHomes: null }), story({ address: "900 N. Oak St", homes: 40, saidHomes: null, sources: [{ name: "y", url: "https://y.com/b", title: "" }] })];
+  const html = render([project()], ready(only));
+  assert.equal(homes(html), "3");
+  assert.match(html, /News reports 1 more project, not found in City records yet and not in these counts/);
+  assert.equal((html.match(/data-testid="news-only-project"/g) || []).length, 1);
+  assert.deepEqual(Array.from(html.matchAll(/class="n">([^<]+)</g), (m) => m[1]), ["23.1", "23.2", "23.3", "23.4", "23.5"]);
+  for (const no of [{ newsroom: false }, { miles: 1.2 }, { status: "withdrawn" as const }]) assert.doesNotMatch(render([project()], ready([story({ address: "900 N Oak St", ...no })])), /news-only-project/);
+});
+test("a news search that failed, is running or never ran is said as such", () => {
+  assert.match(render([project()], { ...ready([], { searches: [search(false)] }), onRetryNews: () => {} }), /Some of the news could not be checked[\s\S]*Try again/);
+  assert.match(render([project()], { newsFailed: true }), /The news could not be checked/);
+  assert.match(render([project()], ready([], { status: "working", done: 2, of: 5 })), /2 of 5 done/);
+  assert.match(render([project()], { ...ready([], { status: "off" }), shared: true }), /was not searched for this report/);
+});
+test("homes already standing or already permitted are said, not counted", () => {
+  const html = render([project({ work: "plan", stage: "approved", permitState: null, units: null, standingHomes: 10 }), project({ id: "2", address: "200 N Main St", work: "plan", stage: "approved", permitState: null, units: 6, permittedHomes: 4 })]);
+  assert.match(html, /10 homes already in the building, not counted as new/);
+  assert.match(html, /4 more homes in this plan already have permits/);
+});
+
+test("when a City source was only partly read, a news-only project is not called missing from the City", () => {
+  const data = { radiusMi: 1, checkedAt: "2026-12-26T00:00:00Z", councilCheckedAt: null, projects: [project()], sources: { permits: "ok", council: "ok", plan: "partial", board: "ok" } };
+  const html = render([], { data, ...ready([story({ address: "900 N Oak St" })]) });
+  assert.match(html, /not found in the City records that could be read and not in these counts/);
+  assert.match(html, /may already be on file with the City/);
 });

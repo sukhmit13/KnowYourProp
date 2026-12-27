@@ -2071,8 +2071,8 @@ export async function registerRoutes(
     }
   });
 
-  // In the News. The owner's open report starts the searches; a shared link only sees what is already saved.
-  app.get('/api/news-nearby/:id', async (req, res) => {
+  // In the News, and the articles shown with projects in Nearby Construction. The owner's open report starts the searches; a shared link only sees what is already saved.
+  for (const kind of ['news-nearby', 'project-news'] as const) app.get(`/api/${kind}/:id`, async (req, res) => {
     const run = await loadOwnedOrSharedRun(req, res);
     if (!run) return;
     const shared = isLinkRequest(req);
@@ -2082,8 +2082,8 @@ export async function registerRoutes(
       const at = saved ?? await lookupLocation(run.address);
       const lat = Number(at?.lat), lon = Number(at?.lon);
       if (!at?.lat || !at?.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(422).json({ message: 'This address could not be placed on the map' });
-      const { newsFor } = await import('./newsReport');
-      res.json(await newsFor({ address: run.address, lat, lon, use: run.lastFreeformDescription || run.lastProjectType || null },
+      const { newsFor, projectNewsFor } = await import('./newsReport');
+      res.json(await (kind === 'news-nearby' ? newsFor : projectNewsFor)({ address: run.address, lat, lon, use: run.lastFreeformDescription || run.lastProjectType || null },
         { start: !shared && req.query.start === '1', retry: !shared && req.query.retry === '1' }));
     } catch (err: any) {
       console.error('[news]', err?.message ?? err);

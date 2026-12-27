@@ -12,7 +12,7 @@ export const NEWS_MILES = 1;
 export const SIDE_STREET_MILES = 0.5, LARGE_HOMES = 5;
 
 /** A development project worth a news search, as the City has it on file. This wins over any article. */
-export interface Lead { address: string; miles: number; mainStreet: string | null; homes: number | null; status: string; date: string | null; dates: string[] }
+export interface Lead { address: string; /** Other numbers the City uses for it. */ alsoAt?: string[]; miles: number; mainStreet: string | null; homes: number | null; status: string; date: string | null; dates: string[] }
 
 const inReach = (miles: number, main: string | null, large = false) => miles <= SIDE_STREET_MILES || (miles <= NEWS_MILES && (!!main || large));
 
@@ -23,15 +23,16 @@ export function pickLeads(projects: NearbyProject[], since: string, most: number
     && ((p.units ?? 0) >= 3 || (!p.singleHome && p.kind !== "residential" && p.kind !== null)) && inReach(p.distanceMi, p.mainStreet, (p.units ?? 0) >= LARGE_HOMES))
     .sort((a, b) => score(b) - score(a)).filter((p, i, all) => !all.slice(0, i).some((q) => atSame(p.address, q.address)));
   const first = ranked.filter((p, i) => p.mainStreet && p.distanceMi <= SIDE_STREET_MILES && ranked.findIndex((q) => q.mainStreet === p.mainStreet && q.distanceMi <= SIDE_STREET_MILES) === i);
-  return [...first, ...ranked.filter((p) => !first.includes(p))].slice(0, most)
-    .map((p) => ({ address: p.address, miles: p.distanceMi, mainStreet: p.mainStreet, status: p.status, date: p.date,
-      homes: p.unitsAmbiguous ? null : p.units ?? (p.homes && p.homes.change > 1 ? p.homes.change : null), dates: [p.date, p.firstPermit, ...p.records.map((r) => r.date)].filter((d): d is string => !!d) }));
+  return [...first, ...ranked.filter((p) => !first.includes(p))].slice(0, most).map(asLead);
 }
+export const asLead = (p: NearbyProject): Lead => ({ address: p.address, alsoAt: p.alsoAt, miles: p.distanceMi, mainStreet: p.mainStreet, status: p.status, date: p.date,
+  homes: p.unitsAmbiguous ? null : p.units ?? (p.homes && p.homes.change > 1 ? p.homes.change : null), dates: [p.date, p.firstPermit, ...p.records.map((r) => r.date)].filter((d): d is string => !!d) });
+const atLead = (address: string, l: Lead) => [l.address, ...(l.alsoAt ?? [])].some((a) => atSame(address, a));
 
 /** Unit marks such as "1" or "1st" after the street are the City's, and would only confuse a search. */
 export const plainAddress = (address: string) => address.replace(/^(.*\b(?:Ave|St|Blvd|Rd|Dr|Pl|Ct|Ln|Pkwy|Ter|Way|Hwy))\b.*$/i, "$1");
 
-export const leadQuestion = (l: Lead) => `Find news about the new building or zoning change at ${plainAddress(l.address)}, Chicago, Illinois${l.homes ? `, recorded with ${l.homes} homes` : ""}. Keep a story only if it is about that address. Give that address as the story's address.`;
+export const leadQuestion = (l: Lead) => `Find news about the new building or zoning change at ${plainAddress(l.address)}, Chicago, Illinois${l.alsoAt?.length ? `, also listed as ${l.alsoAt.map(plainAddress).join(" and ")}` : ""}${l.homes ? `, recorded with ${l.homes} homes` : ""}. Keep a story only if it is about that address. Give that address as the story's address.`;
 
 /** Each neighborhood is asked about twice, so its restaurants and culture never lose their place to construction news. */
 export type Topic = "scene" | "change";
@@ -42,22 +43,23 @@ export const areaQuestion = (area: string, topic: Topic) => topic === "scene"
 
 export async function searchLead(client: Pick<Anthropic, "messages">, model: string, lead: Lead, now = new Date()): Promise<Finding> {
   const found = await searchNews(client, model, leadQuestion(lead), 2, now);
-  const here = found.stories.filter((s) => s.address && atSame(s.address, lead.address));
+  const here = found.stories.filter((s) => s.address && atLead(s.address, lead));
   return { ...found, stories: here.map((s) => againstRecord(s, lead)), dropped: [...found.dropped, ...found.stories.filter((s) => !here.includes(s)).map((s) => ({ headline: s.headline, why: "about another address" }))] };
 }
 
-export interface CheckedStory extends NewsStory { lead: Lead | null; corrected: string[] }
+export interface CheckedStory extends NewsStory { lead: Lead | null; corrected: string[]; saidHomes?: number | null }
 const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 /** Where the article and the City disagree on a home count or a permit's year, the City's own record is used. */
 export function againstRecord(story: NewsStory, lead: Lead): CheckedStory {
   const corrected: string[] = [];
-  let { homes, date } = story;
-  if (lead.homes && homes && homes !== lead.homes) { corrected.push(`homes ${homes} to ${lead.homes}`); homes = lead.homes; }
+  let { homes, date } = story, saidHomes = (story as CheckedStory).saidHomes ?? null;
+  if (lead.homes && homes && homes !== lead.homes) { corrected.push(`homes ${homes} to ${lead.homes}`); saidHomes ??= homes; homes = lead.homes; }
+  if (saidHomes === lead.homes) saidHomes = null;
   homes ??= lead.homes;
   // An article dated the same day of another year as the record it reports was misread.
   const sameDay = date.length === 10 ? lead.dates.find((d) => d.slice(5, 10) === date.slice(5) && d.slice(0, 4) !== date.slice(0, 4)) : undefined;
   if (sameDay && days(sameDay, date) > 300) { corrected.push(`date ${date} to ${sameDay.slice(0, 10)}`); date = sameDay.slice(0, 10); }
-  return { ...story, homes, date, lead, corrected };
+  return { ...story, homes, saidHomes, date, lead, corrected };
 }
 
 /** Where a story belongs on the page. `place` is the neighborhood whose search found it. */
@@ -68,10 +70,10 @@ export function arrange(address: string, own: NewsStory[], found: CheckedStory[]
   const placeOf = new Map<string, string>(areas.slice().reverse().flatMap((a) => a.stories.flatMap((s) => s.sources.map((p) => [p.url, a.name] as const))));
   const all = joinStories([own, found, ...areas.map((a) => a.stories)]) as (NewsStory & Partial<CheckedStory>)[], out: NewsAround = { property: [], development: [], neighborhood: [] };
   for (const s of all) {
-    const lead = (s.address && leads.find((l) => atSame(s.address!, l.address))) || null;
+    const lead = (s.address && leads.find((l) => atLead(s.address!, l))) || null;
     // A search is shared by every property near that address, so the distance is always set again for this one.
     const miles = lead?.miles ?? (s.address ? milesTo(s.address) : null), place = s.sources.map((p) => placeOf.get(p.url)).find(Boolean) ?? null;
-    const placed: PlacedStory = { ...s, miles, lead, corrected: s.corrected ?? [], place };
+    const placed: PlacedStory = { ...(lead ? againstRecord(s, lead) : { ...s, lead, corrected: s.corrected ?? [] }), miles, place };
     if (s.address && atSame(s.address, address)) out.property.push(placed);
     else if (s.kind === "development" && miles != null && inReach(miles, lead?.mainStreet ?? mainStreet(s.address!), (s.homes ?? 0) >= LARGE_HOMES)) out.development.push(placed);
     else if (miles == null || miles <= 3) out.neighborhood.push(placed);

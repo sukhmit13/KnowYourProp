@@ -43,8 +43,7 @@ import { ruleOut } from '@shared/incentiveRules';
 import { checkTODStatus, type TODStatus } from './transit';
 import { checkNmtcEligibility } from './nmtc';
 import { getNearbyProjects } from './nearbyProjects';
-import { isProposed, type NearbyProjects } from '../shared/nearbyProjects';
-import { getNearbyNewConstruction } from './newConstruction';
+import { isProposed, isUnderWay, projectCounts, type NearbyProjects } from '../shared/nearbyProjects';
 import { areaLean, marginLabel } from '../shared/elections';
 import type { AreaElections } from '../shared/elections';
 import type { CommunityLanguages, CommunityVehicles } from '../shared/communityProfile';
@@ -118,7 +117,6 @@ interface GatheredData {
   traffic: any | null;
   /** Null when the City's records could not be read. */
   developments: NearbyProjects | null;
-  construction: Awaited<ReturnType<typeof getNearbyNewConstruction>> | null;
   landmark: any | null;
   /** When the report's data was collected. */
   collected: { from: string; to: string } | null;
@@ -186,7 +184,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
     nmtc: null, sbif: null, mmrp: null, lodes: null, elections: null, vehicle: null,
     seniors: null, amenities: null, licenses: null, traffic: null, developments: null,
-    landmark: null, construction: null, collected: null,
+    landmark: null, collected: null,
   };
   // The PDF prints the saved report. Only what the report never showed is looked up.
   const record = await loadReportRecord(run.id);
@@ -274,7 +272,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // --- Everything else (free/local/public sources only) ---
   const hasGeo = d.lat != null && d.lon != null;
   let permitsCombined: Promise<any> | null = null;
-  const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, construction] = await Promise.all([
+  const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic] = await Promise.all([
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
     hasGeo ? soft((async () => record.find<NearbyCrime>('/api/crime-stats', atLng) ?? fetchNearbyCrime(d.lat!, d.lon!, run.address))(), 'crime') : null,
@@ -298,7 +296,6 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     d.tractGeoid ? soft(api(`/api/lodes?tractGeoid=${encodeURIComponent(d.tractGeoid)}`, undefined, { tractGeoid: d.tractGeoid }), 'lodes') : null,
     d.communityArea ? soft(api(`/api/elections/${encodeURIComponent(d.communityArea)}`, undefined), 'elections') : null,
     hasGeo ? soft(api(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`, undefined, at), 'traffic') : null,
-    hasGeo ? soft(record.use('/api/new-construction-nearby', atLng, () => getNearbyNewConstruction(d.lat!, d.lon!, d.communityArea || undefined, 1)), 'new construction') : null,
   ]);
   await parcelReady;
   const [transit, schools, childcare, contractors, architects, demographics, airbnb] = await firstWave;
@@ -309,7 +306,6 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.architects = architects;
   d.demographics = demographics;
   d.airbnb = airbnb;
-  d.construction = construction;
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank;
   d.hmda = hmda; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
   // Same request the web report makes, with the same project details, so both always agree.
@@ -493,23 +489,23 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <p class="body-p">Received is the Assessor's reported receipt status. An unpublished amount is not zero and is not deducted again from a tax bill. Not reported does not mean denied.</p>` : ''}
   </section>` });
 
-  // --- New construction ---
-  const NC = d.construction;
-  sections.push({ title: 'New Construction', html: (no) => `
+  // --- Nearby construction: the same count as the section on the site, each project once ---
+  const NC = d.developments?.sources.permits !== 'failed' && d.developments ? d.developments : null;
+  sections.push({ title: 'New Construction', html: (no) => {
+    const near = NC && projectCounts(NC.projects), going = NC?.projects.filter((p) => isUnderWay(p) && p.work !== 'demolition').sort((x, y) => (y.units ?? 0) - (x.units ?? 0) || x.distanceMi - y.distanceMi) ?? [];
+    return `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> New Construction</h2>
-    ${NC ? `
+    ${near ? `
       <div class="grid3">
-        ${fact('Nearby qualifying permits', fmtNum(NC.subject.totalPermits), 'Within one mile · three-year source period')}
-        ${fact('Permit still active', fmtNum(NC.activePermitCount), 'Status set by the City')}
-        ${fact('Median reported cost', fmtMoney(NC.subject.medianReportedCost))}
+        ${fact('Homes under way', fmtNum(near.homesUnderWay), `${near.residentialUnderWay} residential projects within one mile`)}
+        ${fact('Commercial projects under way', fmtNum(near.commercialUnderWay), 'With an active permit')}
+        ${fact('Projects with an active permit', fmtNum(near.underWay), 'Each project counted once')}
       </div>
-      <p class="body-p">${esc(`By type: single family ${NC.subject.byCategory.singleFamily} • multifamily ${NC.subject.byCategory.multifamily} • commercial ${NC.subject.byCategory.commercial}`)}</p>
-      <p class="body-p">${NC.trend.suppressed ? esc(`12-month trend not shown: only ${NC.trend.current12Months + NC.trend.prior12Months} permits across both comparison windows.`) : esc(`Trailing 12 months: ${NC.trend.current12Months}; prior 12 months: ${NC.trend.prior12Months} (${NC.trend.changePct! > 0 ? '+' : ''}${NC.trend.changePct}%).`)}</p>
-      ${NC.permits.length ? `<table class="dt"><thead><tr><th>Address</th><th>Type</th><th>Issued</th><th>Distance</th><th>Units</th></tr></thead><tbody>${NC.permits.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.category)}</td><td>${esc(p.issueDate || '—')}</td><td>${p.distanceMiles.toFixed(2)} mi</td><td>${p.units ?? '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="unavail">No qualifying new-construction permits were found within one mile.</p>'}
-      <p class="fn">Source: Chicago Building Permits. Accessory and temporary structures are excluded. “Permit still active” is the City’s own permit status.</p>
-    ` : '<p class="unavail">New construction permit data unavailable.</p>'}
-  </section>` });
+      ${going.length ? `<table class="dt"><thead><tr><th>Address</th><th>Status</th><th>Date</th><th>Distance</th><th>Homes</th></tr></thead><tbody>${going.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) || '—')}</td><td>${p.distanceMi.toFixed(2)} mi</td><td>${p.unitsAmbiguous || p.units == null ? '—' : p.units}</td></tr>`).join('')}</tbody></table>${going.length > 10 ? `<p class="fn">The 10 largest of ${going.length}.</p>` : ''}` : '<p class="unavail">No project with an active permit was found within one mile.</p>'}
+      <p class="fn">Source: Chicago Building Permits. Status is the City’s own. Major renovations are jobs with a reported cost of $1 million or more.</p>
+    ` : '<p class="unavail">Building permits could not be checked.</p>'}
+  </section>`; } });
 
   // --- Permits, violations & area development ---
   const P = d.permits, V = d.violations;

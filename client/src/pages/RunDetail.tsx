@@ -40,7 +40,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, useCorridorNews, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -76,6 +76,7 @@ import { NearbyCenters } from "@/components/NearbyCenters";
 import { ChildcareDemandMeter } from "@/components/ChildcareDemandMeter";
 import { SBALoansView, SBAKpiStrip } from "@/components/SBALoansView";
 import { buildingByYear, isProposed, isUnderWay, projectCounts } from "@shared/nearbyProjects";
+import { matchNews, type ReportStory } from "@shared/newsReport";
 import CorridorIntelligenceView, { type CorridorCardData } from "@/components/CorridorIntelligenceView";
 import { ProjectTypeCombobox } from "@/components/ProjectTypeCombobox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2710,6 +2711,12 @@ export default function RunDetail() {
   useEffect(() => {
     if (id && accOpen.news && !document.body.hasAttribute('data-print-expanding')) setNewsAsked((now) => now?.id === id ? now : { id, retry: 0 });
   }, [id, accOpen.news]);
+  const [projectNewsAsked, setProjectNewsAsked] = useState<{ id: number; retry: number } | null>(null);
+  useEffect(() => {
+    if (id && accOpen.development && !document.body.hasAttribute('data-print-expanding')) setProjectNewsAsked((now) => now?.id === id ? now : { id, retry: 0 });
+  }, [id, accOpen.development]);
+  const projectNewsStarted = projectNewsAsked?.id === id && !!id;
+  const projectNews = useProjectNews(shareKey ?? run?.id, projectNewsStarted, projectNewsStarted ? projectNewsAsked!.retry : 0);
   const newsStarted = newsAsked?.id === id && !!id;
   const news = useNews(shareKey ?? run?.id, run?.lastFreeformDescription || run?.lastProjectType || '', newsStarted, newsStarted ? newsAsked!.retry : 0);
   const { data: zbaApprovalsData, isLoading: isLoadingZbaApprovals, isError: isErrorZbaApprovals } = useZbaApprovals(wardNumber);
@@ -2854,10 +2861,19 @@ export default function RunDetail() {
       radiusMiles: nearbyProjects.radiusMi, sources: nearbyProjects.sources, counts: projectCounts(nearbyProjects.projects),
       byYear: buildingByYear(nearbyProjects.projects, new Date(nearbyProjects.checkedAt).getFullYear()),
       proposed: nearbyProjects.projects.filter(isProposed).slice(0, 40).map(({ records, ...p }) => ({ ...p, filing: records[0]?.text ?? null })),
+      ...(() => {
+        const { byProject, newsOnly } = matchNews(nearbyProjects.projects, [projectNews.data?.stories ?? [], news.data?.development ?? []], nearbyProjects.radiusMi);
+        const brief = ({ headline, summary, date, sources, saidHomes }: ReportStory) => ({ headline, summary, date, url: sources[0]?.url, homesTheArticleSaid: saidHomes ?? null });
+        return {
+          countingRule: "Each project is counted once, in `counts`. Articles are attached to the project they are about. Never add homes from an article or from `reportedInTheNewsOnly` to `counts`. A permit is not a finished building, so never say when homes will be ready.",
+          articles: nearbyProjects.projects.filter((p) => byProject.has(p.id)).map((p) => ({ project: p.address, homesOnRecord: p.units, status: p.status, stories: byProject.get(p.id)!.map(brief) })),
+          reportedInTheNewsOnly: newsOnly.map((x) => ({ address: x.address, miles: x.miles, homesReported: x.homes, stories: x.stories.map(brief) })),
+        };
+      })(),
       largestUnderWay: nearbyProjects.projects.filter(isUnderWay).sort((a, b) => (b.units ?? 0) - (a.units ?? 0) || (b.cost ?? 0) - (a.cost ?? 0)).slice(0, 25).map(({ records, ...p }) => p),
     } : null,
     "Business licenses, new businesses nearby and sidewalk cafes": { bizLicenseHistoryData: bizLicenseHistoryData && { ...bizLicenseHistoryData, businesses: bizLicenseHistoryData.businesses.slice(0, 60), other: bizLicenseHistoryData.other.slice(0, 20), businessCount: bizLicenseHistoryData.businesses.length }, newBusinessesData, sidewalkCafeData },
-    "In the News": news.data?.status === "ready" ? news.data : null,
+    "In the News": news.data?.status === "ready" ? (({ development, ...rest }) => rest)(news.data) : null,
     "Main shopping streets nearby": { corridorNewsData },
     "Calculator — current inputs and calculated results": (() => {
       const current = valuationSnapshotRef.current;
@@ -3027,7 +3043,7 @@ export default function RunDetail() {
     }
     if (nearbyProjects && nearbyProjects.sources.permits === "ok") {
       const near = projectCounts(nearbyProjects.projects);
-      lines.push(`\nNEARBY CONSTRUCTION (within 1 mile, one count per address):`);
+      lines.push(`\nNEARBY CONSTRUCTION (within 1 mile, each project counted once):`);
       lines.push(`  Projects with an active permit: ${near.underWay} (${near.homesUnderWay} homes; ${near.commercialUnderWay} commercial projects)`);
       lines.push(`  Proposals with no permit yet: ${near.proposed} (${near.homesProposed} homes stated)`);
     }
@@ -9248,7 +9264,9 @@ export default function RunDetail() {
 
           <AccordionSection {...accProps("news")}>
             <InTheNewsSection news={news.data} failed={news.isError} shared={isStandaloneReport}
-              onRetry={() => id && setNewsAsked((now) => ({ id, retry: (now?.retry ?? 0) + 1 }))} />
+              onRetry={() => id && setNewsAsked((now) => ({ id, retry: (now?.retry ?? 0) + 1 }))}
+              construction={nearbyProjects && Object.values(nearbyProjects.sources).every((state) => state !== 'failed') ? projectCounts(nearbyProjects.projects) : undefined}
+              onOpenConstruction={() => goToSection('development')} />
           </AccordionSection>
 
           <AccordionSection {...accProps("corridor")}>
@@ -9271,7 +9289,6 @@ export default function RunDetail() {
                   <CorridorIntelligenceView
                     kpis={{
                       permits: corridorNewsData.kpis?.permits ?? null,
-                      permitUnits: corridorNewsData.kpis?.permitUnits ?? null,
                       licenses: corridorNewsData.kpis?.licenses ?? null,
                       zoningAppeals: corridorNewsData.kpis?.zoningAppeals ?? null,
                       dpdApplications: corridorNewsData.kpis?.dpdApplications ?? null,
@@ -9300,6 +9317,8 @@ export default function RunDetail() {
                 data={nearbyProjects}
                 loading={isLoadingNearbyProjects}
                 error={isErrorNearbyProjects}
+                news={projectNews.data} newsFailed={projectNews.isError} otherStories={news.data?.development} shared={isStandaloneReport}
+                onRetryNews={() => id && setProjectNewsAsked((now) => ({ id, retry: (now?.retry ?? 0) + 1 }))}
               />
             </motion.div>
           ) : (

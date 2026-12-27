@@ -50,11 +50,11 @@ export async function casesWhere(where: ReturnType<typeof sql>, outlines = false
   const r: any = await db.execute(sql`SELECT ${outlines ? sql`body` : sql`body - 'shape' - 'statement' AS body`} FROM zoning_cases WHERE ${where}`);
   return r.rows.map((x: any) => x.body);
 }
-/** Rezonings and Board cases filed near a point since a year, with the applicant's own words but not the outlines. */
+/** Rezonings and Board cases filed near a point since a year, with the applicant's own words and the lot outline the City drew. */
 export async function casesNear(lat: number, lon: number, miles: number, sinceYear: number): Promise<ZoningCase[]> {
   await ensureCases();
   const dLat = miles / 69, dLon = miles / (69.17 * Math.cos(lat * Math.PI / 180));
-  const r: any = await db.execute(sql`SELECT body - 'shape' AS body FROM zoning_cases WHERE year >= ${sinceYear}
+  const r: any = await db.execute(sql`SELECT body FROM zoning_cases WHERE year >= ${sinceYear}
     AND lat BETWEEN ${lat - dLat} AND ${lat + dLat} AND lon BETWEEN ${lon - dLon} AND ${lon + dLon}`);
   return r.rows.map((x: any) => x.body);
 }

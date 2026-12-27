@@ -17,7 +17,8 @@ import { useCompare } from "@/contexts/CompareContext";
 import { areaLean, marginLabel } from "@shared/elections";
 import { availableHmdaYears } from "@/components/HMDAStats";
 import { isProposed, isUnderWay } from "@shared/nearbyProjects";
-import { useNearbyProjects, useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useNewConstruction, useVacantBuildings, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast } from "@/hooks/use-runs";
+import { useNearbyProjects, useRun, useGeocodeLookup, useBusinessUses, useZoningInfo, useZoningCompatibility, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useTODStatus, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCannabisDispensariesByZip, useTransitProximity, useEVRegistrations, useEvStations, useGasStations, useCoffeeShops, useRestaurants, useHotels, useBars, useUpdateProjectType, usePropertyTax, usePinLookup, useNearbyDayCares, useCrimeStats, useLandmarkStatus, useElectionData, useChildcareCapacity, useChildcareCapacityZip, useVehicleOwnership, useSeniorsData, useChildcareEnhancedData, useLanguageData, useCensusACS, useSurroundings, usePlacesNearby, useMichelinNearby, useCombinedPermitViolations, useFairMarketRent, useCtaRidership, useCtaBusRidership, useVacantBuildings, useCorridorNews, useNewBusinesses, useMuralsNearby, useDesignatedLandmarksNearby, useSchoolsNearby, useHmdaStats, useSBALoans, useComparableSales, useAirbnbStats, useRentcast } from "@/hooks/use-runs";
+import { projectCounts } from "@shared/nearbyProjects";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -266,7 +267,6 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
     return result.length > 0 ? result : undefined;
   })();
   const { data: ctaBusRidershipData, isLoading: isLoadingBusRidership } = useCtaBusRidership(nearbyBusRouteNumbers);
-  const { data: newConstructionData, isLoading: isLoadingNewConstruction } = useNewConstruction(facts?.lat, facts?.lon, facts?.communityArea || undefined);
 
   const isEvStation = hasUsePanel(selectedProjectType, 'evStation');
   const { data: evRegData, isLoading: isLoadingEvReg } = useEVRegistrations(isEvStation ? facts?.zipCode : undefined, isEvStation);
@@ -416,8 +416,8 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   );
 
   const { data: nearbyProjects, isLoading: isLoadingUpcomingDevs, isError: upcomingDevsFailed } = useNearbyProjects(
-    visibleSections.has('upcomingDevelopments') ? facts?.lat : undefined,
-    visibleSections.has('upcomingDevelopments') ? facts?.lon : undefined,
+    visibleSections.has('upcomingDevelopments') || visibleSections.has('newConstruction') ? facts?.lat : undefined,
+    visibleSections.has('upcomingDevelopments') || visibleSections.has('newConstruction') ? facts?.lon : undefined,
   );
   const proposed = (nearbyProjects?.projects ?? []).filter(isProposed), underWay = (nearbyProjects?.projects ?? []).filter(isUnderWay);
 
@@ -1305,24 +1305,19 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                   <HardHat className="w-3 h-3" />
                   New Construction Activity
                 </h4>
-                {isLoadingNewConstruction ? <Skeleton className="h-10 w-full" /> : newConstructionData ? (() => {
-                  const stats = newConstructionData.subject;
+                {isLoadingUpcomingDevs ? <Skeleton className="h-10 w-full" /> : nearbyProjects && nearbyProjects.sources.permits !== 'failed' ? (() => {
+                  // The same count as Nearby Construction: each project once, not each permit.
+                  const near = projectCounts(nearbyProjects.projects);
                   return (
-                    <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-2">
-                      {stats && (
-                        <div className="space-y-1">
-                          <div className="font-medium text-foreground">Within 1 mile</div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">Total Permits:</span><span className="font-medium">{stats.totalPermits}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">Single Family:</span><span className="font-medium text-foreground">{stats.byCategory.singleFamily}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">Multifamily:</span><span className="font-medium text-foreground">{stats.byCategory.multifamily}</span></div>
-                          <div className="flex justify-between"><span className="text-muted-foreground">Commercial:</span><span className="font-medium text-muted-foreground">{stats.byCategory.commercial}</span></div>
-                        </div>
-                      )}
-                      {!stats && <span className="text-muted-foreground">No data available</span>}
+                    <div className="bg-white border border-[#eae8e2] rounded-lg p-2 text-xs space-y-1">
+                      <div className="font-medium text-foreground">Under way within 1 mile</div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Homes:</span><span className="font-medium">{near.homesUnderWay.toLocaleString()}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Residential projects:</span><span className="font-medium">{near.residentialUnderWay}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Commercial projects:</span><span className="font-medium">{near.commercialUnderWay}</span></div>
                     </div>
                   );
                 })() : (
-                  <p className="text-xs text-muted-foreground">No construction data</p>
+                  <p className="text-xs text-muted-foreground">Building permits could not be checked</p>
                 )}
               </div>
             )}

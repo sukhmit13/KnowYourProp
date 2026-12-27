@@ -2,17 +2,22 @@ import React from "react";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { LogoTile, publisherName } from "@/components/report/LogoTile";
 import { Long } from "@/components/report/Long";
+import type { projectCounts } from "@shared/nearbyProjects";
 import { failedSearches, isScene, type NewsReport, type NewsSearch, type ReportStory } from "@shared/newsReport";
 
-type Props = { news?: NewsReport; failed: boolean; shared: boolean; onRetry: () => void };
+type Props = {
+  news?: NewsReport; failed: boolean; shared: boolean; onRetry: () => void;
+  /** The one count of building close by, from Nearby Construction. Left out when the City's records could not be read. */
+  construction?: ReturnType<typeof projectCounts>; onOpenConstruction?: () => void;
+};
 
 const KIND: Record<ReportStory["kind"], string> = { food: "Food & Drink", culture: "Arts & Design", development: "Development", opening: "Opening", closing: "Closing", street: "Streets & Transit", other: "Neighborhood" };
-const when = (date: string) => {
+export const when = (date: string) => {
   const parsed = new Date(`${date.length === 7 ? `${date}-15` : date.slice(0, 10)}T12:00:00Z`);
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleDateString("en-US", { month: "short", ...(date.length === 7 ? {} : { day: "numeric" as const }), year: "numeric", timeZone: "UTC" });
 };
 const some = (n: number) => `${n} ${n === 1 ? "story" : "stories"}`;
-const linkable = (url: string) => /^https?:\/\//i.test(url);
+export const linkable = (url: string) => /^https?:\/\//i.test(url);
 
 function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
   const [first, ...more] = s.sources.filter((p) => linkable(p.url));
@@ -35,7 +40,7 @@ function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
   </article>;
 }
 
-export function InTheNewsSection({ news, failed, shared, onRetry }: Props) {
+export function InTheNewsSection({ news, failed, shared, onRetry, construction, onOpenConstruction }: Props) {
   const retry = !shared && <button type="button" className="kyp-morelink no-print" onClick={onRetry}>Try again →</button>;
   const wrap = (body: React.ReactNode) => <div id="print-section-news" aria-live="polite">{body}</div>;
   if (failed) return wrap(<><p className="kyp-status-empty unknown" role="alert">The news could not be searched.</p>{retry}</>);
@@ -61,14 +66,18 @@ export function InTheNewsSection({ news, failed, shared, onRetry }: Props) {
     {part(1, "This Property", "past 20 years", "property", news.property, "No story about this exact address was found in the past 20 years.", true)}
     {part(2, "Restaurants, Bars & Culture", areaScope, "scene", scene, "This search found no stories.")}
     {part(3, "What's Changing", areaScope, "change", change, "This search found no stories.")}
-    {part(4, "Development Close By", "within 1 mile, nearest first", "development", news.development, news.searches.some((s) => s.part === "development") ? "No story was found about the largest projects close by. Nearby Construction lists every project on file." : "City records show no larger project close by to search for.")}
+    <section id="news-development" aria-label="Development Close By">
+      <KypSubhead subsection={4}><span className="lbl">Development Close By</span><span className="ct">within 1 mile</span></KypSubhead>
+      <p className="kyp-emptypanel">{construction && <>City records show <b>{construction.homesUnderWay.toLocaleString("en-US")} homes</b> under way and <b>{construction.homesProposed.toLocaleString("en-US")}</b> in proposals. </>}Articles about projects close by are shown with each project in Nearby Construction, so no building is counted twice.</p>
+      {onOpenConstruction && <button type="button" className="kyp-morelink no-print" onClick={onOpenConstruction}>Open Nearby Construction →</button>}
+    </section>
     {missed.length > 0 && retry}
     <details className="kyp-disclose" data-testid="news-searches">
       <summary><span className="lbl">What was searched ({news.searches.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
       <ul>{news.searches.map((s) => <li key={`${s.part}${s.label}`}><b>{s.label}</b> · {s.why} · {s.checked ? some(s.stories) : "could not be checked"}</li>)}</ul>
     </details>
     <div className="kyp-src">
-      <p>Web search, checked {when(news.checkedAt)}. This property is searched back 20 years and the neighborhood one year. Summaries are ours; each headline links to the original report. A search does not find every story, so a short list does not mean little is happening. Where an article and a City record disagree on a home count or permit date, the City record is shown.</p>
+      <p>Web search, checked {when(news.checkedAt)}. This property is searched back 20 years and the neighborhood one year. Homes are never added up from articles. Summaries are ours; each headline links to the original report. A search does not find every story, so a short list does not mean little is happening. Where an article and a City record disagree on a home count or permit date, the City record is shown.</p>
       {news.missedRecords.length > 0 && <p>Could not be read, so fewer places were searched: {news.missedRecords.join(", ")}.</p>}
     </div>
   </>);

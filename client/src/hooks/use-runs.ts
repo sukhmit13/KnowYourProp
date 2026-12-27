@@ -2764,44 +2764,6 @@ export interface CtaBusRidershipData {
   };
 }
 
-export function useNewConstruction(lat: number | undefined, lon: number | undefined, communityArea?: string) {
-  return useQuery<any>({
-    queryKey: ['/api/new-construction', lat, lon, communityArea],
-    enabled: lat != null && lon != null,
-    queryFn: async () => {
-      const res = await fetch('/api/new-construction', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ communityArea, lat, lng: lon }),
-      });
-      if (!res.ok) throw new Error('Failed to fetch new construction data');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useNearbyNewConstruction(lat: number | undefined, lon: number | undefined, communityArea?: string) {
-  return useQuery<any>({
-    queryKey: ['/api/new-construction-nearby', lat, lon, communityArea],
-    enabled: !!lat && !!lon,
-    queryFn: async () => {
-      const res = await fetch('/api/new-construction-nearby', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ lat, lng: lon, communityArea }),
-      });
-      if (!res.ok) throw new Error('Failed to fetch nearby new construction data');
-      return await res.json();
-    },
-    staleTime: 1000 * 60 * 60,
-    refetchOnWindowFocus: false,
-  });
-}
-
 export function useCtaBusRidership(routeNumbers: string[] | undefined) {
   return useQuery<CtaBusRidershipData | null>({
     queryKey: ['/api/cta-bus-ridership', routeNumbers],
@@ -2931,20 +2893,23 @@ export function useNearbyArtGalleries(lat: number | undefined, lon: number | und
   });
 }
 
+/** Articles about the largest projects close by, for Nearby Construction. Works like `useNews`. */
+export const useProjectNews = (reportKey: string | number | undefined, start: boolean, retry: number) => useNewsSearch<import("@shared/newsReport").ProjectNews>('/api/project-news', reportKey, '', start, retry);
 /** In the News. Without `start` it only reads news already saved, which costs nothing. While searches run, it asks again. */
-export function useNews(reportKey: string | number | undefined, use: string, start: boolean, retry: number) {
+export const useNews = (reportKey: string | number | undefined, use: string, start: boolean, retry: number) => useNewsSearch<import("@shared/newsReport").NewsReport>('/api/news-nearby', reportKey, use, start, retry);
+function useNewsSearch<T extends { status: string }>(path: string, reportKey: string | number | undefined, use: string, start: boolean, retry: number) {
   const client = useQueryClient();
-  return useQuery<import("@shared/newsReport").NewsReport>({
-    queryKey: ['/api/news-nearby', reportKey, use, start, retry],
+  return useQuery<T>({
+    queryKey: [path, reportKey, use, start, retry],
     enabled: !!reportKey,
     queryFn: async ({ queryKey }) => {
       // Only the first request of a retry asks for one; the ones after it are waiting for the answer.
       const again = retry > 0 && !client.getQueryData(queryKey);
-      const res = await fetch(`/api/news-nearby/${reportKey}${start ? `?start=1${again ? '&retry=1' : ''}` : ''}`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
+      const res = await fetch(`${path}/${reportKey}${start ? `?start=1${again ? '&retry=1' : ''}` : ''}`, { credentials: 'include', headers: listingSnapshotAuthHeaders() });
       if (!res.ok) throw new Error('News could not be searched');
       return res.json();
     },
-    placeholderData: (before, query) => query?.queryKey[1] === reportKey && query?.queryKey[2] === use ? before : undefined,
+    placeholderData: ((before: T | undefined, query: any) => query?.queryKey[1] === reportKey && query?.queryKey[2] === use ? before : undefined) as any,
     retry: false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,

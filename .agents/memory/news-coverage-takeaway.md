@@ -11,7 +11,7 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 ## What is searched (`server/newsReport.ts`)
 1. The City's neighborhood, twice: its scene (food, bars, art, design), and what is changing. The community area fills in only the topic that returns fewer than 4 newsroom stories.
 2. The property itself, 20 years back, with the businesses licensed there and its City zoning cases as clues. Company names only; a person's name is never sent.
-3. Up to 5 development projects within a mile: the best one on each main street within half a mile first, then the biggest left. Named by City permits and zoning filings. City records are used for nothing else here; new businesses are not searched one by one.
+3. Development projects close by are NOT searched here. See nearby-construction-count.md: Nearby Construction searches them and shows each article with its project. This section only points there. Development stories the neighborhood search happens to find, with an address close by, go there too (`news.development`).
 
 ## Rules that must hold
 - Starts only when the owner opens the section. Printing, shared links and reads never start a search.

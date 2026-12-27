@@ -3,7 +3,7 @@ import * as turf from "@turf/turf";
 import fs from "fs";
 import path from "path";
 import type { StoryKind } from "../shared/newsReport";
-import { parseAddresses, sameAddress } from "../shared/recordAddress";
+import { atSame, parseAddresses } from "../shared/recordAddress";
 
 /**
  * News from the AI provider's own web search, instead of publisher feeds, whose terms bar this use. A story is kept only
@@ -139,7 +139,7 @@ export const sameStory = (a: NewsStory, b: NewsStory): boolean => {
   if (a.sources.some((x) => b.sources.some((y) => pageKey(x.url) === pageKey(y.url)))) return !a.address || !b.address || atSame(a.address, b.address);
   return a.kind === b.kind && !!a.address && !!b.address && Math.abs(Date.parse(day(a.date)) - Date.parse(day(b.date))) <= 365 * 86_400_000 && atSame(a.address, b.address);
 };
-export const atSame = (a: string, b: string) => parseAddresses(a).some((x) => parseAddresses(b).some((y) => sameAddress(x, y)));
+export { atSame };
 export function joinStories(lists: NewsStory[][]): NewsStory[] {
   const joined: NewsStory[] = [];
   for (const story of lists.flat()) {

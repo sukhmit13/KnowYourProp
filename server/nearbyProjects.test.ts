@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildNearbyProjects, homesChanged, permitStatus } from "./nearbyProjects";
+import { buildNearbyProjects, homesChanged, outlineArea, permitStatus } from "./nearbyProjects";
 import { mainStreetAt, mainStreetBlocks } from "./mainStreets";
 import { categorizePermit, permitState } from "./chicagoPermits";
 import { buildingByYear, projectCounts } from "../shared/nearbyProjects";
@@ -67,4 +67,47 @@ test("main streets come from the City's street classes, block by block", () => {
   assert.equal(mainStreetAt("150 N Damen Ave", null, null, streets), "Damen Ave");
   assert.equal(mainStreetAt("7400 N Damen Ave", null, null, streets), null);
   assert.equal(mainStreetAt("150 S Damen Ave", null, null, streets), null);
+});
+
+/** A drawn outline around a point, `feet` on each side. */
+const lot = (feet: number, lat = 41.89, lon = -87.68) => { const y = feet / 2 / 364_000, x = y / 0.7445; return [[[lon - x, lat - y], [lon + x, lat - y], [lon + x, lat + y], [lon - x, lat + y]]]; };
+const units = (projects: any[]) => projectCounts(projects);
+test("a zoning case joins the building's later permit on the same lot, whatever number the permit has", () => {
+  assert.ok(Math.abs(outlineArea(lot(100)) - 10_000) < 200);
+  const passed = { outcome: "passed", filed: "2025-01-01", decided: "2025-03-01", address: "526 N Western Ave", shape: lot(100), statement: { proposedUse: "New building with nine dwelling units" } };
+  const { projects } = run([permit({ address: "536 N WESTERN AVE", units: 9, homesChange: 9 })], [rezoning(passed)]);
+  assert.equal(projects.length, 1);
+  assert.deepEqual([projects[0].address, projects[0].alsoAt, units(projects).homesUnderWay, units(projects).homesProposed], ["536 N Western Ave", ["526 N Western Ave"], 9, 0]);
+  // Next door, outside the outline: two buildings.
+  assert.equal(run([permit({ address: "536 N WESTERN AVE", latitude: 41.8905 })], [rezoning(passed)]).projects.length, 2);
+});
+test("a large plan keeps only the homes that have no permit yet", () => {
+  const plan = rezoning({ outcome: "passed", filed: "2025-01-15", decided: "2025-03-01", address: "2517-2549 W Fillmore St", shape: lot(400), statement: { proposedUse: "Construct eleven (11) new dwelling units" } });
+  const built = (n: number) => Array.from({ length: n }, (_, i) => permit({ permitNumber: `p${i}`, address: `${2517 + i * 2} W FILLMORE ST`, units: 1, homesChange: 1, workDescription: "ERECT SINGLE FAMILY RESIDENCE" }));
+  const some = run(built(4), [plan]).projects;
+  assert.deepEqual([units(some).homesUnderWay, units(some).homesProposed], [4, 7]);
+  const all = run(built(11), [plan]).projects;
+  assert.deepEqual([units(all).homesUnderWay, units(all).homesProposed], [11, 0]);
+});
+test("homes a building already has are not proposed homes", () => {
+  const { projects } = run([], [rezoning({ statement: { proposedUse: "The existing building with ten (10) dwelling units will remain, with no change to the building." } })]);
+  assert.deepEqual([projects[0].units, projects[0].standingHomes, units(projects).homesProposed], [null, 10, 0]);
+});
+test("a later revision that states a new total replaces the first permit's count", () => {
+  const { projects } = run([permit({ units: 12, homesChange: 12, issueDate: "2025-03-07", workDescription: "FULL BUILDING PERMIT FOR 4 STORY 12 UNIT BUILDING" }),
+    permit({ permitNumber: "2", work: "renovation", units: 11, homesChange: -1, issueDate: "2025-10-24", workDescription: "REVISION TO #1, CONVERT 2 4TH FLOOR UNITS TO 1 UNIT FOR A TOTAL OF 11 UNITS" })]);
+  assert.deepEqual([projects.length, projects[0].units], [1, 11]);
+});
+test("one large building renumbered next door is one building; small twins side by side are two", () => {
+  const pair = (n: number) => run([permit({ address: "917 W BELMONT AVE", units: n, homesChange: n }), permit({ permitNumber: "2", address: "919 W BELMONT AVE", units: n, homesChange: n, issueDate: "2025-08-05", latitude: 41.89001 })]).projects;
+  assert.equal(units(pair(46)).homesUnderWay, 46);
+  assert.equal(units(pair(8)).homesUnderWay, 16);
+});
+
+test("one permit for fewer homes on a large site is the same project after it shrank; a small first building is only the start", () => {
+  const plan = (n: string) => rezoning({ outcome: "passed", filed: "2025-01-15", decided: "2025-03-01", address: "2517-2549 W Fillmore St", shape: lot(400), statement: { proposedUse: `Construct a new building with ${n} dwelling units` } });
+  const one = permit({ address: "2521 W FILLMORE ST", units: 24, homesChange: 24, workDescription: "ERECT 24 DWELLING UNIT BUILDING" });
+  const shrank = run([one], [plan("50")]).projects, started = run([one], [plan("300")]).projects;
+  assert.deepEqual([units(shrank).homesUnderWay, units(shrank).homesProposed], [24, 0]);
+  assert.deepEqual([units(started).homesUnderWay, units(started).homesProposed], [24, 276]);
 });

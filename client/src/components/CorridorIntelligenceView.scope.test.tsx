@@ -6,14 +6,14 @@ import CorridorIntelligenceView from "./CorridorIntelligenceView";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
-test("corridor footer accurately distinguishes property distances, source radii and the unit proxy", () => {
+test("corridor footer accurately distinguishes property distances, source radii and permits from projects", () => {
   const html = renderToStaticMarkup(React.createElement(CorridorIntelligenceView, {
-    kpis: { permits: null, permitUnits: null, licenses: null, zoningAppeals: null, dpdApplications: null },
+    kpis: { permits: null, licenses: null, zoningAppeals: null, dpdApplications: null },
     corridors: [],
   }));
   assert.match(html, /Permit-row distances are measured from the property/);
   assert.doesNotMatch(html, /permit records are to the corridor/);
   assert.match(html, /within 1 mile of the property; DPD applications within 0.5 mile/);
-  assert.match(html, /within 18 months, deduplicated by address/);
+  assert.match(html, /This counts permits; Nearby Construction counts each project once/);
   assert.match(html, /Partial feeds show observed records only; missing counts remain unknown/);
 });

@@ -71,7 +71,6 @@ export interface CorridorCardData {
 
 export interface CorridorKpis {
   permits: number | null;
-  permitUnits: string | null;
   licenses: number | null;
   zoningAppeals: number | null;
   dpdApplications: number | null;
@@ -178,7 +177,7 @@ export default function CorridorIntelligenceView({
         <CompactCountBlock
           value={kpis.permits}
           label="New construction permits"
-          detail={sourceNote(sourceCoverage?.permits) ?? `${kpis.permitUnits ? `${kpis.permitUnits} · ` : ""}via City Building Permits`}
+          detail={sourceNote(sourceCoverage?.permits) ?? "via City Building Permits"}
           tone="ind"
         />
         <CompactCountBlock
@@ -369,7 +368,7 @@ export default function CorridorIntelligenceView({
       })}
 
       <div className="kyp-src" data-testid="corridor-footer">
-        Describes commercial corridors within ~0.5 mi of this address, measured to each corridor’s nearest point, not parcel-specific conditions. <b>Tier 1</b> = primary commercial corridor · <b>Tier 2</b> = secondary or emerging. Every matched record is listed once; each business, permit, zoning, and DPD name/address links to its full record in the owning section. Permits, licenses and zoning activity are searched within 1 mile of the property; DPD applications within 0.5 mile. Permit records begin January 1, {new Date().getFullYear() - 3}; the unit estimate uses only permits issued within 18 months, deduplicated by address, and is estimated from descriptions—not proof of active construction. Permit-row distances are measured from the property. Licenses cover the past 12 months; dates shown are license term starts. Businesses are grouped by name and address; established businesses may receive additional licenses, so a new license does not confirm a new opening. Historical comparisons count ISSUE-only records for selected food, liquor, entertainment, manufacturing, hotel, and art license types; term-start dates define the windows and businesses are grouped by name and address. Coverage and operating status may be partial. These issuance counts do not measure net operating-business growth: closures and renewals are not measured. Names changing at an address are possible turnover, not verified closures or replacements; previously unseen addresses were not seen in the preceding 12 months of issue history, not confirmed new locations. Zoning includes recent decisions and upcoming hearings; DPD records are applications, not approvals. Partial feeds show observed records only; missing counts remain unknown. Permit costs are reported estimates, not completed construction costs. Sources: City Building Permits · Chicago Business Licenses · Zoning Board of Appeals · Chicago DPD Plan Commission.
+        Describes commercial corridors within ~0.5 mi of this address, measured to each corridor’s nearest point, not parcel-specific conditions. <b>Tier 1</b> = primary commercial corridor · <b>Tier 2</b> = secondary or emerging. Every matched record is listed once; each business, permit, zoning, and DPD name/address links to its full record in the owning section. Permits, licenses and zoning activity are searched within 1 mile of the property; DPD applications within 0.5 mile. Permit records begin January 1, {new Date().getFullYear() - 3}. This counts permits; Nearby Construction counts each project once and holds the count of homes. Permit-row distances are measured from the property. Licenses cover the past 12 months; dates shown are license term starts. Businesses are grouped by name and address; established businesses may receive additional licenses, so a new license does not confirm a new opening. Historical comparisons count ISSUE-only records for selected food, liquor, entertainment, manufacturing, hotel, and art license types; term-start dates define the windows and businesses are grouped by name and address. Coverage and operating status may be partial. These issuance counts do not measure net operating-business growth: closures and renewals are not measured. Names changing at an address are possible turnover, not verified closures or replacements; previously unseen addresses were not seen in the preceding 12 months of issue history, not confirmed new locations. Zoning includes recent decisions and upcoming hearings; DPD records are applications, not approvals. Partial feeds show observed records only; missing counts remain unknown. Permit costs are reported estimates, not completed construction costs. Sources: City Building Permits · Chicago Business Licenses · Zoning Board of Appeals · Chicago DPD Plan Commission.
       </div>
     </div>
   );

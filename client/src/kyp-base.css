@@ -2455,3 +2455,8 @@ button.kyp-morelink { background: none; border: 0; padding: 0; }
 .kyp-menulist button{display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:14px;color:var(--sb-ink);text-align:left}
 .kyp-menulist button span{flex:1}
 .kyp-menulist button svg{color:var(--kyp-ink2)}
+/* Articles under the project they are about, in Nearby Construction. */
+.kyp-biz-card .kyp-projnews{grid-column:1/-1}
+.kyp-biz-card .kyp-projnews p{margin:4px 0 0}
+.kyp-biz-card .kyp-projnews a{display:inline;margin:0;font:inherit;font-weight:600}
+.kyp-biz-card .kyp-projnews b{display:inline;font-size:inherit}

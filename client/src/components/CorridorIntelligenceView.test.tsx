@@ -9,7 +9,6 @@ import CorridorIntelligenceView, { type CorridorCardData, type CorridorKpis } fr
 
 const kpis: CorridorKpis = {
   permits: 8,
-  permitUnits: "31 units",
   licenses: 4,
   zoningAppeals: 1,
   dpdApplications: 3,
@@ -140,7 +139,7 @@ test("renders the four-block rollup and every compact corridor record with ownin
 
   assert.match(html, /class="kyp-blocks four"/);
   assert.match(html, /New construction permits/);
-  assert.match(html, /31 units · via City Building Permits/);
+  assert.match(html, /New construction permits<[\s\S]{0,40}via City Building Permits/);
   assert.match(html, /class="kyp-subhead first"/);
   assert.match(html, /Retail Food/);
   assert.match(html, /Limited Business/);
