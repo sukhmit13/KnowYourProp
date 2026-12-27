@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { branchOf, findPosted, ownWebsite, placeProblem, postedNear, priceProblem, tooOld, type Center, type Found, type Store } from "./daycarePosted";
 import { noCost } from "./newsSearch";
-import { centerKey, pricesByGroup, type PostedPrice } from "../shared/daycarePosted";
+import { centerKey, notStarted, pricesByGroup, type PostedPrice } from "../shared/daycarePosted";
 
 const center: Center = { name: "SUNNY SPROUTS INC", address: "2600 W DIVISION ST" };
 const url = "https://sunnysprouts.example.com/rates", now = new Date("2026-12-27T18:00:00Z");
@@ -63,6 +63,22 @@ test("a chain's price page counts only when it names this branch", () => {
   assert.equal(placeProblem([contact], { ...contact, text: `${contact.text} ${rates}` }, center), null);
 });
 
+test("a site's own label for an address says which branch it is", () => {
+  const at = "https://sunnysprouts.example.com", west = { url: `${at}/rates/west-town-fee-schedule`, text: "Infant\n5 Days\nMonthly\n$2980.00\nWest Town / 2600 W Division Street / [map](https://maps.example.com/x) / Chicago\nWicker Park / 1417 N Milwaukee Ave / map" };
+  assert.equal(placeProblem([west], west, center), null, "a footer that labels each address");
+  const wicker = { ...west, url: `${at}/rates/wicker-park-fee-schedule` };
+  assert.ok(placeProblem([wicker], wicker, center));
+  const rates = { url: `${at}/humboldtpark-rates`, text: "Infant $2,821.78 Monthly (5 Days)" }, home = { url: `${at}/`, text: "Sunny Sprouts, Inc\n## Humboldt Park\n2600 W Division St, Chicago IL 60622\n[Learn More](/humboldtpark)\n## Lakeview\n2907 N Halsted St" };
+  assert.equal(placeProblem([rates, home], rates, center), null, "a home page that labels each address");
+  assert.ok(placeProblem([rates, home], { ...rates, url: `${at}/lakeview-rates` }, center));
+  assert.ok(placeProblem([rates, { ...home, text: `${home.text}\nHumboldt Park\n999 N California Ave` }], rates, center), "two addresses under one name");
+});
+
+test("rates that have not started are told apart", () => {
+  for (const [said, ahead] of [["March 2027 - February 2028 Rates", true], ["2027-2028", true], ["Effective 3/1/2027", true], ["September 1st, 2026 until August 31st, 2027", false], ["2026-2027", false], ["2025 School Year", false], ["valid through June 2027", false], [null, false]] as const)
+    assert.equal(notStarted(said, now), ahead, String(said));
+});
+
 test("prices for a year long over are dropped", () => {
   for (const [said, old] of [["2025–2026", false], ["2025-26", false], ["2025 school year", false], ["2023/2024", true], ["2023/24", true], ["2024", true], [null, false], ["January 2027", false]] as const) assert.equal(tooOld(said, now), old, String(said));
   assert.equal(tooOld("2026", new Date("2027-02-01T18:00:00Z")), false);
@@ -91,6 +107,16 @@ test("an invented price costs no second check and is never shown", async () => {
   const { client, asked } = ai(reply({ url, asOf: null, prices: [{ ...infant, amount: 1999 }] }, looked(PAGE)));
   const found = await findPosted(client, center, now);
   assert.deepEqual([found.checked, found.prices.length, asked.length], [true, 0, 1]);
+});
+
+test("the days and the dates have to match too", async () => {
+  const run = (first: object, second: object, text = PAGE) => findPosted(ai(reply({ url, asOf: null, prices: [infant], ...first }, looked(text)), reply({ url, asOf: null, prices: [infant], ...second })).client, center, now);
+  assert.equal((await run({}, { prices: [{ ...infant, schedule: "four days a week" }] })).prices.length, 0);
+  assert.equal((await run({}, { prices: [{ ...infant, schedule: null }] })).prices.length, 0);
+  assert.deepEqual((await run({ prices: [{ ...infant, schedule: null }] }, {})).prices, [infant], "days the first reader left out");
+  assert.match((await run({ asOf: "2025–2026" }, { asOf: "2024-2025" })).why, /different dates/);
+  assert.match((await run({}, {}, PAGE.replace("2025–2026", "effective 2023"))).why, /past years/);
+  assert.equal((await run({}, {}, PAGE.replace("2025–2026", "") + "\n© 2019 Sunny Sprouts")).prices.length, 1, "a copyright line is not the prices' date");
 });
 
 const opened = (...pages: [string, string][]) => pages.map(([at, text]) => looked(text, at)[1]);

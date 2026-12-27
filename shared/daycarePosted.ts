@@ -19,3 +19,13 @@ export function pricesByGroup(prices: PostedPrice[]): { group: string; text: str
     return { group, text: all.filter((p) => p.per === per).sort((a, b) => b.amount - a.amount).map((p) => `${money(p.amount)}/${p.per}${p.schedule ? ` (${p.schedule})` : ""}`).join(" or ") };
   });
 }
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** True when the first date a page gives for its prices is still ahead, such as "March 2027 - February 2028" in December 2026. */
+export function notStarted(asOf: string | null, now = new Date()): boolean {
+  const said = asOf?.toLowerCase() ?? "", first = said.match(/20\d\d/);
+  if (!first || /\b(until|through|thru|ends?|ending|expires?)\b/.test(said.slice(0, first.index))) return false;
+  const year = +first[0], before = said.slice(0, first.index), named = before.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/), number = before.match(/(\d{1,2})\/(?:\d{1,2}\/)?$/);
+  const month = named ? MONTHS.indexOf(named[1]) : number ? +number[1] - 1 : 0;
+  return year * 12 + month > now.getFullYear() * 12 + now.getMonth();
+}
