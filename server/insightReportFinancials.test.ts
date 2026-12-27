@@ -11,6 +11,7 @@ const inputs = () => ({
   },
   taxYears: [{ year: 2025, billed: 8725.73, completeAnnualBill: true }],
   comparableListings: [{ price: 3400 }, { price: 4500 }] as any[],
+  insurance: { annual: 1820, source: "ZIP average." } as { annual: number; source: string } | null,
   rates: { current: { rate: 7.11, date: "2026-11-12" }, nearPriorSale: { rate: 2.93, date: "2021-06-17" } },
 });
 
@@ -23,6 +24,10 @@ test("rent-out planning uses the existing payment engine and explicitly supplied
   assert.equal(result.grossRentCoverageRangePercent.min, 3400 / result.monthlyCarryingCost * 100);
   assert.equal(result.rateOnlyComparison?.samePriceAndDownPayment, true);
   assert.match(result.label, /not saved calculator/);
+});
+
+test("no insurance figure means no scenario, rather than a guess", () => {
+  assert.equal(planningScenario({ ...inputs(), insurance: null }), null);
 });
 
 test("unknown association dues cannot silently become zero carrying cost", () => {

@@ -41,7 +41,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -1902,6 +1902,7 @@ export default function RunDetail() {
   const { data: transitData, isLoading: isLoadingTransit } = useTransitProximity(facts?.lat, facts?.lon);
   const { data: trafficData, isLoading: isLoadingTraffic, isError: isTrafficError } = useTrafficCount(facts?.lat, facts?.lon);
   const { data: lodesData, isLoading: isLoadingLodes } = useLodesData(facts?.tractGeoid);
+  const { data: homeInsuranceData } = useHomeInsurance(facts?.zipCode, true);
   const closest2CtaRail = transitData?.ctaRail?.slice(0, 2) || [];
   const { data: ctaRidershipData, isLoading: isLoadingRidership } = useCtaRidership(
     closest2CtaRail.length > 0 ? closest2CtaRail : undefined
@@ -2871,6 +2872,7 @@ export default function RunDetail() {
     "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
+    "Typical home insurance cost in the ZIP": { homeInsuranceData },
     "Transactions and market trends": transactionTrendsData,
     "SBA loans, lenders and rates": { sbaLoansData, sbaRatesData },
     "Development pipeline and construction": nearbyProjects ? {
@@ -9682,7 +9684,7 @@ export default function RunDetail() {
             lastSale={lastPricedSale}
             taxBill={{ amount: parseFormattedNumber(valuationAnnualTaxes), year: lastFullBill(propertyTaxData)?.year ?? null }}
             exemptions={pinLookupData?.exemptionHistory?.find((row: any) => String(row.year) === String(lastFullBill(propertyTaxData)?.year)) ?? null}
-            insuranceEstimate={insuranceEstimated ? parseFormattedNumber(valuationAnnualInsurance) : null}
+            typicalInsurance={homeInsuranceData}
             listingMonthlyHoa={activeListingMonthlyHoa(listingSnapshot)}
             loans={mortgageRateData}
             rentRoll={listingSnapshot?.status === "active" ? listingSnapshot.rentRoll : null}

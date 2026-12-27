@@ -5,6 +5,7 @@ import {
   ARM_YEARS, DEFAULT_DOWN, RENT_ALLOWANCE, armAfter, dealMetrics, fhaAnnualPremium, homeDeal, minimumDown, taxesForNewOwner,
   type ArmYears, type HomeDealInputs, type HomeLoan, type HomeUse,
 } from "@/lib/residentialDeal";
+import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { ExemptionRecord } from "@shared/exemptions";
 import type { UnitClaim } from "@shared/propertyUnits";
@@ -33,7 +34,8 @@ export interface ResidentialCalculatorProps {
   savedPrice?: number | null; listingPrice?: number | null; lastSale?: { price: number; date: string } | null;
   taxBill?: { amount: number; year: string | number | null } | null; exemptions?: ExemptionRecord | null;
   /** A rough figure from the building's size. Left out for a condo, where the association insures the building. */
-  insuranceEstimate?: number | null; listingMonthlyHoa?: number | null;
+  /** What insurance typically costs in the ZIP, by kind of home. */
+  typicalInsurance?: HomeInsurance | null; listingMonthlyHoa?: number | null;
   loans?: LoanFacts | null;
   rentRoll?: any[] | null; rentHistory?: any[] | null; nearbyRents?: any; zipRents?: any; zipCode?: string | null; hudRents?: any; totalBeds?: number | null;
   investor?: boolean;
@@ -121,7 +123,8 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
   const downPct = edits.down?.[loan] ?? Math.max(DEFAULT_DOWN[loan], least);
   const tax = taxesForNewOwner(props.taxBill?.amount || null, props.exemptions, use);
   const taxes = edits.taxes !== undefined ? edits.taxes : tax.amount;
-  const insurance = edits.insurance !== undefined ? edits.insurance : isCondo ? null : props.insuranceEstimate || null;
+  const typical = (isCondo ? props.typicalInsurance?.condo : props.typicalInsurance?.building) ?? null;
+  const insurance = edits.insurance !== undefined ? edits.insurance : typical?.now ?? null;
   const hoa = edits.hoa !== undefined ? edits.hoa : props.listingMonthlyHoa ?? (isCondo ? null : 0);
   const rows = useMemo(() => rentSuggestions({
     homes: count, isCondo, roll: props.rentRoll, history: props.rentHistory, nearby: props.nearbyRents, zip: props.zipRents, zipCode: props.zipCode,
@@ -395,9 +398,14 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
               {tax.unknown.length > 0 && <> The current owner also has: {tax.unknown.join(", ").toLowerCase()} (amount not published), so your bill may be higher.</>}</>} />
           </>, edits.taxes !== undefined ? "your number" : taxes == null ? "no full bill found" : `${props.taxBill?.year ?? "last"} county bill${tax.removed.length ? ", without the owner's exemptions" : ""}`)}
         {line("insurance", "Home insurance", insurance == null ? "Unknown" : usd(-deal.insurance), <>
-          <Control label="Home insurance, per year" prefix="$" value={insurance} placeholder="Unknown" onChange={(value) => edit({ insurance: value })} tag={tag(edits.insurance !== undefined, insurance ? "Rough guess" : null, "est")}
-            note={isCondo ? "The association insures the building. You insure the inside; ask for a quote." : insurance && edits.insurance === undefined ? "Our own guess from the building's size, not a record. Ask for a quote." : "Ask for a quote."} />
-          </>, guessed ? <b>Estimate only. Not based on this property's records.</b> : insurance == null ? "not counted yet. Get a quote." : "your number", guessed || insurance == null ? "guess" : "")}
+          <Control label="Home insurance, per year" prefix="$" value={insurance} placeholder="Unknown" onChange={(value) => edit({ insurance: value })} tag={tag(edits.insurance !== undefined, typical ? isCondo ? "Census" : "ZIP average" : null, "est")}
+            note={<>{typical && <><Picks picks={[{ label: `${usd(typical.now)}${isCondo ? "" : " average"}`, on: insurance === typical.now, pick: () => edit({ insurance: undefined }) }]} />{" "}
+              {isCondo ? `Half of Chicago condo owners paid less than ${usd(typical.recorded)} in ${typical.year}, by their own answers to the Census.`
+                : `Insurers' records put the average policy in ${props.typicalInsurance!.zip} at ${usd(typical.recorded)} in ${typical.year}, for owners living there.`}
+              {typical.now !== typical.recorded && ` Raised ${Math.round((typical.now / typical.recorded - 1) * 100)}% for price increases since then.`} </>}
+              {use === "rent" && "A landlord's policy usually costs more. "}
+              {isCondo ? "The association insures the building; this covers the inside. Ask for a quote." : "An older or larger building, or past claims, can cost far more. Ask for a quote."}</>} />
+          </>, guessed ? <b>Estimate: {isCondo ? "typical for Chicago condos" : `the average in ${props.typicalInsurance!.zip}`}, not a quote for this property.</b> : insurance == null ? "not counted yet. Get a quote." : "your number", guessed || insurance == null ? "guess" : "")}
         {showDues && line("hoa", "HOA or condo dues", hoa == null ? "Unknown" : usd(-deal.hoa), <>
           <Control label="HOA or condo dues, per month" prefix="$" value={hoa} placeholder="Unknown" onChange={(value) => edit({ hoa: value })} tag={tag(edits.hoa !== undefined, props.listingMonthlyHoa != null ? "Listing" : null)}
             note={hoa == null ? "No listing states the dues. Ask the seller or the association." : undefined} />
@@ -428,7 +436,7 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
         <div className="kyp-lrow" key={check.rule}><div className="l">{check.rule}<s>{check.detail}</s></div><span /><span className={`kyp-pill ${check.state}`}>{check.word}</span></div>)}</div>
     </>}
     <div className="kyp-src">
-      Sources: Cook County tax bill and exemptions; <a href="https://fred.stlouisfed.org/series/MORTGAGE30US" target="_blank" rel="noopener noreferrer">Freddie Mac</a> and <a href="https://fred.stlouisfed.org/series/OBMMIFHA30YF" target="_blank" rel="noopener noreferrer">Optimal Blue</a> average rates, through the St. Louis Fed; <a href="https://www.freddiemac.com/research/indices/adjustable-rate-mortgage" target="_blank" rel="noopener noreferrer">adjustable rates</a>, Freddie Mac; <a href="https://fred.stlouisfed.org/series/BRMARM01" target="_blank" rel="noopener noreferrer">largest banks' five-year rate</a>, Bankrate; <a href="https://ffiec.cfpb.gov/data-browser/" target="_blank" rel="noopener noreferrer">rates paid in Cook County</a>, federal mortgage records; <a href="https://selling-guide.fanniemae.com/sel/b3-6-04/qualifying-payment-requirements" target="_blank" rel="noopener noreferrer">adjustable-rate limits</a>, Fannie Mae; <a href="https://apps.hud.gov/pub/chums/file_layouts.html" target="_blank" rel="noopener noreferrer">HUD's county loan limits</a>; <a href="https://www.hud.gov/sites/default/files/Housing/documents/40001-hsgh-Update-18.pdf" target="_blank" rel="noopener noreferrer">FHA handbook</a> and <a href="https://www.hud.gov/sites/default/files/OCHCO/documents/2023-05hsgml.pdf" target="_blank" rel="noopener noreferrer">insurance premiums</a>; <a href="https://sf.freddiemac.com/general/maximum-ltv-tltv-htltv-ratio-requirements-for-conforming-and-super-conforming-mortgages" target="_blank" rel="noopener noreferrer">conventional down payments</a> and <a href="https://myhome.freddiemac.com/buying/breaking-down-pmi" target="_blank" rel="noopener noreferrer">mortgage insurance</a>, Freddie Mac; <a href="https://selling-guide.fanniemae.com/sel/b3-3.8-02/rental-income-subject-property" target="_blank" rel="noopener noreferrer">how lenders count rent</a>, Fannie Mae{earns ? "; rents from the listing, RentCast and HUD" : ""}. An estimate at the numbers shown, not a loan offer or advice.
+      Sources: Cook County tax bill and exemptions; <a href="https://fred.stlouisfed.org/series/MORTGAGE30US" target="_blank" rel="noopener noreferrer">Freddie Mac</a> and <a href="https://fred.stlouisfed.org/series/OBMMIFHA30YF" target="_blank" rel="noopener noreferrer">Optimal Blue</a> average rates, through the St. Louis Fed; <a href="https://www.freddiemac.com/research/indices/adjustable-rate-mortgage" target="_blank" rel="noopener noreferrer">adjustable rates</a>, Freddie Mac; <a href="https://fred.stlouisfed.org/series/BRMARM01" target="_blank" rel="noopener noreferrer">largest banks' five-year rate</a>, Bankrate; <a href="https://ffiec.cfpb.gov/data-browser/" target="_blank" rel="noopener noreferrer">rates paid in Cook County</a>, federal mortgage records; {isCondo ? <><a href="https://www.census.gov/programs-surveys/acs/microdata.html" target="_blank" rel="noopener noreferrer">condo insurance</a>, Census survey</> : <><a href="https://home.treasury.gov/news/press-releases/jy2791" target="_blank" rel="noopener noreferrer">home insurance by ZIP</a>, U.S. Treasury</>}, raised by the <a href="https://fred.stlouisfed.org/series/PCU9241269241262" target="_blank" rel="noopener noreferrer">federal insurance price index</a>; <a href="https://selling-guide.fanniemae.com/sel/b3-6-04/qualifying-payment-requirements" target="_blank" rel="noopener noreferrer">adjustable-rate limits</a>, Fannie Mae; <a href="https://apps.hud.gov/pub/chums/file_layouts.html" target="_blank" rel="noopener noreferrer">HUD's county loan limits</a>; <a href="https://www.hud.gov/sites/default/files/Housing/documents/40001-hsgh-Update-18.pdf" target="_blank" rel="noopener noreferrer">FHA handbook</a> and <a href="https://www.hud.gov/sites/default/files/OCHCO/documents/2023-05hsgml.pdf" target="_blank" rel="noopener noreferrer">insurance premiums</a>; <a href="https://sf.freddiemac.com/general/maximum-ltv-tltv-htltv-ratio-requirements-for-conforming-and-super-conforming-mortgages" target="_blank" rel="noopener noreferrer">conventional down payments</a> and <a href="https://myhome.freddiemac.com/buying/breaking-down-pmi" target="_blank" rel="noopener noreferrer">mortgage insurance</a>, Freddie Mac; <a href="https://selling-guide.fanniemae.com/sel/b3-3.8-02/rental-income-subject-property" target="_blank" rel="noopener noreferrer">how lenders count rent</a>, Fannie Mae{earns ? "; rents from the listing, RentCast and HUD" : ""}. An estimate at the numbers shown, not a loan offer or advice.
     </div>
   </div>;
 }

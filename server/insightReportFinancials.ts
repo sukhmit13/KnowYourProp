@@ -50,32 +50,33 @@ export function homegrownDownPaymentScenario(purchasePrice: number, zone: "A" | 
  * Reuses the website's existing payment engine and conventional-loan defaults. */
 export function primaryResidencePlanningScenario(input: {
   run: any; taxYears: any[]; comparableListings: LocalRentalListing[];
+  /** The typical yearly premium for this kind of home, or null when no source covers it. */
+  insurance: { annual: number; source: string } | null;
   rates: { current?: { rate: number; date: string } | null; nearPriorSale?: { rate: number; date: string } | null } | null;
 }) {
-  const { run, rates } = input;
+  const { run, rates, insurance } = input;
   if (run.reportContext?.valuation || run.lastRole !== "owner_primary") return null;
   const listing = run.listingSnapshot;
   const hoa = normalizeListingHoa(listing?.hoaDues);
   const tax = [...input.taxYears].filter(row => row.completeAnnualBill && row.billed >= 0)
     .sort((a, b) => Number(b.year) - Number(a.year))[0];
   if (!["active", "pending"].includes(listing?.status) || !(listing.listPrice > 0)
-    || !listing.sourceUrl || !(listing.squareFeet > 0) || !hoa || !tax || !rates?.current
+    || !listing.sourceUrl || !insurance || !hoa || !tax || !rates?.current
     || input.comparableListings.length < 2) return null;
-  const insuranceEstimate = Math.round(listing.squareFeet * 200 * 0.007);
   const assumptions = {
     purchasePrice: listing.listPrice, downPaymentPercent: 20, termYears: 30,
-    annualInsuranceEstimate: insuranceEstimate, annualBilledTaxes: tax.billed, taxYear: tax.year,
+    annualInsuranceEstimate: insurance.annual, annualBilledTaxes: tax.billed, taxYear: tax.year,
     monthlyAssociationDues: hoa.monthly, rate: rates.current.rate, rateDate: rates.current.date,
     sources: {
       priceAndDues: listing.sourceUrl,
       financing: "Website conventional-loan preset: 20% down / 30 years; dated PMMS benchmark, not a borrower quote.",
-      insurance: "Website preliminary estimate: supplied square footage × $200 × 0.007, rounded to annual dollars; not an insurance quote.",
+      insurance: `${insurance.source} Not an insurance quote.`,
     },
   };
   const inputs = {
     loanType: "conventional", purchasePriceInput: String(assumptions.purchasePrice),
     interestRateInput: String(assumptions.rate), presetDownPaymentPercent: 20, presetTermYears: 30,
-    annualTaxesInput: String(tax.billed), annualInsuranceInput: String(insuranceEstimate),
+    annualTaxesInput: String(tax.billed), annualInsuranceInput: String(insurance.annual),
     annualHoa: hoa.monthly * 12, selectedNoi: 0, noiIncludesPropertyExpenses: false,
     sbaBusinessPrice: "", sbaRealEstatePrice: "", sbaBusinessDownPercent: "",
     sbaBusinessTermYears: "", sbaBusinessInterestRate: "", sbaRealEstateDownPercent: "",

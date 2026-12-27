@@ -66,7 +66,6 @@ and business loans, still use `ValuationCalculator.tsx`.
 - FHA premiums and smallest down payments are not published as data. They are constants in `residentialDeal.ts` with
   their source and must be checked by hand when HUD or the agencies change them.
 - A cost nobody knows is named beside the total. Cap rate and cash-on-cash wait until every number is known.
-- Still a guess: home insurance ($200 a square foot x 0.7%), marked in orange as an estimate not based on records. Planned: Census table B25141 by ZIP.
 
 ### Layout and loan choices (December 27, 2026)
 
@@ -80,3 +79,15 @@ and business loans, still use `ValuationCalculator.tsx`.
 - `server/localLoanRates.ts` keeps what Cook County buyers really paid, from federal mortgage records. It is shown as a
   check and never used as today's rate.
 - Highest later payments use Fannie Mae's standard limits (2/1/5 for five years, 5/1/5 for seven and ten). ARMs need 5% down.
+
+### Home insurance (December 27, 2026)
+
+- `server/homeInsurance.ts`, `/api/home-insurance?zip=`. Houses and two to four units start from the average policy in the ZIP
+  in 2022: insurers' records collected by state regulators and the U.S. Treasury (52 Chicago ZIPs; condos left out).
+  Condos start from the middle premium Chicago condo owners gave the Census (newest one-year housing file).
+- Both are raised by the federal price index for homeowner's insurance (FRED PCU9241269241262), refreshed monthly.
+- The Treasury file was collected once and ends in 2022. A newer edition would be a new address, so look for one yearly.
+- Owners' answers to the Census ran near half of the insurers' records for the same places. Never use them where records exist.
+- The index is national. Illinois rose faster than the nation in 2018 to 2022, so the result may still be low.
+- The figure is for owners living there. Landlord policies cost more; no first-hand figure was found, so none is given.
+- $200 a square foot x 0.7% has no source. It remains only in the calculator for storefronts, businesses and 5+ units.

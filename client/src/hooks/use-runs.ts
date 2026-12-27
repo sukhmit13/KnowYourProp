@@ -1,3 +1,4 @@
+import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { LicenseHistory } from "@shared/licenseHistory";
 import type { AreaCrime, NearbyCrime } from "@shared/crime";
@@ -2984,6 +2985,21 @@ export function useMortgageRate() {
       return await res.json();
     },
     staleTime: 1000 * 60 * 60 * 4,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** What home insurance typically costs in a ZIP. */
+export function useHomeInsurance(zip: string | null | undefined, enabled: boolean) {
+  return useQuery<HomeInsurance | null>({
+    queryKey: ['/api/home-insurance', zip],
+    enabled: enabled && !!zip,
+    queryFn: async () => {
+      const res = await fetch(`/api/home-insurance?zip=${zip}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Insurance figures did not load');
+      return await res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
     refetchOnWindowFocus: false,
   });
 }

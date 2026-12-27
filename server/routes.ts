@@ -99,6 +99,7 @@ import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPr
 import { cachedInsightParcel, insightListing, insightReportSources, startInsightSources } from "./insightReportSources";
 import { homegrownDownPaymentScenario } from "./insightReportFinancials";
 import type { ListingSnapshot } from "./listingSnapshot";
+import { homeInsurance } from "./homeInsurance";
 import { localLoanRates } from "./localLoanRates";
 import { getMortgageRateCached, lastMortgageRate, otherMortgageRates } from "./mortgageRate";
 import { loanLimits } from "./loanLimits";
@@ -7782,6 +7783,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       console.error('[DOB ENRICHMENT] Error:', err);
       res.status(500).json({ error: 'Failed to enrich professionals' });
     }
+  });
+
+  app.get('/api/home-insurance', (req, res) => {
+    res.json(homeInsurance(String(req.query.zip ?? '')));
   });
 
   app.get('/api/mortgage-rate', async (_req, res) => {

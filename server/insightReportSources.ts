@@ -13,6 +13,7 @@ import { mortgagePurchaseBenchmarks } from "./mortgageRate";
 import { pool } from "./db";
 import { pinCacheKey } from "./pinCacheKey";
 import { fetchAppealHistory, fetchAssessorAppeals, fetchExemptionHistory } from "./pinResolver";
+import { homeInsurance } from "./homeInsurance";
 import { primaryResidencePlanningScenario } from "./insightReportFinancials";
 
 const failedListingAttempts = new Map<string, number>();
@@ -120,8 +121,13 @@ export async function insightReportSources(input: {
   const professionalNames = professionals.flatMap(group => group.entries.map(entry => entry.name));
   const taxEvidence = taxExemptionEvidence(tax, parcel?.exemptionHistory);
   const rates = rateResult.status === "fulfilled" ? rateResult.value : null;
+  const insured = homeInsurance(input.geo?.zipCode);
+  const premium = policy.condoUnitPurchase ? insured?.condo : insured?.building;
+  const insurance = premium ? { annual: premium.now, source: `${policy.condoUnitPurchase
+    ? `The middle premium Chicago condo owners reported to the Census in ${premium.year}`
+    : `The average policy in ZIP ${insured!.zip} in ${premium.year}, from insurers' records published by the U.S. Treasury`} ($${premium.recorded}), raised by the federal price index for homeowner's insurance to ${insured!.pricesAsOf}.` } : null;
   const planningScenario = !input.listingError
-    ? primaryResidencePlanningScenario({ run, taxYears: taxEvidence.years, comparableListings: comparable.listings, rates }) : null;
+    ? primaryResidencePlanningScenario({ run, taxYears: taxEvidence.years, comparableListings: comparable.listings, rates, insurance }) : null;
   const rentalEvidence = {
     source: "RentCast radius listings", maximumRadiusMiles: 0.75,
     fetchedAt: rentals?.fetchedAt ?? null, stale: rentals?.isStale ?? false,

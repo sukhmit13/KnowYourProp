@@ -12,6 +12,7 @@ import { CHILDCARE_CHILDREN } from "./childcareSupply";
 import { COMMUNITY_PROFILE } from "./communityProfile";
 import { CONTRACTOR_INDEX } from "./contractorIndex";
 import { ELECTIONS } from "./elections";
+import { HOME_INSURANCE } from "./homeInsurance";
 import { JAMES_BEARD } from "./jamesBeard";
 import { LOAN_LIMITS } from "./loanLimits";
 import { LOCAL_LOAN_RATES } from "./localLoanRates";
@@ -316,6 +317,7 @@ export const CITY_LISTS: KeptList[] = [
   R3_AREAS,
   LOAN_LIMITS,
   LOCAL_LOAN_RATES,
+  HOME_INSURANCE,
   { key: "businesses-v1", files: Object.keys(BUSINESS_LISTS), days: 14, build: buildBusinesses },
   { key: "groceries-v1", files: ["grocery_stores.json", "grocery_by_zip.json", "grocery_by_community_area.json"], days: 14, build: buildGroceries },
   { key: "dispensaries-v1", files: ["cannabis_dispensaries.json"], days: 14, build: buildDispensaries },
