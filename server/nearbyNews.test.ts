@@ -87,3 +87,9 @@ test("a refused takeaway is told why and written again", async () => {
   assert.equal((await writeNearbyTakeaway(client, "m", facts)).takeaway?.text, "52 homes are approved.");
   assert.match(seen[1][2].content, /general advice/);
 });
+
+test("a street that several food stories share is counted by the code, not the model", () => {
+  const eat = (address: string, miles: number, kind = "food") => at({ kind, address, homes: null }, null, miles);
+  const { streets } = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [eat("2500 W. Chicago Ave", 0.42), eat("1711 W Chicago Ave", 1), eat("1432 W. Chicago Ave", 1.2), eat("1046 N. Milwaukee Ave", 1.4), eat("1361 W. Chicago Ave", 1.3, "development")] }, "2026-12-27");
+  assert.deepEqual(streets.map(({ items, ...x }) => x), [{ street: "Chicago Ave", stories: 3, ofStoriesWithAnAddress: 4, closestMiles: 0.4 }]);
+});

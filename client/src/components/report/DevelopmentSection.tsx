@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
 import { linkable, when } from "@/components/report/InTheNewsSection";
-import { publisherName } from "@/components/report/LogoTile";
+import { LogoTile, publisherName } from "@/components/report/LogoTile";
 import { matchNews, type NewsOnlyProject, type ProjectNews, type ReportStory } from "@shared/newsReport";
 import { buildingByYear, isProposed, isResidential, isUnderWay, projectCounts, type NearbyProject, type NearbyProjects, type YearOfBuilding } from "@shared/nearbyProjects";
 
@@ -55,9 +55,9 @@ export function countNote(s: ReportStory, p: NearbyProject): string | null {
   return `${permit && p.date && s.date.slice(0, 7) < p.date.slice(0, 7) ? "First reported as" : "The article says"} ${some(said, "home")}; the ${permit ? "permit" : "City filing"} says ${n(ours)}.`;
 }
 const Articles = ({ stories, p }: { stories: ReportStory[]; p?: NearbyProject }) => <div className="kyp-archrec kyp-projnews" data-testid="project-news">
-  {stories.map((s) => { const at = s.sources.find((x) => linkable(x.url)); const note = p && countNote(s, p); return at && <p key={at.url}>
+  {stories.map((s) => { const at = s.sources.find((x) => linkable(x.url)); const note = p && countNote(s, p); return at && <div className="row" key={at.url}><LogoTile url={at.url} source={publisherName(at.url)} /><p>
     <a href={at.url} target="_blank" rel="noopener noreferrer">{s.headline}</a> · {publisherName(at.url)}, {when(s.date)}{!s.newsroom && " · not from a newsroom"}{note && <><br /><b>{note}</b></>}
-  </p>; })}
+  </p></div>; })}
 </div>;
 
 function Project({ p, stories }: { p: NearbyProject; stories?: ReportStory[] }) {

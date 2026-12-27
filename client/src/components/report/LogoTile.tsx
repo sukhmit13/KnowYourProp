@@ -9,6 +9,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   'chicagoyimby.com':     '/logos/yimby-icon.png',
   'chicagotribune.com':   '/logos/tribune-icon.png',
   'suntimes.com':         '/logos/sun-times-icon.png',
+  'chicago.suntimes.com': '/logos/sun-times-icon.png',
   'chicago.eater.com':    '/logos/eater.svg',
   'eater.com':            '/logos/eater.svg',
   'chicagoreader.com':    '/logos/chicago-reader-icon.png',

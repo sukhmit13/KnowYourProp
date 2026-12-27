@@ -61,6 +61,7 @@ test("an article sits with its project, found under any address the City used, a
   const list = part(html, "residential");
   assert.ok(list.indexOf("100 N Main St") < list.indexOf("50 N Main St"));
   assert.match(list, /In the news[\s\S]*href="https:\/\/blockclubchicago\.org\/a"[\s\S]*First reported as 50 homes; the permit says 3\./);
+  assert.match(list, /kyp-archlogo[\s\S]*block-club-icon\.png/);
   assert.equal(homes(html), homes(render([nearer, about])));
   assert.doesNotMatch(html, /Reported in the News Only/);
 });
