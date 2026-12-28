@@ -58,6 +58,13 @@ export function usualBaths(row: RentRow): number | null {
   return s.length < FEWEST ? null : s[s.length >> 1];
 }
 
+/** Names the difference when a rent comes from homes with more or fewer full baths than this one. */
+export function bathGap(row: RentRow, baths: number | null | undefined): string | null {
+  const usual = usualBaths(row);
+  if (row.baths || !baths || baths < 1 || !usual || Math.floor(usual) === Math.floor(baths)) return null;
+  return `They usually have ${usual} baths. This one has ${baths} full bath${baths === 1 ? "" : "s"} on record.`;
+}
+
 /** Says so when a row counts homes from outside the property's own area. */
 export const crossing = (row: RentRow, own: string | null | undefined): RentRow =>
   own && row.listings?.some((r) => r.neighborhood !== own) ? { ...row, outsideOf: own } : row;

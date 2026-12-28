@@ -158,4 +158,7 @@ test("a one-bath house is compared with one-bath houses, and two listings are ne
   assert.match($("body").text(), /\$2,600\/moMedian asking rent, 3-bedroom, 1-bath house3 houses in West Town/);
   assert.match($("[data-testid=rent-house-3-2ba]").text(), /2 or 2\.5 baths\$4,1003 houses1,800 sf/);
   assert.match($("body").text(), /5 bedroomsToo few to say1 house found/);
+  assert.doesNotMatch($("body").text(), /They usually have/);
+  const larger = { ...houses, byBedroom: [{ ...houses.byBedroom[0], listings: listings.slice(2) }] };
+  assert.match(page({ houses: larger, showHouses: true, house: { beds: 3, baths: 1 } })("body").text(), /They usually have 2 baths\. This one has 1 full bath on record\./);
 });

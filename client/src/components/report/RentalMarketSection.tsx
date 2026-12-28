@@ -5,7 +5,7 @@ import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { FairMarketRentData } from "@/hooks/use-runs";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
 import { Out } from "./ZoningBlocks";
-import { apartmentRents, bathLabel, byBath, rentWhere, sameBaths, usualBaths, type RentGroup, type RentRow, type TooFew } from "@shared/rentByType";
+import { apartmentRents, bathLabel, byBath, bathGap, rentWhere, sameBaths, usualBaths, type RentGroup, type RentRow, type TooFew } from "@shared/rentByType";
 import { CommercialLeases, readableLeases } from "./CommercialLeases";
 
 const money = (value: unknown) => {
@@ -163,7 +163,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
       <div className={`kyp-blocks ${latest ? "four" : ""}`} data-testid="rental-market-blocks">
         {alike ? <div className="kyp-block ind">
           <div className="bv">{money(alike.medianRent)}<u>/mo</u></div>
-          <div><div className="bl">Median asking rent, {alike.bedrooms}-bedroom{alike.baths && `, ${alike.baths >= 3 ? "3+" : alike.baths}-bath`} house</div><div className="bd">{count(alike.totalListings, "house")} {rentWhere(alike)}{alike.pastYear && ", past year"}</div></div>
+          <div><div className="bl">Median asking rent, {alike.bedrooms}-bedroom{alike.baths && `, ${alike.baths >= 3 ? "3+" : alike.baths}-bath`} house</div><div className="bd">{count(alike.totalListings, "house")} {rentWhere(alike)}{alike.pastYear && ", past year"}{bathGap(alike, house!.baths) && `. ${bathGap(alike, house!.baths)}`}</div></div>
         </div> : <div className="kyp-block ind">
           <div className="bv">{money(two?.near?.medianRent ?? two?.wide?.medianRent)}{two && <u>/mo</u>}</div>
           <div><div className="bl">{mixed ? "Median 2-bedroom asking rent" : "Median 2-bedroom apartment rent"}</div><div className="bd">{two?.near ? `${count(two.near.totalListings, "listing")} ${mixed ? "within 0.75 mi" : rentWhere(two.near, 0.75)}` : two?.wide ? `Across ZIP ${zipCode} · ${count(two.wide.totalListings, "listing")}` : rentsLoading ? "Loading" : gap ? "RentCast did not answer" : "Too few 2-bedroom listings"}</div></div>
