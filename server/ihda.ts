@@ -136,7 +136,7 @@ export function ihdaCard(here: IhdaHere, homes: number | null | undefined): { st
           : `Only for ${names}. That means no ownership of a main home in the last three years. Qualified veterans are exempt${here.targeted === null ? ", and so is everyone in a targeted area" : ""}.`] : []),
       ] },
       ...(here.targeted === null ? [limits(no, "outside targeted areas"), limits(yes, "in targeted areas")] : [limits(here.targeted ? yes : no, "at this address")]),
-      { head: "Every program", items: ["You live in the home within 60 days of closing", "Credit score of 640 or more", "You put in $1,000 or 1% of the price, whichever is more", "IHDA's own 30-year fixed mortgage, through an approved lender", "Homebuyer class before closing"] },
+      { head: "Every program", items: ["You live in the home within 60 days of closing", "Credit score of 640 or more", "You put in $1,000 or 1% of the price, whichever is more", "IHDA's own 30-year fixed mortgage, through a regular lender approved to offer it. Ask yours, or see IHDA's list at ihdamortgage.org/lenders", "Homebuyer class before closing"] },
     ],
   };
 }

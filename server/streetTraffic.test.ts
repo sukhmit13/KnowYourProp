@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { feetToStreet, pairSides, yearlyTotals, type Side } from "./streetTraffic";
-import { busRouteNumber, changeFromTwoYearsAgo, monthName } from "../shared/transit";
+import { busRouteNumber, changeFrom2019, changeFromTwoYearsAgo, monthName } from "../shared/transit";
 
 const side = (id: string, road: string | null, dir: string, s: [number, number], e: [number, number], avg: number): Side => ({ id, road, dir, from: null, to: null, s, e, avg });
 
@@ -39,4 +39,13 @@ test("ridership change compares the same months, and only when enough of them we
   assert.equal(changeFromTwoYearsAgo(months, "2026-10"), 10);
   for (const m of ["2026-02", "2026-03"]) delete months[m];
   assert.equal(changeFromTwoYearsAgo(months, "2026-10"), null);
+});
+
+test("ridership is also compared with 2019, and a station that was not open then has no figure", () => {
+  const months: Record<string, { weekday: number }> = {};
+  const fill = (from: number, count: number, weekday: number) => { for (let i = 0; i < count; i++) months[new Date(Date.UTC(from, i, 1)).toISOString().slice(0, 7)] = { weekday }; };
+  fill(2025, 24, 65);
+  assert.equal(changeFrom2019(months, "2026-10"), null);
+  fill(2019, 12, 100);
+  assert.equal(changeFrom2019(months, "2026-10"), -35);
 });

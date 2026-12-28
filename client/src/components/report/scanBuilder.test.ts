@@ -45,7 +45,7 @@ test("nearby construction scan counts homes under way once per project and stays
   const project = (over: object) => ({ stage: "permit", permitState: "active", work: "new", kind: "residential", units: 3, homes: null, turnedDown: false, sponsored: false, ...over }) as any;
   const data = { sources: { permits: "ok" }, projects: [project({}), project({ units: 45 }), project({ permitState: "complete", units: 99 }), project({ stage: "requested", permitState: null, work: "plan", units: 187 })] } as any;
   const development = buildScanSections({ development: data }).find(({ id }) => id === "development");
-  assert.deepEqual(development?.hero, { value: "48", label: "homes under way" });
+  assert.deepEqual(development?.hero, { value: "48", label: "units under way" });
   assert.deepEqual(development?.verdict, { tone: "context", label: "2 under way · 1 proposed" });
   assert.equal(buildScanSections({ development: { ...data, sources: { permits: "failed" } } }).find(({ id }) => id === "development")?.hero, undefined);
 });

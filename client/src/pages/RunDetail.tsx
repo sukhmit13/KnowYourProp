@@ -3092,8 +3092,8 @@ export default function RunDetail() {
     if (nearbyProjects && nearbyProjects.sources.permits === "ok") {
       const near = projectCounts(nearbyProjects.projects);
       lines.push(`\nNEARBY CONSTRUCTION (within 1 mile, each project counted once):`);
-      lines.push(`  Projects with an active permit: ${near.underWay} (${near.homesUnderWay} homes; ${near.commercialUnderWay} commercial projects)`);
-      lines.push(`  Proposals with no permit yet: ${near.proposed} (${near.homesProposed} homes stated)`);
+      lines.push(`  Projects with an active permit: ${near.underWay} (${near.homesUnderWay} units: ${near.houses} new single-family houses, ${near.inNewBuildings} in new multi-unit buildings, ${near.addedInside} added inside standing buildings; ${near.commercialUnderWay} commercial projects)`);
+      lines.push(`  Proposals with no permit yet: ${near.proposed} (${near.homesProposed} units stated)`);
     }
     if (violationsKnown && violationRows.length > 0) {
       const count = countReadings(violationRows);
@@ -8437,6 +8437,11 @@ export default function RunDetail() {
                                           {station.trendPct >= 0 ? '▲' : '▼'} {Math.abs(station.trendPct)}% vs. 2 yrs earlier
                                         </span>
                                       )}
+                                      {station.since2019Pct != null && (
+                                        <span className={`kyp-trend ${station.since2019Pct >= 0 ? 'up' : 'down'}`} data-testid={`badge-ridership-2019-${sIdx}`}>
+                                          {station.since2019Pct >= 0 ? '▲' : '▼'} {Math.abs(station.since2019Pct)}% vs. 2019
+                                        </span>
+                                      )}
                                     </div>}
 
                                     {station.latest && ((() => {
@@ -8796,6 +8801,11 @@ export default function RunDetail() {
                                           {route.trendPct >= 0 ? '▲' : '▼'} {Math.abs(route.trendPct)}% vs. 2 yrs earlier
                                         </span>
                                       )}
+                                      {route.since2019Pct != null && (
+                                        <span className={`kyp-trend ${route.since2019Pct >= 0 ? 'up' : 'down'}`} data-testid={`badge-bus-ridership-2019-${rIdx}`}>
+                                          {route.since2019Pct >= 0 ? '▲' : '▼'} {Math.abs(route.since2019Pct)}% vs. 2019
+                                        </span>
+                                      )}
                                     </div>}
 
                                     {route.latest && ((() => {
@@ -8970,7 +8980,7 @@ export default function RunDetail() {
                       Sources: stops and routes from the <a href="https://www.transitchicago.com/developers/gtfs/" target="_blank" rel="noopener noreferrer" className="underline">CTA</a> and <a href="https://metra.com/developers" target="_blank" rel="noopener noreferrer" className="underline">Metra</a> schedule files, refreshed monthly. Distances are straight-line, and walk times are estimates at 20 minutes a mile.
                       {ctaRidershipData?.systemStats?.latestMonth && <> L ridership: <a href="https://data.cityofchicago.org/d/t2rn-p8d7" target="_blank" rel="noopener noreferrer" className="underline">CTA station entries</a> through {monthName(ctaRidershipData.systemStats.latestMonth)}.</>}
                       {ctaBusRidershipData?.systemStats?.latestMonth && <> Bus ridership: <a href="https://data.cityofchicago.org/d/bynn-gwxy" target="_blank" rel="noopener noreferrer" className="underline">CTA route totals</a> through {monthName(ctaBusRidershipData.systemStats.latestMonth)}, for the whole route rather than one stop.</>}
-                      {(ctaRidershipData || ctaBusRidershipData) && <> The change shown compares average weekdays in the latest 12 months with the same months two years earlier.</>}
+                      {(ctaRidershipData || ctaBusRidershipData) && <> The change shown compares average weekdays in the latest 12 months with the same months two years earlier, and with 2019, the last full year before COVID.</>}
                       {metraLineData && nearestMetraStopName && <> Metra rides: <a href={metraLineData.meta.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">RTAMS</a> monthly totals through {monthName(metraLineData.meta.updatedThrough)}, for the whole line rather than one station.{metraLineData.system && <> All lines together: <a href="https://data.transportation.gov/d/8bui-9xvu" target="_blank" rel="noopener noreferrer" className="underline">Federal Transit Administration</a>, reported by Metra through {monthName(metraLineData.system.month)}.</>}{metraRidershipData && <> Station boardings: RTAMS {metraRidershipData.surveyYear} survey.</>}</>}
                       {trafficData && <> Street traffic: <a href="https://data.cityofchicago.org/d/gc7y-n4xa" target="_blank" rel="noopener noreferrer" className="underline">City camera counts</a>{trafficData.latestDate && <> on {new Date(`${trafficData.latestDate}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</>}. Each count is a 30-day average.</>}
                     </div>

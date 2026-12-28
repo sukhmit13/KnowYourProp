@@ -498,7 +498,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> New Construction</h2>
     ${near ? `
       <div class="grid3">
-        ${fact('Homes under way', fmtNum(near.homesUnderWay), `${near.residentialUnderWay} residential projects within one mile`)}
+        ${fact('Units under way', fmtNum(near.homesUnderWay), `${near.residentialUnderWay} residential projects within one mile`)}
         ${fact('Commercial projects under way', fmtNum(near.commercialUnderWay), 'With an active permit')}
         ${fact('Projects with an active permit', fmtNum(near.underWay), 'Each project counted once')}
       </div>

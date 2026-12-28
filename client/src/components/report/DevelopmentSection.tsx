@@ -31,12 +31,17 @@ const safeUrl = (value?: string | null) => {
 };
 const Loading = () => <div className="kyp-biz-loading" aria-live="polite"><span /><span /><span /></div>;
 
-/** What it is, in the City's own numbers: "New building · 3 homes · 3 stories". */
+/** The total split three ways, because "units" alone hides how few are houses. */
+export const unitMix = (c: { houses: number; inNewBuildings: number; addedInside: number }) => {
+  const parts = [c.houses && some(c.houses, "single-family house"), c.inNewBuildings && `${n(c.inNewBuildings)} in new multi-unit buildings`, c.addedInside && `${n(c.addedInside)} added inside standing buildings`].filter(Boolean);
+  return parts.length ? `: ${parts.join(", ")}` : "";
+};
+/** What it is, in the City's own numbers: "New building · 3 units · 3 stories". */
 export function describeProject(p: NearbyProject): string {
   const homes = p.homes
-    ? p.homes.before != null && p.homes.after != null ? `${some(p.homes.before, "home")} to ${n(p.homes.after)}`
-      : `${some(Math.abs(p.homes.change), "home")} ${p.homes.change > 0 ? "added" : "removed"}`
-    : p.units ? `${p.unitsAmbiguous ? "up to " : ""}${some(p.units, "home")}` : null;
+    ? p.homes.before != null && p.homes.after != null ? `${some(p.homes.before, "unit")} to ${n(p.homes.after)}`
+      : `${some(Math.abs(p.homes.change), "unit")} ${p.homes.change > 0 ? "added" : "removed"}`
+    : p.units ? `${p.unitsAmbiguous ? "up to " : ""}${some(p.units, "unit")}` : null;
   return [
     p.kind === "mixed" && "Mixed use",
     p.work === "new" ? p.singleHome ? "New single-family home" : "New building" : p.work === "renovation" ? p.homes ? "Conversion" : "Major renovation" : p.work === "demolition" ? "Teardown" : null,
@@ -51,9 +56,9 @@ export function countNote(s: ReportStory, p: NearbyProject): string | null {
   if (!said || p.unitsAmbiguous || said === ours) return null;
   const permit = p.stage === "permit";
   // One plan for several houses gets a permit for each house, so nothing shrank.
-  if (p.singleHome && said > 1) return `The article is about ${some(said, "home")}; this ${permit ? "permit" : "City filing"} is for 1.`;
-  if (!ours) return `The article says ${some(said, "home")}. The ${permit ? "permit" : "City filing"} does not state a count.`;
-  return `${permit && p.date && s.date.slice(0, 7) < p.date.slice(0, 7) ? "First reported as" : "The article says"} ${some(said, "home")}; the ${permit ? "permit" : "City filing"} says ${n(ours)}.`;
+  if (p.singleHome && said > 1) return `The article is about ${some(said, "unit")}; this ${permit ? "permit" : "City filing"} is for 1.`;
+  if (!ours) return `The article says ${some(said, "unit")}. The ${permit ? "permit" : "City filing"} does not state a count.`;
+  return `${permit && p.date && s.date.slice(0, 7) < p.date.slice(0, 7) ? "First reported as" : "The article says"} ${some(said, "unit")}; the ${permit ? "permit" : "City filing"} says ${n(ours)}.`;
 }
 const Articles = ({ stories, p }: { stories: ReportStory[]; p?: NearbyProject }) => <div className="kyp-archrec kyp-projnews" data-testid="project-news">
   {stories.map((s) => { const at = s.sources.find((x) => linkable(x.url)); const note = p && countNote(s, p); return at && <div className="row" key={at.url}><LogoTile url={at.url} source={publisherName(at.url)} /><p>
@@ -73,8 +78,8 @@ function Project({ p, stories }: { p: NearbyProject; stories?: ReportStory[] }) 
     </div>
     {(p.alsoAt?.length > 0 || p.permittedHomes > 0 || !!p.standingHomes) && <div className="kyp-biz-cardmeta">
       {p.alsoAt?.length > 0 && <span>Also filed as {p.alsoAt.join("; ")}</span>}
-      {p.permittedHomes > 0 && <span>{some(p.permittedHomes, "more home")} in this plan already {p.permittedHomes === 1 ? "has a permit" : "have permits"}, listed under Residential</span>}
-      {p.standingHomes ? <span>{some(p.standingHomes, "home")} already in the building, not counted as new</span> : null}
+      {p.permittedHomes > 0 && <span>{some(p.permittedHomes, "more unit")} in this plan already {p.permittedHomes === 1 ? "has a permit" : "have permits"}, listed under Residential</span>}
+      {p.standingHomes ? <span>{some(p.standingHomes, "unit")} already in the building, not counted as new</span> : null}
     </div>}
     {stories && <Articles stories={stories} p={p} />}
     {(p.contractor || p.architect) && <div className="kyp-biz-cardmeta">
@@ -95,7 +100,7 @@ type About = Map<string, ReportStory[]>;
 /** Projects in the news come first, then the nearest. */
 const List = ({ items, noun, about }: { items: NearbyProject[]; noun: string; about: About }) => <div className="kyp-biz-list"><Long items={[...items.filter((p) => about.has(p.id)), ...items.filter((p) => !about.has(p.id))]} noun={noun}>{(p, i) => <Project p={p} stories={about.get(p.id)} key={`${p.id}-${i}`} />}</Long></div>;
 const NewsOnly = ({ x }: { x: NewsOnlyProject }) => <article className="kyp-biz-card" data-testid="news-only-project">
-  <div><a className="nm" href={gmaps(x.address)} target="_blank" rel="noopener noreferrer"><b>{x.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{x.homes ? `${some(x.homes, "home")}, as reported` : "Home count not reported"}</span></div>
+  <div><a className="nm" href={gmaps(x.address)} target="_blank" rel="noopener noreferrer"><b>{x.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{x.homes ? `${some(x.homes, "unit")}, as reported` : "Unit count not reported"}</span></div>
   <span className="kyp-biz-distance">{x.miles.toFixed(2)} mi</span>
   {x.mainStreet && <div className="kyp-biz-cardmeta"><CorridorTag street={x.mainStreet} /></div>}
   <Articles stories={x.stories} />
@@ -104,8 +109,8 @@ const Closed = ({ items, label, about }: { items: NearbyProject[]; label: string
   <details className="kyp-disclose"><summary><span className="lbl">{label} ({n(items.length)})</span><span className="chv" aria-hidden="true">▾</span></summary><List items={items} noun="projects" about={about} /></details>;
 
 const ROWS: [keyof YearOfBuilding, string][] = [
-  ["one", "New single-family homes"], ["small", "New buildings, 2 to 4 homes"], ["mid", "New buildings, 5 to 19 homes"], ["large", "New buildings, 20 or more homes"],
-  ["commercial", "New commercial and other buildings"], ["toSingle", "Converted to a single-family home"], ["added", "Homes added inside standing buildings"], ["removed", "Homes removed by conversion"], ["teardowns", "Teardowns"],
+  ["one", "New single-family homes"], ["small", "New buildings, 2 to 4 units"], ["mid", "New buildings, 5 to 19 units"], ["large", "New buildings, 20 or more units"],
+  ["commercial", "New commercial and other buildings"], ["toSingle", "Converted to a single-family home"], ["added", "Units added inside standing buildings"], ["removed", "Units removed by conversion"], ["teardowns", "Teardowns"],
 ];
 
 export function DevelopmentSection({ data, loading, error, news, newsFailed = false, otherStories = [], shared = false, onRetryNews }: Props) {
@@ -162,9 +167,9 @@ export function DevelopmentSection({ data, loading, error, news, newsFailed = fa
     </div></div>
     {!loading && !unknown && <CorridorFilter items={[...within, ...allNewsOnly]} pick={corridor} onPick={setCorridor} />}
     <div className="kyp-blocks" data-testid="nearby-construction-counts" aria-live="polite">
-      <div className="kyp-block ind"><div className="bv">{block(counts.homesUnderWay, permitsUnknown)}</div><div><div className="bl">Homes under way</div><div className="bd">{permitsUnknown && !loading ? "Permits could not be checked" : `${some(counts.residentialUnderWay, "residential project")} with an active permit${counts.homesNotStated ? ` · ${n(counts.homesNotStated)} with no home count` : ""}`}</div></div></div>
+      <div className="kyp-block ind"><div className="bv">{block(counts.homesUnderWay, permitsUnknown)}</div><div><div className="bl">Units under way</div><div className="bd">{permitsUnknown && !loading ? "Permits could not be checked" : `${some(counts.residentialUnderWay, "residential project")} with an active permit${unitMix(counts)}${counts.homesNotStated ? ` · ${n(counts.homesNotStated)} with no unit count` : ""}`}</div></div></div>
       <div className="kyp-block slate"><div className="bv">{block(counts.commercialUnderWay, permitsUnknown)}</div><div><div className="bl">Commercial projects under way</div><div className="bd">with an active permit</div></div></div>
-      <div className="kyp-block slate"><div className="bv">{block(counts.homesProposed, plansUnknown || (counts.proposed > 0 && counts.proposalsWithHomes === 0))}</div><div><div className="bl">Homes in proposals</div><div className="bd">{plansUnknown && !loading ? "Filings could not be checked" : counts.proposed ? `${some(counts.proposed, "proposal")} with no permit yet · ${counts.proposalsWithHomes === 0 ? "none states" : `${n(counts.proposalsWithHomes)} ${counts.proposalsWithHomes === 1 ? "states" : "state"}`} a home count` : "No proposals found"}</div></div></div>
+      <div className="kyp-block slate"><div className="bv">{block(counts.homesProposed, plansUnknown || (counts.proposed > 0 && counts.proposalsWithHomes === 0))}</div><div><div className="bl">Units in proposals</div><div className="bd">{plansUnknown && !loading ? "Filings could not be checked" : counts.proposed ? `${some(counts.proposed, "proposal")} with no permit yet · ${counts.proposalsWithHomes === 0 ? "none states" : `${n(counts.proposalsWithHomes)} ${counts.proposalsWithHomes === 1 ? "states" : "state"}`} a unit count` : "No proposals found"}</div></div></div>
     </div>
 
     {newsLine && <div className="kyp-note tight" data-testid="construction-news" aria-live="polite"><p>{newsLine}</p>{newsDown && !shared && onRetryNews && <button type="button" className="kyp-morelink no-print" onClick={onRetryNews}>Try again →</button>}</div>}

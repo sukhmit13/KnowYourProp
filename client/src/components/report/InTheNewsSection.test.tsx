@@ -43,7 +43,7 @@ test("not searched, searching, and unsafe links", () => {
 
 test("projects close by are pointed to in Nearby Construction, never listed or counted here", () => {
   const page = html(news({ development: [story({ kind: "development", headline: "52 homes on Grand" })] }), { construction: { homesUnderWay: 405, homesProposed: 283 }, onOpenConstruction: () => {} });
-  assert.match(page, /405 homes<\/b> under way and <b>283<\/b> in proposals/);
+  assert.match(page, /405 units<\/b> under way and <b>283<\/b> in proposals/);
   assert.match(page, /Open Nearby Construction/);
   assert.doesNotMatch(page, /52 homes on Grand/);
   assert.doesNotMatch(html(news()), /City records show/);

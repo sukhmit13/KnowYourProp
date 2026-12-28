@@ -2721,6 +2721,8 @@ export interface CtaRidershipStation {
   weekdayRank: number;
   totalStationsRanked: number;
   trendPct: number | null;
+  /** Missing from reports saved before it was added. */
+  since2019Pct?: number | null;
   monthlyData: Array<{
     month: string;
     weekday: number;
@@ -2753,6 +2755,8 @@ export interface CtaBusRidershipRoute {
   weekdayRank: number;
   totalRoutesRanked: number;
   trendPct: number | null;
+  /** Missing from reports saved before it was added. */
+  since2019Pct?: number | null;
   monthlyData: Array<{
     month: string;
     weekday: number;

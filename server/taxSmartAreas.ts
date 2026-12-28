@@ -76,7 +76,7 @@ export function taxSmartArea(tractGeoid: string | null | undefined): { area: Tar
   const here = `census tract ${printed(code)}`, better = "the income and price limits are higher and buyers do not have to be first-time buyers";
   const statement = area === "yes" ? `This address is in one of the City's target areas (${here}), so ${better}.`
     : area === "no" ? `This address is not in one of the City's target areas (${here}), so the standard limits apply and it is for first-time buyers.`
-    : area === "likely" ? `This address should be in one of the City's target areas, where ${better}. The City lists tract ${Number(code.slice(0, 4))} without its parts, and this is ${printed(code)}, so confirm with a participating lender.`
-    : `This address may be in one of the City's target areas, where ${better}. The City's list and today's census map do not line up here (${here}), so ask a participating lender.`;
+    : area === "likely" ? `This address should be in one of the City's target areas, where ${better}. The City lists tract ${Number(code.slice(0, 4))} without its parts, and this is ${printed(code)}, so confirm with your lender. Not every lender offers TaxSmart, so ask if yours does.`
+    : `This address may be in one of the City's target areas, where ${better}. The City's list and today's census map do not line up here (${here}), so confirm with your lender. Not every lender offers TaxSmart, so ask if yours does.`;
   return { area, statement };
 }

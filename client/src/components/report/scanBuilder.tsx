@@ -203,9 +203,9 @@ export function buildScanSections(ctx: ScanCtx): ScanSection[] {
   if (ctx.development && ctx.development.sources.permits !== "failed") {
     const near = projectCounts(ctx.development.projects);
     dyn.development = {
-      takeaway: <><em>{near.homesUnderWay} home{near.homesUnderWay === 1 ? "" : "s"}</em> under way in {near.underWay} project{near.underWay === 1 ? "" : "s"} within a mile.</>,
+      takeaway: <><em>{near.homesUnderWay} unit{near.homesUnderWay === 1 ? "" : "s"}</em> under way in {near.underWay} project{near.underWay === 1 ? "" : "s"} within a mile.</>,
       verdict: { tone: "context", label: `${near.underWay} under way · ${near.proposed} proposed` },
-      hero: { value: String(near.homesUnderWay), label: "homes under way" },
+      hero: { value: String(near.homesUnderWay), label: "units under way" },
     };
   }
 

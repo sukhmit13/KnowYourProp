@@ -62,8 +62,11 @@ export const isProposed = (p: NearbyProject) => p.work === "plan" && !p.turnedDo
 /** Mixed-use buildings sit with the homes, because they add them. */
 export const isResidential = (p: NearbyProject) => p.kind === "residential" || (p.kind === "mixed" && (!!p.units || !!p.homes));
 export const homesOf = (projects: NearbyProject[]) => projects.reduce((sum, p) => sum + (p.units ?? (p.singleHome ? 1 : 0)), 0);
+const isNewHouse = (p: NearbyProject) => p.work === "new" && (p.units === 1 || (p.units == null && p.singleHome));
 export function projectCounts(projects: NearbyProject[]) {
   const underWay = projects.filter((p) => isUnderWay(p) && p.work !== "demolition"), proposed = projects.filter(isProposed);
   const homes = underWay.filter(isResidential);
-  return { residentialUnderWay: homes.length, homesNotStated: homes.filter((p) => !p.units && !p.singleHome && !p.homes && p.work === "new").length, underWay: underWay.length, homesUnderWay: homesOf(underWay), proposed: proposed.length, homesProposed: homesOf(proposed), proposalsWithHomes: proposed.filter((p) => p.units || p.singleHome).length, commercialUnderWay: underWay.filter((p) => !isResidential(p)).length };
+  return { residentialUnderWay: homes.length, homesNotStated: homes.filter((p) => !p.units && !p.singleHome && !p.homes && p.work === "new").length, underWay: underWay.length, homesUnderWay: homesOf(underWay),
+    houses: homesOf(underWay.filter(isNewHouse)), inNewBuildings: homesOf(underWay.filter((p) => p.work === "new" && !isNewHouse(p))), addedInside: homesOf(underWay.filter((p) => p.work !== "new")),
+     proposed: proposed.length, homesProposed: homesOf(proposed), proposalsWithHomes: proposed.filter((p) => p.units || p.singleHome).length, commercialUnderWay: underWay.filter((p) => !isResidential(p)).length };
 }

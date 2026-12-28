@@ -83,7 +83,7 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
     {part(3, "What's Changing", `${areaScope}${corridorWords(corridor)}`, "change", change, none)}
     <section id="news-development" aria-label="Development Close By">
       <KypSubhead subsection={4}><span className="lbl">Development Close By</span><span className="ct">within 1 mile</span></KypSubhead>
-      <p className="kyp-emptypanel">{construction && <>City records show <b>{construction.homesUnderWay.toLocaleString("en-US")} homes</b> under way and <b>{construction.homesProposed.toLocaleString("en-US")}</b> in proposals. </>}Articles about projects close by are shown with each project in Nearby Construction, so no building is counted twice.</p>
+      <p className="kyp-emptypanel">{construction && <>City records show <b>{construction.homesUnderWay.toLocaleString("en-US")} units</b> under way and <b>{construction.homesProposed.toLocaleString("en-US")}</b> in proposals. </>}Articles about projects close by are shown with each project in Nearby Construction, so no building is counted twice.</p>
       {onOpenConstruction && <button type="button" className="kyp-morelink no-print" onClick={onOpenConstruction}>Open Nearby Construction →</button>}
     </section>
     {missed.length > 0 && retry}

@@ -42,7 +42,7 @@ import { getOfficialAreas } from "./officialAreas";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { lookupChaMobilityArea } from "./chaOpportunity";
 import { checkLocationIncentives, checkMmrp } from "./locationIncentives";
-import { busRouteNumber, changeFromTwoYearsAgo } from "@shared/transit";
+import { busRouteNumber, changeFrom2019, changeFromTwoYearsAgo } from "@shared/transit";
 import { initTransit, findNearestTransit, isTransitInitialized, checkTODStatus } from "./transit";
 import { getPropertyTax, PAGE_WAIT_MS } from "./propertyTax";
 import {
@@ -2051,6 +2051,7 @@ export async function registerRoutes(
           busierThanPct: pctBusier(station.weekdayRank, station.totalStationsRanked),
           avgWeekday: station.latest?.weekday ?? null,
           trendPctVsTwoYearsEarlier: station.trendPct ?? null,
+          trendPctVs2019: station.since2019Pct ?? null,
         } : {}),
         favor: Number(nearestRail.distance) <= 0.5 ? 'good' : 'neutral',
       } : null,
@@ -2074,6 +2075,7 @@ export async function registerRoutes(
               rank: rd.weekdayRank, ofRoutes: rd.totalRoutesRanked,
               busierThanPct: pctBusier(rd.weekdayRank, rd.totalRoutesRanked),
               trendPctVsTwoYearsEarlier: rd.trendPct ?? null,
+              trendPctVs2019: rd.since2019Pct ?? null,
             } : {}),
           };
         }),
@@ -3870,7 +3872,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank = allLatest.findIndex(s => s.name === station.name) + 1;
         }
         
-        const trendPct = changeFromTwoYearsAgo(station.months, latestMonth);
+        const trendPct = changeFromTwoYearsAgo(station.months, latestMonth), since2019Pct = changeFrom2019(station.months, latestMonth);
         
         const monthlyData = monthsAvailable.map(m => ({
           month: m,
@@ -3901,6 +3903,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank,
           totalStationsRanked,
           trendPct,
+          since2019Pct,
           monthlyData,
           yearlyTotals,
           samePeriodTotals,
@@ -4098,7 +4101,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank = allLatest.findIndex(r => r.route === routeData.route) + 1;
         }
         
-        const trendPct = changeFromTwoYearsAgo(routeData.months, latestMonth);
+        const trendPct = changeFromTwoYearsAgo(routeData.months, latestMonth), since2019Pct = changeFrom2019(routeData.months, latestMonth);
         
         const monthlyData = monthsAvailable.map(m => ({
           month: m,
@@ -4116,6 +4119,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
           weekdayRank,
           totalRoutesRanked,
           trendPct,
+          since2019Pct,
           monthlyData,
         });
       }
