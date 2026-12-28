@@ -7636,6 +7636,20 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
+  // Asking rents for detached houses, apart from apartments
+  app.get('/api/rentcast/houses', async (req, res) => {
+    const lat = parseFloat(req.query.lat as string), lng = parseFloat(req.query.lng as string);
+    // Chicago only: each new area costs one or two paid lookups.
+    if (!(lat > 41.6 && lat < 42.1 && lng > -88 && lng < -87.5)) return res.status(400).json({ error: 'A Chicago location is required' });
+    try {
+      res.json(await (await import('./houseRents')).getHouseRents(lat, lng));
+    } catch (err) {
+      if ((err as Error)?.name === 'RentcastUnavailable') return res.status(503).json({ error: 'House rents could not be checked' });
+      console.error('[HOUSE RENTS] Route error:', err);
+      res.status(500).json({ error: 'Error fetching house rents' });
+    }
+  });
+
   // RentCast subject-property & same-building rental listing history (last 5 years)
   app.get('/api/rentcast/history', async (req, res) => {
     try {

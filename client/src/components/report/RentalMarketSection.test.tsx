@@ -127,3 +127,16 @@ test("each unit shows its last listed rent, and older listings stay one click aw
   assert.match(one("[data-testid=latest-location-rental-card]").text(), /\$2,975\/moLast listed rent hereUnit 1 · Sep 2024/);
   assert.equal(one("details").length, 0);
 });
+
+test("apartments and houses are two tables, and a house leads with the rent for its own size", () => {
+  const nearby = { radiusMiles: 0.75, listings: [2000, 2200, 2400].map((price) => ({ price, bedrooms: 2, squareFeet: 900, propertyType: "Apartment" })) };
+  const houses = { kind: "houses", fetchedAt: Date.now(), byBedroom: [{ bedrooms: 3, medianRent: 3900, medianSqft: 1500, totalListings: 6, radiusMiles: 1.5, pastYear: true }] };
+  const $ = page({ nearby, houses, showHouses: true, house: { beds: 3 }, zip: { byBedroom: [{ bedrooms: 3, medianRent: 2700, totalListings: 90 }] } });
+  assert.match($("[data-testid=rental-asking-rents]").text(), /Apartment rents nearby.*\$2,200.*3 listings/);
+  assert.doesNotMatch($("[data-testid=rental-asking-rents]").text(), /2,700/);
+  assert.match($("[data-testid=house-rents-table]").text(), /3 bedrooms\$3,9006 houses within 1\.5 mi, past year1,500 sf/);
+  assert.match($("[data-testid=rental-market-blocks]").text(), /\$3,900\/moMedian asking rent, 3-bedroom house/);
+  assert.match(page({ nearby, showHouses: true, houses: undefined })("[data-testid=rental-house-rents]").text(), /could not be checked/);
+  assert.equal(page({ nearby })("[data-testid=rental-house-rents]").length, 0);
+  assert.match(page({ zip: { byBedroom: [{ bedrooms: 2, medianRent: 2300, totalListings: 90 }] } })("[data-testid=rental-asking-rents]").text(), /all home types/);
+});

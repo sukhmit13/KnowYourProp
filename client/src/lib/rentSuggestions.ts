@@ -16,7 +16,7 @@ const same = (a: string | null | undefined, b: string | null | undefined) => (a 
  */
 export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zipCode, hud, totalBeds, bedsChosen = {}, now = Date.now() }: {
   homes: number; isCondo: boolean; roll?: ListedRent[] | null; history?: PastListing[] | null;
-  nearby?: { radiusMiles?: number; byBedroom?: any[] } | null; zip?: { byBedroom?: any[] } | null; zipCode?: string | null;
+  nearby?: { kind?: "apartments" | "houses"; radiusMiles?: number; byBedroom?: any[] } | null; zip?: { byBedroom?: any[] } | null; zipCode?: string | null;
   hud?: { rents?: Record<string, number | null | undefined>; year?: number | string } | null;
   /** Bedrooms the Assessor records for the whole property. */
   totalBeds?: number | null; bedsChosen?: Record<number, number>; now?: number;
@@ -51,9 +51,10 @@ export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zi
     }
     if (beds != null) {
       const size = beds === 0 ? "studios" : `homes with ${beds} bedroom${beds === 1 ? "" : "s"}`;
+      const kind = nearby?.kind ? size.replace(/^homes/, nearby.kind) : size;
       const near = nearby?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
       const area = zip?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
-      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${size} for rent${nearby?.radiusMiles ? ` within ${nearby.radiusMiles} mi` : " nearby"}` });
+      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${kind} for rent${near.pastYear ? " in the past year" : ""}${near.radiusMiles ?? nearby?.radiusMiles ? ` within ${near.radiusMiles ?? nearby?.radiusMiles} mi` : " nearby"}` });
       else if (area) suggestions.push({ kind: "nearby", monthly: Number(area.medianRent), beds, text: `middle of ${area.totalListings} ${size} for rent in ${zipCode ?? "the ZIP"}` });
       const fair = Number(hud?.rents?.[["efficiency", "oneBed", "twoBed", "threeBed", "fourBed"][beds]]);
       if (fair > 0) suggestions.push({ kind: "hud", monthly: fair, beds, text: "HUD fair market rent, utilities included" });

@@ -124,10 +124,10 @@ export async function askRentcast(url: string, { totalMs = 22_000, pauseMs = 1_0
 const PAGE = 500;
 /** RentCast sends at most 500 listings at a time. Crowded areas have more, so the rest is asked for too.
  * All pages or nothing: a median from half the listings would look complete and not be. */
-export async function allActiveRentals(lat: number, lng: number, radiusMiles: number, ask = askRentcast): Promise<any[]> {
+export async function allActiveRentals(lat: number, lng: number, radiusMiles: number, ask = askRentcast, filter = '', status = 'Active'): Promise<any[]> {
   const found = new Map<string, any>();
   for (let page = 0; page < 6; page++) {
-    const res = await ask(`${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=${radiusMiles}&limit=${PAGE}&offset=${page * PAGE}&status=Active`);
+    const res = await ask(`${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=${radiusMiles}&limit=${PAGE}&offset=${page * PAGE}&status=${status}${filter}`);
     if (!res.ok && res.status !== 404) throw new Error(`status ${res.status}`);
     const rows = res.status === 404 ? [] : await res.json();
     if (!Array.isArray(rows)) throw new Error('unexpected answer');
@@ -140,7 +140,7 @@ export async function allActiveRentals(lat: number, lng: number, radiusMiles: nu
 
 // ---------- DB cache ----------
 
-async function getCached<T extends { fetchedAt: number }>(
+export async function getCached<T extends { fetchedAt: number }>(
   cacheType: string, key: string, client: PoolClient, allowStale = false
 ): Promise<T | null> {
   try {
@@ -161,7 +161,7 @@ async function getCached<T extends { fetchedAt: number }>(
   }
 }
 
-async function setCached<T>(cacheType: string, key: string, value: T & { fetchedAt: number }, client: PoolClient): Promise<void> {
+export async function setCached<T>(cacheType: string, key: string, value: T & { fetchedAt: number }, client: PoolClient): Promise<void> {
   try {
     const { fetchedAt, ...data } = value as any;
     await client.query(

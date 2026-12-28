@@ -10,7 +10,7 @@ export interface LocalRentalListing {
   listedDate: string | null;
 }
 
-function distanceMiles(lat: number, lng: number, otherLat: number, otherLng: number) {
+export function distanceMiles(lat: number, lng: number, otherLat: number, otherLng: number) {
   const radians = (degrees: number) => degrees * Math.PI / 180;
   const a = Math.sin(radians(otherLat - lat) / 2) ** 2
     + Math.cos(radians(lat)) * Math.cos(radians(otherLat)) * Math.sin(radians(otherLng - lng) / 2) ** 2;

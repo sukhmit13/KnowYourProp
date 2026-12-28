@@ -36,3 +36,7 @@ test("a building listing without a unit is not pinned to one home", () => {
   const rows = rentSuggestions({ homes: 2, isCondo: false, history: [{ unit: null, matchScope: "building", price: 1700, bedrooms: 2, listedDate: "2026-05-01" }], now });
   assert.ok(rows.every((row) => row.start === null && row.suggestions.length === 1 && /unit not named/.test(row.suggestions[0].text)));
 });
+test("a house is offered house rents, with how far and how long back they reach", () => {
+  const houses = { kind: "houses" as const, byBedroom: [{ bedrooms: 3, medianRent: 3900, totalListings: 6, radiusMiles: 1.5, pastYear: true }] };
+  assert.equal(rentSuggestions({ homes: 1, isCondo: false, totalBeds: 3, nearby: houses, now })[0].start?.text, "middle of 6 houses with 3 bedrooms for rent in the past year within 1.5 mi");
+});

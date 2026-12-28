@@ -42,7 +42,8 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { apartmentRents, isHouseClass } from "@shared/rentByType";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -2607,6 +2608,12 @@ export default function RunDetail() {
     geocode.data?.lon,
     facts?.zipCode,
   );
+  // Houses rent for more than apartments of the same size, so each property is compared with its own kind.
+  const detachedHouse = !isCondoUnit && homes.count === 1 && isHouseClass(assessorClass);
+  const wantsHouseRents = !!assessorClass && !/^[5-8]/.test(assessorClass);
+  const { data: houseRentsData, isLoading: isLoadingHouseRents } = useHouseRents(geocode.data?.lat, geocode.data?.lon, wantsHouseRents);
+  const apartmentRentsData = apartmentRents(rentcastRadiusData);
+  const rentsLikeThis = detachedHouse ? houseRentsData ?? null : apartmentRentsData?.byBedroom.length ? apartmentRentsData : rentcastRadiusData;
   // RentCast subject-property & same-building rental listing history (including sibling addresses on same PIN)
   const { data: rentcastHistoryData, isLoading: isLoadingRentcastHistory } = useRentcastHistory(
     run?.address,
@@ -2887,7 +2894,7 @@ export default function RunDetail() {
     "Closest places and surroundings": { closestPlaces: placesNearby.data, surroundings: surroundings.data },
     "Culture, entertainment, murals and architecture": { michelinData, jbaData, muralsData, artGalleriesData },
     "Development potential": { potential, mappedLot, companionMappedLot },
-    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
+    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, houseRentsData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Typical home insurance cost in the ZIP": { homeInsuranceData },
@@ -2995,7 +3002,10 @@ export default function RunDetail() {
 
     // Rental market
     const rentLines: string[] = [];
-    for (const row of rentcastData?.byBedroom ?? []) rentLines.push(`  ${row.label} median asking rent, ZIP ${facts.zipCode} (RentCast): $${row.medianRent.toLocaleString()}/mo`);
+    const sized = (n: number) => n === 0 ? 'Studio' : `${n}-bedroom`;
+    for (const row of apartmentRentsData?.byBedroom ?? []) rentLines.push(`  ${sized(row.bedrooms)} apartment or condo, median asking rent within 0.75 mi (RentCast, ${row.totalListings} listings): $${row.medianRent.toLocaleString()}/mo`);
+    for (const row of houseRentsData?.byBedroom ?? []) rentLines.push(`  ${sized(row.bedrooms)} detached house, median asking rent within ${row.radiusMiles} mi${row.pastYear ? ', past year' : ''} (RentCast, ${row.totalListings} houses): $${row.medianRent.toLocaleString()}/mo`);
+    for (const row of rentcastData?.byBedroom ?? []) rentLines.push(`  ${row.label} median asking rent, all home types mixed, ZIP ${facts.zipCode} (RentCast): $${row.medianRent.toLocaleString()}/mo`);
     if (fmrData?.rents) {
       if (fmrData.rents.oneBed) rentLines.push(`  1BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.oneBed.toLocaleString()}/mo`);
       if (fmrData.rents.twoBed) rentLines.push(`  2BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.twoBed.toLocaleString()}/mo`);
@@ -3949,7 +3959,10 @@ export default function RunDetail() {
     rentalMarket: {
       loading: isLoadingRentcast && isLoadingRentalRules, hasData: !!rentcastData || !!rentcastRadiusData || !!rentalRules || !!fmrData,
       label: (() => {
-        const near = rentcastRadiusData?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent ?? rentcastData?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent;
+        const size = pinLookupData?.characteristicsData?.bedrooms ?? 3;
+        const house = detachedHouse ? houseRentsData?.byBedroom?.find((row: any) => row.bedrooms === size)?.medianRent : null;
+        if (house) return `${size}-bed house median $${Math.round(house).toLocaleString("en-US")}/mo`;
+        const near = (apartmentRentsData?.byBedroom.length ? apartmentRentsData : rentcastRadiusData)?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent ?? rentcastData?.byBedroom?.find((row: any) => row.bedrooms === 2)?.medianRent;
         return near ? `2-bed median $${Math.round(near).toLocaleString("en-US")}/mo` : undefined;
       })(),
       emptyLabel: "No rents found",
@@ -7851,6 +7864,7 @@ export default function RunDetail() {
               {facts && <RentalMarketSection
                 facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory}
                 zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
+                house={detachedHouse ? { beds: pinLookupData?.characteristicsData?.bedrooms ?? null } : null} showHouses={wantsHouseRents} houses={houseRentsData} housesLoading={isLoadingHouseRents}
                 fmr={fmrData} fmrLoading={isLoadingFmr} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
                 showCommercial={showCommercialSpace} commercial={loopnetData} commercialLoading={isLoadingLoopnet}
               />}
@@ -9569,7 +9583,7 @@ export default function RunDetail() {
             loans={mortgageRateData}
             rentRoll={listingSnapshot?.status === "active" ? listingSnapshot.rentRoll : null}
             rentHistory={rentcastHistoryData?.items}
-            nearbyRents={rentcastRadiusData} zipRents={rentcastData} zipCode={facts?.zipCode} hudRents={fmrData}
+            nearbyRents={rentsLikeThis} zipRents={rentcastData} zipCode={facts?.zipCode} hudRents={fmrData}
             totalBeds={pinLookupData?.characteristicsData?.bedrooms ?? null}
             investor={(run as any)?.lastRole === "investor"}
             savedEdits={(homeEditsRef.current?.runId === id ? homeEditsRef.current.edits : (run?.reportContext as any)?.valuation?.calculatorInputs?.residential?.edits as HomeEdits | undefined) ?? null}
@@ -9667,7 +9681,7 @@ export default function RunDetail() {
             listingEbitda={listingSnapshot?.status === "active" ? (listingSnapshot as any).ebitda ?? null : null}
             rentalSources={buildValuationRentalSources(
               listingSnapshot?.status === "active" ? listingSnapshot : null,
-              rentcastRadiusData,
+              rentsLikeThis,
               rentcastData,
               fmrData,
               (homes.count ?? 1),

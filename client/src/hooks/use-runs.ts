@@ -3334,6 +3334,18 @@ export function useRentcastRadius(lat: number | undefined, lng: number | undefin
   });
 }
 
+/** Asking rents for detached houses. Not asked for a commercial building, because each new area is a paid lookup. */
+export function useHouseRents(lat: number | undefined, lng: number | undefined, wanted: boolean) {
+  return useQuery<any>({
+    queryKey: ['/api/rentcast/houses', lat?.toFixed(4), lng?.toFixed(4)],
+    enabled: wanted && Number.isFinite(lat) && Number.isFinite(lng),
+    queryFn: () => rentcastAnswer(`/api/rentcast/houses?lat=${lat}&lng=${lng}`),
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchInterval: askAgain,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useRentcastHistory(address: string | undefined, lat: number | undefined, lng: number | undefined, pin?: string | null) {
   return useQuery<any>({
     queryKey: ['/api/rentcast/history', address, lat?.toFixed(4), lng?.toFixed(4), pin || null],
