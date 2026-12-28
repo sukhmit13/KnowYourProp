@@ -4,7 +4,8 @@ export type ListingClaimField =
   | 'lotSizeSf'
   | 'annualTaxes'
   | 'renovationYear'
-  | 'grossAnnualIncome';
+  | 'grossAnnualIncome'
+  | 'livingArea';
 
 export interface ListingClaim {
   field: ListingClaimField;
@@ -27,6 +28,8 @@ export interface ListingCheckContext {
   /** Full-year bills, newest first. Listings usually quote an earlier year. */
   taxBills?: Array<{ year: number; billed: number }> | null;
   lotSizeSf?: number | null;
+  /** The County's building square feet. */
+  livingArea?: number | null;
   /** Homes the county records. */
   assessorApartments?: number | null;
   yearBuilt?: number | null;
@@ -42,6 +45,7 @@ const labels: Record<ListingClaimField, string> = {
   annualTaxes: 'Annual taxes',
   renovationYear: 'Renovation',
   grossAnnualIncome: 'Gross annual income',
+  livingArea: 'Square footage',
 };
 
 /** Listings round, so taxes and lot size within 1% are the same figure. */
@@ -76,6 +80,12 @@ function resultForExact(
   };
 }
 
+/** A house's stated size, read from its listing page. A condo's or a flat's is one home's, and the County's may be the building's. */
+export function livingAreaClaim(listing: { sourceUrl?: string | null; propertyType?: string | null; squareFeet?: number | null }): ListingClaim[] {
+  return listing.sourceUrl && listing.squareFeet && /single.?family/i.test(listing.propertyType ?? '')
+    ? [{ field: 'livingArea', value: listing.squareFeet, raw: '' }] : [];
+}
+
 /**
  * Compares only claims the listing actually made. None is called wrong:
  * the county estimates lot sizes and years too, and a tax bill changes every year.
@@ -96,6 +106,11 @@ export function buildListingChecks(claims: ListingClaim[] | null | undefined, co
       case 'lotSizeSf':
         rows.push(resultForExact(claim, finite(context.lotSizeSf), 'Cook County Assessor', squareFeet, CLOSE));
         break;
+      case 'livingArea': {
+        const check = resultForExact(claim, finite(context.livingArea), 'Cook County Assessor', squareFeet, CLOSE);
+        rows.push({ ...check, note: check.result === 'differs' ? 'A listing may count a finished basement or attic that the County leaves out. Ask how it was measured.' : null });
+        break;
+      }
       case 'yearBuilt':
         rows.push(resultForExact(claim, finite(context.yearBuilt), 'Cook County Assessor', (value) => String(Math.round(value))));
         break;

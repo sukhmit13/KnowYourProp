@@ -56,7 +56,7 @@ import { countReadings, permitStatus, readViolations } from "@shared/buildingRec
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
-import { buildListingChecks, listingClaimLabel } from "@shared/listingChecks";
+import { buildListingChecks, listingClaimLabel, livingAreaClaim } from "@shared/listingChecks";
 import { Leaf, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
@@ -3823,7 +3823,8 @@ export default function RunDetail() {
     .map((permit: any) => new Date(permit.issueDate).getFullYear())
     .filter((year: number) => Number.isFinite(year));
   const listingChecks = listingSnapshot && listingSnapshot.status !== "not_found"
-    ? buildListingChecks(listingSnapshot.claims, {
+    ? buildListingChecks([...(listingSnapshot.claims ?? []), ...livingAreaClaim(listingSnapshot)], {
+        livingArea: listingParseNumber(propertyTaxData?.buildingSquareFeet),
         taxBills: taxBillRows(propertyTaxData).filter((bill) => bill.complete),
         lotSizeSf: listingLotSize,
         assessorApartments: listingApartments,

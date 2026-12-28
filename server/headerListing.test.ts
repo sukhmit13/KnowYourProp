@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { headerListing, needsSecondSource } from "../shared/marketStatus";
-import { askSecondSource, readSecondSource, stillForSale, withSecondSource } from "./listingSecondSource";
+import { askSecondSource, readSecondSource, stillForSale, withMissingFacts, withSecondSource } from "./listingSecondSource";
 import { applyStatusCheck } from "./listingStatus";
+import { listingNumbers } from "./listingAddress";
 
 const now = Date.parse("2026-12-26T18:00:00Z"), checkedAt = "2026-12-26T15:00:00Z";
 const second = { name: "RentCast", kind: "sale", state: "active", price: 525000, listedDate: "2026-12-01T00:00:00.000Z", lastSeenAt: "2026-12-26T06:00:00Z", checkedAt };
@@ -107,6 +108,14 @@ test("'not listed' is not repeated while the second source sees the home for sal
   const header = headerListing(found, [], Date.now());
   assert.equal(header.shown, null, "one source alone never reaches the top of a report");
   assert.match(header.why!, /RentCast/);
+  const never = { ...missed, status: "not_found", keyFacts: [], remarksSummary: null, sourceUrl: null, sourceName: null, listedDate: null };
+  const bare: any = await withSecondSource(address, never, ask([row({ mlsNumber: "12000001", propertyType: "Single Family", bedrooms: 3, bathrooms: 1, squareFootage: 1500, listingAgent: { name: "Pat Sample" } })]));
+  assert.deepEqual([bare.sourceName, bare.listedDate, bare.keyFacts], ["RentCast", "2026-12-01", ["Single Family", "3 bedrooms, 1 bath", "1,500 square feet", "MLS# 12000001"]]);
+  assert.doesNotMatch(JSON.stringify(bare), /Pat Sample/, "no agent names");
+  assert.equal(listingNumbers(bare, address).mls, "12000001", "the second search looks for that number");
+  const page: any = { ...bare, onlySecondSource: undefined, sourceUrl: "https://www.redfin.com/x", keyFacts: ["3 bedrooms, 1 bath", "MLS# 12000001"], squareFeet: null, claims: [] };
+  assert.deepEqual(withMissingFacts(page).keyFacts.slice(2), ["1,500 square feet (RentCast)"], "only what the page left out, credited");
+  assert.equal(withMissingFacts(withMissingFacts(page)).keyFacts.length, 3, "added once");
   const agreed: any = applyStatusCheck(found, { status: "active", statusLabel: "Active", listPrice: 510000, checkedAt: today } as any);
   assert.deepEqual(headerListing(agreed, [], Date.now()).shown, { label: "For sale", price: "$510,000", checkedAt: today }, "a second search that finds it settles it");
   for (const [name, rows] of [["gone", [row({ status: "Inactive" })]], ["not seen for days", [row({ lastSeenDate: "2026-11-01T00:00:00Z" })]], ["never listed", []]] as [string, any[]][])

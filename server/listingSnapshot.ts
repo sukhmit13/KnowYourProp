@@ -189,7 +189,7 @@ export async function fetchListingSnapshot(address: string, known?: KnownListing
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const { mls } = listingNumbers(known, address);
-  const prompt = buildListingSnapshotPrompt(address) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property.` : '');
+  const prompt = buildListingSnapshotPrompt(address) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property. Then read that listing in full: its description, square footage, lot size, year built, dues and the taxes it quotes.` : '');
 
   const stream = client.messages.stream({
     model: MODEL,

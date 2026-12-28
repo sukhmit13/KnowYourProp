@@ -159,6 +159,8 @@ export interface SecondSource {
   /** The last day it saw the listing on the market. It looks at every listing daily. */
   lastSeenAt: string | null;
   checkedAt: string;
+  /** What the listing says about the home. Never the agent's or office's name or contact details. */
+  home?: { mls: string | null; propertyType: string | null; beds: number | null; baths: number | null; squareFeet: number | null; lotSquareFeet: number | null; yearBuilt: number | null; hoaMonthly?: number | null; daysOnMarket: number | null };
 }
 export const isLease = (label: unknown) => /\b(lease|rent)/i.test(String(label ?? "")) && !/\bsale\b/i.test(String(label ?? ""));
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildListingChecks } from "./listingChecks";
+import { livingAreaClaim, buildListingChecks } from "./listingChecks";
 import { isOnMarket, listingNeedsRecheck, marketStatus } from "./marketStatus";
 
 const claim = (field: any, value: number) => [{ field, value, raw: "x" }];
@@ -31,4 +31,12 @@ test("a page that does not show the address is not a listing", () => {
   assert.deepEqual([status.label, isOnMarket(status)], ["Listing not confirmed", false]);
   assert.equal(listingNeedsRecheck({ status: "not_found", checkedAt, unverifiedUrl: "x" }, now), true);
   assert.equal(listingNeedsRecheck({ status: "not_found", checkedAt }, now), false);
+});
+
+test("a house's square footage is checked, a condo's or a second source's is not", () => {
+  const house = { sourceUrl: "https://example.com/1", propertyType: "Single Family", squareFeet: 1_800 };
+  assert.equal(buildListingChecks(livingAreaClaim(house), { livingArea: 1_400 })[0].result, "differs");
+  assert.equal(buildListingChecks(livingAreaClaim(house), { livingArea: 1_800 })[0].result, "match");
+  assert.deepEqual(livingAreaClaim({ ...house, propertyType: "Condo" }), []);
+  assert.deepEqual(livingAreaClaim({ ...house, sourceUrl: null }), []);
 });

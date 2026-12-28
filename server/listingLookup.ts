@@ -3,7 +3,7 @@ import { pageAddress } from "./listingAddress";
 import { applyStatusCheck, checkListingStatus, detailsAreOld, fetchListingStatus, CONFIRM_MODEL } from "./listingStatus";
 import { listingNeedsRecheck, needsSecondSource, newestListing, reconcileListing } from "../shared/marketStatus";
 import { keepListedRents } from "../shared/listedRents";
-import { withSecondSource } from "./listingSecondSource";
+import { withMissingFacts, withSecondSource } from "./listingSecondSource";
 import { storage } from "./storage";
 
 const inFlight = new Map<string, Promise<ListingSnapshot>>();
@@ -32,12 +32,13 @@ async function lookUp(address: string, force: boolean): Promise<ListingSnapshot>
   return checkedTwice(address, await searched(address, saved));
 }
 
-const hasDetails = (listing: ListingSnapshot) => !!listing.remarksSummary || listing.keyFacts.length > 0;
+/** A listing page was read. RentCast's few facts are not that. */
+const hasDetails = (listing: ListingSnapshot) => !!listing.sourceUrl && (!!listing.remarksSummary || listing.keyFacts.length > 0);
 
 /** When only the second source sees it for sale, the web is searched once more, now knowing there is a listing to find. */
 async function checkedTwice(address: string, found: ListingSnapshot): Promise<ListingSnapshot> {
   const listing = await withSecondSource(address, found);
-  if (!listing.onlySecondSource) return listing;
+  if (!listing.onlySecondSource) return withMissingFacts(listing);
   console.warn("[LISTING SNAPSHOT] The search found no current listing, but RentCast has one; searching again");
   const failed = (e: unknown) => { console.error("[LISTING SNAPSHOT] Second search failed:", e); return null; };
   let agreed: ListingSnapshot | null;
@@ -45,7 +46,7 @@ async function checkedTwice(address: string, found: ListingSnapshot): Promise<Li
     const check = await fetchListingStatus(address, listing, CONFIRM_MODEL).catch(failed);
     agreed = check && applyStatusCheck(listing, check);
   } else agreed = await fetchListingSnapshot(address, listing).catch(failed);
-  return agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing;
+  return withMissingFacts(agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing);
 }
 
 async function searched(address: string, saved: ListingSnapshot | null): Promise<ListingSnapshot> {
