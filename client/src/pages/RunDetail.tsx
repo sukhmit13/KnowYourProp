@@ -141,6 +141,7 @@ import { fallbackSummaryBadge, headerBadgeNumber, headerCountyRecordBadge, heade
 import { lastFullBill, nextChicagoReassessment, taxBillRows } from "@shared/taxBillTable";
 import { hasTaxBillEvidence } from "@shared/countyRecordEvidence";
 import { ZeroTaxExemptionReview } from "@/components/report/ZeroTaxExemptionReview";
+import { TaxSaleHistoryPanel } from "@/components/report/TaxSaleHistoryPanel";
 import { ValuationCalculator } from "@/components/report/ValuationCalculator";
 import { ResidentialCalculator, type HomeEdits } from "@/components/report/ResidentialCalculator";
 import { activeListingMonthlyHoa } from "@shared/listingHoa";
@@ -3673,7 +3674,7 @@ export default function RunDetail() {
     entCulture: { title: "Entertainment & Culture", summary: "Dining recognition, murals, landmarks and galleries within 1 mile.", info: ["Michelin Guide", "James Beard Foundation", "Chicago Mural Registry", "Chicago Landmarks", "Chicago business licences"] },
     historic: { title: "Historic Status", summary: "City landmark, landmark district, National Register and historic survey status.", info: ["Chicago Landmarks and landmark districts", "National Register of Historic Places", "Historic Resources Survey rating", "Demolition delay and permit review"] },
     countyRecord: { title: "Parcel, Building & Historic Status", summary: "Cook County Assessor and Treasurer record for the subject parcel.", info: ["Parcel and structure facts", "Recorded unit configuration", "Assessor valuation inputs", "PIN and source links"] },
-    propertyTax: { title: "Property Taxes", summary: "What this parcel is billed, assessed at, exempt from and has appealed.", info: ["Cook County Treasurer billing", "Assessor values and assessment history", "Board of Review appeals and outcomes"] },
+    propertyTax: { title: "Property Taxes", summary: "What this parcel is billed, assessed at, exempt from and has appealed.", info: ["Cook County Treasurer billing", "Past tax sales and how each ended", "Assessor values and assessment history", "Board of Review appeals and outcomes"] },
     market: { title: "Mortgage & Lending Market", summary: "Who lends here, on what terms, and what has been changing hands.", info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
   };
   const propertyTaxYears = propertyTaxData?.taxYears ?? [];
@@ -3785,6 +3786,7 @@ export default function RunDetail() {
     ?? (propertyTaxData ? undefined : isLoadingPropertyTax ? "Checking" : undefined);
   const propertyTaxSubsections = buildSubsectionNumbers([
     ["bill", !!propertyTaxData || isLoadingPropertyTax],
+    ["taxSales", !!propertyTaxData?.taxSales],
     ["assessed", !!latestPropertyAssessment],
     ["exemptions", !!pinLookupData],
     ["appeals", !!pinLookupData],
@@ -7545,6 +7547,16 @@ export default function RunDetail() {
                     </>
                   )}
                   </div>
+                </section>
+              )}
+
+              {propertyTaxSubsections.taxSales !== undefined && propertyTaxData?.taxSales && (
+                <section id="ptax-sales" className="kyp-tax-part">
+                  <KypSubhead subsection={propertyTaxSubsections.taxSales}>
+                    <span className="lbl">Tax Sale History</span>
+                    <span className="ct">Cook County Clerk</span>
+                  </KypSubhead>
+                  <TaxSaleHistoryPanel history={propertyTaxData.taxSales} treasurerSold={propertyTaxData.soldTaxYears} />
                 </section>
               )}
 

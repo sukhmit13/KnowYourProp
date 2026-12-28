@@ -1,6 +1,7 @@
 import { db } from './db';
 import { propertyTaxCache } from '@shared/schema';
 import { derivePaymentStatus, extractSoldTaxYears } from '@shared/taxSaleStatus';
+import { taxSaleHistory } from './taxSales';
 import { eq } from 'drizzle-orm';
 import { assessorBuilding, type AssessorBuilding } from './assessorBuilding';
 import type { CountyBuilding, CountyUnits } from '../shared/propertyUnits';
@@ -462,6 +463,7 @@ export async function getPropertyTax(pin: string, options: { forceRefresh?: bool
     taxYears: finalTreasurer?.taxYears ?? [],
     assessorBills: await assessorBills(normalizedPin),
     soldTaxYears: finalTreasurer?.soldTaxYears ?? null,
+    taxSales: taxSaleHistory(normalizedPin),
     treasurerScrapedAt: cachedData?.treasurerScrapedAt?.toISOString() ?? null,
     // Assessor data
     landSquareFeet: assessorData.landSquareFeet,

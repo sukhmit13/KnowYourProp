@@ -92,6 +92,7 @@ import { communityProfile, communityProfiles } from "./communityProfile";
 import { zipLanguages, zipLanguagesReady } from "./zipLanguages";
 import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
 import { ownerOnly, resolveUserFromToken } from "./auth";
+import { searchedTaxes } from "./searchedTaxes";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
 import { keepWorkingLinks } from "./chatLinks";
 import { answerReportQuestion, assistantSectionIndex, ReportAssistantReadError } from "./reportAssistant";
@@ -6660,6 +6661,15 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err) {
       console.error('Area community detail error:', err);
       res.status(500).json({ message: 'Failed to fetch community area data' });
+    }
+  });
+
+  app.get('/api/discovery/searched-taxes', async (_req, res) => {
+    try {
+      res.json(await searchedTaxes());
+    } catch (error: any) {
+      console.error('[SEARCHED-TAXES] List failed:', error?.message || error);
+      res.status(500).json({ error: 'Unable to load the list.' });
     }
   });
 

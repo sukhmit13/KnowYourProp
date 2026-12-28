@@ -12,3 +12,5 @@ server/data/contractor_index.json
 server/data/permit_people.json
 # Collected by the server itself (server/sbaLoans.ts).
 server/data/sba_chicago.json
+# A property-level list of tax trouble (server/taxSales.ts). The repository is public, so it is added to the server by hand.
+server/data/tax_sales.txt.gz

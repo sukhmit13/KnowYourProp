@@ -1,3 +1,4 @@
+import type { TaxSaleHistory } from "./taxSaleHistory";
 import type { CountyBuilding, CountyUnits } from './propertyUnits';
 import type { OfficialAreas } from "./officialAreas";
 import type { TaxBillMailing } from "./taxMailing";
@@ -457,6 +458,8 @@ export interface PropertyTaxResult {
   paymentStatus: 'current' | 'due' | 'delinquent' | 'sold' | 'unknown' | null;
   taxYears: TaxYearEntry[];
   soldTaxYears?: number[] | null; // Explicit county sale warning; redemption disposition is not established
+  /** Past tax sales and how each ended, from the Clerk's dated file. Null when it could not be read. */
+  taxSales?: TaxSaleHistory | null;
   treasurerScrapedAt: string | null;
   // Legacy field. A tax bill recipient is NOT proof of ownership.
   mailingOwnerName: string | null;
