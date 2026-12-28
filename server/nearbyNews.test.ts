@@ -139,7 +139,7 @@ test("true sentences about several places are not refused, and a refused takeawa
 
 test("the summary sorts stories by what happened, checks every line against its own stories, and falls back to headlines", async () => {
   const s = (headline: string, kind: string, status: string, miles: number, over = {}) => at({ kind, headline, status, homes: null, address: null, ...over }, null, miles);
-  const f = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [
+  const f = takeawayFacts("100 W Sample St", "", "Sample Park", { property: [], development: [], neighborhood: [
     s("Pixley Tavern replaces Sabbath", "food", "opened", 0.3), s("Lunetta closes after a decade", "food", "closed", 0.6), s("Bageleria to open in former bakery", "food", "planned", 0.8),
     s("Rockford tower clears zoning", "development", "approved", 1.3, { homes: 56 }), s("Craigson opens wine bar", "food", "planned", 1.2)] }, "2026-12-27");
   assert.deepEqual(summaryGroups(f).map((g) => [g.label, g.items]), [["Opened", [1, 5]], ["Closed", [2]], ["Announced", [3]], ["Development & Streets", [4]]]);
