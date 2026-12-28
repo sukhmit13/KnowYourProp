@@ -1,3 +1,4 @@
+import { taxSmartArea } from "./taxSmartAreas";
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -437,13 +438,13 @@ export async function checkIncentives(input: IncentivesCheckInput, facts: FitFac
 
     // ── Open to buyers anywhere in the city ───────────────────────────────────
     } else if (program.method === 'citywide' && program.implement === 'now') {
-      const tract = input.tractGeoid?.match(/^\d{5}(\d{4})(\d{2})$/);
+      const target = program.key === 'taxsmart_mcc' ? taxSmartArea(input.tractGeoid) : null;
+      // The first column is for most of Chicago and the second for target areas. Both show when it is not settled.
+      const columns = target?.area === "yes" ? program.detailColumns?.slice(1) : target?.area === "no" ? program.detailColumns?.slice(0, 1) : program.detailColumns;
       results.push({
         key: program.key, name: program.name, category: program.category, status: 'potentially_eligible',
-        statement: tract
-          ? program.resultPhrasing.potentiallyEligible!.replace('{tract}', `${Number(tract[1])}${tract[2] === '00' ? '' : `.${tract[2]}`}`)
-          : program.resultPhrasing.manual!,
-        detailColumns: program.detailColumns, lenders: program.lenders,
+        statement: target ? program.resultPhrasing.potentiallyEligible!.replace('{area}', target.statement) : program.resultPhrasing.manual!,
+        detailColumns: columns, lenders: program.lenders,
         automatic: program.automatic, actionRequired: true, priority: program.priority,
       });
 

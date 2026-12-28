@@ -25,6 +25,7 @@ import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
 import { SBA_LOANS } from "./sbaLoans";
+import { TAXSMART_AREAS } from "./taxSmartAreas";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
 import { ZIP_LANGUAGES } from "./zipLanguages";
 
@@ -316,7 +317,7 @@ export function sortMetra(rows: any[], generatedAt: string): Record<string, List
 export const CITY_LISTS: KeptList[] = [
   ...CITY_MAPS,
   R3_AREAS,
-  IHDA_LIST,
+  IHDA_LIST, TAXSMART_AREAS,
   LOAN_LIMITS,
   LOCAL_LOAN_RATES,
   HOME_INSURANCE,

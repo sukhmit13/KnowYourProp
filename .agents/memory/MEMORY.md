@@ -87,3 +87,4 @@
 - [Report workflow rules](report-workflow-rules.md) — zoning first, what stops, when to ask, when attorneys show; which are built.
 - [AI provenance rule](ai-provenance-rule.md) — every AI step needs a source and a second check; table of what each one does and the open gaps
 - [Rents by home type](rents-by-home-type.md) — apartments and houses are separate tables; how house rents are found and checked against the County
+- [TaxSmart target areas](taxsmart-target-areas.md) — the City list, the 2010-to-2020 tract match, and an open question: does the automatic refresh work once published

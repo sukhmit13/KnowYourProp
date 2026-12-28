@@ -424,7 +424,7 @@
         }
       ],
       "resultPhrasing": {
-        "potentiallyEligible": "Homebuyers can use TaxSmart anywhere in Chicago. It gives a federal income tax credit worth 25% of the mortgage interest paid each year, up to $2,000 a year. The income and price limits are higher in the City's target areas, and buyers there do not have to be first-time buyers. This property is in census tract {tract}: look for that number on the City's target area list, or ask a participating lender. Apply before closing.",
+        "potentiallyEligible": "Homebuyers can use TaxSmart anywhere in Chicago. It gives a federal income tax credit worth 25% of the mortgage interest paid each year, up to $2,000 a year. {area} Apply before closing.",
         "manual": "Homebuyers can use TaxSmart anywhere in Chicago. It gives a federal income tax credit worth 25% of the mortgage interest paid each year, up to $2,000 a year. The income and price limits are higher in the City's target areas, and buyers there do not have to be first-time buyers. Ask a participating lender whether this address is in one. Apply before closing."
       },
       "learnMoreUrl": "https://www.chicago.gov/city/en/depts/doh/provdrs/homebuyers/svcs/taxsmart.html",
