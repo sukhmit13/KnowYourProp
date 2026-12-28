@@ -142,10 +142,20 @@ test("apartments and houses are two tables, and a house leads with the rent for 
 });
 
 test("the listings behind a rent are named, with their neighborhood and distance", () => {
-  const listings = [{ address: "10 N Sample St, Chicago, IL 60601", price: 3900, bedrooms: 3, squareFeet: 1500, distanceMiles: 0.4, neighborhood: "West Town", active: false, listedDate: "2026-05-02T00:00:00.000Z" }];
+  const listings = [{ address: "10 N Sample St, Chicago, IL 60601", price: 3900, bedrooms: 3, bathrooms: 1.5, squareFeet: 1500, distanceMiles: 0.4, neighborhood: "West Town", active: false, listedDate: "2026-05-02T00:00:00.000Z" }];
   const houses = { kind: "houses", fetchedAt: Date.now(), byBedroom: [{ bedrooms: 3, medianRent: 3900, medianSqft: 1500, totalListings: 4, radiusMiles: 1.5, pastYear: true, neighborhood: "West Town", listings }] };
   const $ = page({ houses, showHouses: true, house: { beds: 3 } });
   assert.match($("[data-testid=house-rents-table]").text(), /4 houses in West Town, past year/);
-  assert.match($("[data-testid=rent-listings-house-3]").text(), /10 N Sample StWest Town, 0\.4 mi\$3,900Past listing, listed May 20261,500 sf/);
+  assert.match($("[data-testid=rent-listings-house-3]").text(), /10 N Sample StWest Town, 0\.4 mi\$3,900Past listing, listed May 20261\.5 ba1,500 sf/);
   assert.equal($("[data-testid=rent-listings-house-3]").attr("data-print-open"), "true");
+});
+
+test("a one-bath house is compared with one-bath houses, and two listings are never a rent", () => {
+  const listings = [2500, 2600, 2700].map((price) => ({ price, bedrooms: 3, bathrooms: 1, squareFeet: 1400 })).concat([4000, 4100, 4200].map((price) => ({ price, bedrooms: 3, bathrooms: 2, squareFeet: 1800 })));
+  const few = [{ bedrooms: 5, listings: [{ address: "12 N Sample St, Chicago, IL 60601", price: 6000, bedrooms: 5, bathrooms: 3, squareFeet: null }] }];
+  const houses = { kind: "houses", fetchedAt: Date.now(), tooFew: few, byBedroom: [{ bedrooms: 3, medianRent: 3350, medianSqft: 1600, totalListings: 6, neighborhood: "West Town", listings }] };
+  const $ = page({ houses, showHouses: true, house: { beds: 3, baths: 1 } });
+  assert.match($("body").text(), /\$2,600\/moMedian asking rent, 3-bedroom, 1-bath house3 houses in West Town/);
+  assert.match($("[data-testid=rent-house-3-2ba]").text(), /2 or 2\.5 baths\$4,1003 houses1,800 sf/);
+  assert.match($("body").text(), /5 bedroomsToo few to say1 house found/);
 });

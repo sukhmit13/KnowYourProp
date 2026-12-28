@@ -37,7 +37,7 @@ export interface ResidentialCalculatorProps {
   /** What insurance typically costs in the ZIP, by kind of home. */
   typicalInsurance?: HomeInsurance | null; listingMonthlyHoa?: number | null;
   loans?: LoanFacts | null;
-  rentRoll?: any[] | null; rentHistory?: any[] | null; nearbyRents?: any; zipRents?: any; zipCode?: string | null; hudRents?: any; totalBeds?: number | null;
+  rentRoll?: any[] | null; rentHistory?: any[] | null; nearbyRents?: any; zipRents?: any; zipCode?: string | null; hudRents?: any; totalBeds?: number | null; baths?: number | null;
   investor?: boolean;
   savedEdits?: HomeEdits | null;
   /** Saves the person's own changes with the report. Resolves false when they could not be saved. */
@@ -128,8 +128,8 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
   const hoa = edits.hoa !== undefined ? edits.hoa : props.listingMonthlyHoa ?? (isCondo ? null : 0);
   const rows = useMemo(() => rentSuggestions({
     homes: count, isCondo, roll: props.rentRoll, history: props.rentHistory, nearby: props.nearbyRents, zip: props.zipRents, zipCode: props.zipCode,
-    hud: props.hudRents, totalBeds: props.totalBeds, bedsChosen: edits.beds,
-  }), [count, isCondo, props.rentRoll, props.rentHistory, props.nearbyRents, props.zipRents, props.zipCode, props.hudRents, props.totalBeds, edits.beds]);
+    hud: props.hudRents, totalBeds: props.totalBeds, baths: props.baths, bedsChosen: edits.beds,
+  }), [count, isCondo, props.rentRoll, props.rentHistory, props.nearbyRents, props.zipRents, props.zipCode, props.hudRents, props.totalBeds, props.baths, edits.beds]);
   const ownHome = Math.min(edits.ownHome ?? 0, count - 1);
   const rentOf = (index: number) => edits.rents && index in edits.rents ? edits.rents[index] : rows[index]?.start?.monthly ?? null;
   const rented = rows.map((_, index) => index).filter((index) => use === "rent" || index !== ownHome);

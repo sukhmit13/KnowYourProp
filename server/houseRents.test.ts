@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apartmentRents, isHouseClass, rentWhere } from "../shared/rentByType";
+import { apartmentRents, bathLabel, byBath, isHouseClass, rentRow, rentWhere, sameBaths, usualBaths } from "../shared/rentByType";
 import { countyHouses, getHouseRents, houseRows, housesKey, readHouses } from "./houseRents";
 import { pool } from "./db";
 
@@ -27,11 +27,12 @@ test("a listing with a unit number is never a house, and one the County calls a 
 test("each size uses the nearest search with enough houses, and a house listed twice counts once", () => {
   const house = (n: number, miles: number, active: boolean, price = 3000 + n) => ({ address: `${n} N Sample St`, price, bedrooms: 3, squareFeet: null, lat: 41.7 + miles / 69, lng: -87.65, active });
   const near = [1, 2, 3].map((n) => house(n, 0.5, true)), past = [4, 5, 6].map((n) => house(n, 1, false)), far = [7, 8, 9, 10].map((n) => house(n, 2.5, true));
-  const row = (houses: any[], pastYear = true) => houseRows(houses, 41.7, -87.65, pastYear, () => null)[0];
+  const row = (houses: any[], pastYear = true) => houseRows(houses, 41.7, -87.65, pastYear, () => null).byBedroom[0];
   assert.deepEqual([row([...near, ...past, ...far]).radiusMiles, row([...near, ...past, ...far]).pastYear, row([...near, ...past, ...far]).totalListings], [1.5, true, 6]);
   assert.deepEqual([row([...near, ...past, ...far], false).radiusMiles, row([...near, ...far], false).totalListings], [3, 7]);
   assert.equal(row([...near, house(1, 0.5, false, 1000), ...past]).totalListings, 6);
-  assert.equal(houseRows([near[0]], 41.7, -87.65, true).length, 0);
+  const two = houseRows(near.slice(1), 41.7, -87.65, true);
+  assert.deepEqual([two.byBedroom.length, two.tooFew.map((f) => [f.bedrooms, f.listings.length])], [0, [[3, 2]]]);
 });
 
 test("what was paid for is kept when the County is down, and one area is asked for once", async () => {
@@ -39,13 +40,13 @@ test("what was paid for is kept when the County is down, and one area is asked f
   const wipe = () => pool.query("DELETE FROM rentcast_cache WHERE cache_key = ANY($1)", [[key, `retry:${key}`]]).catch(() => {});
   process.env.RENTCAST_API_KEY = "test"; await wipe();
   let paid = 0, down = true;
-  const rentals = async (_a: number, _b: number, _c: number, _d: any, _e: any, status?: string) => { paid++; return status === "Inactive" ? [] : [1, 2].map((n) => at(`${n}0 N Sample St, Chicago, IL`, 3000 + n * 100)); };
+  const rentals = async (_a: number, _b: number, _c: number, _d: any, _e: any, status?: string) => { paid++; return status === "Inactive" ? [] : [1, 2, 3].map((n) => at(`${n}0 N Sample St, Chicago, IL`, 3000 + n * 100)); };
   const check = async (all: any[]) => { if (down) throw new Error("down"); return all; };
   try {
     await assert.rejects(getHouseRents(lat, lng, rentals as any, check), /could not be checked/);
     down = false;
     const rents = await getHouseRents(lat, lng, rentals as any, check);
-    assert.deepEqual([rents.byBedroom[0].medianRent, rents.byBedroom[0].totalListings], [3150, 2]);
+    assert.deepEqual([rents.byBedroom[0].medianRent, rents.byBedroom[0].totalListings], [3200, 3]);
     await getHouseRents(lat + 0.001, lng, rentals as any, check);
     assert.equal(paid, 2);
   } finally { await wipe(); if (had === undefined) delete process.env.RENTCAST_API_KEY; else process.env.RENTCAST_API_KEY = had; }
@@ -56,18 +57,29 @@ test("a house in the same neighborhood counts before a closer one across the lin
   const area = (_: number, lng: number) => lng > -87.66 ? "Here" : "There";
   const house = (n: number, lng: number, price: number, active = true) => ({ address: `${n} N Sample St`, price, bedrooms: 3, squareFeet: null, lat: 41.7, lng, active });
   const there = [1, 2, 3, 4, 5, 6].map((n) => house(n, -87.662, 2500)), here = [7, 8, 9].map((n) => house(n, -87.635, 5000));
-  const row = (houses: any[]) => houseRows(houses, 41.7, -87.659, true, area)[0];
+  const row = (houses: any[]) => houseRows(houses, 41.7, -87.659, true, area).byBedroom[0];
   const own = row([...there, ...here]);
   assert.deepEqual([own.medianRent, own.totalListings, own.neighborhood, rentWhere(own)], [5000, 3, "Here", "in Here"]);
   const both = row([...there, ...here.slice(1)]);
   assert.equal(both.neighborhood, undefined);
   assert.equal(rentWhere(both), "within 0.75 mi, some outside Here");
   assert.equal(rentWhere(row([...there.slice(3), ...here.slice(1)])), "within 1.5 mi, some outside Here");
-  assert.deepEqual(Object.keys(own.listings![0]).sort(), ["active", "address", "bedrooms", "distanceMiles", "listedDate", "neighborhood", "price", "squareFeet"]);
+  assert.deepEqual(Object.keys(own.listings![0]).sort(), ["active", "address", "bathrooms", "bedrooms", "distanceMiles", "listedDate", "neighborhood", "price", "squareFeet"]);
 });
 
 test("apartments in the same neighborhood are used alone once there are five", () => {
   const row = (price: number, neighborhood: string) => ({ propertyType: "Apartment", price, bedrooms: 2, squareFeet: null, neighborhood });
   const at = (n: number) => apartmentRents({ neighborhood: "Here", listings: [...Array(n).fill(row(3000, "Here")), ...Array(9).fill(row(1500, "There"))] })!.byBedroom[0];
   assert.deepEqual([at(5).medianRent, at(5).neighborhood, at(4).medianRent, at(4).neighborhood, at(4).outsideOf], [3000, "Here", 1500, undefined, "Here"]);
+});
+
+test("one size is split by bath count, and a home is matched to its own", () => {
+  const at = (bathrooms: number | null, price: number) => ({ price, bedrooms: 3, bathrooms, squareFeet: 1000 });
+  const row = rentRow([at(1, 2500), at(1.5, 2600), at(1, 2700), at(2, 4000), at(2.5, 4100), at(2, 4200), at(3, 6000), at(null, 100)], 3)!;
+  assert.deepEqual(byBath(row).map((b) => [bathLabel(b.baths!), b.medianRent, b.totalListings]), [["1 or 1.5 baths", 2600, 3], ["2 or 2.5 baths", 4100, 3]]);
+  assert.deepEqual([sameBaths(row, 1).medianRent, sameBaths(row, 1).baths], [2600, 1]);
+  // Too few three-bath homes, so the whole size stands and does not claim to match.
+  assert.deepEqual([sameBaths(row, 3).medianRent, sameBaths(row, 3).baths, sameBaths(row, null).baths], [row.medianRent, undefined, undefined]);
+  assert.deepEqual(byBath(rentRow([at(1, 1), at(1, 2), at(1, 3)], 3)!), []);
+  assert.equal(usualBaths(row), 2);
 });

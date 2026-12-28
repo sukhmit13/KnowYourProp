@@ -1,5 +1,5 @@
 /** Asking rents kept apart by the kind of home. A house with its own yard is not a bigger apartment. */
-export interface TypedRental { price: number; bedrooms: number | null; squareFeet: number | null; propertyType?: string | null; address?: string; distanceMiles?: number; neighborhood?: string | null; listedDate?: string | null; active?: boolean }
+export interface TypedRental { price: number; bedrooms: number | null; bathrooms?: number | null; squareFeet: number | null; propertyType?: string | null; address?: string; distanceMiles?: number; neighborhood?: string | null; listedDate?: string | null; active?: boolean }
 export interface RentRow { bedrooms: number; medianRent: number; medianSqft: number | null; totalListings: number;
   /** House rents only: how far out the search went for this size, and whether it counts homes since rented. */
   radiusMiles?: number; pastYear?: boolean;
@@ -7,9 +7,14 @@ export interface RentRow { bedrooms: number; medianRent: number; medianSqft: num
   neighborhood?: string | null;
   /** The property's own area, when some of the listings are outside it. */
   outsideOf?: string | null;
+  /** Full baths, when the row counts only homes with that many. */
+  baths?: number;
   /** The listings behind the number, nearest first. */
   listings?: TypedRental[] }
-export interface RentGroup { kind: "apartments" | "houses"; radiusMiles?: number; byBedroom: RentRow[]; fetchedAt?: number; isStale?: boolean; refreshError?: string }
+export interface TooFew { bedrooms: number; listings: TypedRental[] }
+export interface RentGroup { kind: "apartments" | "houses"; radiusMiles?: number; byBedroom: RentRow[];
+  /** Sizes with one or two listings: shown, but never as a rent. */
+  tooFew?: TooFew[]; fetchedAt?: number; isStale?: boolean; refreshError?: string }
 
 /** Assessor classes for a detached house with one home in it. Townhouses, two-flats and condos have their own. */
 export const isHouseClass = (code: string | null | undefined) => /^(20[2-9]|234|278)$/.test(String(code ?? "").replace(/\D/g, "").slice(0, 3));
@@ -22,12 +27,35 @@ export function middleRent(values: number[]): number | null {
   return !s.length ? null : Math.round(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2);
 }
 
-/** The middle asking rent for one home size. One listing is an asking price, not a market. */
+/** One or two listings are asking prices, not a market. */
+export const FEWEST = 3;
+/** The middle asking rent for one home size. */
 export function rentRow(rentals: TypedRental[], bedrooms: number): RentRow | null {
   const same = rentals.filter((r) => r.bedrooms === bedrooms);
-  if (same.length < 2) return null;
+  if (same.length < FEWEST) return null;
   return { bedrooms, medianRent: middleRent(same.map((r) => r.price))!, medianSqft: middleRent(same.flatMap((r) => r.squareFeet ? [r.squareFeet] : [])), totalListings: same.length,
     listings: same.slice().sort((a, b) => (a.distanceMiles ?? 0) - (b.distanceMiles ?? 0)) };
+}
+
+const fullBaths = (r: TypedRental) => r.bathrooms != null && r.bathrooms >= 1 ? Math.min(3, Math.floor(r.bathrooms)) : null;
+/** Half baths are kept with the full baths below them. */
+export const bathLabel = (baths: number) => baths >= 3 ? "3 or more baths" : `${baths} or ${baths}.5 baths`;
+/** One size's rents by bath count, for each count with enough listings. Empty when the listings all have the same count. */
+export function byBath(row: RentRow): RentRow[] {
+  const groups = [1, 2, 3].map((baths) => ({ baths, same: (row.listings ?? []).filter((r) => fullBaths(r) === baths) })).filter((g) => g.same.length);
+  if (groups.length < 2) return [];
+  return groups.flatMap(({ baths, same }) => { const own = rentRow(same, row.bedrooms); return own ? [{ ...row, ...own, baths }] : []; });
+}
+/** The row for homes with as many full baths as this one, or the whole size when too few of them do. */
+export function sameBaths(row: RentRow, baths: number | null | undefined): RentRow {
+  if (!baths || baths < 1) return row;
+  const count = Math.min(3, Math.floor(baths)), own = rentRow((row.listings ?? []).filter((r) => fullBaths(r) === count), row.bedrooms);
+  return own ? { ...row, ...own, baths: count } : row;
+}
+/** The middle bath count among a row's listings, for comparing with this home. */
+export function usualBaths(row: RentRow): number | null {
+  const s = (row.listings ?? []).flatMap((r) => r.bathrooms ? [r.bathrooms] : []).sort((a, b) => a - b);
+  return s.length < FEWEST ? null : s[s.length >> 1];
 }
 
 /** Says so when a row counts homes from outside the property's own area. */
@@ -46,7 +74,8 @@ const OWN_AREA = 5;
 export function apartmentRents(nearby: { listings?: TypedRental[]; radiusMiles?: number; fetchedAt?: number; neighborhood?: string | null } | null | undefined): RentGroup | null {
   if (!Array.isArray(nearby?.listings)) return null;
   const units = nearby!.listings.filter((r) => isApartment(r.propertyType));
-  return { kind: "apartments", radiusMiles: nearby!.radiusMiles, fetchedAt: nearby!.fetchedAt, byBedroom: [0, 1, 2, 3, 4, 5].flatMap((b) => {
+  const tooFew = [0, 1, 2, 3, 4, 5].map((bedrooms) => ({ bedrooms, listings: units.filter((r) => r.bedrooms === bedrooms) })).filter((g) => g.listings.length && g.listings.length < FEWEST);
+  return { kind: "apartments", radiusMiles: nearby!.radiusMiles, fetchedAt: nearby!.fetchedAt, tooFew, byBedroom: [0, 1, 2, 3, 4, 5].flatMap((b) => {
     const area = nearby!.neighborhood, own = area ? rentRow(units.filter((r) => r.neighborhood === area), b) : null;
     if (own && own.totalListings >= OWN_AREA) return { ...own, neighborhood: area };
     const all = rentRow(units, b);

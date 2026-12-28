@@ -1,4 +1,4 @@
-import { rentWhere } from "@shared/rentByType";
+import { bathLabel, rentWhere, sameBaths } from "@shared/rentByType";
 import type { ListedRent } from "@shared/listedRents";
 
 export interface RentSuggestion { kind: "roll" | "past" | "nearby" | "hud"; monthly: number; beds: number | null; text: string; /** The seller's hope, not a rent anyone paid or asked. */ projected?: boolean; unplaced?: boolean }
@@ -15,12 +15,12 @@ const same = (a: string | null | undefined, b: string | null | undefined) => (a 
  * last advertised at, then homes with the same number of bedrooms nearby, then HUD's figure. With no bedroom count,
  * nothing nearby is offered: picking a size for the reader is how a two-bedroom ended up with a studio's rent.
  */
-export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zipCode, hud, totalBeds, bedsChosen = {}, now = Date.now() }: {
+export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zipCode, hud, totalBeds, baths, bedsChosen = {}, now = Date.now() }: {
   homes: number; isCondo: boolean; roll?: ListedRent[] | null; history?: PastListing[] | null;
   nearby?: { kind?: "apartments" | "houses"; radiusMiles?: number; byBedroom?: any[] } | null; zip?: { byBedroom?: any[] } | null; zipCode?: string | null;
   hud?: { rents?: Record<string, number | null | undefined>; year?: number | string } | null;
   /** Bedrooms the Assessor records for the whole property. */
-  totalBeds?: number | null; bedsChosen?: Record<number, number>; now?: number;
+  totalBeds?: number | null; baths?: number | null; bedsChosen?: Record<number, number>; now?: number;
 }): HomeRent[] {
   const rolled = (roll ?? []).filter(row => Number(row.monthlyRent) > 0);
   // Another unit's rent says nothing certain about this condo.
@@ -53,9 +53,11 @@ export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zi
     if (beds != null) {
       const size = beds === 0 ? "studios" : `homes with ${beds} bedroom${beds === 1 ? "" : "s"}`;
       const kind = nearby?.kind ? size.replace(/^homes/, nearby.kind) : size;
-      const near = nearby?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
+      const sized = nearby?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
+      // Baths are on record for the whole building, so they only describe a single home.
+      const near = sized && homes === 1 ? sameBaths(sized, baths) : sized;
       const area = zip?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
-      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${kind} for rent${near.pastYear ? " in the past year" : ""}${" "}${rentWhere(near, near.radiusMiles ?? nearby?.radiusMiles)}` });
+      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${kind}${near.baths ? ` and ${bathLabel(near.baths)}` : ""} for rent${near.pastYear ? " in the past year" : ""}${" "}${rentWhere(near, near.radiusMiles ?? nearby?.radiusMiles)}` });
       else if (area) suggestions.push({ kind: "nearby", monthly: Number(area.medianRent), beds, text: `middle of ${area.totalListings} ${size} for rent in ${zipCode ?? "the ZIP"}` });
       const fair = Number(hud?.rents?.[["efficiency", "oneBed", "twoBed", "threeBed", "fourBed"][beds]]);
       if (fair > 0) suggestions.push({ kind: "hud", monthly: fair, beds, text: "HUD fair market rent, utilities included" });
