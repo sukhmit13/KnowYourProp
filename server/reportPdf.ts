@@ -24,7 +24,7 @@ import { getPropertyTax } from './propertyTax';
 import { latestFullBillYear } from '@shared/taxSaleStatus';
 import { lastFullBill, nextChicagoReassessment, taxBillRows } from '@shared/taxBillTable';
 import { resolvePinFromAddress } from './pinResolver';
-import { EXEMPTION_TYPES, exemptionReceived, formatExemptionValue } from '../shared/exemptions';
+import { EXEMPTION_TYPES, exemptionReceived, exemptionRules, formatExemptionValue, ownerExemptionsApply, EXEMPTIONS_URL, SENIOR_FREEZE_URL } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
 import { directionName } from '../shared/transit';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
@@ -492,6 +492,10 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <tbody>${[...d.pinDetail.exemptionHistory].sort((a, b) => Number(b.year) - Number(a.year)).map((row: any) => `<tr><td>${esc(row.year)}</td>${EXEMPTION_TYPES.filter(([key]) => d.pinDetail.exemptionHistory.some((history: any) => exemptionReceived(history, key))).map(([key]) => `<td>${esc(formatExemptionValue(row, key))}</td>`).join('')}</tr>`).join('')}</tbody>
     </table>
     <p class="body-p">Received is the Assessor's reported receipt status. An unpublished amount is not zero and is not deducted again from a tax bill. Not reported does not mean denied.</p>` : ''}
+    ${ownerExemptionsApply(t?.propertyClass) ? `
+    <h3 class="sub-h">Who Can Get an Exemption</h3>
+    <table class="dt"><tbody>${exemptionRules(new Date().getFullYear()).map(({ name, rule }) => `<tr><td>${esc(name)}</td><td>${esc(rule)}</td></tr>`).join('')}</tbody></table>
+    <p class="body-p">Rules: Cook County Assessor, <a href="${EXEMPTIONS_URL}">all exemptions</a> and <a href="${SENIOR_FREEZE_URL}">the senior freeze</a>.</p>` : ''}
   </section>` });
 
   // --- Nearby construction: the same count as the section on the site, each project once ---

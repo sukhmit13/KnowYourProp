@@ -7,7 +7,7 @@ import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessor
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
 import TaxMailingDetails from "@/components/TaxMailingDetails";
-import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, exemptionAmountSummary } from "@shared/exemptions";
+import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, exemptionAmountSummary, exemptionRules, ownerExemptionsApply, EXEMPTIONS_URL, SENIOR_FREEZE_URL } from "@shared/exemptions";
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
@@ -7738,13 +7738,15 @@ export default function RunDetail() {
                   <p className="kyp-tax-muted">{exemptionRecords.length === 0
                     ? "The Assessor's exemption records did not answer. This does not mean the property has none. Reload to try again."
                     : <>Sources: Cook County Assessor's <a href={`https://www.cookcountyassessor.com/pin/${String(pinLookupData.pin ?? "").replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">page for this property</a>{exemptionRecords.some((row) => row.billed) && <> and <a href="https://github.com/ccao-data/ptaxsim" target="_blank" rel="noopener noreferrer">tax database</a></>}. Amounts are the dollars taken off that year's bill, already counted in the billed totals.{visibleExemptionTypes.length > 0 ? " “Not reported” does not mean an exemption was denied." : ""}</>}</p>
-                  {hasOwnerOccupancyEvidence && (
+                  {(hasOwnerOccupancyEvidence || ownerExemptionsApply(assessorClass)) && (
                     <div className="kyp-tax-eligibility" data-testid="exemption-eligibility">
+                      <h4 className="kyp-charttitle">Who Can Get Them</h4>
                       <div className="kyp-recgrid inline">
-                        <div><span className="k">Homeowner</span><span className="v">Primary residence required</span></div>
-                        <div><span className="k">Senior / freeze</span><span className="v">Age and income rules apply</span></div>
-                        <div><span className="k">Veteran / disability</span><span className="v">Eligibility and occupancy rules apply</span></div>
+                        {exemptionRules(new Date().getFullYear()).map(({ name, rule }) => (
+                          <div key={name}><span className="k">{name}</span><span className="v">{rule}</span></div>
+                        ))}
                       </div>
+                      <p className="kyp-tax-muted">Rules: Cook County Assessor, <a href={EXEMPTIONS_URL} target="_blank" rel="noopener noreferrer">all exemptions</a> and <a href={SENIOR_FREEZE_URL} target="_blank" rel="noopener noreferrer">the senior freeze</a>.</p>
                     </div>
                   )}
                   </div>

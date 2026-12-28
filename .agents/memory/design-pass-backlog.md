@@ -219,3 +219,12 @@ The owner wants one consistent card system. They named this as a problem across 
 - Lot photo: the user said it "just doesn't look that good". Order proposed: calmer labels and lines, then a sharper photo, then the 3D block model. Never an AI-made picture of the property.
 - First-page map: "feels a little early 2000s". Proposed: a quiet light map style in the report's colors, with a slight tilt and 3D buildings. Before launch, after the Insight Report look is locked.
 - Proposed: a Street View photo at the top of the report. Check the cost first.
+
+## Report layout and later ideas (December 28, 2026)
+- Nearby Recorded Sales sits inside "Mortgage & Lending Market". Proposed: its own "Nearby Sales" section near the top.
+- Print choices proposed: the one-pager only, the one-pager plus the sections it uses, or everything. A full print runs past 130 pages.
+- The State filing link on a sale opens raw data. It needs a readable page or a plain label.
+- **Later, only if easy to pull (user: not a "move the needle" one): lead water service line.** One line saying whether the City's records show a lead line for the address, next to the lead line replacement program.
+  - Covers only the line coming in from the street. City records do not cover the pipes inside, so copper inside does not rule out lead.
+  - If the address is missing from the records: "likely lead, based on its age and the homes next door", never stated as fact, and not used when the building or its neighbors are new construction. The free City test kit is the way to confirm.
+  - A search of the City's open data catalog found no dataset for this on December 28, 2026. The City has its own address lookup page.

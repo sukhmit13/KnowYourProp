@@ -53,6 +53,7 @@ export const SITE_RULES: SiteRule[] = [
   { id: "oz-dates", name: "Opportunity Zone dates", sections: [], source: "https://dceo.illinois.gov/oppzn.html", checked: "2026-12-25", recheckBy: "2027-01-15" },
   { id: "tax-sale", name: "Tax sale steps and time to pay", sections: [], source: "https://www.cookcountyclerkil.gov/property-taxes", checked: "2026-12-28", recheckBy: "2027-07-01" },
   { id: "tax-appeal", name: "Tax appeal forms, deadlines and years", sections: [], source: "https://www.cookcountyassessoril.gov/appeals", checked: "2026-12-27", recheckBy: "2027-03-01" },
+  { id: "senior-freeze", name: "Senior freeze income limit and who can get exemptions", sections: [], source: "https://www.cookcountyassessoril.gov/senior-freeze-exemption", checked: "2026-12-28", recheckBy: "2027-12-15" },
   { id: "incentives", name: "Incentive rules and deadlines", sections: [], source: "https://www.chicago.gov/city/en/depts/dcd.html", checked: "2026-12-25", recheckBy: "2027-02-17" },
   { id: "permits", name: "Which work needs a permit", sections: ["14A-4-402", "14A-4-403", "14A-4-404"], source: "https://www.chicago.gov/permit", checked: "2026-12-28" },
 ];

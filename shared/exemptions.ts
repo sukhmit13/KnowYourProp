@@ -70,3 +70,30 @@ export function exemptionAmountSummary(record: ExemptionRecord | null) {
     .toLocaleString("en-US", { style: "currency", currency: "USD",
       minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+export const EXEMPTIONS_URL = "https://www.cookcountyassessoril.gov/exemptions";
+export const SENIOR_FREEZE_URL = "https://www.cookcountyassessoril.gov/senior-freeze-exemption";
+/** Most a household can earn and still get the senior freeze, by tax year (35 ILCS 200/15-172, as amended by Public Act 104-0452). */
+const SENIOR_FREEZE_INCOME: Record<number, number> = { 2025: 65_000, 2026: 75_000, 2027: 77_000, 2028: 79_000 };
+export const seniorFreezeIncome = (taxYear: number): number | null => SENIOR_FREEZE_INCOME[taxYear] ?? null;
+
+/** The freeze's requirements in one line. After the last year on file it gives no figure rather than an old one. */
+export function seniorFreezeRule(taxYear: number): string {
+  const limit = seniorFreezeIncome(taxYear), next = seniorFreezeIncome(taxYear + 1), usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const income = limit === null ? "a household income under the State's limit"
+    : `a total household income of ${usd(limit)} or less for tax year ${taxYear}, counted from ${taxYear - 1} income`;
+  return `65 or older, with ${income}. You apply every year.${limit !== null && next !== null && next !== limit ? ` The limit is ${usd(next)} for tax year ${taxYear + 1}.` : ""}`;
+}
+
+/** Who can get each owner exemption. The same for every home, so every report shows the same lines. */
+export const exemptionRules = (taxYear: number): Array<{ name: string; rule: string }> => [
+  { name: "Homeowner", rule: "It has to be your main home." },
+  { name: "Senior", rule: "Your main home, and you're 65 or older." },
+  { name: "Senior freeze", rule: seniorFreezeRule(taxYear) },
+  { name: "Veteran or disability", rule: "Each has its own rules, listed on the Assessor's page." },
+  { name: "Can you combine them?", rule: "Yes. An owner who meets the rules can get the homeowner, senior and senior freeze exemptions together." },
+];
+
+/** County class 2 with a home on it. Land and garages have no owner exemptions. */
+export const ownerExemptionsApply = (propertyClass: string | null | undefined) =>
+  /^2/.test(String(propertyClass ?? "")) && !/^(200|201|224|236|239|240|241)/.test(String(propertyClass));
