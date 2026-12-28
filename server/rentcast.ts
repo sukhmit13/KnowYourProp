@@ -11,6 +11,7 @@
 import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
 import { neighborhoodAt } from "./incentiveFit";
+import { readTimesForSale, type TimeForSale } from "../shared/timeForSale";
 import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
 import { getAssociatedAddresses } from "./pinResolver";
 import { remember } from "./sharedCache";
@@ -57,6 +58,8 @@ export interface RentcastMarketData {
     totalListings: number;
   };
   byBedroom: BedroomRentData[];
+  /** How long homes for sale in this ZIP have been listed, by kind. Comes with the rents in one paid answer. */
+  forSale?: TimeForSale[];
   trend: RentTrend[];
   fetchedAt: number;
 }
@@ -215,13 +218,14 @@ export async function getRentcastMarket(zipCode: string): Promise<RentcastMarket
 
 async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Promise<RentcastMarketData | Unavailable> {
   const cached = await getCached<RentcastMarketData>('market', zipCode, client);
-  if (cached) {
+  // An answer saved before the for-sale half was kept is asked for once more.
+  if (cached?.forSale || (cached && !API_KEY)) {
     const ageDays = Math.round((Date.now() - cached.fetchedAt) / 86400000);
     console.log(`[RENTCAST] DB cache hit for ${zipCode} (${ageDays}d old)`);
     return cached;
   }
   const stale = await getCached<RentcastMarketData>('market', zipCode, client, true);
-  const fallback = stale ? { ...stale, isStale: true, refreshError: 'ZIP rental market refresh is unavailable; showing the last retrieved data.' } : UNAVAILABLE;
+  const fallback = cached ? cached : stale ? { ...stale, isStale: true, refreshError: 'ZIP rental market refresh is unavailable; showing the last retrieved data.' } : UNAVAILABLE;
   if (!API_KEY) return fallback;
   if (!(await allowRentalProviderAttempt(client, `market:${zipCode}`))) return fallback;
 
@@ -232,9 +236,10 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
     if (res.status === 429) { console.warn('[RENTCAST] Rate limit hit'); return fallback; }
     if (!res.ok && res.status !== 404) { console.warn(`[RENTCAST] Error ${res.status} for ${zipCode}`); return fallback; }
 
-    const rd = res.status === 404 ? null : (await res.json()).rentalData;
+    const answer = res.status === 404 ? null : await res.json();
+    const rd = answer?.rentalData, forSale = readTimesForSale(answer?.saleData);
     if (!rd) {
-      const none = { zipCode, overall: { totalListings: 0 }, byBedroom: [], trend: [], fetchedAt: Date.now() } as unknown as RentcastMarketData;
+      const none = { zipCode, overall: { totalListings: 0 }, byBedroom: [], trend: [], forSale, fetchedAt: Date.now() } as unknown as RentcastMarketData;
       await setCached('market', zipCode, none, client);
       return none;
     }
@@ -279,6 +284,7 @@ async function getRentcastMarketLocked(zipCode: string, client: PoolClient): Pro
         totalListings: rd.totalListings,
       },
       byBedroom,
+      forSale,
       trend,
       fetchedAt: Date.now(),
     };

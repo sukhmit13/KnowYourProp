@@ -68,3 +68,7 @@ A fix to the check must also reach answers already saved, or the report keeps sh
 Why a new house's page was missed (Dec 28, 2026): searching the address brought up only the vacant lot's old listing, repeated on many sites. The address with "new construction", the bedrooms and the price brought up the house. `currentListingHint` now gives the second search those facts, and `withPage` checks that the page is that listing. A page at an older price gives the description only; it is not a second source agreeing.
 
 Opening pages (Dec 28, 2026): the prompt always said to open and read the listing page, but the model was given only a search tool, so it answered from search previews. `server/listingPages.ts` now lets it open brokerage pages. Sites that refuse automated reads are listed there and are never opened. When a short status check finds nothing for a listing read within the year, the full search runs before the report says "not listed".
+
+## Days on market need something to compare with
+
+Days on market mean nothing alone (the owner's rule). `shared/timeForSale.ts` gives the middle number of days that homes of the same kind, for sale in the same ZIP, have been listed. It comes from the sales half of the RentCast ZIP answer the site already pays for (`/api/rentcast`, kept 30 days). It counts homes RentCast has as active listings, so it is time listed so far, not time to sell. Fewer than five homes gives no figure. RentCast's *rental* days listed is a different number: never use it for a sale.

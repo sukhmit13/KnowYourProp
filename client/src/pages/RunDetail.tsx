@@ -42,6 +42,7 @@ import { formatNewsDate } from "@/lib/newsDate";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
+import { timeForSaleLike } from "@shared/timeForSale";
 import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
@@ -2610,6 +2611,7 @@ export default function RunDetail() {
   );
   // Houses rent for more than apartments of the same size, so each property is compared with its own kind.
   const detachedHouse = !isCondoUnit && homes.count === 1 && isHouseClass(assessorClass);
+  const typicalTimeForSale = timeForSaleLike(rentcastData?.forSale, { classCode: assessorClass, condo: isCondoUnit, units: homes.count });
   const wantsHouseRents = !!assessorClass && !/^[5-8]/.test(assessorClass);
   const { data: houseRentsData, isLoading: isLoadingHouseRents } = useHouseRents(geocode.data?.lat, geocode.data?.lon, wantsHouseRents);
   const apartmentRentsData = apartmentRents(rentcastRadiusData);
@@ -5327,6 +5329,7 @@ export default function RunDetail() {
                                {listingSnapshot.daysOnMarket != null && <div className="kyp-block ind">
                                  <span className="bclaim">Claimed</span><div className="bv">{listingSnapshot.daysOnMarket}</div>
                                  <div className="bl">Days on market</div>{listingSnapshot.listedDate && <div className="bd">Listed {listingSnapshot.listedDate}</div>}
+                                 {typicalTimeForSale && <div className="bd" data-testid="typical-days-listed">Typical is {typicalTimeForSale.medianDays} days: the middle of {typicalTimeForSale.listings} {typicalTimeForSale.called} for sale in ZIP {facts?.zipCode} (RentCast)</div>}
                                </div>}
                              </div>}
 

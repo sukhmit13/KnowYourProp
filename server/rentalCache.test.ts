@@ -40,7 +40,7 @@ test("persistent cached rental data is reused by repeat and concurrent callers w
       await client.query(
         `INSERT INTO rentcast_cache (cache_key, cache_type, data, fetched_at) VALUES ($1,'market',$2::jsonb,$3)
          ON CONFLICT (cache_key) DO UPDATE SET cache_type='market',data=EXCLUDED.data,fetched_at=EXCLUDED.fetched_at`,
-        [zip, JSON.stringify({ zipCode: zip, overall: { medianRent: 2000 }, byBedroom: [], trend: [] }), Date.now() - 29 * day],
+        [zip, JSON.stringify({ zipCode: zip, overall: { medianRent: 2000 }, byBedroom: [], trend: [], forSale: [] }), Date.now() - 29 * day],
       );
     });
     const [residential, repeated, market] = await Promise.all([
