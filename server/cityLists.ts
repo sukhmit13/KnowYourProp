@@ -1,5 +1,6 @@
 import { CODE_CHANGES } from "./ruleWatch";
 import { CRIME_BY_AREA } from "./crime";
+import { REQUESTS_BY_HOME } from "./serviceRequests";
 import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
@@ -351,6 +352,7 @@ export const CITY_LISTS: KeptList[] = [
   L_TRACKS,
   AREA_INDEX,
   CRIME_BY_AREA,
+  REQUESTS_BY_HOME,
   CPS_SCHOOLS,
   CHILDCARE_CHILDREN, CHILDCARE_PRICES, CHILDCARE_PROVIDERS,
   ELECTIONS,

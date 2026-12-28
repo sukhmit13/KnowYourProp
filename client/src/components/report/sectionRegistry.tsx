@@ -52,7 +52,7 @@ export const SECTION_META: Record<string, SectionMeta> = {
     info: ["Area crime statistics", "Tract percentile vs city", "Trend over time"] },
   proximity: { id: "proximity", anchorId: "print-section-proximity-details", title: REPORT_SECTION_TITLES.proximity,
     summary: "The closest everyday places, notable restaurants, murals and landmarks, and what surrounds the parcel.",
-    info: ["Closest supermarket, park, library, emergency room and more", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby"] },
+    info: ["Closest supermarket, park, library, emergency room and more", "Tracks, expressways, the lake and airport noise", "Vacant buildings reported or cited nearby", "311 reports of flooding, sewers, rats and dumping"] },
   schools: { id: "schools", anchorId: "print-section-schools-daycare", title: "Schools & Childcare",
     summary: "Licensed childcare supply and CPS schools within the nearby search radius.",
     info: ["Childcare supply by ZIP or neighborhood", "Elementary, middle and high schools within 1.5 miles", "The neighborhood schools whose attendance areas hold this address"] },

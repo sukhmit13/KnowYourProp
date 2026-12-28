@@ -33,6 +33,8 @@ import type { CheckResult } from './incentivesChecker';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
 import { fetchPermitHistory } from './permits';
 import { fetchAreaCrime, fetchNearbyCrime } from './crime';
+import { getNearbyRequests } from './serviceRequests';
+import { comparedWithHomes, reportedHere, surgeLine, topicLabel, type NearbyRequests } from '../shared/serviceRequests';
 import { comparedWithAreas, type AreaCrime, type NearbyCrime } from '../shared/crime';
 import { getSBALoans } from './sbaLoans';
 import { getComparableSales, type CompsResult } from './comparableSales';
@@ -95,6 +97,7 @@ interface GatheredData {
   permits: any | null;
   violations: any | null;
   crime: NearbyCrime | null;
+  requests: NearbyRequests | null;
   crimeRank: AreaCrime | null;
   hmda: any | null;
   sba: any | null;
@@ -177,7 +180,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     zipCode: null, pin: null, tax: null, insightHtml: null, insightGeneratedAt: null,
     listing: null, transit: null, schools: null, childcare: null, incentives: null,
     demographics: null, languages: null,
-    pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null,
+    pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null, requests: null,
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
     nmtc: null, sbif: null, mmrp: null, lodes: null, elections: null, vehicle: null,
     seniors: null, amenities: null, licenses: null, traffic: null, developments: null,
@@ -267,11 +270,12 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // --- Everything else (free/local/public sources only) ---
   const hasGeo = d.lat != null && d.lon != null;
   let permitsCombined: Promise<any> | null = null;
-  const [permits, violations, crime, crimeRank, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic] = await Promise.all([
+  const [permits, violations, crime, crimeRank, requests, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic] = await Promise.all([
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
     hasGeo ? soft((async () => record.find<NearbyCrime>('/api/crime-stats', atLng) ?? fetchNearbyCrime(d.lat!, d.lon!, run.address))(), 'crime') : null,
     d.communityArea ? soft(record.use('/api/crime-tract-ranking', { communityArea: d.communityArea }, async () => fetchAreaCrime(d.communityArea!)), 'crime ranking') : null,
+    hasGeo && d.communityArea ? soft(record.use<NearbyRequests>('/api/service-requests', { lat: d.lat, lon: d.lon, address: run.address }, () => getNearbyRequests(d.lat!, d.lon!, run.address)), '311 reports') : null,
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
@@ -299,7 +303,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.childcare = childcare;
   d.demographics = demographics;
   d.airbnb = airbnb;
-  d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank;
+  d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank; d.requests = requests;
   d.hmda = hmda; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
   // Same request the web report makes, with the same project details, so both always agree.
   if (hasGeo) {
@@ -698,6 +702,19 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <p class="fn">Restaurants, coffee, and bars counted within 1 mile; hotels, gas, and EV charging within 3 miles. Local licensed-business datasets.</p>` : '<p class="unavail">Nearby business data unavailable.</p>'}
     ${d.licenses?.businesses?.length ? (() => { const c = openingCounts(d.licenses.businesses); return `<p class="body-p">New businesses within 1 mile in the past 12 months, by first City license at the address: ${fmtNum(c.newLocation)} in new locations, ${fmtNum(c.replaced)} that replaced another business, and ${fmtNum(c.unclear)} at an address shared with others.</p>`; })() : ''}
     ${d.traffic?.latestCount ? `<p class="body-p">Street traffic: ${fmtNum(d.traffic.latestCount)} vehicles/day${d.traffic.roadName ? ` on ${esc(d.traffic.roadName)}` : ''}${d.traffic.directions?.length === 2 ? ' in both directions' : ` (${esc(directionName(d.traffic.direction)).toLowerCase()} only)`}${d.traffic.percentile ? ` — busier than ${esc(String(d.traffic.percentile))}% of Chicago streets counted the same way` : ''}${d.traffic.latestDate ? ` (counted ${esc(String(d.traffic.latestDate).slice(0, 10))})` : ''}.</p>` : ''}
+  </section>` });
+
+  const rq = d.requests;
+  if (rq) sections.push({ title: 'Flooding, Sewers, Rats & Dumping', html: (no) => `
+  <section class="chap">
+    <h2 class="sec-h"><span class="sec-no">${no}</span> Flooding, Sewers, Rats &amp; Dumping</h2>
+    <p class="body-p">At this address since 2019: ${reportedHere(rq).map((r) => esc(`${r.label.toLowerCase()}, ${r.text}`)).join('; ') || 'nothing on file'}.</p>
+    <table class="dt">
+      <thead><tr><th>Different addresses reported to 311, past 12 months</th>${rq.blockName ? '<th>This block</th>' : ''}<th>Within ¼ mile</th>${rq.sample ? '<th>Compared with Chicago homes</th>' : ''}</tr></thead>
+      <tbody>${rq.topics.map((t) => `<tr><td>${esc(topicLabel(t.id))}</td>${rq.blockName ? `<td>${fmtNum(t.block ?? 0)}</td>` : ''}<td>${fmtNum(t.near)}</td>${rq.sample ? `<td>${esc(comparedWithHomes(t.compared) ?? '—')}</td>` : ''}</tr>`).join('')}</tbody>
+    </table>
+    ${rq.basement.near ? `<p class="body-p">Water in the basement since 2019: ${fmtNum(rq.basement.near)} addresses within ¼ mile. ${esc(surgeLine(rq) ?? '')}</p>` : ''}
+    <p class="fn">Only what people reported, so few reports doesn't mean a block stays dry. Source: City of Chicago 311 requests.</p>
   </section>` });
 
   // --- Location & transit ---

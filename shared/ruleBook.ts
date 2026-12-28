@@ -48,6 +48,7 @@ export const SITE_RULES: SiteRule[] = [
   { id: "unit-certificate", name: "Zoning certificate stating the legal number of units", sections: ["3-33-045", "17-13-1003"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-2620984", checked: FULL_CHECK },
   { id: "transfer-tax", name: "City transfer tax", sections: ["3-33"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-2620984", checked: FULL_CHECK },
   { id: "unit-mismatch", name: "How often a sale's unit count differs from the County's", sections: [], source: "https://data.illinois.gov/d/it54-y4c6", checked: "2026-12-28", recheckBy: "2028-01-15" },
+  { id: "flood-disclosure", name: "Flooding questions sellers and landlords must answer", sections: [], source: "https://www.ilga.gov/legislation/ilcs/documents/076507050K25.htm", checked: "2026-12-28", recheckBy: "2027-09-01" },
   { id: "lien-age", name: "How long judgments and federal tax liens last", sections: [], source: "https://www.irs.gov/pub/irs-pdf/p1468.pdf", checked: "2026-12-25", recheckBy: "2027-07-01" },
   { id: "oz-dates", name: "Opportunity Zone dates", sections: [], source: "https://dceo.illinois.gov/oppzn.html", checked: "2026-12-25", recheckBy: "2027-01-15" },
   { id: "tax-sale", name: "Tax sale steps and time to pay", sections: [], source: "https://www.cookcountyclerkil.gov/property-taxes", checked: "2026-12-28", recheckBy: "2027-07-01" },

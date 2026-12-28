@@ -67,6 +67,8 @@ import { childcareProviders, nearbyChildcare } from "./childcareProviders";
 import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } from "./demographics";
 import { fetchPermitHistory } from "./permits";
 import { fetchAreaCrime, fetchNearbyCrime } from "./crime";
+import { getNearbyRequests } from "./serviceRequests";
+import { basementWaterFinding, requestLines, type NearbyRequests } from "../shared/serviceRequests";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
 import { getNewConstructionStats, getNearbyNewConstruction } from "./newConstruction";
@@ -717,6 +719,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
   ]).catch((e) => { console.error('[EVIDENCE] block failed: appealComps', e); return null; });
   const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
+  const inChicago = geo?.lat != null && geo?.lon != null && (!geo.city || /^chicago$/i.test(geo.city));
+  const cityRequests: Promise<NearbyRequests | null> = !inChicago ? Promise.resolve(null) : Promise.race([
+    record.use<NearbyRequests>('/api/service-requests', { lat: geo!.lat, lon: geo!.lon, address: run.address }, () => getNearbyRequests(Number(geo!.lat), Number(geo!.lon), run.address)),
+    new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: serviceRequests', e); return null; });
   const environmentRequest: Promise<EnvironmentHistory | null> = geo?.lat == null || geo?.lon == null ? Promise.resolve(null) : Promise.race([
     Promise.resolve(record.find('/api/environment-history', { primaryAddress: run.address }) ?? getEnvironmentHistory(run.address, pin ? [pin] : [], Number(geo.lat), Number(geo.lon))),
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
@@ -750,6 +757,10 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const environment = await environmentRequest;
   extraLines.push(...(environment ? environmentLines(environment) : ['\nENVIRONMENTAL HISTORY: could not be checked. Do not state or imply anything about tanks or contamination.']));
   const environmental = environment && environmentFinding(environment, { home: /^2/.test(String(structure.propertyClass ?? '')) });
+  const requests = await cityRequests;
+  if (requests) extraLines.push(...requestLines(requests));
+  else if (inChicago) extraLines.push('\nCITY 311 REPORTS: could not be checked. Do not state or imply anything about flooding, rats or dumping nearby.');
+  const basementWater = requests && basementWaterFinding(requests, { basement: structure.basement, source: "Places, Culture & Surroundings" });
   const hereNow = scope.condoUnitPurchase ? null : licenses?.currentUse;
   const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))
     ? existingUseFinding(hereNow.use, settleExisting(hereNow.use, zoningAnswer(hereNow.use, geo.zoning, geo.officialAreas?.lot), hereNow, null, geo.zoning), hereNow, geo.zoning) : null;
@@ -1260,7 +1271,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental, existingUse, unitCount };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental, existingUse, unitCount, basementWater };
 }
 
 async function generateInsightReportContent(
@@ -1277,7 +1288,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental, existingUse, unitCount } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental, existingUse, unitCount, basementWater } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1356,7 +1367,7 @@ async function generateInsightReportContent(
   const finish = (draft: InsightReportContent) => {
     const { content, removed } = keepSupported(draft, evidence.sections);
     if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
-    const finished = addFinding(addFinding(addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental), existingUse), unitCount);
+    const finished = addFinding(addFinding(addFinding(addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental), basementWater), existingUse), unitCount);
     if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
     return { html: renderInsightReport(run.address, generationDate, finished) };
   };
@@ -4478,6 +4489,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (error) {
       console.error('Error fetching combined permits/violations:', error);
       res.status(500).json({ message: "Failed to fetch combined permit/violation history" });
+    }
+  });
+
+  /** 311 reports of water, sewers, rats and dumping within a quarter mile. */
+  app.get('/api/service-requests', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    if (!req.query.lat || !req.query.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'lat and lon are required' });
+    try {
+      res.json(await getNearbyRequests(lat, lon, typeof req.query.address === 'string' ? req.query.address : null));
+    } catch (error: any) {
+      console.error('[service-requests]', error?.message);
+      res.status(502).json({ message: '311 reports could not be checked right now' });
     }
   });
 

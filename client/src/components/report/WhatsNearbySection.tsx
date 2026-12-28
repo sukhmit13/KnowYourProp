@@ -1,11 +1,12 @@
 import React from "react";
 import { expresswayName, milesText, PLACE_LABEL, railroadName, stadiumName, trailName, type LTracks, type ParcelSurroundings, type PlacesNearby, type VacantAddress, type VacantBuildings } from "@shared/whatsNearby";
+import { comparedWithHomes, reportedHere, surgeLine, topicLabel, type NearbyRequests } from "@shared/serviceRequests";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
 
 interface Lookup<T> { data?: T | null; isLoading: boolean; isError: boolean }
-type Props = { places: Lookup<PlacesNearby>; vacant: Lookup<VacantBuildings>; surroundings: Lookup<ParcelSurroundings>; hasPin: boolean;
+type Props = { places: Lookup<PlacesNearby>; vacant: Lookup<VacantBuildings>; requests: Lookup<NearbyRequests>; surroundings: Lookup<ParcelSurroundings>; hasPin: boolean;
   /** Restaurants, murals, landmarks and galleries: five numbered parts, given how many come before them. */
   culture?: (before: number) => React.ReactNode };
 
@@ -77,9 +78,28 @@ function Vacant({ d }: { d: VacantBuildings }) {
   </>;
 }
 
-export function WhatsNearbySection({ places, vacant, surroundings, hasPin, culture }: Props) {
+/** Counts of addresses, never calls, and never a neighbor's address. */
+function Requests({ d }: { d: NearbyRequests }) {
+  const surge = surgeLine(d), here = reportedHere(d), all = comparedWithHomes(d.basement.compared);
+  return <>
+    <p className="kyp-hsum" data-testid="requests-here"><b>At this address, since 2019:</b> {here.length === 0 ? "nothing on file." : here.map((r) => <span key={r.id} style={{ display: "block" }}>{r.label}: {r.text}</span>)}</p>
+    <div className="kyp-charttitle">Different addresses with a report, past 12 months</div>
+    <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="requests-nearby">
+      <thead><tr><th>What</th>{d.blockName && <th style={pad}>This block</th>}<th style={pad}>Within ¼ mile</th>{d.sample && <th style={pad}>Compared with Chicago homes</th>}</tr></thead>
+      <tbody>{d.topics.map((t) => <tr key={t.id}><td>{topicLabel(t.id)}</td>{d.blockName && <td style={pad}>{n(t.block ?? 0)}</td>}<td style={pad}>{n(t.near)}</td>{d.sample && <td style={pad}>{comparedWithHomes(t.compared) ?? "—"}</td>}</tr>)}</tbody>
+    </table></div>
+    <div className="kyp-charttitle">Different addresses within ¼ mile, by year</div>
+    <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="requests-by-year">
+      <thead><tr><th>What</th>{d.years.map((y) => <th key={y} style={pad}>{y}</th>)}</tr></thead>
+      <tbody>{d.topics.map((t) => <tr key={t.id}><td>{topicLabel(t.id)}</td>{t.byYear.map((count, i) => <td key={d.years[i]} style={pad}>{n(count)}</td>)}</tr>)}</tbody>
+    </table></div>
+    {d.basement.near > 0 && <p className="kyp-hsum" data-testid="basement-since-2019"><b>Water in the basement since 2019:</b> {n(d.basement.near)} address{d.basement.near === 1 ? "" : "es"}{all && `, ${all === "about typical" ? "about typical for a Chicago home" : `${all} of Chicago homes have around them`}`}.{surge && ` ${surge}`}</p>}
+  </>;
+}
+
+export function WhatsNearbySection({ places, vacant, requests, surroundings, hasPin, culture }: Props) {
   const after = culture ? 6 : 1;
-  const v = vacant.data, p = places.data;
+  const v = vacant.data, p = places.data, r = requests.data;
   return <div id="print-section-proximity-details" aria-label={REPORT_SECTION_TITLES.proximity}>
     <section aria-label="Closest places">
       <KypSubhead subsection={1}><span className="lbl">Closest Places</span><span className="ct">the nearest of each</span></KypSubhead>
@@ -96,12 +116,17 @@ export function WhatsNearbySection({ places, vacant, surroundings, hasPin, cultu
       <KypSubhead subsection={after + 2}><span className="lbl">Vacant Buildings</span><span className="ct">{v ? `${n(v.current.length)} reported or cited lately · ` : ""}½ mile</span></KypSubhead>
       {vacant.isLoading ? <Loading /> : v ? <Vacant d={v} /> : <p className="kyp-status-empty unknown">Vacant building reports could not be checked.</p>}
     </section>
+    <section aria-label="311 reports">
+      <KypSubhead subsection={after + 3}><span className="lbl">Flooding, Sewers, Rats & Dumping</span><span className="ct">reported to 311 · ¼ mile</span></KypSubhead>
+      {requests.isLoading ? <Loading /> : r ? <Requests d={r} /> : <p className="kyp-status-empty unknown">311 reports could not be checked.</p>}
+    </section>
     <div className="kyp-src">
       <p>All distances are straight lines, not walking routes. Parks and bike routes are measured to their nearest edge. Names link to a Google search, not a verified match.</p>
       <p>Supermarkets are stores that accept SNAP and that the U.S. Department of Agriculture classes as a supermarket or super store, so smaller groceries are not counted. Hospitals are general hospitals that Medicare lists as open with their own emergency department. Trade and beauty schools are left out of colleges.</p>
       <p>A 311 report is a resident saying a building looks vacant. A closed request means the City handled it, not that the building is occupied. A City notice comes from an inspector. Lists show reports from the past 12 months and notices from the past 24.</p>
+      <p>Flooding, sewer, rat and dumping counts are only what people reported, so few reports doesn't mean a block stays dry. Many people pump out a basement without calling, and a report isn't a City finding. Each address counts once however often someone called, and canceled requests are left out.{r?.sample ? ` The comparison counts the same reports around ${n(r.sample)} homes spread across Chicago, and doesn't adjust for how many homes are close by.` : ""} Illinois has <a href="https://www.ilga.gov/legislation/ilcs/documents/076500770K35.htm" target="_blank" rel="noopener noreferrer">sellers of one- to four-unit homes</a> answer a basement flooding question, and has <a href="https://www.ilga.gov/legislation/ilcs/documents/076507050K25.htm" target="_blank" rel="noopener noreferrer">landlords of garden, basement and first-floor units</a> disclose flooding from the past 10 years.</p>
       <p>Foreclosure counts reach the County late, so the newest months are incomplete. Airport noise is the County's model for O'Hare and Midway, not a measurement: 50 is its starting level for a quiet area, and federal guidelines treat 65 and up as unsuited to homes without soundproofing. “L” track distances come from the City's track map. Tracks marked above ground include stretches at street level. No published noise figure is accurate for one address, so visit when trains are running. A year under "Data from" is the year the County last updated that item.</p>
-      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route and “L” track maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago 311 requests, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
+      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route and “L” track maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago <a href="https://data.cityofchicago.org/d/v6vf-nfxy" target="_blank" rel="noopener noreferrer">311 requests</a>, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
     </div>
   </div>;
 }

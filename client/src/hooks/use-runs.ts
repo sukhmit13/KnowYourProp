@@ -2525,6 +2525,21 @@ export function useEnvironmentHistory(address: string | null | undefined, associ
   });
 }
 
+/** 311 reports of water, sewers, rats and dumping within a quarter mile. Chicago only. */
+export function useServiceRequests(address: string | null | undefined, lat: number | null | undefined, lon: number | null | undefined, city?: string | null) {
+  return useQuery<import("@shared/serviceRequests").NearbyRequests>({
+    queryKey: ['/api/service-requests', address, lat, lon, CACHE_VERSION],
+    enabled: !!address && lat != null && lon != null && (!city || /^chicago$/i.test(city)),
+    queryFn: async () => {
+      const res = await fetch(`/api/service-requests?${new URLSearchParams({ lat: String(lat), lon: String(lon), address: address! })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('311 reports could not be checked');
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+  });
+}
+
 // Crime reports
 export function useCrimeStats(lat: number | null | undefined, lng: number | null | undefined, address?: string | null) {
   return useQuery<NearbyCrime | null>({
