@@ -1,12 +1,12 @@
 import crypto from "crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import type { NearbyProject } from "../shared/nearbyProjects";
-import { fullyChecked, type NewsReport, type NewsSearch, type ProjectNews, type ReportStory } from "../shared/newsReport";
+import { fullyChecked, type NewsReport, type NewsSearch, type NewsSummaryPart, type ProjectNews, type ReportStory } from "../shared/newsReport";
 import { communityAreaAt } from "./incentiveFit";
 import { getZoningHistory } from "./zoningHistory";
 import { getLicenseHistory } from "./licenseHistory";
 import { mainStreetAt } from "./mainStreets";
-import { againstRecord, areaQuestion, arrange, asLead, NEWS_MILES, pickLeads, plainAddress, searchLead, takeawayFacts, TOPICS, writeNearbyTakeaway, type CheckedStory, type Lead, type NewsAround, type PlacedStory, type Topic } from "./nearbyNews";
+import { againstRecord, areaQuestion, arrange, asLead, NEWS_MILES, pickLeads, plainAddress, searchLead, takeawayFacts, TOPICS, usableStories, writeNearbyTakeaway, writeNewsSummary, type CheckedStory, type Lead, type NewsAround, type PlacedStory, type Topic } from "./nearbyNews";
 import { getNearbyProjects } from "./nearbyProjects";
 import { neighborhoodsNear, noCost, PROPERTY_YEARS, propertyQuestion, searchNews, tidy, type Cost, type Finding, type NewsStory, type PropertyClues } from "./newsSearch";
 import { titleCase } from "../shared/professionalRollUp";
@@ -41,6 +41,7 @@ export interface Sources {
   area(name: string, topic: Topic): Promise<Finding>;
   point(address: string): Promise<{ lat: number; lon: number } | null>;
   takeaway(address: string, use: string, neighborhood: string | null, news: NewsAround): Promise<{ headline: string } | null>;
+  summary(address: string, neighborhood: string | null, news: NewsAround): Promise<NewsSummaryPart[]>;
 }
 
 const street = (address: string) => plainAddress(address.split(",")[0].trim());
@@ -82,8 +83,9 @@ export async function buildNews(place: Place, sources: Sources, progress: (done:
   const news = arrange(address, own.found.stories, [], projects.map(asLead), areas.map((a) => ({ name: a.name, stories: a.found.stories.filter(belongs) })), milesTo);
   const search = (part: NewsSearch["part"], label: string, why: string, found: Finding) => ({ part, label, why, stories: found.stories.length, checked: found.checked });
   let takeawayMissed = false;
-  const takeaway = news.property.length + news.neighborhood.length
-    ? await sources.takeaway(address, use, neighborhood, news).catch((err) => { console.warn("[news] takeaway:", err?.message); takeawayMissed = true; return null; }) : null;
+  const any = news.property.length + news.neighborhood.length > 0, missedLine = (what: string) => (err: any) => { console.warn(`[news] ${what}:`, err?.message); takeawayMissed = true; return null; };
+  const [takeaway, summary] = any ? await Promise.all([
+    sources.takeaway(address, use, neighborhood, news).catch(missedLine("takeaway")), sources.summary(address, neighborhood, news).catch(missedLine("summary"))]) : [null, null];
   return {
     status: "ready", done, of, checkedAt: new Date().toISOString(), address, neighborhood, wider: areas.find((a) => a.name !== neighborhood)?.name ?? null, use: place.use ?? "",
     property: news.property.map(story), neighborhoodNews: news.neighborhood.map(story), development: news.development.map(story),
@@ -91,7 +93,7 @@ export async function buildNews(place: Place, sources: Sources, progress: (done:
       search("property", address, [`This property, past ${PROPERTY_YEARS} years`, ...own.here.businesses, own.here.proposals.length ? "plans filed with the City" : ""].filter(Boolean).join(", "), own.found),
       ...areas.map((a) => search(a.topic, a.name, `${TOPICS[a.topic]}${a.name === neighborhood ? "" : ", from the larger area"}`, a.found)),
     ], missedRecords: missed,
-    takeaway, takeawayMissed,
+    takeaway, summary: summary ?? [], takeawayMissed,
   };
 }
 
@@ -163,6 +165,13 @@ export const liveSources: Sources = {
     const { takeaway } = written;
     return takeaway && { headline: takeaway.headline };
   },
+  async summary(address, neighborhood, news) {
+    // The reader's plans never change what happened, so everyone at this address shares one summary.
+    const facts = takeawayFacts(address, "", neighborhood, news, new Date().toISOString().slice(0, 10)), { today: _today, ...lasting } = facts, stories = usableStories(news);
+    const written = await remember("news-summary-1", lasting, DAYS, () => paid("summary", () => writeNewsSummary(ai(), MODEL(), facts)), (w) => w.parts.length > 0);
+    if (!written.parts.length && facts.items.length) throw new Error(written.reason ?? "no answer");
+    return written.parts.map((p) => ({ label: p.label, text: p.text, stories: p.items.map((id) => stories[id - 1]).filter((s) => s?.sources[0]).map((s) => ({ headline: s.headline, url: s.sources[0].url })) }));
+  },
 };
 
 /** Articles about the largest projects near a place. City records pick the projects and always give the home count. */
@@ -181,7 +190,7 @@ export async function buildProjectNews(place: Place, sources: Pick<Sources, "pro
 
 const blank = (place: Place, status: NewsReport["status"], done = 0, of = 0): NewsReport => ({
   status, done, of, checkedAt: new Date().toISOString(), address: street(place.address), neighborhood: null, wider: null, use: place.use ?? "",
-  property: [], neighborhoodNews: [], development: [], searches: [], missedRecords: [], takeaway: null,
+  property: [], neighborhoodNews: [], development: [], searches: [], missedRecords: [], takeaway: null, summary: [],
 });
 
 interface Job { done: number; of: number; result: unknown; error: string | null; at: number }
@@ -216,7 +225,7 @@ async function inBackground<T extends Pick<NewsReport, "status" | "searches" | "
   }).catch((err) => { console.error("[news]", err?.message ?? err); run.error = String(err?.message ?? err); run.at = Date.now(); });
   return empty("working");
 }
-export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-7", [street(place.address).toLowerCase(), place.use ?? ""], asked,
+export const newsFor = (place: Place, asked: Asked, sources = liveSources): Promise<NewsReport> => inBackground<NewsReport>("news-report-8", [street(place.address).toLowerCase(), place.use ?? ""], asked,
   (status, done, of) => blank(place, status, done, of), (progress) => buildNews(place, sources, progress), fullyChecked, sources === liveSources);
 export const projectNewsFor = (place: Place, asked: Asked, sources = liveSources): Promise<ProjectNews> => inBackground<ProjectNews>("news-projects", street(place.address).toLowerCase(), asked,
   (status, done = 0, of = 0) => ({ status, done, of, checkedAt: new Date().toISOString(), stories: [], searches: [], missedRecords: [] }),

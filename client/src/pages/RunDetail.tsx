@@ -4780,7 +4780,7 @@ export default function RunDetail() {
                 {/* Ward & Alderperson context card */}
                 {facts?.ward && facts?.alderman && (
                   <div className="kyp-ctxc" id="print-section-ward">
-                    <div className="top" role="button" tabIndex={0} aria-expanded={wardCardOpen}
+                    <div className="top" data-print-keep role="button" tabIndex={0} aria-expanded={wardCardOpen}
                       onClick={() => setWardCardOpen((o) => !o)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setWardCardOpen((o) => !o); } }}
                       data-testid="toggle-ward-card">
@@ -4853,7 +4853,7 @@ export default function RunDetail() {
                   const lot = facts.officialAreas?.lot;
                   return (
                     <div className="kyp-ctxc" id="print-section-zoning-details">
-                      <div className="top" role="button" tabIndex={0} onClick={open}
+                      <div className="top" data-print-keep role="button" tabIndex={0} onClick={open}
                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}
                         data-testid="toggle-zoning-card">
                         <div className="crest zone"><span className="n">{isPlannedDevelopment ? 'PD' : facts.zoning}</span><span className="u">Zoning</span></div>

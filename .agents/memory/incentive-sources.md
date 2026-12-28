@@ -39,3 +39,10 @@ The order is: rulebook first (`shared/incentiveRules.ts`: buyer or tenant, use, 
 - **LIRI:** industrial use inside a City industrial corridor (`3tu3-iesz`). **Neighborhood Business Network:** the City's October 2026 name for the Neighborhood Business Development Centers. Free help for business owners in every ward. The last round for nonprofits closed November 6, 2026.
 - **For-profit or nonprofit (`last_entity_type`, "for_profit" or "nonprofit"):** a rule's `onlyFor` rules a program out only when the user answered. No answer rules nothing out by itself. The nonprofit property tax exemption is the exception: it needs the answer "nonprofit" or a civic use before it shows.
 - **Use names:** `shared/projectUses.ts` is the only place that turns the intake's everyday names into the City's use names. Never guess by shared words. That guess once saved "Law Office" as "Post Office".
+
+## IHDA down payment help (December 28, 2026)
+- `server/ihda.ts` reads three IHDA sources weekly, with no uploads: the program directory page, the limits page (Cook County rows) and IHDA's targeted-tract map layer. A page or map that cannot be read in full never replaces the kept copy.
+- The card says whether the address's Census tract is a targeted area, what each program lends and how it is repaid, who has to be a first-time buyer, and the price and income limits.
+- Fixed: the old hand-written text applied the first-time rule to every program (only IHDAccess Home has it, and it is waived in targeted areas), allowed four units (IHDA allows two), and gave no amounts or limits.
+- "Limited funds remain" is in the page's code for every program but hidden on the page, so it is not a real status. Do not show it.
+- IHDA's tables are for IHDA's programs only. TaxSmart has its own target areas and limits.

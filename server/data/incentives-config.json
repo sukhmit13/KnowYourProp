@@ -824,6 +824,10 @@
         {
           "label": "Income and price limits",
           "href": "https://www.ihdamortgage.org/limits"
+        },
+        {
+          "label": "Targeted area map",
+          "href": "https://ihda.maps.arcgis.com/apps/instant/basic/index.html?appid=67a47d39894e4c5ca36dc0c926fbbf7f"
         }
       ]
     },

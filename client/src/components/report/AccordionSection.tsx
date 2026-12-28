@@ -79,6 +79,7 @@ export function AccordionSection({
     <div ref={rowRef} className={cls} id={`section-${id}`} data-testid={`accsec-${id}`} style={{ order }} {...dragHandlers}>
       <div
         className="kyp-acchd"
+        data-print-keep
         data-testid={id === "listing" ? "trigger-listing-snapshot" : undefined}
         title={info}
         {...(collapsible ? {

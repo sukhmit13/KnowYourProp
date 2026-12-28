@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkFit, communityAreaAt, findCityLot, findFoodTract, findSection8, FIT_CHECKS, streetKey, type FitFacts, type FitInput } from "./incentiveFit";
+import { ihdaFor } from "./ihda";
 import { INCENTIVE_RULES, ruleOut } from "../shared/incentiveRules";
 import { incentivePurposeAdjustment } from "../shared/incentivePurpose";
 import { BUSINESS_USES } from "../shared/businessUses";
@@ -13,7 +14,7 @@ const input = (projectType: string, extra: Partial<FitInput> = {}): FitInput => 
   isOfficialLandmark: false, isLandmarkDistrict: false, register: { status: "no" }, ...extra,
 });
 const facts = (over: Partial<{ [K in keyof FitFacts]: any }> = {}): FitFacts => {
-  const base: any = { foodDesert: "no", poverty: 25, cityLot: null, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, corridor: null, railStation: { name: "Test Station", miles: 0.2 }, ...over };
+  const base: any = { foodDesert: "no", poverty: 25, cityLot: null, section8: null, communityArea: { number: 8, name: "NEAR NORTH SIDE" }, corridor: null, railStation: { name: "Test Station", miles: 0.2 }, ihda: ihdaFor(null), ...over };
   return Object.fromEntries(Object.keys(base).map((k) => [k, async () => base[k]])) as any;
 };
 const answer = async (key: string, i: FitInput, f = facts()) =>

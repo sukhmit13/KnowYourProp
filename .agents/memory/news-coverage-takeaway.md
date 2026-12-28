@@ -33,3 +33,9 @@ description: In the News, rebuilt December 26, 2026 - what is searched, why, and
 
 ## Retired
 Google News and publisher feeds, the podcast list, the momentum score, corridor articles, and Upcoming Developments. The old database columns and tables stay. The first test (whole neighborhood only) found 6 of 15 known stories, so the section never claims to be complete.
+
+## Summary inside the section (December 28, 2026)
+- User: "The news section should have the one-line takeaway when it's collapsed. When we expand, we can probably have a little summary there. This is the one place where we should probably have a summary versus an insight report."
+- `writeNewsSummary` in `server/nearbyNews.ts`: the code sorts stories by kind (Opened, Closed, Announced, Development & Streets), the AI writes a sentence or two for each, and each is checked against its own stories only. After two failures the stories' own headlines are shown. It uses the summaries already saved, so there is no new search.
+- The search still starts only when the section is opened, to save money. The user agreed.
+- Printing hid every section header because `index.css` hides anything with `role="button"`. Clickable headings that must print carry `data-print-keep`.

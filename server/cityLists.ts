@@ -19,6 +19,7 @@ import { LOCAL_LOAN_RATES } from "./localLoanRates";
 import { LODES } from "./lodes";
 import { CITY_MAPS } from "./cityMaps";
 import { R3_AREAS } from "./r3Areas";
+import { IHDA_LIST } from "./ihda";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { NEARBY_PLACES } from "./placesNearby";
@@ -315,6 +316,7 @@ export function sortMetra(rows: any[], generatedAt: string): Record<string, List
 export const CITY_LISTS: KeptList[] = [
   ...CITY_MAPS,
   R3_AREAS,
+  IHDA_LIST,
   LOAN_LIMITS,
   LOCAL_LOAN_RATES,
   HOME_INSURANCE,

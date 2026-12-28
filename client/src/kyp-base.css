@@ -2514,3 +2514,18 @@ button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--ky
 .kyp-comps-facts .v{white-space:nowrap}
 .kyp-comps-more{background:none;border:0;padding:12px 0;font-weight:600;font-size:14px;color:var(--kyp-indigo);cursor:pointer}
 @media (max-width:640px){.kyp .kyp-comps-facts{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== In the News: what the stories say, before the list of them ===== */
+.kyp-newssum{border-bottom:1px solid var(--kyp-line);margin:14px 0 4px;padding-bottom:6px}
+.kyp-newssum p{display:grid;grid-template-columns:150px 1fr;gap:4px 18px;margin:0 0 14px;font-size:15px;line-height:1.55;color:var(--kyp-ink)}
+.kyp-newssum b{font-size:14px;line-height:1.66}
+.kyp-newssum .src{font-size:13px;color:var(--kyp-muted)}
+.kyp-newssum .src>span:not(:last-child)::after{content:" · "}
+.kyp-newssum .src a{color:var(--kyp-indigo);text-decoration:underline;text-underline-offset:2px}
+.kyp-newssum .src a+a{margin-left:7px}
+@media (max-width:720px){.kyp-newssum p{grid-template-columns:1fr}}
+@media print{
+  .kyp-acchd{break-after:avoid;break-inside:avoid}
+  .kyp-acchd .drag{display:none}
+  .kyp-acchd .num,.kyp-acchd .badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

@@ -41,6 +41,14 @@ function Story({ story: s, here }: { story: ReportStory; here?: boolean }) {
   </article>;
 }
 
+/** The stories behind a sentence, by publisher: "Block Club Chicago 1 2, WTTW". */
+function Sources({ stories }: { stories: { headline: string; url: string }[] }) {
+  const by = new Map<string, typeof stories>();
+  for (const s of stories) if (linkable(s.url)) by.set(publisherName(s.url), [...(by.get(publisherName(s.url)) ?? []), s]);
+  return <span className="src">{Array.from(by.entries()).map(([name, own]) => <span key={name}>{own.map((s, i) =>
+    <a key={s.url} href={s.url} title={s.headline} aria-label={`${s.headline}, at ${name}`} target="_blank" rel="noopener noreferrer">{i ? i + 1 : own.length > 1 ? `${name} 1` : name}</a>)}</span>)}</span>;
+}
+
 export function InTheNewsSection({ news, failed, shared, onRetry, construction, onOpenConstruction }: Props) {
   const [corridor, setCorridor] = useState<CorridorPick>(null);
   const retry = !shared && <button type="button" className="kyp-morelink no-print" onClick={onRetry}>Try again →</button>;
@@ -65,7 +73,10 @@ export function InTheNewsSection({ news, failed, shared, onRetry, construction, 
   };
   const areaScope = news.wider ? `${area}, filled in from ${news.wider}` : area;
   return wrap(<>
-    {/* The one-line takeaway is in the section header; these stories are its evidence. */}
+    {/* The one-line takeaway stays in the section header. The summary says what the stories say, so nobody has to open each one. */}
+    {(news.summary ?? []).length > 0 && <div className="kyp-newssum" data-testid="news-summary">
+      {news.summary.map((p) => <p key={p.label}><b>{p.label}</b><span>{p.text} <Sources stories={p.stories} /></span></p>)}
+    </div>}
     {part(1, "This Property", "past 20 years", "property", news.property, "No story about this exact address was found in the past 20 years.", true)}
     <CorridorFilter items={news.neighborhoodNews} pick={corridor} onPick={setCorridor} />
     {part(2, "Restaurants, Bars & Culture", `${areaScope}${corridorWords(corridor)}`, "scene", scene, none)}

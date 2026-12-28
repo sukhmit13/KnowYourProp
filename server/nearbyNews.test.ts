@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { NearbyProject } from "../shared/nearbyProjects";
 import type { NewsStory } from "./newsSearch";
-import { countedTakeaway, againstRecord, areaQuestion, arrange, leadQuestion, pickLeads, plainAddress, searchLead, takeawayFacts, takeawayProblems, writeNearbyTakeaway, type Lead } from "./nearbyNews";
+import { summaryGroups, writeNewsSummary, countedTakeaway, againstRecord, areaQuestion, arrange, leadQuestion, pickLeads, plainAddress, searchLead, takeawayFacts, takeawayProblems, writeNearbyTakeaway, type Lead } from "./nearbyNews";
 
 const project = (over: Partial<NearbyProject>) => ({ id: "1", address: "2323 W Grand Ave", distanceMi: 0.05, mainStreet: "Grand Ave", work: "plan", kind: "mixed", singleHome: false, units: 52, unitsAmbiguous: false, stage: "approved", status: "Zoning change approved", date: "2026-06-17", homes: null, firstPermit: null, teardown: null, turnedDown: false, sponsored: false, records: [], ...over }) as NearbyProject;
 const story = (over: Partial<NewsStory> = {}): NewsStory => ({ headline: "h", summary: "s", kind: "development", status: "permitted", date: "2026-07-01", address: "2323 W Grand Ave", homes: null, sources: [{ name: "a.com", url: "https://a.com/1", title: "" }], newsroom: true, ...over });
@@ -135,4 +135,21 @@ test("true sentences about several places are not refused, and a refused takeawa
   assert.deepEqual(takeaway, countedTakeaway(f));
   assert.equal(takeaway!.headline, "4 of the 5 food and arts stories with an address are on Chicago Ave, the closest 0.4 miles away.");
   assert.deepEqual(takeawayProblems(takeaway!.headline, takeaway!.items, f), []);
+});
+
+test("the summary sorts stories by what happened, checks every line against its own stories, and falls back to headlines", async () => {
+  const s = (headline: string, kind: string, status: string, miles: number, over = {}) => at({ kind, headline, status, homes: null, address: null, ...over }, null, miles);
+  const f = takeawayFacts("522 N Claremont Ave", "", "West Town", { property: [], development: [], neighborhood: [
+    s("Pixley Tavern replaces Sabbath", "food", "opened", 0.3), s("Lunetta closes after a decade", "food", "closed", 0.6), s("Bageleria to open in former bakery", "food", "planned", 0.8),
+    s("Rockford tower clears zoning", "development", "approved", 1.3, { homes: 56 }), s("Craigson opens wine bar", "food", "planned", 1.2)] }, "2026-12-27");
+  assert.deepEqual(summaryGroups(f).map((g) => [g.label, g.items]), [["Opened", [1, 5]], ["Closed", [2]], ["Announced", [3]], ["Development & Streets", [4]]]);
+  const seen: any[] = [], replies = [
+    [{ label: "Opened", text: "Pixley Tavern opened 0.3 miles away.", items: [1] }, { label: "Closed", text: "Two restaurants closed.", items: [2] }, { label: "Announced", text: "Bageleria opened in a former bakery.", items: [3] }, { label: "Development & Streets", text: "A 65-home tower was approved.", items: [4] }],
+    [{ label: "Closed", text: "Lunetta closed 0.6 miles away, and Pixley Tavern came in.", items: [2] }, { label: "Announced", text: "Bageleria said it plans to open in a former bakery.", items: [3] }, { label: "Development & Streets", text: "The 56-home Rockford tower was approved.", items: [4] }]];
+  const client = { messages: { create: async (p: any) => { seen.push(structuredClone(p.messages)); return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ parts: replies.shift() }) }] }; } } } as any;
+  const { parts } = await writeNewsSummary(client, "m", f);
+  assert.deepEqual(parts.map((p) => p.text), ["Pixley Tavern opened 0.3 miles away.", "Lunetta closes after a decade.", "Bageleria said it plans to open in a former bakery.", "The 56-home Rockford tower was approved."]);
+  assert.match(seen[1][2].content, /Closed: it counted.*Announced: it said a plan already happened.*Development & Streets: it used a number/);
+  const down = { messages: { create: async () => { throw new Error("down"); } } } as any;
+  assert.deepEqual((await writeNewsSummary(down, "m", f)).parts, []);
 });

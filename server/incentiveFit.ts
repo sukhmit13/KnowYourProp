@@ -5,6 +5,7 @@ import * as turf from "@turf/turf";
 import { onListChange } from "./keptLists";
 import { features, fetchJson, pointQuery, type Fetcher } from "./officialAreas";
 import { INCENTIVE_RULES, propertyKind, type HistoricRecord, type IncentiveContext } from "../shared/incentiveRules";
+import { ihdaCard, ihdaFor, type IhdaHere } from "./ihda";
 import type { ApplicationAvailability } from "../shared/incentiveLifecycle";
 
 /**
@@ -30,11 +31,14 @@ export interface FitFacts {
   corridor(): Promise<string | null | undefined>;
   /** The nearest Metra station and its straight-line distance; null when none is near, undefined when unchecked. */
   railStation(): Promise<{ name: string; miles: number } | null | undefined>;
+  /** IHDA's programs, limits and whether this tract is targeted; null when the list could not be read. */
+  ihda(): Promise<IhdaHere | null>;
 }
 export interface FitAnswer {
   status: "potentially_eligible" | "manual_check" | "not_applicable" | "data_pending";
   statement: string;
   availability?: ApplicationAvailability;
+  detailColumns?: Array<{ head: string; items: string[] }>;
 }
 
 const FOOD = "https://services2.arcgis.com/QUAsjBqieHEMNnZW/arcgis/rest/services/IL_CensusTracts_FoodAccess_0826/FeatureServer/0";
@@ -123,6 +127,7 @@ export function liveFacts(input: FitInput, get: Fetcher = fetchJson): FitFacts {
     section8: once(() => saved<{ name: string; units: number } | null | undefined>("section8", [...spot, street], 14, () => findSection8(input.lat, input.lon, input.address, get), undefined)),
     communityArea: once(async () => communityAreaAt(input.lat, input.lon)),
     corridor: once(() => saved<string | null | undefined>("industrial-corridor", spot, 30, () => findCorridor(input.lat, input.lon, get), undefined)),
+    ihda: async () => ihdaFor(input.tractGeoid),
     railStation: once(async () => {
       try {
         // Metra's own station list, already loaded for the transit section.
@@ -151,8 +156,6 @@ const no = (statement: string): FitAnswer => ({ status: "not_applicable", statem
 const unchecked = (what: string): FitAnswer => ({ status: "data_pending", statement: `${what} did not respond, so this could not be checked.` });
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-const IHDA = "household income, which must be under IHDA's limit for Cook County, and a credit score of 640 or more. Buyers put in $1,000 or 1% of the price, whichever is more. The home's price must also be under IHDA's limit. Buyers generally cannot have owned a home in the last three years, except qualified veterans and in IHDA's targeted areas.";
-
 /** Both station loans need a railroad station, which CTA trains are not, within about half a mile. */
 async function stationLoan(i: FitInput, f: FitFacts, loan: (where: string) => string): Promise<FitAnswer & { awaitingProjectType?: boolean }> {
   const station = await f.railStation();
@@ -180,7 +183,11 @@ export const FIT_CHECKS: Record<string, Check> = {
     return no("The waiver is only for Chicago Landmarks and contributing buildings in Chicago Landmark districts. City records show neither here.");
   },
   home_improvement: () => ask("whether you plan work that adds value, such as an addition or a finished attic. If so, up to $75,000 of the added value is left off your assessment for up to four years."),
-  ihdaccess: () => ask(IHDA),
+  ihdaccess: async (i, f) => {
+    const here = await f.ihda();
+    // The card opens with the answer. What is left to confirm is the buyer's own income and credit.
+    return here ? { status: "manual_check", ...ihdaCard(here, i.isCondo ? 1 : i.unitCount ?? (i.projectType === "Two-Flat" ? 2 : null)) } : unchecked("IHDA's program list");
+  },
   bnah: async (_, f) => {
     const lot = await f.cityLot();
     if (lot === undefined) return unchecked("The City's land records");

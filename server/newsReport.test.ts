@@ -20,7 +20,7 @@ function fake(over: Partial<Sources> = {}) {
     property: async (address, clues) => { asked.push(`property ${address} ${clues.businesses}`); return found(0); },
     lead: async (l) => { asked.push(`lead ${l.address}`); return found(0); },
     area: async (name: string, topic: Topic) => { asked.push(`${name} ${topic}`); return found(5); },
-    point: async () => null, takeaway: async () => ({ headline: "H" }), ...over,
+    point: async () => null, takeaway: async () => ({ headline: "H" }), summary: async () => [{ label: "Opened", text: "S", stories: [] }], ...over,
   };
   return { asked, sources };
 }
@@ -45,7 +45,9 @@ test("a search, record or takeaway that failed is reported, and the report is no
   assert.deepEqual([failed.searches.filter((s) => !s.checked).map((s) => s.part).sort(), fullyChecked(failed), failed.takeaway], [["change", "change", "property", "scene", "scene"], false, null]);
   assert.equal(fullyChecked(await buildNews(place, fake({ projects: async (_, missed) => { missed.push("permits"); return []; } }).sources)), false);
   const quiet = await buildNews(place, fake({ takeaway: async () => { throw new Error("down"); } }).sources);
-  assert.deepEqual([quiet.neighborhoodNews.length, quiet.takeaway, fullyChecked(quiet)], [10, null, false]);
+  assert.deepEqual([quiet.neighborhoodNews.length, quiet.takeaway, quiet.summary.length, fullyChecked(quiet)], [10, null, 1, false]);
+  const bare = await buildNews(place, fake({ summary: async () => { throw new Error("down"); } }).sources);
+  assert.deepEqual([bare.takeaway?.headline, bare.summary, fullyChecked(bare)], ["H", [], false]);
 });
 
 test("a site's old failed plans each stay their own story, newest first", async () => {

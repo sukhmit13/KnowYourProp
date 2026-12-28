@@ -58,7 +58,7 @@ export function IncentiveCard({ name, type, state, pill_label, verdict, verdict_
     return (
       <article id={id} className={`kyp-inccard ${state}${open ? " open" : ""}${className ? ` ${className}` : ""}`}
         style={{ ...style, ...(order === undefined ? {} : { order }) }}>
-        <div className="kic-hd" role="button" tabIndex={0} aria-expanded={open}
+        <div className="kic-hd" data-print-keep role="button" tabIndex={0} aria-expanded={open}
           onClick={() => setOpen(o => !o)}
           onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(o => !o); } }}>
           <span className="kic-nm">{name}</span>
@@ -89,6 +89,7 @@ export function IncentiveCard({ name, type, state, pill_label, verdict, verdict_
     <article id={id} className={`inc ${state}${open ? " open" : ""}${className ? ` ${className}` : ""}`} style={{ ...style, ...(order === undefined ? {} : { order }) }}>
       <header
         className="inchd"
+        data-print-keep
         role="button"
         tabIndex={0}
         aria-expanded={open}

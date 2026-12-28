@@ -209,7 +209,7 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     source: { label: "Cook County Assessor", url: "https://www.cookcountyassessoril.gov/home-improvement-exemption" },
   },
   ihdaccess: {
-    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 4, why: "IHDA's down payment loans are for people buying a home to live in.",
+    ownerApplies: true, ownerOccupantOnly: true, fits: HOUSING, maxUnits: 2, why: "IHDA's down payment loans are for people buying a home to live in.",
     bar: (ctx) => isBuyer(ctx) ? undefined : { badge: "Buyers Only", why: "IHDA's down payment loans are for people buying a home." },
     source: { label: "Illinois Housing Development Authority", url: "https://www.ihdamortgage.org/program-directory" },
   },

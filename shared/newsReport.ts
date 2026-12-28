@@ -27,6 +27,7 @@ export interface ProjectNews {
 }
 /** One search, so the reader can see what was looked for and what came back. */
 export interface NewsSearch { part: "property" | "scene" | "change" | "development"; label: string; why: string; stories: number; checked: boolean }
+export interface NewsSummaryPart { label: string; text: string; stories: { headline: string; url: string }[] }
 export interface NewsReport {
   /** "off": nobody has opened the section yet, so nothing was searched. */
   status: "off" | "working" | "ready";
@@ -40,7 +41,9 @@ export interface NewsReport {
   /** City records that could not be read, so fewer places were searched. */
   missedRecords: string[];
   takeaway: { headline: string } | null;
-  /** The takeaway could not be written this time, so the report is not kept as finished. */
+  /** A sentence or two for each kind of news, with the stories behind it. Opens the section. */
+  summary: NewsSummaryPart[];
+  /** The takeaway or the summary could not be written this time, so the report is not kept as finished. */
   takeawayMissed?: boolean;
 }
 /** Stories In the News shows. Development stories with an address close by are shown with their project in Nearby Construction. */
