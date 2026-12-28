@@ -1,386 +1,142 @@
-import { fiveYearsBefore } from './contractorIndex';
+import fs from "fs";
+import path from "path";
+import { isSingleHome } from "../shared/projectText";
+import { DATA_DIR, onListChange, type ListFile } from "./keptLists";
 
-const BASE_URL = 'https://data.cityofchicago.org/resource/ydr8-5enu.json';
-const CACHE_TTL = 6 * 60 * 60 * 1000;
+/**
+ * Architects, general contractors and permit expediters named on Chicago building permits over five years.
+ *
+ * Built from the same download as the contractor index, so it costs no extra calls. Three things about the City's file:
+ *  - A permit has 15 places for names and no fixed order. Reading only the first found 44% of architects' permits,
+ *    23% of general contractors' and 3% of expediters'.
+ *  - The permit system the City moved to around 2024 uses other labels: "GENERAL CONTRACTOR" beside
+ *    "CONTRACTOR-GENERAL CONTRACTOR", "EXPEDITER" beside "EXPEDITOR", "REGISTERED DESIGN PROFESSIONAL" for
+ *    architects and engineers alike.
+ *  - That system writes "Pat Q Sample" where the old one wrote "SAMPLE, PAT Q".
+ */
+export const PEOPLE_FILE = "permit_people.json";
 
-export interface ArchitectEntry {
-  name: string;
-  isSelfCert: boolean;
-  hasSelfCert: boolean;
-  totalProjects: number;
-  totalValue: number;
-  newConstructionCount: number;
-  renovationCount: number;
-  selfCertCount: number;
-  singleFamilyCount: number;
-  multiFamilyCount: number;
-  mixedUseCommercialCount: number;
-  industrialCount: number;
-  lastPermitDate: string | null;
-  searchMatchCount?: number;
-  searchMatches?: string[];
+type Permit = Record<string, string | undefined>;
+interface Ranked {
+  name: string; totalProjects: number; totalValue: number; newConstructionCount: number; renovationCount: number;
+  /** New single-family houses: a new-construction permit whose own words describe one home. */
+  newHouseCount: number;
+  singleFamilyCount: number; multiFamilyCount: number; mixedUseCommercialCount: number; industrialCount: number; lastPermitDate: string | null;
 }
+export interface ArchitectEntry extends Ranked { hasSelfCert: boolean; selfCertCount: number }
+export type ExpeditorEntry = Ranked;
+export type GeneralContractorEntry = Ranked;
+export interface PermitPeople extends ListFile { architects: ArchitectEntry[]; contractors: GeneralContractorEntry[]; expediters: ExpeditorEntry[] }
 
-export interface ExpeditorEntry {
-  name: string;
-  totalProjects: number;
-  totalValue: number;
-  newConstructionCount: number;
-  renovationCount: number;
-  singleFamilyCount: number;
-  multiFamilyCount: number;
-  mixedUseCommercialCount: number;
-  industrialCount: number;
-  lastPermitDate: string | null;
-}
+const words = (raw: string) => raw.toUpperCase().replace(/['’.]/g, "").replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+/** The same person in either order of names, with the middle initial kept apart. */
+export const person = (raw: string) => {
+  const all = words(raw);
+  return { base: all.filter((w) => w.length > 1).sort().join(" "), initial: all.filter((w) => w.length === 1).join("") };
+};
+const ENDINGS = new Set(["INC", "LLC", "LTD", "CO", "CORP", "CORPORATION", "COMPANY", "INCORPORATED", "PC", "PLLC", "LP", "LLP", "NFP"]);
+/** One company however its ending or punctuation was typed. */
+const firm = (raw: string) => {
+  const all = words(raw);
+  while (all.length > 1 && ENDINGS.has(all[all.length - 1])) all.pop();
+  return all.join(" ");
+};
 
-let architectCache: { data: ArchitectEntry[]; fetchedAt: number } | null = null;
-let expeditorCache: { data: ExpeditorEntry[]; fetchedAt: number } | null = null;
+const ARCHITECT = /^(SELF CERT )?ARCHITECT$/, ENGINEER = /^(STRUCTURAL|PROFESSIONAL) ENGINEER$/, DESIGN = "REGISTERED DESIGN PROFESSIONAL";
+const GENERAL = /^(CONTRACTOR-)?GENERAL CONTRACTOR$/, EXPEDITER = /^EXPEDIT[EO]R$/;
 
-async function soql(params: string): Promise<any[]> {
-  const url = `${BASE_URL}?${params}`;
-  const resp = await fetch(url, {
-    headers: { 'User-Agent': 'ChicagoRealEstateApp/1.0', Accept: 'application/json' },
-    signal: AbortSignal.timeout(25000),
+type Tally = Ranked & { selfCertCount: number; spellings: Map<string, number> };
+
+export function rankPermitPeople(permits: Permit[], generatedAt: string): PermitPeople {
+  const named = permits.map((permit) => {
+    const people: Array<{ type: string; name: string }> = [];
+    for (let i = 1; i <= 15; i++) {
+      const type = (permit[`contact_${i}_type`] ?? "").toUpperCase().trim(), name = (permit[`contact_${i}_name`] ?? "").replace(/\s+/g, " ").trim();
+      if (type && name && name.toUpperCase() !== "OWNER") people.push({ type, name });
+    }
+    return people;
   });
-  if (!resp.ok) throw new Error(`Socrata error ${resp.status}`);
-  return resp.json();
-}
 
-function buildGrouped(where: string, select: string, group: string, limit = 2000): string {
-  return `$select=${encodeURIComponent(select)}&$where=${encodeURIComponent(where)}&$group=${encodeURIComponent(group)}&$order=${encodeURIComponent('total DESC')}&$limit=${limit}`;
-}
-
-export async function getArchitectRankings(): Promise<ArchitectEntry[]> {
-  if (architectCache && Date.now() - architectCache.fetchedAt < CACHE_TTL) {
-    return architectCache.data;
+  // Two middle initials under one first and last name are two people, so those names stay apart.
+  const initials = new Map<string, Set<string>>(), architects = new Set<string>(), engineers = new Set<string>();
+  for (const people of named) for (const { type, name } of people) {
+    if (!ARCHITECT.test(type) && !ENGINEER.test(type) && type !== DESIGN) continue;
+    const { base, initial } = person(name);
+    if (!initials.has(base)) initials.set(base, new Set());
+    if (initial) initials.get(base)!.add(initial);
+  }
+  const who = (name: string) => { const { base, initial } = person(name); return initials.get(base)!.size > 1 ? `${base}|${initial}` : base; };
+  for (const people of named) for (const { type, name } of people) {
+    if (ARCHITECT.test(type)) architects.add(who(name));
+    if (ENGINEER.test(type)) engineers.add(who(name));
   }
 
-  const archWhere = `contact_1_type in('ARCHITECT','SELF CERT ARCHITECT') AND issue_date>'${fiveYearsBefore()}'`;
-
-  const [base, newCon, reno, sfr, mfr, com, ind, lastDates] = await Promise.all([
-    soql(buildGrouped(
-      archWhere,
-      'contact_1_name,contact_1_type,count(*) as total,sum(reported_cost) as total_value',
-      'contact_1_name,contact_1_type',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND permit_type='PERMIT - NEW CONSTRUCTION'`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND permit_type='PERMIT - RENOVATION/ALTERATION'`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND (upper(work_description) like '%SINGLE FAMILY%' OR upper(work_description) like '% SFR%' OR upper(work_description) like '%S.F.R%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND (upper(work_description) like '%APARTMENT%' OR upper(work_description) like '%MULTI-FAMILY%' OR upper(work_description) like '%MULTIFAMILY%' OR upper(work_description) like '% D.U.%' OR upper(work_description) like '%DWELLING UNIT%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND (upper(work_description) like '%COMMERCIAL%' OR upper(work_description) like '%MIXED USE%' OR upper(work_description) like '%MIXED-USE%' OR upper(work_description) like '%RETAIL%' OR upper(work_description) like '%OFFICE%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${archWhere} AND (upper(work_description) like '%INDUSTRIAL%' OR upper(work_description) like '%WAREHOUSE%' OR upper(work_description) like '%MANUFACTURING%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(`$select=${encodeURIComponent('contact_1_name,max(issue_date) as last_date')}&$where=${encodeURIComponent(archWhere)}&$group=${encodeURIComponent('contact_1_name')}&$limit=2000`),
-  ]);
-
-  function indexBy(arr: any[], key: string): Map<string, number> {
-    const m = new Map<string, number>();
-    for (const r of arr) {
-      const name = (r[key] || '').toUpperCase().trim();
-      m.set(name, parseInt(r.total || '0'));
+  const lists = { architects: new Map<string, Tally>(), contractors: new Map<string, Tally>(), expediters: new Map<string, Tally>() };
+  permits.forEach((permit, at) => {
+    // One permit counts once for a name, however many places it fills.
+    const seen = new Map<string, { list: Map<string, Tally>; key: string; name: string; self: boolean }>();
+    for (const { type, name } of named[at]) {
+      let list: Map<string, Tally>, key: string;
+      if (GENERAL.test(type)) { list = lists.contractors; key = firm(name); }
+      else if (EXPEDITER.test(type)) { list = lists.expediters; key = firm(name); }
+      else if (ARCHITECT.test(type)) { list = lists.architects; key = who(name); }
+      // The label covers engineers too: counted only for someone the City elsewhere calls an architect and never an engineer.
+      else if (type === DESIGN && architects.has(who(name)) && !engineers.has(who(name))) { list = lists.architects; key = who(name); }
+      else continue;
+      if (!key) continue;
+      const id = `${list === lists.contractors ? "c" : list === lists.expediters ? "e" : "a"}|${key}`;
+      const self = type.startsWith("SELF"), before = seen.get(id);
+      if (before) before.self ||= self; else seen.set(id, { list, key, name, self });
     }
-    return m;
-  }
-
-  const newConMap = indexBy(newCon, 'contact_1_name');
-  const renoMap = indexBy(reno, 'contact_1_name');
-  const sfrMap = indexBy(sfr, 'contact_1_name');
-  const mfrMap = indexBy(mfr, 'contact_1_name');
-  const comMap = indexBy(com, 'contact_1_name');
-  const indMap = indexBy(ind, 'contact_1_name');
-  const lastDateMap = new Map<string, string>();
-  for (const r of lastDates) {
-    const name = (r.contact_1_name || '').toUpperCase().trim();
-    lastDateMap.set(name, r.last_date || '');
-  }
-
-  const merged = new Map<string, ArchitectEntry>();
-  for (const r of base) {
-    const rawName = (r.contact_1_name || '').trim();
-    const name = rawName.toUpperCase();
-    const isSelf = r.contact_1_type === 'SELF CERT ARCHITECT';
-    const cnt = parseInt(r.total || '0');
-
-    if (merged.has(name)) {
-      const ex = merged.get(name)!;
-      ex.totalProjects += cnt;
-      ex.totalValue += parseFloat(r.total_value || '0');
-      if (isSelf) { ex.selfCertCount += cnt; ex.hasSelfCert = true; }
-    } else {
-      merged.set(name, {
-        name: rawName,
-        isSelfCert: isSelf,
-        hasSelfCert: isSelf,
-        totalProjects: cnt,
-        totalValue: parseFloat(r.total_value || '0'),
-        newConstructionCount: newConMap.get(name) || 0,
-        renovationCount: renoMap.get(name) || 0,
-        selfCertCount: isSelf ? cnt : 0,
-        singleFamilyCount: sfrMap.get(name) || 0,
-        multiFamilyCount: mfrMap.get(name) || 0,
-        mixedUseCommercialCount: comMap.get(name) || 0,
-        industrialCount: indMap.get(name) || 0,
-        lastPermitDate: lastDateMap.get(name) || null,
-      });
-    }
-  }
-
-  const results = Array.from(merged.values()).filter(e => e.totalProjects >= 3);
-  architectCache = { data: results, fetchedAt: Date.now() };
-  console.log(`[ARCHITECT RANKINGS] Cached ${results.length} architects`);
-  return results;
-}
-
-export async function getExpeditorRankings(): Promise<ExpeditorEntry[]> {
-  if (expeditorCache && Date.now() - expeditorCache.fetchedAt < CACHE_TTL) {
-    return expeditorCache.data;
-  }
-
-  const expWhere1 = `contact_1_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${fiveYearsBefore()}'`;
-  const expWhere2 = `contact_2_type in('EXPEDITOR','EXPEDITER') AND issue_date>'${fiveYearsBefore()}'`;
-
-  const buildExpQuery = (where: string, nameField: string, extraWhere = '') => {
-    const full = extraWhere ? `${where} AND ${extraWhere}` : where;
-    return soql(buildGrouped(
-      full,
-      `${nameField},count(*) as total,sum(reported_cost) as total_value`,
-      nameField,
-    ));
-  };
-
-  const [base1, base2, newCon1, newCon2, reno1, reno2, sfr1, sfr2, mfr1, mfr2, com1, com2, ind1, ind2, last1, last2] = await Promise.all([
-    buildExpQuery(expWhere1, 'contact_1_name'),
-    buildExpQuery(expWhere2, 'contact_2_name'),
-    buildExpQuery(expWhere1, 'contact_1_name', `permit_type='PERMIT - NEW CONSTRUCTION'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `permit_type='PERMIT - NEW CONSTRUCTION'`),
-    buildExpQuery(expWhere1, 'contact_1_name', `permit_type='PERMIT - RENOVATION/ALTERATION'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `permit_type='PERMIT - RENOVATION/ALTERATION'`),
-    buildExpQuery(expWhere1, 'contact_1_name', `upper(work_description) like '%SINGLE FAMILY%' OR upper(work_description) like '% SFR%'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `upper(work_description) like '%SINGLE FAMILY%' OR upper(work_description) like '% SFR%'`),
-    buildExpQuery(expWhere1, 'contact_1_name', `upper(work_description) like '%APARTMENT%' OR upper(work_description) like '%MULTI-FAMILY%' OR upper(work_description) like '%DWELLING UNIT%'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `upper(work_description) like '%APARTMENT%' OR upper(work_description) like '%MULTI-FAMILY%' OR upper(work_description) like '%DWELLING UNIT%'`),
-    buildExpQuery(expWhere1, 'contact_1_name', `upper(work_description) like '%COMMERCIAL%' OR upper(work_description) like '%MIXED USE%' OR upper(work_description) like '%RETAIL%'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `upper(work_description) like '%COMMERCIAL%' OR upper(work_description) like '%MIXED USE%' OR upper(work_description) like '%RETAIL%'`),
-    buildExpQuery(expWhere1, 'contact_1_name', `upper(work_description) like '%INDUSTRIAL%' OR upper(work_description) like '%WAREHOUSE%'`),
-    buildExpQuery(expWhere2, 'contact_2_name', `upper(work_description) like '%INDUSTRIAL%' OR upper(work_description) like '%WAREHOUSE%'`),
-    soql(`$select=${encodeURIComponent('contact_1_name,max(issue_date) as last_date')}&$where=${encodeURIComponent(expWhere1)}&$group=${encodeURIComponent('contact_1_name')}&$limit=2000`),
-    soql(`$select=${encodeURIComponent('contact_2_name,max(issue_date) as last_date')}&$where=${encodeURIComponent(expWhere2)}&$group=${encodeURIComponent('contact_2_name')}&$limit=2000`),
-  ]);
-
-  function mergeRows(rows1: any[], nameKey1: string, rows2: any[], nameKey2: string): Map<string, { total: number; value: number }> {
-    const m = new Map<string, { total: number; value: number }>();
-    for (const r of [...rows1.map(r => ({ n: r[nameKey1], t: r.total, v: r.total_value })), ...rows2.map(r => ({ n: r[nameKey2], t: r.total, v: r.total_value }))]) {
-      const name = (r.n || '').toUpperCase().trim();
-      if (!name) continue;
-      const ex = m.get(name) || { total: 0, value: 0 };
-      ex.total += parseInt(r.t || '0');
-      ex.value += parseFloat(r.v || '0');
-      m.set(name, ex);
-    }
-    return m;
-  }
-
-  function mergeCount(rows1: any[], key1: string, rows2: any[], key2: string): Map<string, number> {
-    const m = new Map<string, number>();
-    for (const { rows, key } of [{ rows: rows1, key: key1 }, { rows: rows2, key: key2 }]) {
-      for (const r of rows) {
-        const name = (r[key] || '').toUpperCase().trim();
-        if (!name) continue;
-        m.set(name, (m.get(name) || 0) + parseInt(r.total || '0'));
-      }
-    }
-    return m;
-  }
-
-  const baseMap = mergeRows(base1, 'contact_1_name', base2, 'contact_2_name');
-  const newConMap = mergeCount(newCon1, 'contact_1_name', newCon2, 'contact_2_name');
-  const renoMap = mergeCount(reno1, 'contact_1_name', reno2, 'contact_2_name');
-  const sfrMap = mergeCount(sfr1, 'contact_1_name', sfr2, 'contact_2_name');
-  const mfrMap = mergeCount(mfr1, 'contact_1_name', mfr2, 'contact_2_name');
-  const comMap = mergeCount(com1, 'contact_1_name', com2, 'contact_2_name');
-  const indMap = mergeCount(ind1, 'contact_1_name', ind2, 'contact_2_name');
-
-  const lastDateMap = new Map<string, string>();
-  for (const r of [...last1.map((r: any) => ({ n: r.contact_1_name, d: r.last_date })), ...last2.map((r: any) => ({ n: r.contact_2_name, d: r.last_date }))]) {
-    const name = (r.n || '').toUpperCase().trim();
-    if (!name) continue;
-    const existing = lastDateMap.get(name);
-    if (!existing || (r.d && r.d > existing)) lastDateMap.set(name, r.d);
-  }
-
-  const results: ExpeditorEntry[] = [];
-  for (const [name, { total, value }] of baseMap.entries()) {
-    if (total < 2) continue;
-    const rawName = name;
-    results.push({
-      name: rawName,
-      totalProjects: total,
-      totalValue: value,
-      newConstructionCount: newConMap.get(name) || 0,
-      renovationCount: renoMap.get(name) || 0,
-      singleFamilyCount: sfrMap.get(name) || 0,
-      multiFamilyCount: mfrMap.get(name) || 0,
-      mixedUseCommercialCount: comMap.get(name) || 0,
-      industrialCount: indMap.get(name) || 0,
-      lastPermitDate: lastDateMap.get(name) || null,
+    if (!seen.size) return;
+    const text = (permit.work_description ?? "").toUpperCase(), isNew = permit.permit_type === "PERMIT - NEW CONSTRUCTION";
+    const cost = Math.max(0, Number(permit.reported_cost) || 0), date = permit.issue_date?.slice(0, 10) ?? null;
+    seen.forEach(({ list, key, name, self }) => {
+      const one: Tally = list.get(key) ?? {
+        name, totalProjects: 0, totalValue: 0, newConstructionCount: 0, renovationCount: 0, newHouseCount: 0, singleFamilyCount: 0,
+        multiFamilyCount: 0, mixedUseCommercialCount: 0, industrialCount: 0, lastPermitDate: null, selfCertCount: 0, spellings: new Map(),
+      };
+      one.totalProjects++;
+      one.totalValue += cost;
+      if (isNew) { one.newConstructionCount++; if (isSingleHome(text)) one.newHouseCount++; }
+      if (permit.permit_type === "PERMIT - RENOVATION/ALTERATION") one.renovationCount++;
+      if (/SINGLE FAMILY| SFR|S\.F\.R/.test(text)) one.singleFamilyCount++;
+      if (/APARTMENT|MULTI-?FAMILY| D\.U\.|DWELLING UNIT/.test(text)) one.multiFamilyCount++;
+      if (/COMMERCIAL|MIXED[ -]USE|RETAIL|OFFICE/.test(text)) one.mixedUseCommercialCount++;
+      if (/INDUSTRIAL|WAREHOUSE|MANUFACTURING/.test(text)) one.industrialCount++;
+      if (self) one.selfCertCount++;
+      if (date && (!one.lastPermitDate || date > one.lastPermitDate)) one.lastPermitDate = date;
+      one.spellings.set(name, (one.spellings.get(name) ?? 0) + 1);
+      list.set(key, one);
     });
-  }
+  });
 
-  results.sort((a, b) => b.totalProjects - a.totalProjects);
-  expeditorCache = { data: results, fetchedAt: Date.now() };
-  console.log(`[EXPEDITOR RANKINGS] Cached ${results.length} expeditors`);
-  return results;
-}
-
-export interface GeneralContractorEntry {
-  name: string;
-  isOwnerGC: boolean;
-  totalProjects: number;
-  totalValue: number;
-  newConstructionCount: number;
-  renovationCount: number;
-  singleFamilyCount: number;
-  multiFamilyCount: number;
-  mixedUseCommercialCount: number;
-  industrialCount: number;
-  lastPermitDate: string | null;
-}
-
-let gcCache: { data: GeneralContractorEntry[]; fetchedAt: number } | null = null;
-
-/** Membership only, without triggering a rankings refresh or publishing its counts. */
-export function cachedProfessionalDirectory() {
-  const names = (cache: { data: Array<{ name: string }>; fetchedAt: number } | null) =>
-    cache && Date.now() - cache.fetchedAt < CACHE_TTL ? cache.data.map(e => e.name) : [];
+  const listed = (list: Map<string, Tally>, fewest: number) => Array.from(list.values()).filter((one) => one.totalProjects >= fewest)
+    .map(({ spellings, ...one }) => ({ ...one, name: Array.from(spellings).sort((a, b) => b[1] - a[1])[0][0] }))
+    .sort((a, b) => b.totalProjects - a.totalProjects || a.name.localeCompare(b.name));
+  const plain = ({ selfCertCount, ...one }: Omit<Tally, "spellings">): Ranked => one;
   return {
-    contractors: names(gcCache),
-    design: names(architectCache),
-    expediters: names(expeditorCache),
+    generatedAt,
+    architects: listed(lists.architects, 3).map((one) => ({ ...one, hasSelfCert: one.selfCertCount > 0 })),
+    contractors: listed(lists.contractors, 3).map(plain),
+    expediters: listed(lists.expediters, 2).map(plain),
   };
 }
 
-export async function getGeneralContractorRankings(): Promise<GeneralContractorEntry[]> {
-  if (gcCache && Date.now() - gcCache.fetchedAt < CACHE_TTL) {
-    return gcCache.data;
-  }
+let kept: PermitPeople | null = null;
+onListChange(PEOPLE_FILE, () => { kept = null; });
+function people(): PermitPeople {
+  try { return kept ??= JSON.parse(fs.readFileSync(path.join(DATA_DIR, PEOPLE_FILE), "utf8")); }
+  catch { throw new Error("The list of names on City permits has not been collected yet"); }
+}
 
-  const gcWhere = `contact_1_type in('CONTRACTOR-GENERAL CONTRACTOR','OWNER AS GENERAL CONTRACTOR') AND issue_date>'${fiveYearsBefore()}'`;
+export const getArchitectRankings = async (): Promise<ArchitectEntry[]> => people().architects;
+export const getExpeditorRankings = async (): Promise<ExpeditorEntry[]> => people().expediters;
+export const getGeneralContractorRankings = async (): Promise<GeneralContractorEntry[]> => people().contractors;
 
-  const [base, newCon, reno, sfr, mfr, com, ind, lastDates] = await Promise.all([
-    soql(buildGrouped(
-      gcWhere,
-      'contact_1_name,contact_1_type,count(*) as total,sum(reported_cost) as total_value',
-      'contact_1_name,contact_1_type',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND permit_type='PERMIT - NEW CONSTRUCTION'`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND permit_type='PERMIT - RENOVATION/ALTERATION'`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND (upper(work_description) like '%SINGLE FAMILY%' OR upper(work_description) like '% SFR%' OR upper(work_description) like '%S.F.R%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND (upper(work_description) like '%APARTMENT%' OR upper(work_description) like '%MULTI-FAMILY%' OR upper(work_description) like '%MULTIFAMILY%' OR upper(work_description) like '% D.U.%' OR upper(work_description) like '%DWELLING UNIT%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND (upper(work_description) like '%COMMERCIAL%' OR upper(work_description) like '%MIXED USE%' OR upper(work_description) like '%MIXED-USE%' OR upper(work_description) like '%RETAIL%' OR upper(work_description) like '%OFFICE%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(buildGrouped(
-      `${gcWhere} AND (upper(work_description) like '%INDUSTRIAL%' OR upper(work_description) like '%WAREHOUSE%' OR upper(work_description) like '%MANUFACTURING%')`,
-      'contact_1_name,count(*) as total',
-      'contact_1_name',
-    )),
-    soql(`$select=${encodeURIComponent('contact_1_name,max(issue_date) as last_date')}&$where=${encodeURIComponent(gcWhere)}&$group=${encodeURIComponent('contact_1_name')}&$limit=2000`),
-  ]);
-
-  function indexByCount(arr: any[], key: string): Map<string, number> {
-    const m = new Map<string, number>();
-    for (const r of arr) {
-      const name = (r[key] || '').toUpperCase().trim();
-      m.set(name, parseInt(r.total || '0'));
-    }
-    return m;
-  }
-
-  const newConMap = indexByCount(newCon, 'contact_1_name');
-  const renoMap = indexByCount(reno, 'contact_1_name');
-  const sfrMap = indexByCount(sfr, 'contact_1_name');
-  const mfrMap = indexByCount(mfr, 'contact_1_name');
-  const comMap = indexByCount(com, 'contact_1_name');
-  const indMap = indexByCount(ind, 'contact_1_name');
-  const lastDateMap = new Map<string, string>();
-  for (const r of lastDates) {
-    const name = (r.contact_1_name || '').toUpperCase().trim();
-    lastDateMap.set(name, r.last_date || '');
-  }
-
-  const merged = new Map<string, GeneralContractorEntry>();
-  for (const r of base) {
-    const rawName = (r.contact_1_name || '').trim();
-    const name = rawName.toUpperCase();
-    const isOwner = r.contact_1_type === 'OWNER AS GENERAL CONTRACTOR';
-    const cnt = parseInt(r.total || '0');
-
-    if (merged.has(name)) {
-      const ex = merged.get(name)!;
-      ex.totalProjects += cnt;
-      ex.totalValue += parseFloat(r.total_value || '0');
-    } else {
-      merged.set(name, {
-        name: rawName,
-        isOwnerGC: isOwner,
-        totalProjects: cnt,
-        totalValue: parseFloat(r.total_value || '0'),
-        newConstructionCount: newConMap.get(name) || 0,
-        renovationCount: renoMap.get(name) || 0,
-        singleFamilyCount: sfrMap.get(name) || 0,
-        multiFamilyCount: mfrMap.get(name) || 0,
-        mixedUseCommercialCount: comMap.get(name) || 0,
-        industrialCount: indMap.get(name) || 0,
-        lastPermitDate: lastDateMap.get(name) || null,
-      });
-    }
-  }
-
-  const results = Array.from(merged.values()).filter(e => e.totalProjects >= 3);
-  results.sort((a, b) => b.totalProjects - a.totalProjects);
-  gcCache = { data: results, fetchedAt: Date.now() };
-  console.log(`[GC RANKINGS] Cached ${results.length} general contractors`);
-  return results;
+/** Who is on the lists, for links to them. Empty before the first collection. */
+export function cachedProfessionalDirectory() {
+  const names = (list: Array<{ name: string }>) => list.map((one) => one.name);
+  try { const { architects, contractors, expediters } = people(); return { contractors: names(contractors), design: names(architects), expediters: names(expediters) }; }
+  catch { return { contractors: [], design: [], expediters: [] }; }
 }

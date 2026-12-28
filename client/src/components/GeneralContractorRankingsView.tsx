@@ -22,7 +22,6 @@ import {
   CountPill,
   RankedRow,
   StatTiles,
-  CertChip,
   formatValue,
   INDIGO,
   LINE,
@@ -32,7 +31,6 @@ import { Input } from '@/components/ui/input';
 
 interface GCEntry {
   name: string;
-  isOwnerGC: boolean;
   totalProjects: number;
   totalValue: number;
   newConstructionCount: number;
@@ -132,7 +130,6 @@ function GCRow({ entry, rank, sortBy, highlighted }: { entry: GCEntry; rank: num
           <span className="font-semibold text-sm" style={{ color: '#141414' }} data-testid={`text-gc-name-${rank}`}>
             {displayName}
           </span>
-          {entry.isOwnerGC && <CertChip label="Owner-GC" />}
         </>
       }
       subLine={[

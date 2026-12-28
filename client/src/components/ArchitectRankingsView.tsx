@@ -14,7 +14,6 @@ import { motion } from 'framer-motion';
 interface ArchitectEntry {
   name: string;
   citywideRank?: number;
-  isSelfCert: boolean;
   hasSelfCert: boolean;
   totalProjects: number;
   totalValue: number;

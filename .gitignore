@@ -9,5 +9,6 @@ vite.config.ts.*
 
 # Collected by the server itself (server/contractorIndex.ts); too large to keep here.
 server/data/contractor_index.json
+server/data/permit_people.json
 # Collected by the server itself (server/sbaLoans.ts).
 server/data/sba_chicago.json

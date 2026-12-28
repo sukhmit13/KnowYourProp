@@ -7764,7 +7764,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         all = index.contractors
           .map((contractor: any) => ({
             name: contractor.name,
-            isOwnerGC: false,
             totalProjects: contractor.totalPermits,
             totalValue: contractor.totalReportedValue || 0,
             newConstructionCount: contractor.specialtyBreakdown?.['new-construction'] || 0,

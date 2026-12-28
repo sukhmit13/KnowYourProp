@@ -1,4 +1,5 @@
 import { COMMUNITY_AREA_NAMES } from "../shared/communityAreaNames";
+import { PEOPLE_FILE, rankPermitPeople } from "./architectRankings";
 import type { KeptList, ListFile } from "./keptLists";
 import {
   SPECIALTY_DISPLAY_NAMES, classifyPermitProjectScope, classifyPermitSpecialty, classifyPermitWorkTypes,
@@ -135,7 +136,7 @@ async function ask(params: Record<string, string>): Promise<any[]> {
 }
 
 export const CONTRACTOR_INDEX: KeptList = {
-  key: "contractors-v2", files: [CONTRACTOR_FILE], days: 30,
+  key: "contractors-v3", files: [CONTRACTOR_FILE, PEOPLE_FILE], days: 14,
   build: async () => {
     const now = new Date();
     const contacts = Array.from({ length: 15 }, (_, i) => [`contact_${i + 1}_type`, `contact_${i + 1}_name`]).flat();
@@ -147,6 +148,10 @@ export const CONTRACTOR_INDEX: KeptList = {
     if (permits.length < 100_000 || permits.length < expected) throw new Error(`City permits: ${permits.length} of ${expected} arrived`);
     const index = await indexContractors(permits, now);
     if (index.contractors.length < 1_000) throw new Error(`only ${index.contractors.length} contractors`);
-    return { [CONTRACTOR_FILE]: index };
+    const people = rankPermitPeople(permits, index.generatedAt);
+    if (people.architects.length < 500 || people.contractors.length < 1_500 || people.expediters.length < 100) {
+      throw new Error(`only ${people.architects.length} architects, ${people.contractors.length} general contractors, ${people.expediters.length} expediters`);
+    }
+    return { [CONTRACTOR_FILE]: index, [PEOPLE_FILE]: people };
   },
 };

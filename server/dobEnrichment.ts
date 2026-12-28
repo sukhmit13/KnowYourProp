@@ -4,7 +4,7 @@
 // must match EXACTLY ONE entry in the dataset. Anything weaker = NO match — we suppress
 // the citywide stats rather than risk mis-attribution.
 
-import { getArchitectRankings, getGeneralContractorRankings } from './architectRankings';
+import { getArchitectRankings, getGeneralContractorRankings, person } from './architectRankings';
 
 export interface FirmEnrichmentRequest {
   name: string;
@@ -62,10 +62,12 @@ function mixLabel(e: {
 }
 
 /** Build a normalized-name index; names that collide (2+ entries) are marked ambiguous and never match. */
-function buildIndex<T extends { name: string }>(entries: T[]): Map<string, T | 'AMBIGUOUS'> {
+const personKey = (raw: string) => { const { base, initial } = person(raw); return `${base}|${initial}`; };
+
+function buildIndex<T extends { name: string }>(entries: T[], keyOf = normalizeFirmName): Map<string, T | 'AMBIGUOUS'> {
   const idx = new Map<string, T | 'AMBIGUOUS'>();
   for (const e of entries) {
-    const key = normalizeFirmName(e.name);
+    const key = keyOf(e.name);
     if (!key) continue;
     idx.set(key, idx.has(key) ? 'AMBIGUOUS' : e);
   }
@@ -84,11 +86,12 @@ export async function enrichFirms(firms: FirmEnrichmentRequest[]): Promise<FirmE
     getArchitectRankings(),
     getGeneralContractorRankings(),
   ]);
-  const archIdx = archRes.status === 'fulfilled' ? buildIndex(archRes.value) : new Map();
+  const archIdx = archRes.status === 'fulfilled' ? buildIndex(archRes.value, personKey) : new Map();
   const gcIdx = gcRes.status === 'fulfilled' ? buildIndex(gcRes.value) : new Map();
 
   return firms.map((f) => {
-    const key = normalizeFirmName(f.name);
+    // A design professional is a person, written in either order: "SAMPLE, PAT Q" or "Pat Q Sample".
+    const key = isDesignRole(f.role) ? personKey(f.name) : normalizeFirmName(f.name);
     let citywide: FirmEnrichment['citywide'] = null;
     if (key) {
       // Look in the role-appropriate leaderboard first; a design professional should not
