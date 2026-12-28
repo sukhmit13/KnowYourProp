@@ -1,4 +1,5 @@
 import { unitCheck } from "@shared/unitCheck";
+import { RATING_SOURCE, ratingNote, ratingText } from '@shared/schoolRating';
 import { countyUnits, listingUnits, propertyUnits, filedResidence, filedUnits } from "@shared/propertyUnits";
 import { permitsAt } from "@shared/permitUnits";
 import { AppealCompsPanel } from "@/components/report/AppealCompsPanel";
@@ -7992,6 +7993,7 @@ export default function RunDetail() {
                                 <a className="step23-name" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.name + ' Chicago IL')}`} target="_blank" rel="noopener noreferrer" data-testid={`link-school-${school.schoolId}`}>{school.name}</a>
                                 <span className={`acc ${school.attendanceBoundary ? 'boundary' : 'enroll'}`}>{school.servesAddress ? 'Serves this address' : school.attendanceBoundary ? 'Attendance area' : 'No attendance area'}</span>
                                 {school.gradesOffered && <span className="step23-meta">Grades {school.gradesOffered}{school.studentCount ? ` · ${school.studentCount.toLocaleString()} students` : ''}</span>}
+                                {schoolsData?.ratingYear && <a className="step23-meta step23-rating" href={RATING_SOURCE} target="_blank" rel="noopener noreferrer" data-testid={`rating-school-${school.schoolId}`}>{ratingText(school.stateRating)}</a>}
                                 <span className="step23-distance">{school.distanceMiles?.toFixed(2) ?? '—'} mi</span>
                               </div>
                             );
@@ -8042,6 +8044,7 @@ export default function RunDetail() {
                                           <div key={z.schoolId + z.level} className="srow step23-list-row" data-testid={`row-neighborhood-school-${z.schoolId}`}>
                                             <a className="step23-name" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(z.name + ' Chicago IL')}`} target="_blank" rel="noopener noreferrer">{z.name}</a>
                                             <span className="step23-meta">Serves grades {z.grades}</span>
+                                            {schoolsData?.ratingYear && <a className="step23-meta step23-rating" href={RATING_SOURCE} target="_blank" rel="noopener noreferrer">{ratingText(z.stateRating)}</a>}
                                             <span className="step23-distance">{z.distanceMiles?.toFixed(2) ?? '—'} mi</span>
                                           </div>
                                         )) : <div className="kyp-status-empty" role="status">No CPS attendance area holds this address.</div>}
@@ -8072,7 +8075,7 @@ export default function RunDetail() {
                                     )}
 
                                     <div className="kyp-src">
-                                      Straight-line distance, nearest first. Source: {schoolsData?.dataSource}{schoolsData?.years ? <>: attendance areas {schoolsData.years.high}, open schools {schoolsData.years.locations}, grades and enrollment {schoolsData.years.profiles}</> : null}. A school with an attendance area takes the students who live in it. Schools with <b>no attendance area</b> admit by application or placement. CPS no longer rates its schools. Confirm a seat with CPS before relying on it.
+                                      Straight-line distance, nearest first. Source: {schoolsData?.dataSource}{schoolsData?.years ? <>: attendance areas {schoolsData.years.high}, open schools {schoolsData.years.locations}, grades and enrollment {schoolsData.years.profiles}</> : null}. A school with an attendance area takes the students who live in it. Schools with <b>no attendance area</b> admit by application or placement. CPS no longer rates its schools. {schoolsData?.ratingYear ? <>{ratingNote(schoolsData.ratingYear)} Source: <a href={RATING_SOURCE} target="_blank" rel="noopener noreferrer">Illinois State Board of Education</a>. </> : 'State ratings could not be checked. '}Confirm a seat with CPS before relying on it.
                                     </div>
                                   </>
                                 )}

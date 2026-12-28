@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import * as turf from "@turf/turf";
+import { stateRatings } from "./schoolRatings";
+import type { StateRating } from "../shared/schoolRating";
 import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptLists";
 
 /**
@@ -11,7 +13,7 @@ import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptList
  *  - Locations say which schools are open. - Profiles add names, grades and enrollment.
  *  - Boundary maps say who has an attendance area. The yes/no field in the profiles is wrong for
  *    dozens of schools, so it is not used.
- * CPS stopped rating schools in 2023, so no rating is shown.
+ * CPS stopped rating schools in 2023. The rating shown is the State's, from server/schoolRatings.ts.
  */
 const CITY = "https://data.cityofchicago.org";
 const FILE = "cps_schools.json";
@@ -20,9 +22,11 @@ interface School { id: string; name: string; lat: number; lon: number; grades: s
 interface Zone { id: string; name: string; level: Level; grades: string; shape: any }
 interface Years { locations: string; profiles: string; elementary: string; middle: string; high: string }
 
-export interface CpsSchool { schoolId: string; name: string; gradesOffered: string; studentCount: number | null; attendanceBoundary: boolean; servesAddress: boolean; distanceMiles: number }
-export interface SchoolZone { schoolId: string; name: string; level: Level; grades: string; distanceMiles: number | null }
+export interface CpsSchool { schoolId: string; name: string; gradesOffered: string; studentCount: number | null; attendanceBoundary: boolean; servesAddress: boolean; distanceMiles: number; /** Left out when the school was not matched to the State's list. */ stateRating?: StateRating | null }
+export interface SchoolZone { schoolId: string; name: string; level: Level; grades: string; distanceMiles: number | null; stateRating?: StateRating | null }
 export interface NearbySchoolsResult {
+  /** The year of the State's ratings, or null when they could not be read. */
+  ratingYear: number | null;
   elementary: CpsSchool[]; middle: CpsSchool[]; high: CpsSchool[];
   /** The neighborhood schools of this address, by level. */
   zones: SchoolZone[]; total: number; radiusMiles: number; dataSource: string; years: Years;
@@ -122,13 +126,14 @@ export async function getNearbySchools(lat: number, lon: number, radiusMiles = 1
   const serves = new Set(holding.map((z) => z.id)), bounded = new Set(zones.map((z) => z.id));
   const distance = new Map(schools.map((s) => [s.id, miles(lat, lon, s.lat, s.lon)]));
   const nearby = schools.filter((s) => distance.get(s.id)! <= radiusMiles).sort((a, b) => distance.get(a.id)! - distance.get(b.id)!);
+  const ratings = stateRatings(), rated = (id: string) => (ratings?.byCps.has(id) ? { stateRating: ratings.byCps.get(id)! } : {});
   const list = (level: Level): CpsSchool[] => nearby.filter((s) => s.levels.includes(level)).map((s) => ({
     schoolId: s.id, name: s.name, gradesOffered: (s.grades ?? "").replace(/\s*,\s*/g, ", "), studentCount: s.students,
-    attendanceBoundary: bounded.has(s.id), servesAddress: serves.has(s.id), distanceMiles: distance.get(s.id)!,
+    attendanceBoundary: bounded.has(s.id), servesAddress: serves.has(s.id), distanceMiles: distance.get(s.id)!, ...rated(s.id),
   }));
   return {
-    elementary: list("elementary"), middle: list("middle"), high: list("high"), total: nearby.length, radiusMiles, years,
-    zones: holding.map((z) => ({ schoolId: z.id, name: z.name, level: z.level, grades: z.grades, distanceMiles: distance.get(z.id) ?? null })),
+    elementary: list("elementary"), middle: list("middle"), high: list("high"), total: nearby.length, radiusMiles, years, ratingYear: ratings?.year ?? null,
+    zones: holding.map((z) => ({ schoolId: z.id, name: z.name, level: z.level, grades: z.grades, distanceMiles: distance.get(z.id) ?? null, ...rated(z.id) })),
     dataSource: "Chicago Public Schools (Chicago Data Portal)",
   };
 }

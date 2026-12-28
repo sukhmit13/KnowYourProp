@@ -121,8 +121,8 @@ export function isFinished(body: any): boolean {
   if (body.source === "geo_fallback" || body.source === "address_neighbor") return false;
   // Reports saved before December 2026 hold hand-typed voting, language and vehicle figures. Those are looked up again.
   if ("avg_dem_margin" in body || "linguisticDiversity" in body || "autoDependencyLevel" in body) return false;
-  // Reports saved before then also hold retired school ratings with shortened lists, and childcare bands nobody publishes.
-  if (("elementary" in body && !("zones" in body)) || ("centerSlots" in body && !("olderOnlySlots" in body))) return false;
+  // Reports saved before then also hold retired school ratings with shortened lists, or none of the State's ratings, and childcare bands nobody publishes.
+  if (("elementary" in body && !("ratingYear" in body)) || ("centerSlots" in body && !("olderOnlySlots" in body))) return false;
   // And childcare by community area from before daycare prices were added.
   if ("communityArea" in body && "olderOnlySlots" in body && !("prices" in body)) return false;
   // And crime counts limited to the ten commonest types, which left out homicides and robberies, with last calendar year's ranking.

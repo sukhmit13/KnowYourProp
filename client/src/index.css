@@ -2300,6 +2300,7 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
 .schbox .step23-list-row .step23-name:hover{text-decoration:underline}
 .schbox .step23-list-row .lvl,.schbox .step23-list-row .acc{font-size:8px;line-height:1.2;padding:2px 7px;white-space:nowrap}
 .schbox .step23-list-row .step23-meta{font-size:11.5px;color:var(--kyp-muted);flex:1}
+.schbox .step23-list-row .step23-rating{flex:0 0 215px;color:var(--kyp-ink);text-decoration:underline;text-underline-offset:2px}
 .schbox .step23-list-row .step23-distance{font-family:var(--kyp-mono);font-size:11px;color:var(--kyp-muted);white-space:nowrap;margin-left:auto}
 
 .ecbox .kyp-blocks.hero.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
@@ -2329,6 +2330,7 @@ body[data-print-expanding] .recharts-responsive-container > .recharts-wrapper > 
 @media(max-width:680px){
   .schbox .kyp-blocks.hero,.ecbox .kyp-blocks.hero.three{grid-template-columns:1fr}
   .schbox .step23-childcare-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .schbox .step23-list-row .step23-rating{flex-basis:auto}
   .schbox .step23-list-row .step23-meta,.ecbox .row .meta,.ecbox .row .addr{flex-basis:100%}
 }
 @media(max-width:380px){

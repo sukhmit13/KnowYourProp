@@ -27,6 +27,7 @@ import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { L_TRACKS } from "./lTracks";
 import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
+import { SCHOOL_RATINGS } from "./schoolRatings";
 import { SBA_LOANS } from "./sbaLoans";
 import { TAXSMART_AREAS } from "./taxSmartAreas";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
@@ -354,6 +355,7 @@ export const CITY_LISTS: KeptList[] = [
   CRIME_BY_AREA,
   REQUESTS_BY_HOME,
   CPS_SCHOOLS,
+  SCHOOL_RATINGS,
   CHILDCARE_CHILDREN, CHILDCARE_PRICES, CHILDCARE_PROVIDERS,
   ELECTIONS,
   { key: "michelin-v1", files: ["michelin.json"], days: 14, build: buildMichelin },

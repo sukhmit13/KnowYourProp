@@ -9,7 +9,7 @@ export const UPDATE_NOTES: Record<string, string> = {
   permits: "The City adds permits and violations daily. This site checks an address again after 14 days.",
   listing: "Checked again after a day while a property is on the market, and less often once it is not.",
   zoning: "The City updates its zoning map as changes pass. This site checks a lot again after 14 days and looks for new City Council rules every day.",
-  schools: "Daycare licenses and school records are checked every 14 days. A daycare's own posted price is kept for 60 days. CPS publishes enrollment once a year.",
+  schools: "Daycare licenses and school records are checked every 14 days. A daycare's own posted price is kept for 60 days. CPS publishes enrollment once a year, and the State rates every school each fall.",
   crime: "The City adds reports daily and leaves out the latest seven days. This site checks an address again after 14 days.",
   transit: "The CTA publishes ridership monthly. This site checks routes, stations and ridership once a month.",
   proximity: "The list of nearby places is rebuilt weekly. Restaurant guides, landmarks and vacant buildings are checked every 14 days.",

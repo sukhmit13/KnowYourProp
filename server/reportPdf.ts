@@ -7,6 +7,7 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
 import { postedNear } from './daycarePosted';
@@ -365,11 +366,12 @@ function tag(text: string, cls: string): string {
   return `<span class="tg ${cls}">${esc(text)}</span>`;
 }
 
-function schoolRows(list: CpsSchool[], max: number): string {
-  return list.slice(0, max).map((s) => `
+function schoolRows(list: CpsSchool[], rated: boolean): string {
+  return list.map((s) => `
       <tr>
         <td>${place(s.name, s.name)}${s.servesAddress ? ' ' + tag('Serves this address', 'tg-bd') : ''}</td>
         <td>${esc(s.gradesOffered || '—')}</td>
+        ${rated ? `<td>${esc(ratingText(s.stateRating).replace('State rating: ', ''))}</td>` : ''}
         <td>${s.distanceMiles != null ? s.distanceMiles.toFixed(2) + ' mi' : '—'}</td>
       </tr>`).join('');
 }
@@ -793,9 +795,10 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Schools &amp; Childcare</h2>
     ${sch ? `
     <p class="body-p">${sch.total} CPS schools within ${sch.radiusMiles} miles.${sch.zones.length ? ` Neighborhood schools for this address: ${sch.zones.map((z) => `${esc(z.name)} (grades ${esc(z.grades)})`).join('; ')}.` : ''}</p>
-    ${sch.elementary.length ? `<h3 class="sub-h">Elementary${sch.elementary.length > 8 ? ` — nearest 8 of ${sch.elementary.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, 8)}</tbody></table>` : ''}
-    ${sch.middle.length ? `<h3 class="sub-h">Middle${sch.middle.length > 6 ? ` — nearest 6 of ${sch.middle.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, 6)}</tbody></table>` : ''}
-    ${sch.high.length ? `<h3 class="sub-h">High School${sch.high.length > 8 ? ` — nearest 8 of ${sch.high.length}` : ''}</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th><th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, 8)}</tbody></table>` : ''}
+    ${sch.ratingYear ? `<p class="body-p">${esc(ratingNote(sch.ratingYear))}</p>` : ''}
+    ${sch.elementary.length ? `<h3 class="sub-h">Elementary</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th>${sch.ratingYear ? '<th>State rating</th>' : ''}<th>Distance</th></tr></thead><tbody>${schoolRows(sch.elementary, !!sch.ratingYear)}</tbody></table>` : ''}
+    ${sch.middle.length ? `<h3 class="sub-h">Middle</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th>${sch.ratingYear ? '<th>State rating</th>' : ''}<th>Distance</th></tr></thead><tbody>${schoolRows(sch.middle, !!sch.ratingYear)}</tbody></table>` : ''}
+    ${sch.high.length ? `<h3 class="sub-h">High School</h3><table class="dt"><thead><tr><th>School</th><th>Grades</th>${sch.ratingYear ? '<th>State rating</th>' : ''}<th>Distance</th></tr></thead><tbody>${schoolRows(sch.high, !!sch.ratingYear)}</tbody></table>` : ''}
     <p class="fn">“Serves this address” marks schools whose CPS attendance area holds this address. Nearest first. Source: ${esc(sch.dataSource)}.</p>`
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
