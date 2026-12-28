@@ -128,6 +128,13 @@ export interface LotRulesInput {
   transitServed?: boolean | null;
 }
 
+/** Says what the district is before any of its rules, so an answer never comes out of nowhere. */
+export function districtIntro(lot: Lot): string | null {
+  if (in606(lot)) return "This lot is in the Predominance of the Block (606) District, an area around the 606 trail. City Council made it to slow the loss of lower-cost homes in two-flats and small apartment buildings. It limits where those can be replaced by a new single-family house, and it adds a fee for tearing a home down. Here is each rule, and what it means for this lot.";
+  if (inPilsen(lot)) return "This lot is in Pilsen's special district. City Council made it to keep the neighborhood's multi-unit buildings. It limits where a new house or two-flat can be built, and it adds a fee for tearing a home down. Here is each rule, and what it means for this lot.";
+  return null;
+}
+
 /** What the special districts mean for this lot, worked out rather than left for the reader to ask. */
 export function specialDistrictRules(input: LotRulesInput): RuleRow[] {
   const near = newHomeRule(input.zoning, input.lot, input.transitServed, input.lotSf);
@@ -156,8 +163,8 @@ function districtRows({ zoning, lot, lotSf, homes, block, today = new Date().toI
     rows.push({
       key: "new-house", rule: "Building a new single-family house",
       answer: noTwoFlat ? "Allowed: a two-flat does not fit" : over == null ? uncounted(block) : over === "yes" ? "Not allowed" : over === "no" ? "Allowed" : "Too close to call",
-      why: `Blocked when more than ${percent}% of the lots on this side of the block hold more than one home.${block && side
-        ? ` County records show ${severalOn(side)} of ${side.lots}, from ${sideText(block)}.${unsure(side)}${over === "close" ? CLOSE : ""}` : ""} This is about a new house, not one already standing.`,
+      why: `The rule: a new single-family house can't be built where more than ${percent}% of the lots on that side of the block hold more than one home.${block && side
+        ? ` Here: County records show ${severalOn(side)} of ${side.lots}, from ${sideText(block)}${over === "no" ? ", so the rule does not stop a new house" : over === "yes" ? ", so the rule stops a new house" : ""}.${unsure(side)}${over === "close" ? CLOSE : ""}` : ""} A house already standing can stay.`,
       source: ORDINANCES.block606,
     });
   }
@@ -167,8 +174,8 @@ function districtRows({ zoning, lot, lotSf, homes, block, today = new Date().toI
     rows.push({
       key: "new-house", rule: "Building a new house or two-flat",
       answer: over == null ? uncounted(block) : over === "yes" ? "Allowed" : over === "no" ? "Not allowed" : "Too close to call",
-      why: `Allowed only when more than 50% of the lots on this side of the block already hold a house or two-flat.${block && side
-        ? ` County records show ${small} of ${side.lots}, from ${sideText(block)}.${side.vacant ? ` ${side.vacant} vacant, which the builder may count either way.` : ""}${over === "close" ? CLOSE : ""}` : ""}`,
+      why: `The rule: a new house or two-flat can be built only where more than 50% of the lots on that side of the block already hold one.${block && side
+        ? ` Here: County records show ${small} of ${side.lots}, from ${sideText(block)}.${side.vacant ? ` ${side.vacant} vacant, which the builder may count either way.` : ""}${over === "close" ? CLOSE : ""}` : ""}`,
       source: ORDINANCES.pilsen,
     });
   }

@@ -120,6 +120,10 @@ import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { ratioText } from "@shared/childcareDesert";
 import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
+import { PostedPrices } from "@/components/PostedPrice";
+import { MapLink } from "@/components/report/MapLink";
+import { StationRiders } from "@/components/report/StationRiders";
+import { mapsSearch } from "@shared/mapLink";
 import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
 import { licenseHistoryLine } from "@shared/licenseHistory";
 import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
@@ -1914,8 +1918,9 @@ export default function RunDetail() {
   const { data: lodesData, isLoading: isLoadingLodes } = useLodesData(facts?.tractGeoid);
   const { data: homeInsuranceData } = useHomeInsurance(facts?.zipCode, true);
   const closest2CtaRail = transitData?.ctaRail?.slice(0, 2) || [];
+  // Riders and ranks are shown for every station within range; the two closest also get the full breakdown.
   const { data: ctaRidershipData, isLoading: isLoadingRidership } = useCtaRidership(
-    closest2CtaRail.length > 0 ? closest2CtaRail : undefined
+    transitData?.ctaRail?.length ? transitData.ctaRail : undefined
   );
 
   const ctaLineColorMap: Record<string, { hex: string; bg: string; text: string; border: string; darkBg: string; darkText: string; darkBorder: string }> = {
@@ -2804,6 +2809,9 @@ export default function RunDetail() {
   }, [id, accOpen.schools, accOpen.analysis, isDaycare]);
   const postedStarted = postedAsked?.id === id && !!id;
   const posted = usePostedDaycares(shareKey ?? run?.id, postedStarted, postedStarted ? postedAsked!.retry : 0);
+  const postedNow = useRef({ settled: false });
+  // The first answer after asking is a copy of the one before it, so it does not count.
+  postedNow.current = { settled: posted.isError || (postedStarted && !posted.isPlaceholderData && !!posted.data && posted.data.status !== 'working') };
   const retryPosted = isStandaloneReport ? undefined : () => setPostedAsked((now) => ({ id: id!, retry: (now?.retry ?? 0) + 1 }));
   const projectNewsStarted = projectNewsAsked?.id === id && !!id;
   const projectNews = useProjectNews(shareKey ?? run?.id, projectNewsStarted, projectNewsStarted ? projectNewsAsked!.retry : 0);
@@ -3377,6 +3385,30 @@ export default function RunDetail() {
     }, 1200);
   }, [expandAllSections, setSectionStates, setAllSectionsExpanded]);
 
+  // Printing opens every section at once, too late to look anything up. So the daycare prices are read first, once for each area.
+  const waitingToPrint = useRef(false);
+  const printWithPrices = useCallback(async (selectedSections: string[], insightHtml?: string) => {
+    if (waitingToPrint.current) return;
+    if (id && !isStandaloneReport && isReportUnlocked && selectedSections.includes('schools') && !postedNow.current.settled) {
+      waitingToPrint.current = true;
+      setPostedAsked((now) => now?.id === id ? now : { id, retry: 0 });
+      const started = Date.now();
+      let told = false;
+      while (!postedNow.current.settled && Date.now() - started < 120_000) {
+        await new Promise((done) => setTimeout(done, 250));
+        // Saved prices answer at once, and then there is nothing to announce.
+        if (!told && Date.now() - started > 2_000) {
+          told = true;
+          toast({ title: "Checking nearby daycares for prices…", description: "Printing starts when that's done, usually within two minutes." });
+        }
+      }
+      // One more moment for the page to show the last price.
+      await new Promise((done) => setTimeout(done, 100));
+      waitingToPrint.current = false;
+    }
+    handlePrint(selectedSections, insightHtml);
+  }, [id, isStandaloneReport, isReportUnlocked, handlePrint, toast]);
+
   // "Generate Project Insight & Print" — fetch (or generate) the AI insight
   // report, then print it combined with the selected report sections.
   const insightPrintInFlightRef = useRef(false);
@@ -3404,7 +3436,8 @@ export default function RunDetail() {
         html = data?.html || data?.content?.html;
       }
       if (!html) throw new Error('Insight report came back empty');
-      handlePrint(selectedSections, html);
+      insightPrintInFlightRef.current = false;
+      await printWithPrices(selectedSections, html);
     } catch (err: any) {
       toast({
         title: "Couldn't generate the Project Insight",
@@ -3414,7 +3447,7 @@ export default function RunDetail() {
     } finally {
       insightPrintInFlightRef.current = false;
     }
-  }, [id, handlePrint, toast]);
+  }, [id, printWithPrices, toast]);
 
   // ---- Department of Buildings — derived view model (computed in code, NOT the AI engine) ----
   const dobDerived = useMemo(() => {
@@ -4387,7 +4420,7 @@ export default function RunDetail() {
                                           {r.googleUrl ? (
                                             <a href={r.googleUrl} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
                                           ) : (
-                                            <span className="name">{r.name}</span>
+                                            <a href={mapsSearch(r.name, r.address)} target="_blank" rel="noopener noreferrer" className="name">{r.name}</a>
                                           )}
                                           {r.rating?.includes('Star') ? (
                                             <span className="aw bib">{'\u2605'.repeat(parseInt(r.rating) || 1)}</span>
@@ -4403,7 +4436,7 @@ export default function RunDetail() {
                                         <span className="dist">{r.distanceMiles} mi</span>
                                       </div>
                                       <div className="meta">{r.cuisine} · {r.price} · {r.neighborhood}</div>
-                                      <div className="addr">{r.address}</div>
+                                      <div className="addr"><MapLink at={[r.address]}>{r.address}</MapLink></div>
                                     </div>
                                   ))}
                                   {mich.length > 6 && (
@@ -4435,7 +4468,7 @@ export default function RunDetail() {
                                         <span className="dist">{r.distanceMiles} mi</span>
                                       </div>
                                       <div className="meta">{[r.neighborhood, r.wonAs && `won as ${r.wonAs}`].filter(Boolean).join(' · ')}</div>
-                                      <div className="addr">{r.address}</div>
+                                      <div className="addr"><MapLink at={[r.address]}>{r.address}</MapLink></div>
                                     </div>
                                   )}</Long>
                                 </div>
@@ -4668,7 +4701,7 @@ export default function RunDetail() {
         open={printDialogOpen}
         onOpenChange={setPrintDialogOpen}
         sections={ownerTools ? PRINT_SECTIONS : PRINT_SECTIONS.filter((s) => !OWNER_PRINT_SECTIONS.has(s.id))}
-        onPrint={handlePrint}
+        onPrint={printWithPrices}
         onPrintWithInsight={handlePrintWithInsight}
         insightEnabled={isReportUnlocked}
         projectType={selectedProjectType}
@@ -7987,7 +8020,8 @@ export default function RunDetail() {
                                 </div>
 
                                 <div className="subwrap" id="daycareprices">
-                                  <KypSubhead subsection={schoolSubsections.prices}><span className="lbl">Daycare Prices</span><span className="ct">{communityChildcareData?.prices ? `averages · ${communityChildcareData.prices.region}` : 'averages by age'}</span></KypSubhead>
+                                  <KypSubhead subsection={schoolSubsections.prices}><span className="lbl">Daycare Prices</span><span className="ct">what the closest centers post, then a wide-area average</span></KypSubhead>
+                                  <PostedPrices posted={posted.data} failed={posted.isError} />
                                   <ChildcarePricesTable prices={communityChildcareData?.prices} loading={isLoadingCommunityChildcare} />
                                 </div>
 
@@ -8390,7 +8424,7 @@ export default function RunDetail() {
                                   <div className="kyp-mtw"><span className="big">~{wm(nearestRail.distance)}</span><span className="u">min walk</span></div>
                                   <div className="kyp-mtbody">
                                     <div className="kyp-mth">CTA L</div>
-                                    <div className="kyp-mtn">{nearestRail.stopName}</div>
+                                    <div className="kyp-mtn"><MapLink at={[`${nearestRail.stopName} CTA station`]}>{nearestRail.stopName}</MapLink></div>
                                     <div className="kyp-mtpills">
                                       {nearestRail.routes.map((r, ri) => (
                                         <span key={ri} className="kyp-linepill" style={{ background: getRouteHexColors([r])[0] }}>{r.replace(/ Line$/i, '')} Line</span>
@@ -8410,7 +8444,7 @@ export default function RunDetail() {
                                   <div className="kyp-mtw"><span className="big">~{wm(nearestMetra.distance)}</span><span className="u">min walk</span></div>
                                   <div className="kyp-mtbody">
                                     <div className="kyp-mth">Metra</div>
-                                    <div className="kyp-mtn">{nearestMetra.stopName}</div>
+                                    <div className="kyp-mtn"><MapLink at={[`${nearestMetra.stopName} Metra station`]}>{nearestMetra.stopName}</MapLink></div>
                                     <div className="kyp-mtpills">
                                       {nearestMetra.routes.map((r: string, ri: number) => (
                                         <span key={ri} className="kyp-linepill" style={{ background: getMetraRouteHex(r) }}>{r}</span>
@@ -8438,7 +8472,7 @@ export default function RunDetail() {
                                 <div key={idx} className="kyp-row" data-testid={`rail-station-row-${idx}`}>
                                   <span className="kyp-rbar" style={{ background: getRouteHexColors([stop.routes[0]])[0] }} />
                                   <span className="kyp-rn kyp-station-lines">
-                                    <span>{stop.stopName}</span>
+                                    <span><MapLink at={[`${stop.stopName} CTA station`]}>{stop.stopName}</MapLink></span>
                                     <span className="kyp-route-pills">
                                       {stop.routes.map((r, ri) => {
                                         const color = getRouteHexColors([r])[0];
@@ -8467,7 +8501,8 @@ export default function RunDetail() {
                               </div>
                             ) : ctaRidershipData?.stations?.length ? (
                               <div className="space-y-4">
-                                {ctaRidershipData.stations.map((station: any, sIdx: number) => {
+                                <StationRiders stops={transitData.ctaRail} stations={ctaRidershipData.stations} month={ctaRidershipData.systemStats?.latestMonth ? monthName(ctaRidershipData.systemStats.latestMonth) : null} />
+                                {ctaRidershipData.stations.slice(0, 2).map((station: any, sIdx: number) => {
                                   const stationRoutes: string[] = closest2CtaRail.find((s: any) => s.stationId === station.stationId)?.routes
                                     || (Array.isArray(station.routes) && station.routes.length ? station.routes : []);
                                   return (
@@ -8604,7 +8639,7 @@ export default function RunDetail() {
                                 <div key={idx} className="kyp-row">
                                   <span className="kyp-rbar" style={{ background: getMetraRouteHex(stop.routes[0]) }} />
                                   <span className="kyp-rn kyp-station-lines">
-                                    <span>{stop.stopName}</span>
+                                    <span><MapLink at={[`${stop.stopName} Metra station`]}>{stop.stopName}</MapLink></span>
                                     <span className="kyp-route-pills">
                                       {stop.routes.map((r: string, ri: number) => {
                                         const color = getMetraRouteHex(r);
@@ -8678,7 +8713,7 @@ export default function RunDetail() {
                                       return (
                                         <div key={si} className="kyp-mcard" data-testid={`metra-line-station-${si}`}>
                                           <div className="kyp-mctop">
-                                            <span className="kyp-rname" style={{ fontSize: 15 }}>{s.stopName}</span>
+                                            <span className="kyp-rname" style={{ fontSize: 15 }}><MapLink at={[`${s.stopName} Metra station`]}>{s.stopName}</MapLink></span>
                                             <span className="kyp-rd">{s.distance} mi</span>
                                             {sZone && <span className="kyp-zb">Zone {sZone}</span>}
                                           </div>
@@ -8815,7 +8850,7 @@ export default function RunDetail() {
                               <Long items={transitData.ctaBus} noun="routes">{(stop, idx) => (
                                 <div key={idx} className="kyp-row">
                                   <span className="kyp-rbar" style={{ background: "var(--kyp-indigo)" }} />
-                                  <span className="kyp-rn">{stop.routes[0] || stop.stopName} <span style={{ fontWeight: 400, color: "var(--kyp-ink2)" }}>at {stop.stopName}</span></span>
+                                  <span className="kyp-rn">{stop.routes[0] || stop.stopName} <span style={{ fontWeight: 400, color: "var(--kyp-ink2)" }}>at <MapLink at={[`${stop.stopName} bus stop`]}>{stop.stopName}</MapLink></span></span>
                                   <span className="kyp-rd">{stop.distance} mi</span>
                                 </div>
                               )}</Long>

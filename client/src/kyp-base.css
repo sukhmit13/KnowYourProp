@@ -2532,3 +2532,14 @@ button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--ky
 }
 
 @media (max-width:560px){.kyp-inccard .kic-cols{grid-template-columns:1fr}}
+
+/* Addresses and businesses that open on Google Maps, on screen and in the printed PDF. */
+.kyp-maplk{color:inherit;text-decoration:underline;text-decoration-color:var(--kyp-indigo);text-decoration-thickness:1px;text-underline-offset:3px}
+.kyp-maplk:hover{color:var(--kyp-indigo)}
+.kyp-findad{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--kyp-indigo);text-decoration:none}
+.kyp-titleco{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin:-4px 0 14px;padding:0 16px;font-size:13.5px;line-height:1.5;color:var(--kyp-ink)}
+.kyp-titleco .tlab{font-family:var(--kyp-mono);font-size:11px;font-weight:700;color:var(--kyp-ink2)}
+.kyp-titleco>div{flex:1 1 220px}
+.kyp-titleco p{margin:0}
+.kyp-updates{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--kyp-ink2)}
+.kyp-updates b{color:var(--kyp-ink)}

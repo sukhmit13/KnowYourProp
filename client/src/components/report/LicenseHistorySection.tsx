@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import React from "react";
 import { FILE_BEGINS, firstDay, lastDay, lastLicensedDay, monthYear, sinceText, type LicensedBusiness, type LicenseHistory } from "@shared/licenseHistory";
 import { KypSubhead } from "@/components/report/AccordionSection";
@@ -13,7 +14,7 @@ function Business({ b }: { b: LicensedBusiness }) {
   const from = (span: LicensedBusiness["spans"][number], i: number) => `${i === 0 && b.sinceBeforeRecords ? `${monthYear(span.from)} or earlier` : monthYear(span.from)}`;
   const tone = b.inForce ? "good" : bad ? "bad" : "";
   return <div className={`kyp-permit ${tone}`} data-testid="licensed-business">
-    <div className="ph"><span className="pscope">{b.name}</span><span className="pcost">{yearsText(b.years)}<u>{b.years < 1.5 ? "yr" : "yrs"}</u></span></div>
+    <div className="ph"><span className="pscope"><MapLink at={[b.name, b.addresses[0]]}>{b.name}</MapLink></span><span className="pcost">{yearsText(b.years)}<u>{b.years < 1.5 ? "yr" : "yrs"}</u></span></div>
     <div className="ptags">
       <span className={`ptag ${tone}`}>{b.inForce ? b.ending === "appealed" ? "Revocation appealed" : "Licensed now" : `${ENDED[b.ending]} ${monthYear(lastDay(b))}`}</span>
       {b.licenses.map((type) => <span className="kyp-liccat" key={type}>{type}</span>)}

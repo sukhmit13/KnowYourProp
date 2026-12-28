@@ -7,6 +7,9 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { mapsSearch } from '../shared/mapLink';
+import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
+import { postedNear } from './daycarePosted';
 import { industryRows } from "@shared/tractJobs";
 import { countyUnits } from '@shared/propertyUnits';
 import { demolitionDelay, historicTakeaway, isHistoricStatus } from "../shared/historicStatus";
@@ -90,6 +93,8 @@ interface GatheredData {
   transit: { ctaRail: any[]; ctaBus: any[]; metra: any[] } | null;
   schools: NearbySchoolsResult | null;
   childcare: Awaited<ReturnType<typeof getCommunityAreaChildcareAccess>> | null;
+  /** Prices nearby centers post, as already saved. This document never starts a search. */
+  posted: Awaited<ReturnType<typeof postedNear>> | null;
   incentives: CheckResult[] | null;
   demographics: DemographicTrends | null;
   languages: CommunityLanguages | null;
@@ -129,6 +134,8 @@ function esc(s: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+/** An address or a business, linked to Google Maps. */
+const place = (words: unknown, ...at: (string | null | undefined)[]) => words ? `<a class="pl" href="${esc(mapsSearch(...at))}">${esc(words)}</a>` : '—';
 
 function fmtNum(n: number | null | undefined): string {
   return n == null ? '—' : n.toLocaleString('en-US');
@@ -178,7 +185,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     lat: null, lon: null, zoning: null, zoningName: null, zoningDescription: null,
     communityArea: null, tifName: null, opportunityZone: null, tractGeoid: null,
     zipCode: null, pin: null, tax: null, insightHtml: null, insightGeneratedAt: null,
-    listing: null, transit: null, schools: null, childcare: null, incentives: null,
+    listing: null, transit: null, schools: null, childcare: null, posted: null, incentives: null,
     demographics: null, languages: null,
     pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null, requests: null,
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
@@ -301,6 +308,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
+  if (d.lat != null && d.lon != null) d.posted = await soft(postedNear(nearbyChildcare(d.lat, d.lon, 1).locations, { start: false }), 'daycare prices');
   d.demographics = demographics;
   d.airbnb = airbnb;
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank; d.requests = requests;
@@ -360,7 +368,7 @@ function tag(text: string, cls: string): string {
 function schoolRows(list: CpsSchool[], max: number): string {
   return list.slice(0, max).map((s) => `
       <tr>
-        <td>${esc(s.name)}${s.servesAddress ? ' ' + tag('Serves this address', 'tg-bd') : ''}</td>
+        <td>${place(s.name, s.name)}${s.servesAddress ? ' ' + tag('Serves this address', 'tg-bd') : ''}</td>
         <td>${esc(s.gradesOffered || '—')}</td>
         <td>${s.distanceMiles != null ? s.distanceMiles.toFixed(2) + ' mi' : '—'}</td>
       </tr>`).join('');
@@ -499,7 +507,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
         ${fact('Commercial projects under way', fmtNum(near.commercialUnderWay), 'With an active permit')}
         ${fact('Projects with an active permit', fmtNum(near.underWay), 'Each project counted once')}
       </div>
-      ${going.length ? `<table class="dt"><thead><tr><th>Address</th><th>Status</th><th>Date</th><th>Distance</th><th>Homes</th></tr></thead><tbody>${going.slice(0, 10).map((p) => `<tr><td>${esc(p.address)}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) || '—')}</td><td>${p.distanceMi.toFixed(2)} mi</td><td>${p.unitsAmbiguous || p.units == null ? '—' : p.units}</td></tr>`).join('')}</tbody></table>${going.length > 10 ? `<p class="fn">The 10 largest of ${going.length}.</p>` : ''}` : '<p class="unavail">No project with an active permit was found within one mile.</p>'}
+      ${going.length ? `<table class="dt"><thead><tr><th>Address</th><th>Status</th><th>Date</th><th>Distance</th><th>Homes</th></tr></thead><tbody>${going.slice(0, 10).map((p) => `<tr><td>${place(p.address, p.address)}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) || '—')}</td><td>${p.distanceMi.toFixed(2)} mi</td><td>${p.unitsAmbiguous || p.units == null ? '—' : p.units}</td></tr>`).join('')}</tbody></table>${going.length > 10 ? `<p class="fn">The 10 largest of ${going.length}.</p>` : ''}` : '<p class="unavail">No project with an active permit was found within one mile.</p>'}
       <p class="fn">Source: Chicago Building Permits. Status is the City’s own. Major renovations are jobs with a reported cost of $1 million or more.</p>
     ` : '<p class="unavail">Building permits could not be checked.</p>'}
   </section>`; } });
@@ -538,7 +546,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${proposed.length ? `
     <table class="dt">
       <thead><tr><th>Address</th><th>Distance</th><th>Homes</th><th>Status</th><th>Date</th></tr></thead>
-      <tbody>${proposed.slice(0, 8).map((p) => `<tr><td class="wrap">${esc(p.address)}</td><td>${p.distanceMi.toFixed(1)} mi</td><td>${p.units ?? '—'}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) ?? '—')}</td></tr>`).join('')}</tbody>
+      <tbody>${proposed.slice(0, 8).map((p) => `<tr><td class="wrap">${place(p.address, p.address)}</td><td>${p.distanceMi.toFixed(1)} mi</td><td>${p.units ?? '—'}</td><td>${esc(p.status)}</td><td>${esc(p.date?.slice(0, 10) ?? '—')}</td></tr>`).join('')}</tbody>
     </table>${proposed.length > 8 ? `<p class="unavail">The nearest 8 of ${proposed.length}.</p>` : ''}` : proposedKnown ? '<p class="unavail">None found in City zoning records.</p>' : '<p class="unavail">City zoning records could not be fully checked.</p>'}
   </section>` });
 
@@ -621,7 +629,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h3 class="sub-h">Nearby Recorded Sales (${esc(String(C.searchParams.radiusMiles))} mi, last ${esc(String(C.searchParams.monthsBack))} months)</h3>
     <table class="dt">
       <thead><tr><th>Address</th><th>Sold</th><th>Price</th><th>Sq ft</th><th>$/sq ft</th><th>Dist</th></tr></thead>
-      <tbody>${C.comparables.slice(0, 10).map((c) => `<tr><td>${esc(c.address)}${c.kind ? `<br><i>${esc(c.kind)}, not counted</i>` : ''}</td><td>${esc(c.saleDate?.slice(0, 10) ?? '—')}</td><td>${fmtMoney(c.salePrice)}</td><td>${fmtNum(c.sqft)}</td><td>${c.pricePerSqft ? '$' + Math.round(c.pricePerSqft) : '—'}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody>
+      <tbody>${C.comparables.slice(0, 10).map((c) => `<tr><td>${place(c.address, c.address)}${c.kind ? `<br><i>${esc(c.kind)}, not counted</i>` : ''}</td><td>${esc(c.saleDate?.slice(0, 10) ?? '—')}</td><td>${fmtMoney(c.salePrice)}</td><td>${fmtNum(c.sqft)}</td><td>${c.pricePerSqft ? '$' + Math.round(c.pricePerSqft) : '—'}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody>
     </table>` : ''}` : '<p class="unavail">Comparable sales unavailable (requires property class from tax records).</p>'}
     <h3 class="sub-h">Short-Term Rental Market${A ? ` — ${esc(A.neighbourhood)}` : ''}</h3>
     ${A ? `
@@ -762,6 +770,13 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const sch = d.schools;
   const cc = d.childcare;
   const near = d.lat != null && d.lon != null ? nearbyChildcare(d.lat, d.lon, 1) : null;
+  const postedText = (c: { name: string; address: string }) => {
+    const p = d.posted?.centers.find((x) => centerKey(x) === centerKey(c));
+    if (!p || p.status === 'unchecked' || p.status === 'checking') return 'Not checked yet';
+    if (p.status === 'failed') return 'Could not be checked';
+    if (p.status !== 'posted' || !p.url) return 'None found';
+    return `${notStarted(p.asOf) ? 'Upcoming: ' : ''}<a class="pl" href="${esc(p.url)}">${esc(pricesByGroup(p.prices).map((g) => `${g.group} ${g.text}`).join('; '))}</a>${p.asOf ? `, page says ${esc(p.asOf)}` : ', no date given'}`;
+  };
   // Childcare copy honors the server contract: childrenPerSlot === null with
   // status 'desert' means zero licensed slots; null with 'unknown' = no data.
   const ccLine = !cc ? null
@@ -781,8 +796,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     : '<p class="unavail">School data unavailable for this location.</p>'}
     <h3 class="sub-h">Childcare Access${cc ? ` — ${esc(cc.communityArea)}` : ''}</h3>
     ${ccLine ? `<p class="body-p">${esc(ccLine)}</p><p class="fn">Childcare desert: more than 3 children under 5 per licensed slot (Center for American Progress). Slots: ${esc(cc!.sources.childcareSource)}, checked ${esc(cc!.sources.childcareYear)}. Children: ${esc(cc!.sources.childrenSource)}, ${esc(cc!.sources.childrenYear)}.</p>` : '<p class="unavail">Childcare data unavailable.</p>'}
-    ${cc?.prices ? `<h3 class="sub-h">Daycare Prices — ${esc(cc.prices.region)}</h3><table class="dt"><thead><tr><th>Age</th><th>Daycare center</th><th>Home daycare</th></tr></thead><tbody>${cc.prices.ages.map((a) => `<tr><td>${esc(a.age)}</td><td>$${fmtNum(Math.round(a.center))} a week</td><td>$${fmtNum(Math.round(a.home))} a week</td></tr>`).join('')}</tbody></table><p class="fn">Average full-time prices across ${esc(cc.prices.region)}, as of ${esc(cc.prices.asOf)}, not the prices of the daycares listed here. Source: ${esc(cc.prices.source)}.</p>` : ''}
-    ${near ? `<p class="body-p">Within 1 mile of this address: ${fmtNum(near.rings[0].centers)} licensed ${near.rings[0].centers === 1 ? 'center' : 'centers'} with ${fmtNum(near.rings[0].centerSlots)} slots, and ${fmtNum(near.rings[0].homes)} ${near.rings[0].homes === 1 ? 'home daycare' : 'home daycares'} (run in the provider’s own home) with ${fmtNum(near.rings[0].homeSlots)} slots.</p>${near.locations.length ? `<h3 class="sub-h">Daycare centers within 1 mile${near.locations.length > 8 ? ` — nearest 8 of ${near.locations.length}` : ''}</h3><table class="dt"><thead><tr><th>Center</th><th>Address</th><th>Ages</th><th>Slots</th><th>Distance</th></tr></thead><tbody>${near.locations.slice(0, 8).map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.address)}</td><td>${esc(agesText(c.ages))}</td><td>${fmtNum(c.slots)}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody></table>` : ''}` : ''}
+    ${cc?.prices ? `<h3 class="sub-h">Average Daycare Prices Across ${esc(cc.prices.region)}, for Comparison</h3><table class="dt"><thead><tr><th>Age</th><th>Daycare center</th><th>Home daycare</th></tr></thead><tbody>${cc.prices.ages.map((a) => `<tr><td>${esc(a.age)}</td><td>$${fmtNum(Math.round(a.center))} a week</td><td>$${fmtNum(Math.round(a.home))} a week</td></tr>`).join('')}</tbody></table><p class="fn">Average full-time prices across ${esc(cc.prices.region)}, as of ${esc(cc.prices.asOf)}, not the prices of the daycares listed here. Source: ${esc(cc.prices.source)}.</p>` : ''}
+    ${near ? `<p class="body-p">Within 1 mile of this address: ${fmtNum(near.rings[0].centers)} licensed ${near.rings[0].centers === 1 ? 'center' : 'centers'} with ${fmtNum(near.rings[0].centerSlots)} slots, and ${fmtNum(near.rings[0].homes)} ${near.rings[0].homes === 1 ? 'home daycare' : 'home daycares'} (run in the provider’s own home) with ${fmtNum(near.rings[0].homeSlots)} slots.</p>${near.locations.length ? `<h3 class="sub-h">Daycare centers within 1 mile${near.locations.length > 8 ? ` — nearest 8 of ${near.locations.length}` : ''}</h3><table class="dt"><thead><tr><th>Center</th><th>Address</th><th>Ages</th><th>Slots</th><th>Price on its website</th><th>Distance</th></tr></thead><tbody>${near.locations.slice(0, 8).map((c) => `<tr><td>${place(c.name, c.name, c.address)}</td><td>${esc(c.address)}</td><td>${esc(agesText(c.ages))}</td><td>${fmtNum(c.slots)}</td><td>${postedText(c)}</td><td>${c.distanceMiles.toFixed(2)} mi</td></tr>`).join('')}</tbody></table>` : ''}` : ''}
   </section>` });
 
   // --- Incentives & grants (one availability hierarchy, matching the web report) ---
@@ -841,6 +856,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
+  a.pl { color: inherit; text-decoration: underline; text-decoration-color: #3b4cca; }
   :root{
     --ink:#141414;--ink2:#54544f;--muted:#8b8a84;--line:#e7e5df;--paper:#faf9f6;
     --navy:#232d6e;--indigo:#2b3a9e;--indigo-soft:#ecedf9;--gold:#e0a615;

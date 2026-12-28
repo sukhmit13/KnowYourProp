@@ -1,3 +1,4 @@
+import { listingSearch } from "@shared/mapLink";
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -62,6 +63,7 @@ function Sale({ sale, rank }: { sale: Comparable; rank: number }) {
       {permits.map((p, i) => <div key={i}>{p.type} permit{condo ? " on the building" : ""}, {month(p.date)}, {p.date <= sale.saleDate.slice(0, 10) ? "before" : "after"} the sale{p.cost ? `, ${money(p.cost)} reported cost` : ""}</div>)}
       {sale.permits === null && <div>City permits could not be checked</div>}
       <div className="cmp-links">
+        {sale.address && <a href={listingSearch(sale.address, "sold")} target="_blank" rel="noopener noreferrer">Find the listing</a>}
         {sale.recordUrl && <a href={sale.recordUrl} target="_blank" rel="noopener noreferrer">State filing</a>}
         <a href={`https://www.cookcountyassessor.com/pin/${sale.pin.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" data-testid={`link-comp-assessor-${rank}`}>Assessor record</a>
       </div>

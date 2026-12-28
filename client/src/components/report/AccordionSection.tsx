@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, type ReactNode, type HTMLAttributes } from "react";
 import { X } from "lucide-react";
+import { UPDATE_NOTES } from "@shared/updateNotes";
 
 export type AccVerdict = "good" | "watch" | "stop" | "context";
 const VCLASS: Record<AccVerdict, string> = { good: "g", watch: "o", stop: "r", context: "c" };
@@ -121,7 +122,7 @@ export function AccordionSection({
       </div>
       {collapsible && (
         <SectionNumberContext.Provider value={index}>
-          <div className={`kyp-accbody${bodyOpen ? "" : " closed"}`}>{children}</div>
+          <div className={`kyp-accbody${bodyOpen ? "" : " closed"}`}>{children}{UPDATE_NOTES[id] && <p className="kyp-updates" data-testid={`updates-${id}`}><b>How often this updates:</b> {UPDATE_NOTES[id]}</p>}</div>
         </SectionNumberContext.Provider>
       )}
     </div>

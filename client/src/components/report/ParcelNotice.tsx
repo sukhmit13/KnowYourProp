@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import React, { useState } from "react";
 import { asPin, formatPin, type NoParcel } from "@shared/parcelSuggestion";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ export function ParcelNotice({ address, pin, noParcel, alsoHere, saving, onConfi
       <p>Each parcel has its own PIN, taxes and recorded documents. A house and its side lot can be filed this way. This report reads PIN <b>{formatPin(pin)}</b>.</p>
       <ul>{alsoHere.slice(0, 5).map(other => (
         <li key={other.pin}>
-          <span><b>{other.address}</b><span className="pin">PIN {formatPin(other.pin)}</span></span>
+          <span><b><MapLink at={[other.address]}>{other.address}</MapLink></b><span className="pin">PIN {formatPin(other.pin)}</span></span>
           {onConfirm && <Button type="button" variant="outline" size="sm" className="no-print" disabled={saving} onClick={() => onConfirm(other.pin)} data-testid={`button-use-parcel-${other.pin}`}>Read this one instead</Button>}
         </li>
       ))}</ul>
@@ -54,7 +55,7 @@ export function ParcelNotice({ address, pin, noParcel, alsoHere, saving, onConfi
         <ul>{suggestions.map((option, index) => (
           <li key={`${option.pin}-${index}`}>
             <span>
-              <b>{option.address ?? "No address on file"}</b>
+              <b>{option.address ? <MapLink at={[option.address]}>{option.address}</MapLink> : "No address on file"}</b>
               <span className="pin">{option.pin ? `PIN ${formatPin(option.pin)}` : "Condo building: every unit has its own PIN"}</span>
               <span className="how">{option.basis === "permit" ? `${option.permits} City building permit${option.permits === 1 ? "" : "s"} at this address name${option.permits === 1 ? "s" : ""} this PIN.` : option.basis === "building" ? "The City’s building map puts this address on this lot." : `${index === 0 ? "Closest lot" : "Also close"}: about ${option.feet} ft from where the City places this address.`}</span>
             </span>

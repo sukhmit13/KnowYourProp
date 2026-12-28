@@ -1,3 +1,5 @@
+import { mapsSearch } from "@shared/mapLink";
+import { titleCaseNearbyText } from "@/components/report/ProjectUseAnalysisSpine";
 import React from "react";
 import { centerKey, notStarted, pricesByGroup, type CenterPrices, type DaycarePosted } from "@shared/daycarePosted";
 
@@ -11,7 +13,30 @@ export function PostedPrice({ center }: { center?: CenterPrices }) {
     <span className="kyp-posted" data-testid="posted-price"><b>{notStarted(center.asOf) ? "Upcoming price, not in effect yet:" : "Posted price:"}</b> {pricesByGroup(center.prices).map((g) => `${g.group} ${g.text}`).join(" · ")}
       {" "}({center.asOf ? `page says ${center.asOf}` : "the page gives no date for it"}, read {center.checkedAt && day(center.checkedAt)}) <a href={center.url} target="_blank" rel="noopener noreferrer">See its page ↗</a></span>
   );
-  return <span className="kyp-posted">{center.status === "checking" ? "Checking its website for prices." : center.status === "failed" ? "Its website could not be checked for prices." : "No posted price found"}</span>;
+  return <span className="kyp-posted">{center.status === "checking" ? <><span className="no-print">Checking its website for prices.</span><span className="print-only">Its website was still being checked when this was printed.</span></> : center.status === "failed" ? "Its website could not be checked for prices." : "No posted price found"}</span>;
+}
+
+/** The prices centers post, together in one place, ahead of the average for a whole side of the city. */
+export function PostedPrices({ posted, failed }: { posted?: DaycarePosted; failed?: boolean }) {
+  const centers = posted?.centers ?? [], found = centers.filter((c) => c.status === "posted" && c.prices.length && c.url);
+  const checking = centers.some((c) => c.status === "checking"), checked = centers.filter((c) => c.status === "posted" || c.status === "none").length;
+  if (posted && !centers.length) return null;
+  return (
+    <div data-testid="posted-prices">
+      <div className="kyp-near"><b>Posted by daycares near this address</b></div>
+      {found.map((c) => (
+        <div key={centerKey(c)} className="srow step23-list-row">
+          <a className="step23-name" href={mapsSearch(c.name, c.address)} target="_blank" rel="noopener noreferrer">{titleCaseNearbyText(c.name)}</a>
+          <span className="step23-meta">{titleCaseNearbyText(c.address, true)}</span>
+          <PostedPrice center={c} />
+        </div>
+      ))}
+      {checking ? <div className="kyp-status-empty" role="status">Checking the closest centers' websites for prices.</div>
+        : failed ? <div className="kyp-status-empty" role="alert">The closest centers' websites could not be checked for prices.</div>
+        : !checked ? <div className="kyp-status-empty">The closest centers' websites have not been checked for prices.</div>
+        : !found.length && <div className="kyp-status-empty">None of the {checked} closest centers checked has a price on its website that we could confirm. Call them for a quote.</div>}
+    </div>
+  );
 }
 
 /** How the prices were found. Shown once under the list. */

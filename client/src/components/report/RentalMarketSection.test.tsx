@@ -71,7 +71,7 @@ test("commercial leases show five, print all, link to LoopNet and keep unpriced 
   assert.match(box.text(), /\$20 to \$26\/sf\/yr/);
   assert.match(box.text(), /16 dayssince Dec 10, 2026/);
   assert.match(box.text(), /Show all 6 listings/);
-  assert.equal(box.find("tbody a").first().attr("href"), "https://www.loopnet.com/Listing/1/");
+  assert.match(box.find("tbody tr").first().find("a").map((_: number, a: any) => a.attribs.href).get().join(" "), /google\.com\/maps.*loopnet\.com\/Listing\/1\//);
   assert.equal(daysListed("2027-01-01", "2026-12-26T12:00:00Z"), null);
 });
 
@@ -146,7 +146,7 @@ test("the listings behind a rent are named, with their neighborhood and distance
   const houses = { kind: "houses", fetchedAt: Date.now(), byBedroom: [{ bedrooms: 3, medianRent: 3900, medianSqft: 1500, totalListings: 4, radiusMiles: 1.5, pastYear: true, neighborhood: "West Town", listings }] };
   const $ = page({ houses, showHouses: true, house: { beds: 3 } });
   assert.match($("[data-testid=house-rents-table]").text(), /4 houses in West Town, past year/);
-  assert.match($("[data-testid=rent-listings-house-3]").text(), /10 N Sample StWest Town, 0\.4 mi\$3,900Past listing, listed May 20261\.5 ba1,500 sf/);
+  assert.match($("[data-testid=rent-listings-house-3]").text(), /10 N Sample StWest Town, 0\.4 miFind the listing ↗\$3,900Past listing, listed May 20261\.5 ba1,500 sf/);
   assert.equal($("[data-testid=rent-listings-house-3]").attr("data-print-open"), "true");
 });
 

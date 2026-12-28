@@ -1,6 +1,6 @@
 import { NONCONFORMING_LINK, ZONING_CHECK_LINK } from "@shared/currentUse";
 import type { ZoningInfo } from "@shared/schema";
-import type { RuleRow } from "@shared/lotRules";
+import { districtIntro, type RuleRow } from "@shared/lotRules";
 import { districtsListing, groupUses, type ZoningAnswer } from "@shared/specialDistricts";
 import type { OfficialAreas } from "@shared/officialAreas";
 import type { SimilarCases, WardFilings } from "@shared/zoningFilings";
@@ -164,7 +164,7 @@ export function ZoningSection(p: ZoningSectionProps) {
       )}
       {info && <ZoningLimits subsection={at.limits} zoning={zoning} info={info} areas={areas} />}
       <ZoningLotRules subsection={at.lot} zoning={zoning} areas={areas} />
-      {!!at.district && <SpecialDistrictRules subsection={at.district} rows={p.districtRules!} checking={p.countingBlock} />}
+      {!!at.district && <SpecialDistrictRules subsection={at.district} rows={p.districtRules!} checking={p.countingBlock} intro={districtIntro(areas?.lot)} />}
       <ZoningUses subsection={at.uses} zoning={zoning} areas={areas} settled={use && answer?.byBlock ? { use, answer } : null} />
       {info?.description && <p className="kyp-note"><b>{zoning}:</b> {info.description}</p>}
       {p.history?.(at.history)}

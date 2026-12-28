@@ -12,6 +12,7 @@ import { CODE, Out, RuleTable } from "./ZoningBlocks";
 const ADU_PAGE = "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home/requirements.html";
 const PARCEL_MAP = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1";
 const n = (value: number) => value.toLocaleString("en-US");
+const building = (use: string) => use === "Detached House" ? "Single-family house" : use;
 const DWELLINGS = ["Detached House", "Two-Flat", "Townhouse", "Multi-Unit Residential"];
 
 /** Facts about the property that differ from what today's zoning allows as-of-right. */
@@ -154,17 +155,20 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
               <tr><td>Existing building</td><td>{p.vacant ? "Vacant land" : p.buildingSf == null ? "Building size not on record" : `${n(p.buildingSf)} sf`}</td></tr>
               <tr><td>Existing FAR</td><td>{p.currentFar == null ? "—" : p.currentFar.toFixed(2)}</td></tr>
               <tr><td>Zoning maximum FAR</td><td>{p.maxFar ?? (planned ? "Set by the planned development" : "—")}</td></tr>
+              {!p.vacant && !isCondo && p.unusedSf != null && <tr data-testid="development-addition-room"><td><b>Room for an addition</b><span className="why">{over ? "The building is already over the zoning maximum, so an addition needs City approval." : "The unused floor area. Yard, height and parking rules can bring it down."}</span></td><td><b>{over || p.unusedSf === 0 ? "None as-of-right" : `Up to ${n(p.unusedSf)} sf`}</b></td></tr>}
             </tbody>
           </table>
         </div>
       </section>
 
       <section data-testid="development-homes">
-        <KypSubhead subsection={sub.homes}><span className="lbl">Homes</span><span className="ct">as-of-right{zoning && ` in ${zoning}`}</span><span className="rule" /></KypSubhead>
+        <KypSubhead subsection={sub.homes}><span className="lbl">What Buildings Are Allowed?</span><span className="ct">as-of-right{zoning && ` in ${zoning}`}</span><span className="rule" /></KypSubhead>
         <div>
           <table className="kyp-dtab" data-testid="development-homes-table">
             <thead><tr><th>Measure</th><th>This property</th></tr></thead>
             <tbody>
+              {uses && <tr data-testid="development-buildings"><td>Main building<span className="why">{uses.conditional.some((u) => DWELLINGS.includes(u)) ? `Depends on the special district: ${uses.conditional.filter((u) => DWELLINGS.includes(u)).map(building).join(", ")}. See Special District Rules.` : "Allowed by right in this zoning district"}</span></td><td>{uses.byRight.filter((u) => DWELLINGS.includes(u)).map(building).join(", ") || "No homes by right"}</td></tr>}
+              {adu && <tr><td>Coach house or garden unit<span className="why">Details are in the part on coach houses below.</span></td><td>{adu.answer}</td></tr>}
               <tr><td>Homes on record{homesOnRecord != null && homesLabel && <span className="why">{homesLabel[0].toUpperCase() + homesLabel.slice(1)}</span>}</td><td>{homesOnRecord ?? "Not on record"}</td></tr>
               {homesAllowedHere !== false && <>
                 <tr><td>Lot area needed per home</td><td>{p.lotAreaPerHome ? `${n(p.lotAreaPerHome)} sf` : planned ? "Set by the planned development" : "—"}</td></tr>

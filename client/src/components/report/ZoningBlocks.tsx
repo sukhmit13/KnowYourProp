@@ -86,11 +86,11 @@ export function RuleTable({ rows, testId }: { rows: RuleRow[]; testId: string })
 }
 
 /** What the special district on this lot allows, forbids and costs. */
-export function SpecialDistrictRules({ subsection, rows, checking }: { subsection?: number; rows: RuleRow[]; checking?: boolean }) {
+export function SpecialDistrictRules({ subsection, rows, checking, intro }: { subsection?: number; rows: RuleRow[]; checking?: boolean; /** What the district is and why it exists. */ intro?: string | null }) {
   return (
     <>
       <KypSubhead subsection={subsection}><span className="lbl">Special district rules</span><span className="ct">{checking ? "counting the lots on this block" : "worked out for this lot"}</span></KypSubhead>
-      <div><RuleTable rows={rows} testId="special-district-rules" /></div>
+      <div>{intro && <p className="kyp-note" data-testid="special-district-intro">{intro}</p>}<RuleTable rows={rows} testId="special-district-rules" /></div>
     </>
   );
 }

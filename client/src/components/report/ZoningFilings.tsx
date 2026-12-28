@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CommercialZoningNearby, Filer, SimilarCases, WardFilings } from "@shared/zoningFilings";
@@ -139,7 +140,7 @@ export function SimilarDecisions({ subsection, use, data }: { subsection: number
         <thead><tr><th>Nearest cases</th><th>Distance</th><th>Result</th></tr></thead>
         <tbody>{data.nearest.map((c) => (
           <tr key={c.record}>
-            <td>{c.address}<span className="why">{c.description} · Case {c.record}</span></td>
+            <td><MapLink at={[c.address]}>{c.address}</MapLink><span className="why">{c.description} · Case {c.record}</span></td>
             <td>{c.miles.toFixed(1)} mi</td>
             <td><span className={`kyp-pill ${TONE[c.outcome] ?? "ctx"}`}>{outcomeLabel(c.outcome)}</span></td>
           </tr>

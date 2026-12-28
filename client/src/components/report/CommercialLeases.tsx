@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import { useState } from "react";
 import { daysListed, medianRent, priced, spanText, type LeaseListing, type LeaseMarket } from "@shared/leaseMarket";
 
@@ -14,7 +15,7 @@ function Row({ l, checked, hidden }: { l: LeaseListing; checked: string | null; 
   const days = daysListed(l.onMarket, checked);
   const terms = Array.from(new Set(l.spaces.map((s) => s.term).filter(Boolean)));
   return <tr className={hidden ? "hidden print:table-row" : undefined}>
-    <td>{l.address}{(l.here || l.sameStreet) && <span className="why">{l.here ? "This address" : "Same street"}</span>}
+    <td><MapLink at={[l.address]}>{l.address}</MapLink>{(l.here || l.sameStreet) && <span className="why">{l.here ? "This address" : "Same street"}</span>}
       {l.url && <a href={l.url} target="_blank" rel="noopener noreferrer">LoopNet ↗</a>}</td>
     <td>{l.use ?? "—"}</td>
     <td>{l.size ? `${spanText(l.size, feet)} sf` : "Not given"}{l.spaces.length > 1 && <span className="why">{plural(l.spaces.length, "space")}</span>}</td>
@@ -43,7 +44,7 @@ export function CommercialLeases({ market, loading }: { market: LeaseMarket | nu
       <div className="kyp-blocks">
         <div className="kyp-block ind"><div className="bv">{rent == null ? "—" : rate(rent)}{rent != null && <u>/sf/yr</u>}</div><div><div className="bl">Median asking rent</div><div className="bd">{rent == null ? "None states a price" : `From ${priced(listings)} of ${listings.length} with a price`}</div></div></div>
         <div className="kyp-block dark"><div className="bv">{listings.length}</div><div><div className="bl">Listings for lease</div><div className="bd">Within {radiusMiles} mi</div></div></div>
-        <div className="kyp-block slate"><div className="bv">{nearest!.distanceMiles}<u>mi</u></div><div><div className="bl">Nearest listing</div><div className="bd">{nearest!.address}</div></div></div>
+        <div className="kyp-block slate"><div className="bv">{nearest!.distanceMiles}<u>mi</u></div><div><div className="bl">Nearest listing</div><div className="bd"><MapLink at={[nearest!.address]}>{nearest!.address}</MapLink></div></div></div>
       </div>
       <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="commercial-leases-table">
         <thead><tr><th>Listing, closest first</th><th>Use</th><th>Available</th><th>Asking rent</th><th>On market</th><th>Distance</th></tr></thead>

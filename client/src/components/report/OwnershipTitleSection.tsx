@@ -1,3 +1,4 @@
+import { TitleCompanies } from "./TitleCompanies";
 import React, { useMemo } from "react";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
@@ -728,6 +729,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
         {entity && <span className="oent">Entity</span>}
         <span className="osince">{newestDeedDate ? <>Latest deed recorded <b>{formatRecordedDate(newestDeedDate)}</b></> : latest ? <>Last recorded sale <b>{latest.monthYear}</b></> : "Acquisition date not found"}</span>
       </div>
+      <TitleCompanies sales={pinLookupData?.saleHistory} />
       {!titleKnown && (
         <div className="kyp-status-empty unknown" role="status">
           {isLoadingLiens ? "Checking Recorder records." : "Recorder records could not be verified. Missing ownership or deed information does not establish that no records exist or that title is clear."}

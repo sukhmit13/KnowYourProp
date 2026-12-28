@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
@@ -25,7 +26,7 @@ const Row = ({ line, where }: { line: Line; where?: boolean }) => (
     <div className="vbody">
       <div className="vsc">{line.what}{line.when ? ` · ${line.when}` : ""}</div>
       <div className="vnote">{line.detail}</div>
-      {where && <div className="vmeta">{line.address} · {away(line.feet)}</div>}
+      {where && <div className="vmeta">{line.address && <MapLink at={[line.address]}>{line.address}</MapLink>} · {away(line.feet)}</div>}
     </div>
   </div>
 );

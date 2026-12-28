@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import { useState } from "react";
 import { COMPS_GUIDE, paidMore, type AppealComp, type AppealComps } from "@shared/appealComps";
 
@@ -70,7 +71,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
               <thead><tr><th>Nearby home</th><th>Distance</th><th>Size / built</th><th>County value per sq ft</th></tr></thead>
               <tbody>{shown.map((c) => (
                 <tr key={c.pin}>
-                  <td className="base"><b>{c.address ?? "Address not on file"}</b>
+                  <td className="base"><b>{c.address ? <MapLink at={[c.address]}>{c.address}</MapLink> : "Address not on file"}</b>
                     <span className="sm">{c.pin.replace(/(\d{2})(\d{2})(\d{3})(\d{3})(\d{4})/, "$1-$2-$3-$4-$5")}</span>
                     <span className="why">{c.kinds.map((k) => KIND[k]).join(" · ")}</span>
                     {why(c) && <span className="why sub">{why(c)}</span>}

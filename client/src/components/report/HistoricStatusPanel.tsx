@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import {
   HISTORIC_SOURCES, anyListed, anyUnchecked, demolitionDelay, historicFacts, isDesignated, surveyColor,
   type HistoricStatus, type Listed,
@@ -90,7 +91,7 @@ export function HistoricStatusPanel({ status, countyYear }: { status: HistoricSt
         </div>
       )}
       {status.otherParcels?.map((parcel) => (
-        <div className="kyp-caveat" key={parcel.address} data-testid="historic-other-parcel"><b>{parcel.address}</b>, another parcel in this site: {historicFacts(parcel).join(" · ")}.</div>
+        <div className="kyp-caveat" key={parcel.address} data-testid="historic-other-parcel"><b><MapLink at={[parcel.address]}>{parcel.address}</MapLink></b>, another parcel in this site: {historicFacts(parcel).join(" · ")}.</div>
       ))}
 
       <div className="kyp-src">

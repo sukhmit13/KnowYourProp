@@ -1,3 +1,4 @@
+import { MapLink } from "./MapLink";
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { OpenStatus } from "@shared/openStatus";
@@ -189,7 +190,7 @@ export function OpenStatusRows({ rows, statuses, checking = false, ...props }: P
       {closed.length > 0 && (
         <details className="kyp-src" data-testid="closed-licenses">
           <summary>{closed.length} licensed {closed.length === 1 ? "business is" : "businesses are"} permanently closed on Google Maps</summary>
-          {closed.map((row, i) => <div key={i}>{titleCaseNearbyText(row.name)}, {titleCaseNearbyText(row.address, true)}</div>)}
+          {closed.map((row, i) => <div key={i}><MapLink at={[row.name, row.address]}>{titleCaseNearbyText(row.name)}</MapLink>, {titleCaseNearbyText(row.address, true)}</div>)}
         </details>
       )}
       <div className="kyp-src" role="status">

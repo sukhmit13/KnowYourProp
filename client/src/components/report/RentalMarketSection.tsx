@@ -1,3 +1,4 @@
+import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
@@ -74,8 +75,8 @@ function RentListings({ rows, noun, open }: { rows: Array<RentRow | TooFew>; nou
     <div className="kyp-tscroll"><table className="kyp-dtab">
       <thead><tr><th>Address</th><th>Asking rent</th><th>Baths & size</th></tr></thead>
       <tbody>{row.listings!.map((r, i) => <tr key={`${r.address}-${i}`}>
-        <td><Out href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address!)}`}>{r.address!.replace(/, Chicago, IL.*$/i, "")}</Out>
-          <span className="why">{[r.neighborhood, r.distanceMiles != null ? `${r.distanceMiles.toFixed(1)} mi` : null].filter(Boolean).join(", ")}</span></td>
+        <td><Out href={mapsSearch(r.address)}>{r.address!.replace(/, Chicago, IL.*$/i, "")}</Out>
+          <span className="why">{[r.neighborhood, r.distanceMiles != null ? `${r.distanceMiles.toFixed(1)} mi` : null].filter(Boolean).join(", ")}</span><a className="kyp-findad" href={listingSearch(r.address!, "for rent")} target="_blank" rel="noopener noreferrer">Find the listing ↗</a></td>
         <td className="hero">{money(r.price)}<span className="why">{r.active === false ? "Past listing" : "For rent now"}{r.listedDate && `, listed ${date(r.listedDate.slice(0, 10), { month: "short", year: "numeric" })}`}</span></td>
         <td>{r.bathrooms ? `${r.bathrooms} ba` : "—"}<span className="why">{r.squareFeet ? `${r.squareFeet.toLocaleString("en-US")} sf` : "Size not given"}</span></td>
       </tr>)}</tbody>
