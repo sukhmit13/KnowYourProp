@@ -101,11 +101,13 @@ export function ihdaFor(tractGeoid: string | null | undefined): IhdaHere | null 
 }
 
 const $ = (n: number) => `$${n.toLocaleString("en-US")}`;
-const PAYBACK = {
-  Forgivable: (term: string) => `No monthly payment. Forgiven over ${term}. Sell or refinance sooner and you repay what is left.`,
-  Deferred: (term: string) => `No monthly payment. Repaid in full when you sell or refinance, or after ${term}.`,
-  Repayable: (term: string) => `Repaid monthly over ${term} at 0% interest.`,
-};
+const PAYBACK: { kind: IhdaProgram["kind"]; head: string; terms: (term: string) => string; rule: string }[] = [
+  { kind: "Forgivable", head: "Forgiven if you stay", terms: (t) => `forgiven over ${t}`, rule: "No monthly payment. Sell or refinance sooner and you repay what is left." },
+  { kind: "Deferred", head: "Owed when you sell or refinance", terms: (t) => `due after ${t} at the latest`, rule: "No monthly payment, but all of it is paid back." },
+  { kind: "Repayable", head: "Paid back monthly", terms: (t) => `over ${t} at 0% interest`, rule: "This payment is on top of the mortgage." },
+];
+/** IHDA publishes the monthly schedule for this program only: https://www.ihdamortgage.org/homebuyers/program/OpeningDoors */
+const MONTHLY = "Opening Doors";
 
 /** What the card says for a building with this many homes; one home when the count is unknown. */
 export function ihdaCard(here: IhdaHere, homes: number | null | undefined): { statement: string; detailColumns: Array<{ head: string; items: string[] }> } {
@@ -117,17 +119,21 @@ export function ihdaCard(here: IhdaHere, homes: number | null | undefined): { st
   const price = (l: IhdaLimits) => `${$(l.price[at])}${names ? `, or ${$(l.homePrice[at])} for ${names}` : ""}`;
   const cap = here.targeted === null ? `The most this ${size} can cost is ${$(no.price[at])}, or ${$(yes.price[at])} in a targeted area.`
     : `The most this ${size} can cost is ${price(here.targeted ? yes : no)}.`;
+  const who = (p: IhdaProgram) => !p.firstTimeOnly || here.targeted === true ? "First-time and repeat buyers" : "First-time buyers only, or qualified veterans";
   const most = Math.max(...here.programs.map((p) => p.most));
   const income = (l: IhdaLimits) => [`Income of everyone on the loan: ${$(l.income)}`, ...(names ? [`Income for ${names}: ${$(l.homeIncome[0])} for 1 or 2 people, ${$(l.homeIncome[1])} for 3 or more`] : [])];
   const limits = (l: IhdaLimits, where: string) => ({ head: `Limits ${where}${here.effective ? `, since ${here.effective}` : ""}`, items: [`Price of this ${size}: ${price(l)}`, ...income(l)] });
   return {
     statement: `IHDA lends buyers up to ${$(most)} toward the down payment and closing costs of a home they will live in. ${area} ${cap}`,
     detailColumns: [
-      { head: "Programs", items: here.programs.map((p) => `${p.name}: ${p.amount}. ${PAYBACK[p.kind](p.term)}`) },
+      ...PAYBACK.map(({ kind, head, terms, rule }) => {
+        const own = here.programs.filter((p) => p.kind === kind), monthly = own.find((p) => p.name === MONTHLY && kind === "Forgivable");
+        return { head, items: own.length ? [...own.map((p) => `${p.name}: ${p.amount.replace(/^Flat /, "")}, ${terms(p.term)}. ${who(p)}.`), rule,
+          ...(monthly ? [`${MONTHLY} is forgiven a little each month. Leave halfway and you repay ${$(monthly.most / 2)}.`] : [])] : [] };
+      }).filter((c) => c.items.length),
       { head: "Do I have to be a first-time buyer?", items: [
         ...(first.length ? [here.targeted === true ? `Not at this address. ${names} is normally for first-time buyers, but that rule is dropped in targeted areas.`
           : `Only for ${names}. That means no ownership of a main home in the last three years. Qualified veterans are exempt${here.targeted === null ? ", and so is everyone in a targeted area" : ""}.`] : []),
-        ...(here.programs.length > first.length ? [`Repeat buyers can use ${here.programs.filter((p) => !p.firstTimeOnly).map((p) => p.name).join(", ")}.`] : []),
       ] },
       ...(here.targeted === null ? [limits(no, "outside targeted areas"), limits(yes, "in targeted areas")] : [limits(here.targeted ? yes : no, "at this address")]),
       { head: "Every program", items: ["You live in the home within 60 days of closing", "Credit score of 640 or more", "You put in $1,000 or 1% of the price, whichever is more", "IHDA's own 30-year fixed mortgage, through an approved lender", "Homebuyer class before closing"] },

@@ -2529,3 +2529,5 @@ button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--ky
   .kyp-acchd .drag{display:none}
   .kyp-acchd .num,.kyp-acchd .badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+@media (max-width:560px){.kyp-inccard .kic-cols{grid-template-columns:1fr}}

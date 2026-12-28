@@ -42,6 +42,11 @@ test("the card answers targeted area, price and first-time buyer for this addres
   const say = (targeted: boolean | null, homes: number | null) => JSON.stringify(ihdaCard({ programs, limits, effective: null, targeted } as IhdaHere, homes));
   assert.match(say(true, 1), /is in one of IHDA's targeted areas.*\$690,000, or \$590,000 for Home.*Not at this address/);
   assert.match(say(false, 2), /is not in one.*two-unit building can cost is \$800,000, or \$700,000 for Home.*Only for Home/);
+  assert.match(say(false, 1), /Home: 5% up to \$15000, due after 30 years at the latest\. First-time buyers only.*Other: [^"]*First-time and repeat buyers/);
+  assert.doesNotMatch(say(true, 1), /First-time buyers only/);
+  const doors = ihdaCard({ programs: [{ name: "Opening Doors", amount: "Flat $9,000", most: 9000, kind: "Forgivable", term: "5 years", firstTimeOnly: false }], limits, effective: null, targeted: false }, 1);
+  assert.deepEqual([doors.detailColumns[0].head, doors.detailColumns[0].items[0], doors.detailColumns[0].items.at(-1)],
+    ["Forgiven if you stay", "Opening Doors: $9,000, forgiven over 5 years. First-time and repeat buyers.", "Opening Doors is forgiven a little each month. Leave halfway and you repay $4,500."]);
   assert.match(say(null, null), /could not tell.*\$600,000, or \$690,000 in a targeted area/);
 });
 
