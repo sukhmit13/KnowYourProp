@@ -15,6 +15,8 @@ export interface LotRules extends AreaCheck {
   pedestrianStreet: boolean;
   specialDistricts: { name: string; link?: string }[];
   rezoned?: { date: string; record: string; url?: string };
+  /** Area under the Affordable Requirements Ordinance. Missing on reports saved before this was added. */
+  aro?: "downtown" | "inclusionary" | "preservation" | "low-moderate";
 }
 export interface OfficialAreas {
   oz1: AreaCheck; oz2: AreaCheck; qct: AreaCheck; dda: AreaCheck; tif: AreaCheck; transit: TransitServed;
@@ -32,7 +34,7 @@ export function tifLabel(a: OfficialAreas): string {
   return a.tif.status === "yes" ? a.tif.name ?? "TIF district" : a.tif.status === "no" ? "Not in TIF District" : "Couldn't check";
 }
 
-/** Parking relief from ordinance O2025-0015577, in force since September 25, 2025. */
+/** Parking relief from ordinance SO2025-0015577, passed July 16, 2025. */
 export function parkingRelief(t: TransitServed): string | null {
   if (t.status !== "yes") return null;
   return (t.cta || t.bus.length > 0) && !t.downtown

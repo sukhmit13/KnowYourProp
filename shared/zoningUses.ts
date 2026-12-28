@@ -120,6 +120,8 @@ const BC_USES: Record<string, UseRow> = {
   'Cannabis Dispensary': { row: 'NNNSSS' },
   'Cannabis Craft Grower': { row: 'NNNSSS' },
   'Cannabis Infuser': { row: 'NNNSSS' },
+  // City Council removed residential storage from every B and C district on May 21, 2025 (O2025-0016754).
+  'Self-Storage Facility': { row: 'NNNNNN' },
   'Gas Station': { row: 'NNNNNS' },
   'Auto Repair (Minor)': { row: 'NNPPPP' },
   'Auto Repair (Major) / Body Shop': { row: 'NNNPPP' },

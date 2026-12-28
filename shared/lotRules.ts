@@ -44,6 +44,11 @@ export const ORDINANCES = {
   /** The height and side-space limits. SO2024-0008918 leaves them as they were. */
   adu2020: clerk("SO2020-2850", "C305F7EA-E10D-ED11-82E3-001DD80698CB"),
   aduAreas: clerk("SO2026-0022453", "DC280955-64F2-F011-8406-001DD8080B41"),
+  todStreets: clerk("SO2026-0025391", "275AD0C6-BE53-F111-BEC6-001DD8033B18"),
+  /** Added W Lawrence and W Belmont on December 8, 2026. */
+  todLawrence: clerk("SO2026-0026237", "A93BFA28-B069-F111-A823-001DD80F48C2"),
+  transitUnits: clerk("SO2022-2000", "A1F5315A-23F4-ED11-A7C6-001DD806ACE0"),
+  aro: clerk("SO2021-1226", "DC9684FE-E10D-ED11-82E3-001DD80693B4"),
 };
 export const ADU_APPLICATIONS: RuleSource = { label: "City ADU applications", url: "https://data.cityofchicago.org/d/j4h8-ug9m" };
 /** The demolition fee and the tenants' right to buy both stop after this day unless City Council extends them. */
@@ -260,3 +265,36 @@ export const aduFor = (facts: AduFacts, known: Partial<Pick<AduInput, "homes" | 
 
 /** The same rows as plain lines, for the Insight Report and the chat. */
 export const ruleLines = (rows: RuleRow[]) => rows.map((r) => `  ${r.rule}: ${r.answer}. ${r.why} (Source: ${[r.source, ...(r.also ? [r.also] : [])].map((s) => `${s.label}, ${s.url}`).join("; ")})`);
+
+type AroArea = NonNullable<LotRules["aro"]>;
+/** Section 2-44-085: the share of rental units that must be affordable, the usual option in each kind of area. */
+const ARO_SHARE: Record<AroArea, number> = { downtown: 20, inclusionary: 20, preservation: 20, "low-moderate": 10 };
+export const ARO_NAME: Record<AroArea, string> = { downtown: "Downtown", inclusionary: "an Inclusionary Area", preservation: "a Community Preservation Area", "low-moderate": "a Low-Moderate Income Area" };
+/** Any lot zoned D is downtown for this rule, whatever community area it is in. */
+export const aroArea = (zoning: string | null | undefined, lot: Pick<LotRules, "aro"> | null | undefined): AroArea | null => /^D[CXRS]-?\d/.test(zone(zoning)) ? "downtown" : lot?.aro ?? null;
+/** A fraction of half or more adds a unit. A smaller one is paid as a fee. */
+export const aroUnits = (units: number, area: AroArea) => Math.floor(Math.round(units * ARO_SHARE[area]) / 100 + 0.5);
+
+/**
+ * What City Council can approve beyond as-of-right, and the affordable units that come with it. Both rules start at
+ * 10 units, so a smaller lot gets no rows. These numbers are never as-of-right and must not be shown as if they were.
+ */
+export function approvalRules({ zoning, lot, transitServed, lotSf, homesAllowed }: {
+  zoning: string | null | undefined; lot: Pick<LotRules, "aro"> | null | undefined; transitServed: boolean; lotSf: number | null; homesAllowed: number | null;
+}): RuleRow[] {
+  if (!lotSf || homesAllowed == null) return [];
+  const rows: RuleRow[] = [], area = aroArea(zoning, lot);
+  const most = transitServed && /^([BC][123]|D[CXRS])-?3$/.test(zone(zoning)) ? Math.floor(lotSf / 300) : 0;
+  if (most >= 10 && most > homesAllowed) rows.push({
+    key: "transit-units", rule: "More units near transit", answer: `Up to ${most}`,
+    why: `As-of-right the lot size allows ${homesAllowed}. City Council can approve one unit per 300 sq ft of lot here, and 4 times the lot in floor area instead of 3, when every required affordable unit is in the building. With half of them in the building it is ${Math.floor(lotSf / 350)} units and 3.5 times.`,
+    source: ORDINANCES.transitUnits,
+  });
+  const units = Math.max(most, homesAllowed);
+  if (units >= 10 && area) rows.push({
+    key: "aro", rule: "Affordable units at 10 or more", answer: `${ARO_SHARE[area]}% of rentals`,
+    why: `This lot is ${area === "downtown" ? "downtown" : `in ${ARO_NAME[area]}`}. The rule applies when a project of 10 or more units needs a zoning change, City land or City money${rows.length ? ", so it comes with the extra units above" : ""}. On ${units} rental units that is ${aroUnits(units, area)}, priced on average for 60% of area median income. At least a quarter of them must be in the building; up to half can be paid as a City fee instead. Building only what zoning already allows does not trigger it.`,
+    source: ORDINANCES.aro,
+  });
+  return rows;
+}

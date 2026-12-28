@@ -1,3 +1,4 @@
+import { todStreet } from "../shared/specialDistricts";
 import type { AreaCheck, LotRules, OfficialAreas, TransitServed } from "../shared/officialAreas";
 
 /**
@@ -105,7 +106,7 @@ function hudList(title: string, layer: string, item: string, idField: string, la
 async function lookupZoningMap(lat: number, lon: number, get: Fetcher): Promise<{ transit: TransitServed; lot: LotRules }> {
   const d = 0.002;
   const reply = get(`${CITY_ZONING}/identify?${new URLSearchParams({
-    geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:1,4,9,10,13,14,24", tolerance: "0",
+    geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:1,4,9,10,13,14,20,24", tolerance: "0",
     mapExtent: [lon - d, lat - d, lon + d, lat + d].join(","), imageDisplay: "400,400,96", returnGeometry: "false", f: "json",
   })}`).then((data) => {
     if (!Array.isArray(data?.results)) throw new Error("Unexpected reply");
@@ -142,6 +143,7 @@ async function lookupZoningMap(lat: number, lon: number, get: Fetcher): Promise<
         specialDistricts: Array.from(names, ([name, link]) => ({ name, link })),
         rezoned: year && record
           ? { date: `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, record, url: field(base, "clerk_url") } : undefined,
+        aro: aroStatus(field(on(20)[0], "status")),
       };
       return { status: "yes" };
     }),
@@ -149,10 +151,22 @@ async function lookupZoningMap(lat: number, lon: number, get: Fetcher): Promise<
   return { transit: { ...transit, ...extra }, lot: { ...lot, ...rules } };
 }
 
+const aroStatus = (status = ""): LotRules["aro"] => /downtown/i.test(status) ? "downtown" : /inclusionary/i.test(status) ? "inclusionary"
+  : /preservation/i.test(status) ? "preservation" : /low.?mod/i.test(status) ? "low-moderate" : undefined;
+
+/** Adds what the City's map does not draw yet: a TOD street, which goes by the address. */
+export function withTodStreet(areas: OfficialAreas, address?: string | null): OfficialAreas {
+  const street = areas.lot?.status === "yes" ? todStreet(address, areas.lot.district) : null;
+  return street ? { ...areas, lot: { ...areas.lot!, specialDistricts: [...areas.lot!.specialDistricts, street] } } : areas;
+}
+
 const cache = new Map<string, { until: number; value: Promise<OfficialAreas> }>();
 
 /** Shares one lookup per location for a day. An incomplete answer is retried after five minutes. */
-export function getOfficialAreas(lat: number, lon: number): Promise<OfficialAreas> {
+export async function getOfficialAreas(lat: number, lon: number, address?: string | null): Promise<OfficialAreas> {
+  return withTodStreet(await sharedAreas(lat, lon), address);
+}
+function sharedAreas(lat: number, lon: number): Promise<OfficialAreas> {
   const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.value;

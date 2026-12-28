@@ -3,12 +3,37 @@ import { in606, inPilsen, ORDINANCES, type RuleRow } from "./lotRules";
 import type { LotRules } from "./officialAreas";
 
 /** Uses a special district prohibits whatever the base district says. Each entry was read in the ordinance itself, at its source. */
-const PROHIBITED = [{
+const PROHIBITED: { name: RegExp; uses: string[]; listed: string[]; source: string; waiting?: true }[] = [{
   name: /Milwaukee Avenue Special Character Overlay/i,
   uses: ["Gas Station", "Drive-Through Facility", "Car Wash", "Vehicle Sales / Rental (Outdoor)", "Self-Storage Facility"],
   listed: ["Gas stations", "Drive-through facilities", "Car washes", "Vehicle uses with outdoor storage", "Residential storage warehouses", "Strip centers, unless an existing building is reused"],
   source: ORDINANCES.milwaukee.url,
-}];
+}, ...[false, true].map((waiting) => ({
+  // Section 17-3-0604.
+  name: waiting ? /^TOD Street, map change pending/ : /^TOD Street:/, waiting: waiting || undefined,
+  uses: ["Gas Station", "Drive-Through Facility", "Car Wash", "Vehicle Sales / Rental (Outdoor)", "Self-Storage Facility", "Data Center", "Auto Repair (Minor)", "Auto Repair (Major) / Body Shop"],
+  listed: ["Gas stations", "Drive-through facilities", "Car washes", "Vehicle uses with outdoor storage", "Residential storage warehouses", "Data centers", "Vehicle repair shops", "Strip centers"],
+  source: ORDINANCES.todStreets.url,
+})) as { name: RegExp; uses: string[]; listed: string[]; source: string; waiting?: true }[]];
+
+/**
+ * Transit-Oriented Development (TOD) streets, new in October 2026. The City's zoning map does not draw them yet,
+ * so they are read from the ordinances by street number. Each needs a text change and a map change; N Ravenswood and
+ * N Western have only the first. The rule watch flags any new one.
+ */
+const TOD_STREETS = [
+  { street: /^W(EST)? LAWRENCE\b/, name: "W Lawrence Ave", from: 1500, to: 2400, waiting: false, source: ORDINANCES.todLawrence },
+  { street: /^W(EST)? BELMONT\b/, name: "W Belmont Ave", from: 2400, to: 2460, waiting: false, source: ORDINANCES.todLawrence },
+  { street: /^N(ORTH)? RAVENSWOOD\b/, name: "N Ravenswood Ave", from: 4001, to: 4799, waiting: true, source: ORDINANCES.todStreets },
+  { street: /^N(ORTH)? WESTERN\b/, name: "N Western Ave", from: 3600, to: 4859, waiting: true, source: ORDINANCES.todStreets },
+];
+export function todStreet(address: string | null | undefined, district: string | null | undefined): { name: string; link: string } | null {
+  // The rule sits in the business and commercial chapter of the ordinance.
+  if (!/^[BC][123]-/i.test(district ?? "")) return null;
+  const [, number, street] = (address ?? "").trim().toUpperCase().match(/^(\d+)(?:-\d+)?\s+(.+)$/) ?? [];
+  const hit = TOD_STREETS.find((s) => s.street.test(street ?? "") && Number(number) >= s.from && Number(number) <= s.to);
+  return hit ? { name: `TOD Street${hit.waiting ? ", map change pending" : ""}: ${hit.name}`, link: hit.source.url } : null;
+}
 // These set height, sign or setback rules, not uses.
 const NOT_ABOUT_USES = /Height Overlay|Sign District|Setback/i;
 
@@ -34,6 +59,8 @@ export function prohibitedBySpecialDistrict(lot: Lot) {
 
 export function applySpecialDistricts(use: string, base: ZoningAnswer, lot: Lot): ZoningAnswer {
   const ban = prohibitedBySpecialDistrict(lot).find((p) => p.uses.includes(use));
+  if (ban?.waiting) return base.permission === "not_allowed" ? base : { ...base, permission: "conditional",
+    message: `City Council named this a Transit-Oriented Development (TOD) street in October 2026, which rules out this use. The matching map change is still in committee, so check with the City before relying on either answer.` };
   if (ban) return { permission: "not_allowed", message: `${use} is prohibited on this lot by the ${ban.district}.`, prohibitedBy: ban.district };
   const blockTest = lot && base.permission === "permitted" && ((in606(lot) && use === "Detached House") || (inPilsen(lot) && ["Detached House", "Two-Flat"].includes(use)));
   const byBlock = lot?.specialDistricts.find((d) => in606({ specialDistricts: [d] }) || inPilsen({ specialDistricts: [d] }));

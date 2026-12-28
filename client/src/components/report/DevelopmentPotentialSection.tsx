@@ -1,5 +1,5 @@
 import type { LocationFacts } from "@shared/schema";
-import type { AduAnswer, twoFlatRule } from "@shared/lotRules";
+import type { AduAnswer, RuleRow, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
 import { LotPhoto } from "./LotPhoto";
 import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
@@ -84,13 +84,15 @@ export function AdditionTable({ structure: s, costs, checking, listing }: { stru
   );
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition }: {
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [] }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
   /** Left out for a condo unit and when there is no parcel. */
   layout?: { checking: boolean; found: LotLayout | null | undefined };
+  /** What City Council could approve beyond as-of-right. */
+  approval?: RuleRow[];
   /** Only for a reader who may add a floor or a roof deck. */
   addition?: Parameters<typeof AdditionTable>[0] | null;
 }) {
@@ -105,7 +107,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
+  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["approval", approval.length > 0], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -173,6 +175,11 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
           </table>
         </div>
       </section>
+
+      {approval.length > 0 && <section data-testid="development-approval">
+        <KypSubhead subsection={sub.approval}><span className="lbl">With City Approval</span><span className="ct">not as-of-right · needs a City Council vote</span><span className="rule" /></KypSubhead>
+        <div><RuleTable rows={approval} testId="development-approval-table" /></div>
+      </section>}
 
       {addition && <section data-testid="development-addition">
         <KypSubhead subsection={sub.addition}><span className="lbl">Before Building Up</span><span className="ct">another floor or a roof deck</span><span className="rule" /></KypSubhead>

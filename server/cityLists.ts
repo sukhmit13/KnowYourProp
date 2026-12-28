@@ -1,3 +1,4 @@
+import { CODE_CHANGES } from "./ruleWatch";
 import { CRIME_BY_AREA } from "./crime";
 import fs from "fs";
 import path from "path";
@@ -317,6 +318,7 @@ export function sortMetra(rows: any[], generatedAt: string): Record<string, List
 export const CITY_LISTS: KeptList[] = [
   ...CITY_MAPS,
   R3_AREAS,
+  CODE_CHANGES,
   IHDA_LIST, TAXSMART_AREAS,
   LOAN_LIMITS,
   LOCAL_LOAN_RATES,

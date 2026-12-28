@@ -20,7 +20,8 @@ import { readLayout } from "@shared/sectionLayout";
 import { isSettledHome, lendingFits, onCorridor, usesForHome } from "@shared/homeUse";
 import { isSiteOrder, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
-import { HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
+import { RuleNotice } from "@/components/report/RuleNotice";
+import { FireMapLinks, HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway, isDesignated } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
 import { WhatsNearbySection } from "@/components/report/WhatsNearbySection";
@@ -91,7 +92,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts, settleByBlock } from "@shared/specialDistricts";
-import { aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
+import { approvalRules, aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
 import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { describesBuilding, mayAddFloor } from "@shared/additionCheck";
@@ -2712,6 +2713,8 @@ export default function RunDetail() {
   const zoningRuling = effectiveCompatibility && selectedProjectType ? settleByBlock(selectedProjectType, effectiveCompatibility,
     { name: propertyName({ propertyClass: assessorClass, isCondo: isCondoUnit, buildings: propertyTaxData?.buildings, rearBuilding: rearBuildingData?.rear }), homes: homes.count }, districtRules) : effectiveCompatibility;
   const adu = isCondoUnit || !facts?.zoning ? null : aduFor(facts, { homes: homes.count, yearBuilt: Number(propertyTaxData?.yearBuilt) || null, block: blockFacts, layout: lotLayout });
+
+  const approval = isCondoUnit ? [] : approvalRules({ zoning: facts?.zoning, lot: lotOfficial, transitServed: facts?.officialAreas?.transit?.status === "yes", lotSf: potential.lotSf, homesAllowed: potential.homesAllowed });
 
   // The building under an addition, for a reader who says they want one.
   const structure = { propertyClass: propertyTaxData?.propertyClass ?? pinLookupData?.characteristicsData?.propertyClass, basement: propertyTaxData?.basement ?? pinLookupData?.characteristicsData?.basement,
@@ -7856,6 +7859,7 @@ export default function RunDetail() {
                   <div>{isLoadingLandmark ? <Skeleton className="h-16 w-full" />
                     : !landmarkData ? <div className="kyp-empty" data-testid="historic-status-empty">Historic status could not be checked. This does not mean the property is unlisted.</div>
                     : <HistoricStatusPanel status={landmarkData} countyYear={propertyTaxData?.yearBuilt ?? pinLookupData?.characteristicsData?.yearBuilt} />}</div>
+                  <FireMapLinks />
                 </div>
               )}
               onSaveUnits={(units) => id && updateManualProperty.mutate({ id, data: { manualUnits: units } })}
@@ -7867,8 +7871,9 @@ export default function RunDetail() {
             <div id="print-section-development-potential">
               {historicShown && landmarkData && (isDesignated(landmarkData) || historic?.delay) && <div className="kyp-caveat" data-testid="potential-historic">
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
+              <RuleNotice rules={/^(limits|two-flat|transit-units|aro|adu)/} />
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout }}
+                facts={facts} potential={potential} approval={approval} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout }}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}

@@ -25,7 +25,7 @@ import { appealLines, type AppealComps } from "@shared/appealComps";
 import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialDistricts";
 import { propertyName } from "@shared/propertyName";
 import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
-import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
+import { aduFor, approvalRules, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { layoutLines, type LotLayout } from "@shared/lotLayout";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
@@ -39,6 +39,7 @@ import { buyerKeyFor, publicRunView, readReportKey, sharedKeyFor } from "./share
 import { initIncentivesChecker, checkIncentives } from "./incentivesChecker";
 import { checkHubZoneEligibility } from "./hubzone";
 import { getOfficialAreas } from "./officialAreas";
+import { readerRuleFlags, ruleCheck } from "./ruleWatch";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { lookupChaMobilityArea } from "./chaOpportunity";
 import { checkLocationIncentives, checkMmrp } from "./locationIncentives";
@@ -344,6 +345,12 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block, layout: reportOptions?.layout });
       lines.push(...layoutLines(reportOptions?.layout));
       lines.push(`\nCOACH HOUSE OR GARDEN UNIT (ADU): ${adu.answer}. ${adu.why}`, ...ruleLines(adu.rows));
+
+      const perHome = Number(zoningInfo.minLotAreaPerUnit) || null;
+      const approval = approvalRules({ zoning: geo.zoning, lot, transitServed: geo.officialAreas?.transit?.status === 'yes', lotSf: landSf, homesAllowed: landSf && perHome ? Math.floor(landSf / perHome) : null });
+      if (approval.length) lines.push(`\nONLY WITH A CITY COUNCIL VOTE (never describe these as allowed today):`, ...ruleLines(approval));
+      const changed = readerRuleFlags();
+      if (changed.length) lines.push(`\nCITY RULES CHANGED SINCE THIS SITE LAST READ THEM (do not state these as settled): ${changed.map((f) => `${f.name} (${f.record}, passed ${f.passed})`).join('; ')}`);
 
       // FAR analysis — concrete numbers for this specific property
       const maxFARParsed = zoningInfo.maxFAR ? parseFloat(String(zoningInfo.maxFAR)) : NaN;
@@ -671,7 +678,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     landmark: start(record.use('/api/landmark-status', at, () => getHistoricStatus(at, run.address))),
     areas: start(record.use('/api/location-incentives/check', at, () => checkLocationIncentives(glat, glon))),
     // Only needed if the report did not already screen the incentives; both are kept in memory once read.
-    official: start(getOfficialAreas(glat, glon)),
+    official: start(getOfficialAreas(glat, glon, run.address)),
     places: placesTerms.map((t) => {
       const shown = record.find<Awaited<ReturnType<typeof fetchGooglePlacesData>>>('/api/google-places', { ...at, searchTerm: placesTerm });
       return start(shown ? Promise.resolve(shown) : record.use('/api/google-places', { ...at, searchTerm: t }, () => fetchGooglePlacesData(glat, glon, t)));
@@ -3161,7 +3168,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         // ADU zone lookup — after zoning is resolved (live Chicago ArcGIS service for RS zones)
         const [aduResult, officialAreas] = await Promise.all([
           lookupAduZoneByCoordinates(lat, lon, zoning),
-          cachedCity === 'philadelphia' ? null : getOfficialAreas(lat, lon),
+          cachedCity === 'philadelphia' ? null : getOfficialAreas(lat, lon, cached.address),
         ]);
 
         return res.json({
@@ -6664,6 +6671,10 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
+  app.get('/api/discovery/rule-updates', (_req, res) => { res.json(ruleCheck()); });
+  // City Council votes are public, so any reader can be told a rule has changed.
+  app.get('/api/rule-flags', (_req, res) => { res.json(readerRuleFlags()); });
+
   app.get('/api/discovery/searched-taxes', async (_req, res) => {
     try {
       res.json(await searchedTaxes());
@@ -8417,7 +8428,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       }
 
       const at = { lat: Number(lat), lon: Number(lon) };
-      const [historic, officialAreas] = await Promise.all([getHistoricStatus(at, typeof address === 'string' ? address : undefined), getOfficialAreas(at.lat, at.lon)]);
+      const [historic, officialAreas] = await Promise.all([getHistoricStatus(at, typeof address === 'string' ? address : undefined), getOfficialAreas(at.lat, at.lon, typeof address === 'string' ? address : undefined)]);
 
       const results = await checkIncentives({
         role: typeof role === "string" ? role : null,

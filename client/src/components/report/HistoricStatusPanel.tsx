@@ -102,3 +102,10 @@ export function HistoricStatusPanel({ status, countyYear }: { status: HistoricSt
     </div>
   );
 }
+
+/** Neither library offers a link straight to one address, so both open at the Chicago maps. */
+export const FireMapLinks = () => (
+  <p className="kyp-src flow" data-testid="fire-insurance-maps">
+    What stood here before: old fire insurance maps drew each building on a block, with its material, height and use. <a href="https://www.loc.gov/collections/sanborn-maps/?fa=location:chicago" target="_blank" rel="noopener noreferrer">Library of Congress</a> (free, sorted by volume) · <a href="https://chipublib.org/resource/illinois-fire-insurance-maps-online-fimo" target="_blank" rel="noopener noreferrer">Chicago Public Library</a> (search by address, library card needed).
+  </p>
+);

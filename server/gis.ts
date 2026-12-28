@@ -610,7 +610,7 @@ export async function lookupLocation(address: string): Promise<GISResult> {
   const point = turf.point([lon, lat]);
   
   // Zoning below does not need these, so both run at the same time.
-  const officialAreasPromise = isLikelyPhilly ? null : getOfficialAreas(lat, lon);
+  const officialAreasPromise = isLikelyPhilly ? null : getOfficialAreas(lat, lon, formattedAddress);
   officialAreasPromise?.catch(() => {}); // reported where it is awaited
 
   // Use parcel centroid coordinates for more accurate zoning lookup (Chicago only)

@@ -10,6 +10,7 @@ import { MinorityContractorDirectoryView } from "@/components/MinorityContractor
 import { CTARankingsView } from "@/components/CTARankingsView";
 import { CommercialLenderRankingsView } from "@/components/CommercialLenderRankingsView";
 import { SearchedTaxesView } from "@/components/SearchedTaxesView";
+import { RuleUpdatesView } from "@/components/RuleUpdatesView";
 import { WestTownTaxDelinquencyView } from "@/components/WestTownTaxDelinquencyView";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
@@ -664,7 +665,7 @@ function AttorneyView() {
   );
 }
 
-type ViewType = 'childcare' | 'attorneys' | 'evs' | 'ev-stations' | 'hotels' | 'grocery' | 'coffee' | 'gas-stations' | 'sbif' | 'nmtc' | 'ethnic-mortgage' | 'tax-appeal-attorneys' | 'lender-rankings' | 'commercial-lender-rankings' | 'architect-rankings' | 'expeditor-rankings' | 'gc-rankings' | 'minority-contractors' | 'cta-rankings' | 'west-town-tax-delinquency' | 'searched-taxes';
+type ViewType = 'childcare' | 'attorneys' | 'evs' | 'ev-stations' | 'hotels' | 'grocery' | 'coffee' | 'gas-stations' | 'sbif' | 'nmtc' | 'ethnic-mortgage' | 'tax-appeal-attorneys' | 'lender-rankings' | 'commercial-lender-rankings' | 'architect-rankings' | 'expeditor-rankings' | 'gc-rankings' | 'minority-contractors' | 'cta-rankings' | 'west-town-tax-delinquency' | 'searched-taxes' | 'rule-updates';
 
 const rankingViewConfig: Record<string, { icon: typeof Car; title: string; color: string; bgColor: string; countLabel?: string }> = {
   'evs': { icon: Car, title: 'EV Registrations', color: 'text-foreground', bgColor: 'bg-secondary' },
@@ -842,7 +843,7 @@ function RankingsView({ type }: { type: string }) {
   );
 }
 
-const validViewTypes: ViewType[] = ['childcare', 'attorneys', 'evs', 'ev-stations', 'hotels', 'grocery', 'coffee', 'gas-stations', 'sbif', 'nmtc', 'ethnic-mortgage', 'tax-appeal-attorneys', 'lender-rankings', 'commercial-lender-rankings', 'architect-rankings', 'expeditor-rankings', 'gc-rankings', 'minority-contractors', 'cta-rankings', 'west-town-tax-delinquency', 'searched-taxes'];
+const validViewTypes: ViewType[] = ['childcare', 'attorneys', 'evs', 'ev-stations', 'hotels', 'grocery', 'coffee', 'gas-stations', 'sbif', 'nmtc', 'ethnic-mortgage', 'tax-appeal-attorneys', 'lender-rankings', 'commercial-lender-rankings', 'architect-rankings', 'expeditor-rankings', 'gc-rankings', 'minority-contractors', 'cta-rankings', 'west-town-tax-delinquency', 'searched-taxes', 'rule-updates'];
 const professionalViewTypes: ViewType[] = ['attorneys', 'tax-appeal-attorneys', 'architect-rankings', 'expeditor-rankings', 'gc-rankings'];
 
 const professionalSearchLabels: Partial<Record<ViewType, string>> = {
@@ -1063,6 +1064,12 @@ export default function Discovery() {
                     Unpaid Taxes on Searched Properties
                   </div>
                 </SelectItem>
+                <SelectItem value="rule-updates" data-testid="select-item-rule-updates">
+                  <div className="flex items-center gap-2">
+                    <Calculator className="w-4 h-4" />
+                    Rule Updates
+                  </div>
+                </SelectItem>
                 <SelectItem value="west-town-tax-delinquency" data-testid="select-item-west-town-tax-delinquency">
                   <div className="flex items-center gap-2">
                     <Calculator className="w-4 h-4" />
@@ -1118,6 +1125,7 @@ export default function Discovery() {
         {viewType === 'gc-rankings' && <GeneralContractorRankingsView key={`gc-rankings-${urlSearch}`} />}
         {viewType === 'minority-contractors' && <MinorityContractorDirectoryView />}
         {viewType === 'searched-taxes' && <SearchedTaxesView />}
+        {viewType === 'rule-updates' && <RuleUpdatesView />}
         {viewType === 'west-town-tax-delinquency' && <WestTownTaxDelinquencyView />}
         {viewType === 'cta-rankings' && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>

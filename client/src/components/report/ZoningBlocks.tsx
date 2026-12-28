@@ -1,3 +1,4 @@
+import { RuleNotice } from "./RuleNotice";
 import { useMemo, useState } from "react";
 import type { ZoningInfo } from "@shared/schema";
 import { parkingTileFor, type OfficialAreas } from "@shared/officialAreas";
@@ -140,6 +141,7 @@ export function ZoningSource({ zoning, areas, searchBy, children }: {
 }) {
   const banned = prohibitedBySpecialDistrict(areas?.lot);
   return (
+    <><RuleNotice rules={/^(uses|heights|parking|block-606|pilsen|milwaukee|tod-streets|pedestrian|demolition-fee)/} />
     <p className="kyp-src">
       District and lot rules: <Out href={CITY_MAP}>City of Chicago zoning map</Out>{searchBy && <> (search by {searchBy})</>}.{" "}
       {!/^PD/i.test(zoning) && <>
@@ -148,6 +150,6 @@ export function ZoningSource({ zoning, areas, searchBy, children }: {
       </>}
       {banned.map((b) => <span key={b.district}>Prohibited uses: <Out href={b.source}>City Clerk, {b.district}</Out>. </span>)}
       {children}
-    </p>
+    </p></>
   );
 }
