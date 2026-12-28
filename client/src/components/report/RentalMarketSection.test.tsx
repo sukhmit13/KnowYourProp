@@ -30,7 +30,14 @@ test("a listed building or precinct decides, and an unanswered list is never a c
   assert.equal(shortTermAnswer({ building: check("no"), precinct: check("yes") }).big, "No new ones");
   assert.equal(shortTermAnswer({ building: check("no"), precinct: check("unknown") }).big, "Not verified");
   assert.equal(shortTermAnswer(null).big, "Not verified");
-  assert.equal(shortTermAnswer({ building: check("no"), precinct: check("no") }).big, "Not barred");
+  assert.equal(shortTermAnswer({ building: check("no"), precinct: check("no") }).big, "Limits apply");
+});
+
+test("the short-term rules say who can list each kind of building, with the City's page linked", () => {
+  const $ = page({ rules: { building: check("no"), precinct: check("no") } });
+  assert.equal($("[data-testid=short-term-hosts] tbody tr").length, 3);
+  assert.match($("[data-testid=short-term-hosts] tbody tr").first().text(), /Only by someone who lives there/);
+  assert.equal($(".kyp-src a[href*='sharedhousingregistrationcommoneligibilitycriteria']").length, 1);
 });
 
 test("the rental section says when HUD's newer rents are missing and hides commercial leases for homes", () => {

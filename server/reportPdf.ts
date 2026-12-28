@@ -7,6 +7,7 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
+import { SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
 import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
@@ -645,6 +646,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${fact('Most guest reviews', A.peakMonths?.length ? A.peakMonths.join(', ') : '—')}
     </div>
     <p class="fn">Airbnb data as of ${esc(A.dataDate ?? '—')} (Inside Airbnb).</p>` : '<p class="unavail">Short-term rental data unavailable for this community area.</p>'}
+    <table class="dt"><thead><tr><th>Building</th><th>Who can list it for stays under 30 nights</th></tr></thead><tbody>${SHORT_STAY_LIMITS.map((row) => `<tr><td>${esc(row.building)}</td><td class="wrap">${esc(row.limit)}</td></tr>`).join('')}</tbody></table>
+    <p class="fn">Source: <a href="${SHORT_STAY_RULES_URL}">City of Chicago</a>, Municipal Code 4-14-060. The City can grant exceptions.</p>
   </section>` });
 
   // --- Financing & lending ---
