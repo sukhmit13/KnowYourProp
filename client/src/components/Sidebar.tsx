@@ -382,7 +382,7 @@ export function Sidebar({ listLinks = false }: { listLinks?: boolean }) {
 
   const siteLinks = [
     { href: "/?home", label: "Home", icon: <Home className="w-4 h-4" /> },
-    { href: "/discovery", label: "Market Discovery", icon: <Compass className="w-4 h-4" />, subscriberOnly: true },
+    ...(user?.ownerTools ? [{ href: "/discovery", label: "Market Discovery", icon: <Compass className="w-4 h-4" />, subscriberOnly: false }] : []),
     { href: "/compare", label: "Compare Properties", icon: <Scale className="w-4 h-4" />, subscriberOnly: true },
     { href: "/how-it-works", label: "How It Works", icon: <BookOpen className="w-4 h-4" /> },
     { href: "/about", label: "About", icon: <Info className="w-4 h-4" /> },

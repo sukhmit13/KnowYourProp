@@ -28,6 +28,13 @@ export const isAdminAccount = (email: string | null | undefined): boolean => nam
 /** Accounts that see the owner's own analysis panels: OWNER_TOOLS_EMAILS, plus every admin. It gives no maintenance access. */
 export const seesOwnerTools = (email: string | null | undefined): boolean => named(process.env.OWNER_TOOLS_EMAILS, email) || isAdminAccount(email);
 
+/** Answers only the owner's account; to anyone else the address does not exist. */
+export const ownerOnly = (emailOf: (req: Request) => Promise<string | null>) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    if (seesOwnerTools(await emailOf(req).catch(() => null))) return next();
+    res.status(404).json({ error: "Not found" });
+  };
+
 export async function activateSubscription(paid: PaidSubscription): Promise<void> {
   if (!paid.email || await subscriptionInUse(paid.subscriptionId)) return;
   await db.update(users)

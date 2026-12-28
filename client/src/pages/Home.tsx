@@ -1414,7 +1414,7 @@ export default function Home() {
                   </Button>
                   <div className="mt-7 space-y-2.5">
                     <p className="font-jbmono text-[10px] font-bold uppercase tracking-[0.15em] text-[#8b8a84]">Everything in Single, plus</p>
-                    {["Unlimited property reports","Saved search history — revisit any report","Side-by-side comparison of up to 3 properties","Market discovery — Chicago contractors, MBEs, tax appeal & zoning attorneys","Report AI chat assistant"].map((item) => (
+                    {["Unlimited property reports","Saved search history — revisit any report","Side-by-side comparison of up to 3 properties","Report AI chat assistant"].map((item) => (
                       <div key={item} className="flex items-start gap-3">
                         <CheckCircle2 className="w-4 h-4 text-[#2f7d3f] mt-0.5 shrink-0" />
                         <span className="text-[13.5px] text-[#565651] font-body">{item}</span>

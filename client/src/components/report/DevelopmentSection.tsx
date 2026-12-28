@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
+import { useOwnerTools } from "@/contexts/AuthContext";
 import { CorridorFilter, CorridorTag, corridorWords, CORRIDOR_SOURCE, isOn, type CorridorPick } from "@/components/report/CorridorFilter";
 import { linkable, when } from "@/components/report/InTheNewsSection";
 import { LogoTile, publisherName } from "@/components/report/LogoTile";
@@ -67,6 +68,7 @@ const Articles = ({ stories, p }: { stories: ReportStory[]; p?: NearbyProject })
 </div>;
 
 function Project({ p, stories }: { p: NearbyProject; stories?: ReportStory[] }) {
+  const owner = useOwnerTools();
   return <article className="kyp-biz-card" data-testid="nearby-project">
     <div><a className="nm" href={gmaps(p.address)} target="_blank" rel="noopener noreferrer"><b>{p.address}</b><span className="ext" aria-hidden="true">↗</span></a><span>{describeProject(p)}</span></div>
     <span className="kyp-biz-distance">{p.distanceMi.toFixed(2)} mi</span>
@@ -83,8 +85,8 @@ function Project({ p, stories }: { p: NearbyProject; stories?: ReportStory[] }) 
     </div>}
     {stories && <Articles stories={stories} p={p} />}
     {(p.contractor || p.architect) && <div className="kyp-biz-cardmeta">
-      {p.contractor && <span className="kyp-pro"><i>GC</i><a href={`/discovery?view=gc-rankings&search=${encodeURIComponent(p.contractor)}`}>{p.contractor}</a></span>}
-      {p.architect && <span className="kyp-pro"><i>Architect</i><a href={`/discovery?view=architect-rankings&search=${encodeURIComponent(p.architect)}`}>{p.architect}</a></span>}
+      {p.contractor && <span className="kyp-pro"><i>GC</i>{owner ? <a href={`/discovery?view=gc-rankings&search=${encodeURIComponent(p.contractor)}`}>{p.contractor}</a> : p.contractor}</span>}
+      {p.architect && <span className="kyp-pro"><i>Architect</i>{owner ? <a href={`/discovery?view=architect-rankings&search=${encodeURIComponent(p.architect)}`}>{p.architect}</a> : p.architect}</span>}
     </div>}
     <details className="kyp-disclose">
       <summary><span className="lbl">{some(p.records.length, "City record")}</span><span className="chv" aria-hidden="true">▾</span></summary>

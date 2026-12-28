@@ -91,7 +91,7 @@ import { areaElections, electionsReady } from "./elections";
 import { communityProfile, communityProfiles } from "./communityProfile";
 import { zipLanguages, zipLanguagesReady } from "./zipLanguages";
 import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
-import { resolveUserFromToken } from "./auth";
+import { ownerOnly, resolveUserFromToken } from "./auth";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
 import { keepWorkingLinks } from "./chatLinks";
 import { answerReportQuestion, assistantSectionIndex, ReportAssistantReadError } from "./reportAssistant";
@@ -1431,6 +1431,8 @@ export async function registerRoutes(
 
   // Apply rate limiter to API routes
   app.use('/api', rateLimiter);
+  // Market Discovery is off for everyone but the owner while the report is finished.
+  app.use(['/api/discovery', '/api/contractors'], ownerOnly((req) => getRequestUserEmail(req)));
   // Save what each open report shows: the source of truth for everything made from it.
   app.use('/api', captureReportData((req) => getRequestUserEmail(req), async (id) => (await storage.getRun(id))?.userId ?? null));
   // Public facts somebody already looked up are reused for the next person.
@@ -6661,19 +6663,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
-  // West Town tax-delinquency pilot. These endpoints require an active
-  // subscriber even though the Discovery page itself is subscriber-gated,
-  // preventing direct API access from bypassing that product boundary.
-  function requireDiscoverySubscriber(req: Request, res: Response): boolean {
-    if (!req.isAuthenticated?.() || !req.user || (req.user as any).plan !== 'subscriber') {
-      res.status(403).json({ error: 'A subscriber account is required for Market Discovery.' });
-      return false;
-    }
-    return true;
-  }
-
   app.get('/api/discovery/west-town-tax-pilot', async (req, res) => {
-    if (!requireDiscoverySubscriber(req, res)) return;
     try {
       scheduleWestTownTaxPilot();
       res.json(await getWestTownTaxPilotSummary());
@@ -6684,7 +6674,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   });
 
   app.get('/api/discovery/west-town-tax-pilot/properties', async (req, res) => {
-    if (!requireDiscoverySubscriber(req, res)) return;
     scheduleWestTownTaxPilot();
     const requestedStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
     const validStatuses = ['all', 'current', 'delinquent', 'sold', 'unknown'];

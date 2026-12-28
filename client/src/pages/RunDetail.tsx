@@ -8176,7 +8176,7 @@ export default function RunDetail() {
                             ) : enr?.matched && enr.citywide ? (
                               <>
                                 <span><b>Citywide · 5 yr</b> — {enr.citywide.permits.toLocaleString()} permits{enr.citywide.lastActiveYear ? ` · last active ${enr.citywide.lastActiveYear}` : ''} · {enr.citywide.mix}</span>
-                                <a className="pview" href={`/discovery?view=${rankingView}&highlight=${encodeURIComponent(pro.name)}&search=${encodeURIComponent(pro.name)}`} target="_blank" rel="noopener noreferrer">View this record →</a>
+                                {ownerTools && <a className="pview" href={`/discovery?view=${rankingView}&highlight=${encodeURIComponent(pro.name)}&search=${encodeURIComponent(pro.name)}`} target="_blank" rel="noopener noreferrer">View this record →</a>}
                               </>
                             ) : (
                               <span>No confident citywide match — showing this property's record only.</span>

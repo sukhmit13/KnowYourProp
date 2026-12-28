@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { hasUsePanel } from "@shared/projectUses";
 import { Sidebar } from "@/components/Sidebar";
+import { useOwnerTools } from "@/contexts/AuthContext";
 import { AreaMap } from "@/components/AreaMap";
 import { useBusinessUses, useGroceryAccess, useCommunityAreaGroceryAccess, useEVRegistrations, useGasStationsByZip, useEVStationsByZip, useCoffeeShopsByZip, useHotelsByZip, useRestaurantsByZip, useBarsByZip, useLiquorStoresByZip, useDayCareByZip, useMassageSpaByZip, useAutoRepairByZip, usePetStoresByZip, useVetClinicsByZip, useNightclubsByZip, useEventVenuesByZip, useBreweriesByZip, useCannabisDispensariesByZip, useChildcareEnhancedData, useChildcareEnhancedZipData } from "@/hooks/use-runs";
 import { Users, Award, CheckCircle2, Calculator } from "lucide-react";
@@ -101,6 +102,7 @@ interface AreaDetailPageProps {
 }
 
 export default function AreaDetail({ type }: AreaDetailPageProps) {
+  const owner = useOwnerTools();
   const params = useParams();
   const searchString = useSearch();
   const id = type === 'zip' ? params.zipCode : params.communityId;
@@ -272,9 +274,9 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
         <div className="text-center">
           <AlertTriangle className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
           <h2 className="text-xl font-semibold">Invalid Area ID</h2>
-          <Link href="/discovery">
+          <Link href={owner ? "/discovery" : "/?home"}>
             <Button variant="outline" className="mt-4">
-              Back to Discovery
+              {owner ? "Back to Discovery" : "Back to Home"}
             </Button>
           </Link>
         </div>
@@ -312,10 +314,10 @@ export default function AreaDetail({ type }: AreaDetailPageProps) {
           animate={{ opacity: 1, y: 0 }}
           className="mb-6"
         >
-          <Link href="/discovery">
+          <Link href={owner ? "/discovery" : "/?home"}>
             <Button variant="ghost" size="sm" className="gap-1 mb-4" data-testid="link-back-discovery">
               <ChevronLeft className="w-4 h-4" />
-              Back to Discovery
+              {owner ? "Back to Discovery" : "Back to Home"}
             </Button>
           </Link>
 

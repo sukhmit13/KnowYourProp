@@ -3,6 +3,7 @@ import type { ProfessionalEntry, ProfessionalJob, ProfessionalRecord, Profession
 import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL } from "@shared/assessorAppeals";
 import { KypSubhead } from "./AccordionSection";
 import { Long } from "./Long";
+import { useOwnerTools } from "@/contexts/AuthContext";
 
 interface ProfessionalRecordSectionProps {
   data?: ProfessionalRecord;
@@ -100,13 +101,14 @@ function Job({ job, dated = true }: { job: ProfessionalJob; dated?: boolean }) {
 }
 
 function Person({ entry, lender }: { entry: ProfessionalEntry; lender: boolean }) {
+  const owner = useOwnerTools();
   const [latest, ...earlier] = entry.jobs ?? [];
   const years = earlier.map(job => job.date.slice(0, 4)).filter(Boolean).sort();
   const hire = !lender && !/^(Owner|Permit Applicant)/.test(entry.role);
   return (
     <div className="kyp-biz-card pro">
       <div className="kyp-professional-identity">
-        {entry.discoveryUrl
+        {owner && entry.discoveryUrl
           ? <a className="nm" href={entry.discoveryUrl}><b>{entry.name}</b><span className="ext">↗</span></a>
           : <b>{entry.name}</b>}
         <span className="addr">{[entry.role, entry.firm, entry.city].filter(Boolean).join(" · ")}</span>

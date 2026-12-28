@@ -23,7 +23,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -137,6 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   );
 }
+
+/** Market Discovery and the owner's own panels are only for the site owner's account. */
+export const useOwnerTools = () => useContext(AuthContext)?.user?.ownerTools === true;
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

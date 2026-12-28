@@ -20,6 +20,7 @@ import CheckoutSuccess from "@/pages/CheckoutSuccess";
 import Checkout from "@/pages/Checkout";
 import AddressPreview from "@/pages/AddressPreview";
 import NotFound from "@/pages/not-found";
+import { setReportScope } from "@/lib/reportScope";
 import InsightReport from "@/pages/InsightReport";
 
 class ErrorBoundary extends Component<
@@ -70,14 +71,23 @@ function ScrollToTop() {
   return null;
 }
 
+setReportScope(null);
+
+/** Market Discovery is off for everyone but the owner while the report is finished. */
+function OwnerOnly({ children }: { children: ReactNode }) {
+  const { user, isLoading } = useAuth();
+  if (user?.ownerTools) return <>{children}</>;
+  return isLoading ? null : <NotFound />;
+}
+
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/run/:id" component={RunDetail} />
       <Route path="/report/:id" component={RunDetail} />
-      <Route path="/discovery" component={Discovery} />
-      <Route path="/contractors" component={ContractorDiscovery} />
+      <Route path="/discovery"><OwnerOnly><Discovery /></OwnerOnly></Route>
+      <Route path="/contractors"><OwnerOnly><ContractorDiscovery /></OwnerOnly></Route>
       <Route path="/compare" component={Compare} />
       <Route path="/area/zip/:zipCode">
         <AreaDetail type="zip" />

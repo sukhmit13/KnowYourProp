@@ -1,7 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { DESERT_URL, ratioText } from "@shared/childcareDesert";
-import { useAuth } from "@/contexts/AuthContext";
-import { SubscriberGate } from "@/components/SubscriberGate";
 import { EthnicMortgageTrends } from "@/components/EthnicMortgageTrends";
 import { TaxAppealAttorneyView } from "@/components/TaxAppealAttorneyView";
 import { LenderRankingsView } from "@/components/LenderRankingsView";
@@ -855,7 +853,6 @@ const professionalSearchLabels: Partial<Record<ViewType, string>> = {
 };
 
 export default function Discovery() {
-  const { isSubscriber, isLoading: authLoading } = useAuth();
   const searchString = useSearch();
   const [, setLocation] = useLocation();
   const urlParams = new URLSearchParams(searchString);
@@ -888,8 +885,6 @@ export default function Discovery() {
     params.delete('highlight');
     setLocation(`/discovery?${params.toString()}`);
   };
-
-  if (!authLoading && !isSubscriber) return <SubscriberGate featureName="Market Discovery (Beta)" />;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">

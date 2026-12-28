@@ -1,3 +1,4 @@
+import { AuthContext } from "@/contexts/AuthContext";
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
@@ -71,7 +72,9 @@ test("rich roll-up uses a fixed profession order, neutral chips, and no person-l
   assert.equal((html.match(/<p>/g) ?? []).length, 1, "the source is exactly one paragraph");
   assert.equal((html.match(/class="kyp-src"/g) ?? []).length, 1);
   assert.match(html, /class="kyp-professional-record kyp-records"><div class="kyp-blocks">/, "loaded data starts with summary badges");
-  assert.equal((html.match(/class="nm"/g) ?? []).length, 1, "only the eligible Discovery name is linked");
+  assert.equal((html.match(/class="nm"/g) ?? []).length, 0, "Market Discovery is hidden, so a reader gets plain names");
+  const owners = renderToStaticMarkup(<AuthContext.Provider value={{ user: { ownerTools: true } } as any}><SectionNumberContext.Provider value={25}><ProfessionalRecordSection data={full} /></SectionNumberContext.Provider></AuthContext.Provider>);
+  assert.equal((owners.match(/class="nm"/g) ?? []).length, 1, "the owner still gets the eligible Discovery link");
   assert.equal((html.match(/Find contact details/g) ?? []).length, 5, "everyone but the lender can be looked up");
   assert.match(html, /Diaz Plumbing/);
   assert.doesNotMatch(html, /class="nm" href="[^"]*diaz/i);

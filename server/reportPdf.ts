@@ -30,7 +30,6 @@ import { getCommunityAreaChildcareAccess } from './childcare';
 import { agesText } from "../shared/childcareDesert";
 import { nearbyChildcare } from './childcareProviders';
 import type { CheckResult } from './incentivesChecker';
-import { getGeneralContractorRankings, getArchitectRankings, type GeneralContractorEntry, type ArchitectEntry } from './architectRankings';
 import { getDemographicTrends, type DemographicTrends } from './demographics';
 import { fetchPermitHistory } from './permits';
 import { fetchAreaCrime, fetchNearbyCrime } from './crime';
@@ -90,8 +89,6 @@ interface GatheredData {
   schools: NearbySchoolsResult | null;
   childcare: Awaited<ReturnType<typeof getCommunityAreaChildcareAccess>> | null;
   incentives: CheckResult[] | null;
-  contractors: GeneralContractorEntry[] | null;
-  architects: ArchitectEntry[] | null;
   demographics: DemographicTrends | null;
   languages: CommunityLanguages | null;
   pinDetail: any | null;           // saleHistory / assessedValues / appealHistory / exemptionHistory
@@ -179,7 +176,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     communityArea: null, tifName: null, opportunityZone: null, tractGeoid: null,
     zipCode: null, pin: null, tax: null, insightHtml: null, insightGeneratedAt: null,
     listing: null, transit: null, schools: null, childcare: null, incentives: null,
-    contractors: null, architects: null, demographics: null, languages: null,
+    demographics: null, languages: null,
     pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null,
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
     nmtc: null, sbif: null, mmrp: null, lodes: null, elections: null, vehicle: null,
@@ -263,8 +260,6 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
       : null,
     d.lat != null && d.lon != null ? soft(record.use('/api/schools-nearby', at, () => getNearbySchools(d.lat!, d.lon!)), 'schools') : null,
     d.communityArea ? soft(getCommunityAreaChildcareAccess(d.communityArea), 'childcare') : null,
-    soft(getGeneralContractorRankings(), 'contractors'),
-    soft(getArchitectRankings(), 'architects'),
     d.communityArea ? soft(getDemographicTrends(d.communityArea), 'demographics') : null,
     d.communityArea ? soft(getAirbnbStats(d.communityArea), 'airbnb') : null,
   ]);
@@ -298,12 +293,10 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     hasGeo ? soft(api(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`, undefined, at), 'traffic') : null,
   ]);
   await parcelReady;
-  const [transit, schools, childcare, contractors, architects, demographics, airbnb] = await firstWave;
+  const [transit, schools, childcare, demographics, airbnb] = await firstWave;
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
-  d.contractors = contractors;
-  d.architects = architects;
   d.demographics = demographics;
   d.airbnb = airbnb;
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank;
@@ -812,19 +805,6 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <p class="unavail">Incentive screening unavailable for this location.</p>
   </section>` });
   }
-
-  // --- Market discovery ---
-  const gcRows = (rows: GeneralContractorEntry[] | ArchitectEntry[] | null, max: number) => (rows ?? []).slice(0, max).map((c, i) => `
-      <tr><td class="rk">${i + 1}</td><td>${esc(c.name)}</td><td>${fmtNum(c.totalProjects)}</td><td>${fmtMoney(c.totalValue)}</td><td>${c.lastPermitDate ? esc(c.lastPermitDate.slice(0, 10)) : '—'}</td></tr>`).join('');
-  sections.push({ title: 'Market Discovery', html: (no) => `
-  <section class="chap">
-    <h2 class="sec-h"><span class="sec-no">${no}</span> Market Discovery</h2>
-    <p class="body-p">Most active firms on Chicago building permits over the last 5 years. Full rankings and trade-specific searches are on the web report.</p>
-    ${d.contractors?.length ? `<h3 class="sub-h">Top General Contractors</h3>
-    <table class="dt"><thead><tr><th></th><th>Firm</th><th>Projects</th><th>Total value</th><th>Last permit</th></tr></thead><tbody>${gcRows(d.contractors, 10)}</tbody></table>` : '<p class="unavail">Contractor rankings unavailable.</p>'}
-    ${d.architects?.length ? `<h3 class="sub-h">Top Architects</h3>
-    <table class="dt"><thead><tr><th></th><th>Firm</th><th>Projects</th><th>Total value</th><th>Last permit</th></tr></thead><tbody>${gcRows(d.architects, 10)}</tbody></table>` : '<p class="unavail">Architect rankings unavailable.</p>'}
-  </section>` });
 
   // --- Table of contents + numbered section bodies ---
   const toc = `

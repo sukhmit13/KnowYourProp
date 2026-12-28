@@ -12,9 +12,11 @@ export function setReportScope(id: number | null) {
   installed = true;
   const send = window.fetch.bind(window);
   window.fetch = (input, init) => {
-    if (reportId == null || typeof input !== "string" || !input.startsWith("/api/")) return send(input, init);
+    if (typeof input !== "string" || !input.startsWith("/api/")) return send(input, init);
+    // Market Discovery only answers the owner, so its requests say who is asking even where cookies are blocked.
+    if (reportId == null && !/^\/api\/(discovery|contractors)\b/.test(input)) return send(input, init);
     const headers = new Headers(init?.headers);
-    headers.set("X-Report-Id", String(reportId));
+    if (reportId != null) headers.set("X-Report-Id", String(reportId));
     if (!headers.has("Authorization")) {
       try {
         const token = localStorage.getItem("kyp_auth_token");
