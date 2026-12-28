@@ -8,7 +8,8 @@ import { PinEntry } from "./ParcelNotice";
 import { CountyLookupStatus } from "./CountyLookupStatus";
 import type { CountyLookupState } from "@/lib/countyLookupState";
 import { classCode, classMeaning } from "@shared/assessorClasses";
-import { countyUnits, type CountyBuilding, type propertyUnits } from "@shared/propertyUnits";
+import { countyUnits, type CountyBuilding, type FiledResidence, type propertyUnits } from "@shared/propertyUnits";
+import { residenceNote, unitMatch, ZONING_CERTIFICATE_URL, type UnitCheck } from "@shared/unitCheck";
 
 type TaxRecord = any;
 type LookupRecord = any;
@@ -37,6 +38,8 @@ interface CountyRecordSectionProps {
   handleSaveManualProperty: () => void;
   updateManualProperty: { isPending: boolean };
   homes: ReturnType<typeof propertyUnits>;
+  unitCheck?: UnitCheck | null;
+  filedResidence?: FiledResidence | null;
   onSaveUnits?: (units: number | null) => void;
   /** Historic status, as the last numbered part. It has its own source, so it shows even when the county record fails. */
   historic?: (subsection: number) => React.ReactNode;
@@ -110,12 +113,14 @@ function Tile({ label, value, sub, tone = "dark" }: { label: string; value: Reac
 }
 
 /** What each source says about the number of homes, and the one number the report uses. */
-function UnitSources({ homes, rangeText, previous, saving, onSave }: {
+function UnitSources({ homes, check, residence, rangeText, previous, saving, onSave }: {
+  check?: UnitCheck | null; residence?: FiledResidence | null;
   homes: ReturnType<typeof propertyUnits>; rangeText: string | null; previous: { dwellings: number; year: number } | null; saving: boolean; onSave?: (units: number | null) => void;
 }) {
   const [entry, setEntry] = useState("");
   const entered = /^[1-9]\d{0,3}$/.test(entry.trim()) ? Number(entry) : null;
   const permit = homes.permit;
+  const match = check ? null : unitMatch(homes);
   // One source with nothing to compare fits in the heading line.
   const only = homes.claims.length === 1 && homes.source === homes.claims[0].source ? homes.claims[0] : null;
   const when = (date: string) => /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : date;
@@ -142,7 +147,10 @@ function UnitSources({ homes, rangeText, previous, saving, onSave }: {
         ))}
         {homes.source === "chosen" && <div className="u used" data-testid="unit-source-chosen"><div className="n">Your number</div><div className="c">{homes.count}</div><div className="s">used over every other source</div></div>}
       </div>}
-      {homes.sale && <div className="kyp-unitnote">A sale filing shows what was reported that day, not whether every unit is legal. A City zoning certificate shows that.</div>}
+      {check && <div className="kyp-unitnote" data-testid="unit-check"><b>{check.title}.</b> {check.body} <a className="underline" style={{ color: "var(--kyp-indigo)" }} href={ZONING_CERTIFICATE_URL} target="_blank" rel="noopener noreferrer">About the certificate</a></div>}
+      {match && <div className="kyp-unitnote" data-testid="unit-match"><b>✓ Unit Count: Records Match.</b> {match}</div>}
+      {residence && <div className="kyp-unitnote" data-testid="unit-residence">{residenceNote(residence)}{residence.url && <> <a className="underline" style={{ color: "var(--kyp-indigo)" }} href={residence.url} target="_blank" rel="noopener noreferrer">State filing</a></>}</div>}
+      {homes.sale && !check && <div className="kyp-unitnote">A sale filing shows what was reported that day, not whether every unit is legal. A City zoning certificate shows that.</div>}
       {rangeText && <div className="kyp-unitnote">{rangeText}</div>}
       {onSave && (
         <div className="kyp-unitset no-print">
@@ -219,6 +227,8 @@ export function CountyRecordSection({
   handleSaveManualProperty,
   updateManualProperty,
   homes,
+  unitCheck,
+  filedResidence,
   onSaveUnits,
   historic,
 }: CountyRecordSectionProps) {
@@ -419,7 +429,7 @@ export function CountyRecordSection({
         <Tile label="Year built" value={yearBuilt ?? "—"} sub={yearBuilt !== null ? `${age} years old` : "unavailable"} />
       </div>
       {!condo && (
-        <UnitSources homes={homes} previous={county?.previous ?? null} saving={updateManualProperty.isPending} onSave={onSaveUnits}
+        <UnitSources homes={homes} check={unitCheck} residence={filedResidence} previous={county?.previous ?? null} saving={updateManualProperty.isPending} onSave={onSaveUnits}
           rangeText={units === null && county?.range ? `The county classes this as ${county.range[0]} to ${county.range[1]} homes but left the exact count blank.` : null} />
       )}
       {buildings.length > 1 && <BuildingTable buildings={buildings} />}

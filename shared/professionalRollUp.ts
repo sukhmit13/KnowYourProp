@@ -2,6 +2,7 @@ import type { ProfessionalEntry, ProfessionalJob, ProfessionalRecord, Profession
 import { normalizeProName } from "./normalizeProName";
 import { assessorOutcome, type AssessorAppeal } from "./assessorAppeals";
 import { permitStatus, STOPPED_PERMIT } from "./buildingRecords";
+import type { Closing } from "./titleCompany";
 import { permitRole, sentenceCase, type ContactKind } from "./permitContacts";
 
 type Row = Record<string, any>;
@@ -18,7 +19,7 @@ export interface RollUpInput {
   lienData?: Row | null;
   debtSnapshot?: Row | null;
   /** The parcel's recorded sales, which say who held the deed when a permit was issued. */
-  sales?: Array<{ saleDate: string; buyerName: string }> | null;
+  sales?: Array<{ saleDate: string; buyerName: string; closing?: Closing; recordUrl?: string }> | null;
   /** Sources the page is still waiting for. */
   pending?: string[];
   /** Names the state's attorney register has confirmed. */
@@ -32,9 +33,10 @@ const GROUPS: Array<{ key: ProfessionKey; label: string; note?: string }> = [
   { key: "expediters", label: "Permit Expediters" },
   { key: "zoningAttorneys", label: "Zoning Attorneys", note: "result of each case" },
   { key: "taxAttorneys", label: "Tax Appeal Attorneys", note: "results on this property only" },
+  { key: "titleCompanies", label: "Title Companies", note: "from past sales" },
   { key: "lenders", label: "Lenders", note: "parties with a claim, not hired work" },
 ];
-const VIEWS: Record<ProfessionKey, string> = {
+const VIEWS: Partial<Record<ProfessionKey, string>> = {
   contractors: "gc-rankings", design: "architect-rankings", expediters: "expeditor-rankings",
   zoningAttorneys: "attorneys", taxAttorneys: "tax-appeal-attorneys", lenders: "lender-rankings",
 };
@@ -208,6 +210,11 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     addAppeal("assessor", a.filedBy, "Tax appeal representative", String(a.taxYear), a.caseNumber, outcome.kind,
       { kind: "Property tax appeal", what: "Assessor appeal", ref: a.caseNumber ? `Case ${a.caseNumber}` : undefined, result });
   }
+  for (const sale of input.sales ?? []) {
+    const { company, byNumber, escrow } = sale.closing ?? {};
+    if (company) add("titleCompanies", company, "Title company", sale.saleDate, `sale:${sale.saleDate}`, { kind: "Sale closing", what: "Handled a sale of this property",
+      ref: escrow && `Escrow number ${escrow}`, url: sale.recordUrl, note: byNumber ? "Recognized by the format of its escrow number. The filing itself does not name the company" : undefined });
+  }
   const snap = input.debtSnapshot?.schema_version === 4 ? input.debtSnapshot : null;
   // A contractor's lien is a recorded claim of unpaid work here. The claimant is read from the document itself.
   const recorded = new Set((input.lienData?.documents ?? []).map((d: Row) => String(d.documentNumber)));
@@ -267,7 +274,9 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     }
     return entries.length ? [{ ...g, entries }] : [];
   });
+  const lastSale = (input.sales ?? []).slice().sort((x, y) => String(y.saleDate).localeCompare(String(x.saleDate)))[0];
   return {
+    ...(lastSale?.closing && !lastSale.closing.company ? { unnamedClosing: { date: String(lastSale.saleDate).slice(0, 10), escrow: lastSale.closing.escrow } } : {}),
     groups, totalNames: new Set(groups.flatMap(g => g.entries.map(e => e.key))).size,
     groupCount: groups.length, firstYear: years.length ? Math.min(...years) : null,
     lastYear: years.length ? Math.max(...years) : null, sourceCoverage: coverage,

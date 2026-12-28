@@ -99,15 +99,29 @@ const LABELS: Record<UnitSource, string> = {
   chosen: 'your number', county: 'Cook County Assessor', sale: 'state sale filing', listing: 'listing', board: 'Zoning Board order', permit: 'building permit',
 };
 
+/**
+ * The newest sale filing, when it calls the property a "residence" and gives no unit count. That box covers a house, condo, townhome or
+ * duplex, and about half of Chicago's class 211 buildings sold in 2026 were filed under it, so it never settles the number of units.
+ */
+export interface FiledResidence { date: string; url: string | null; earlier: { count: number; date: string } | null }
+export function filedResidence(sales: { saleDate?: string | null; filedUnits?: number | null; filedResidence?: boolean; parcelsInSale?: number; multiParcelSale?: boolean; recordUrl?: string }[] | null | undefined): FiledResidence | null {
+  const filed = (sales ?? []).filter(s => (s.filedResidence || count(s.filedUnits)) && !((s.parcelsInSale ?? 1) > 1) && !s.multiParcelSale)
+    .sort((a, b) => String(b.saleDate ?? '').localeCompare(String(a.saleDate ?? '')));
+  if (!filed[0]?.filedResidence) return null;
+  const older = filed.find(s => count(s.filedUnits));
+  return { date: String(filed[0].saleDate ?? '').slice(0, 10), url: filed[0].recordUrl ?? null, earlier: older ? { count: older.filedUnits!, date: String(older.saleDate ?? '').slice(0, 10) } : null };
+}
+
 export interface FiledUnits { count: number; date: string; url: string | null; earlier: { count: number; date: string }[] }
 /**
  * The homes a buyer and seller put on the state's transfer form, newest sale first. It is their statement on that day,
  * not a City finding that every unit is legal. A price for several parcels may count homes on all of them, so it is skipped.
  */
-export function filedUnits(sales: { saleDate?: string | null; filedUnits?: number | null; parcelsInSale?: number; multiParcelSale?: boolean; recordUrl?: string }[] | null | undefined): FiledUnits | null {
+export function filedUnits(sales: { saleDate?: string | null; filedUnits?: number | null; filedResidence?: boolean; parcelsInSale?: number; multiParcelSale?: boolean; recordUrl?: string }[] | null | undefined): FiledUnits | null {
   const told = (sales ?? []).filter(s => count(s.filedUnits) && !((s.parcelsInSale ?? 1) > 1) && !s.multiParcelSale)
     .map(s => ({ count: s.filedUnits!, date: String(s.saleDate ?? '').slice(0, 10), url: s.recordUrl ?? null })).sort((a, b) => b.date.localeCompare(a.date));
-  if (!told.length) return null;
+  // An older count is not the latest word once a newer sale was filed without one.
+  if (!told.length || filedResidence(sales)) return null;
   return { ...told[0], earlier: told.slice(1).filter((t, i) => t.count !== told[i].count).map(({ count, date }) => ({ count, date })) };
 }
 

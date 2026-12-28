@@ -10,6 +10,7 @@ import type { AreaCrime, NearbyCrime } from "@shared/crime";
 import type { AreaLanguages, CommunityLanguages, CommunityVehicles } from "@shared/communityProfile";
 import type { AreaElections } from "@shared/elections";
 import type { HmdaRates, HmdaYearRate } from "@shared/hmda";
+import type { Closing } from "@shared/titleCompany";
 import type { CountyUnits } from "@shared/propertyUnits";
 import type { HistoricStatus } from "@shared/historicStatus";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1904,6 +1905,9 @@ interface PinLookupResult {
     multiParcelSale?: boolean;
     nonMarketDeed?: boolean;
     repeatOfSale?: boolean;
+    recordUrl?: string;
+    closing?: Closing;
+    filedResidence?: true;
   }[];
   assessedValues?: {
     year: string;

@@ -1,3 +1,4 @@
+import type { Closing } from '../shared/titleCompany';
 import { digits, stateRecordUrl, stateSalesOf, worthNoting } from './stateSales';
 import type { ParcelSurroundings } from '../shared/whatsNearby';
 import { mergeExemptions } from '@shared/exemptions';
@@ -164,6 +165,10 @@ export interface SaleRecord {
   otherItems?: string | null;
   /** Homes the buyer and seller reported on the state's form. */
   filedUnits?: number;
+  /** The form called it a "residence" and gave no unit count. */
+  filedResidence?: true;
+  /** The title company and escrow number on the state's form. Set, even if empty, whenever the form was read. */
+  closing?: Closing;
   /** The state's own row. `fromState` marks a sale the county has not published yet. */
   recordUrl?: string;
   fromState?: boolean;
@@ -173,8 +178,8 @@ export interface SaleRecord {
 export function withStateFilings(county: SaleRecord[], filings: Awaited<ReturnType<typeof stateSalesOf>>): SaleRecord[] {
   const number = (doc: string) => digits(doc).replace(/^0+/, '');
   const adds = (f: (typeof filings)[number]) => ({
-    recordUrl: stateRecordUrl(f.id), ...(f.kind ? { saleKind: f.kind } : {}),
-    ...(f.units ? { filedUnits: f.units } : {}), ...(f.related ? { relatedParties: true } : {}),
+    recordUrl: stateRecordUrl(f.id), ...(f.closing ? { closing: f.closing } : {}), ...(f.kind ? { saleKind: f.kind } : {}),
+    ...(f.units ? { filedUnits: f.units } : f.residence ? { filedResidence: true as const } : {}), ...(f.related ? { relatedParties: true } : {}),
     ...(worthNoting(f) ? { otherAmount: f.other, otherItems: f.items } : {}),
   });
   const byDoc = new Map(filings.map((f) => [number(f.doc), f]));

@@ -1,5 +1,6 @@
 import { askCounty } from './askCounty';
 import { remember } from './sharedCache';
+import { closingOf, type Closing } from '../shared/titleCompany';
 
 /**
  * Illinois real estate transfer declarations (form PTAX-203) for Cook County, updated weekly. The county's own sale
@@ -20,6 +21,8 @@ export interface StateSale {
   /** The part of the price the form gives to things other than the building and land. */
   other: number;
   units: number | null;
+  /** Filed as a "residence", a box with no unit count that covers a house, condo, townhome or duplex. */
+  residence: boolean;
   advertised: boolean;
   work: 'Major Remodeling' | 'New Construction' | null;
   /** A real sale, but not one that shows what an ordinary buyer pays. */
@@ -66,7 +69,7 @@ export function readStateSale(row: any): StateSale {
     id: row.declaration_id, doc: digits(row.document_number), pin: digits(row.line_1_primary_pin), parcels: Math.max(1, Number(row.line_2_total_parcels) || 1),
     street: row.line_1_street ?? '', date: String(row.line_4_instrument_date ?? row.date_recorded ?? '').slice(0, 10), recorded: String(row.date_recorded ?? '').slice(0, 10),
     deed: deed || row.line_5_instrument_type || '', price: amount(row.line_11_full_consideration), other: amount(row.line_12a_total_personal),
-    units: homes || null, advertised: row.line_7_property_advertised === true,
+    units: homes || null, residence: row.line_8_current_use === 'B', advertised: row.line_7_property_advertised === true,
     work: row.line_9_new_construction ? 'New Construction' : row.line_9_major_remodeling ? 'Major Remodeling' : null, kind,
     related: row.line_10b_sale_between_related === true,
     notMarket: !row.line_5_instrument_type || NOT_A_SALE.test(deed) || row.line_10b_sale_between_related === true || row.line_10c_transfer_of_100 === true,
@@ -120,12 +123,13 @@ export const worthNoting = (sale: { price: number; other: number }) => sale.othe
 export const stateRecordUrl = (id: string) => `${STATE}${FILINGS}.json?declaration_id=${encodeURIComponent(id)}`;
 
 /** Every priced transfer of exactly this parcel, newest first, with the names on the deed. */
-export async function stateSalesOf(pin: string): Promise<(StateSale & { buyer: string; seller: string; items: string | null })[]> {
+export async function stateSalesOf(pin: string): Promise<(StateSale & { buyer: string; seller: string; items: string | null; closing: Closing })[]> {
   const rows = await stateRows(FILINGS, {
-    $select: `${SALE_COLUMNS},step_4_buyer_name,step_4_buyer_organization,step_4_seller_name,step_4_seller_organization`,
+    $select: `${SALE_COLUMNS},step_4_buyer_name,step_4_buyer_organization,step_4_seller_name,step_4_seller_organization,step_4_preparer_name,step_4_escrow_number`,
     $where: `line_1_primary_pin='${dashedPin(digits(pin))}' AND line_1_county='Cook' AND line_11_full_consideration>0`, $order: 'date_recorded DESC',
   }, 200);
-  const sales = rows.map((row) => ({ ...readStateSale(row), buyer: row.step_4_buyer_name || row.step_4_buyer_organization || '', seller: row.step_4_seller_name || row.step_4_seller_organization || '' }));
+  const sales = rows.map((row) => ({ ...readStateSale(row), buyer: row.step_4_buyer_name || row.step_4_buyer_organization || '', seller: row.step_4_seller_name || row.step_4_seller_organization || '',
+    closing: closingOf({ preparer: row.step_4_preparer_name, escrow: row.step_4_escrow_number, date: String(row.date_recorded ?? '').slice(0, 10) }) }));
   const items = await saleItems(sales.filter(worthNoting).map((sale) => sale.id)).catch(() => new Map<string, string | null>());
   return sales.map((sale) => ({ ...sale, items: items.get(sale.id) ?? null }));
 }

@@ -223,3 +223,9 @@ User (Dec 26, 2026): this is "additional general knowledge context" for the Insi
 ## Where our data falls short (user, December 28, 2026)
 
 State where the data falls short, if it does, and only when no other source can make up for it. First try another source. If none has it, the report says plainly what is missing and why, once, next to the fact it affects. A failed lookup is "could not be checked", never "none found".
+
+## Unit count check and title companies (December 28, 2026)
+
+`shared/unitCheck.ts` compares the listing, County, sale filing and finished permits, then sends the buyer to the City's certificate of zoning compliance (3-33-045: sales of 1-5 units; not condos, co-ops or a new home's first buyer). It never says "illegal": no source we read states the legal number. The wording is "double-check", not a warning, and gives a measured rate where one exists instead of "often": in 2026 (through December 24), 387 of 2,022 comparable Chicago class 211 sales closed with a count that differed from the County's (187 more, 200 fewer). Nobody has measured listings against the County, so no rate is given there. Recount yearly (`MISMATCH`). Another 2,071 class 211 buildings sold in 2026 were filed as a "residence", a box with no unit count, so that box is shown but never treated as a mismatch, and an older count is not used once a newer filing lacks one.
+
+`shared/titleCompany.ts` reads the title company from the State sale filing: named by the preparer (about 15% of 2025-26 Cook sales over $50,000), or recognized by a file-number pattern only one company uses (raises it to about a third). Company names only, never the preparer's name. When the newest filing names none, the section says so.

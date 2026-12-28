@@ -4,6 +4,7 @@ export type ProfessionKey =
   | "expediters"
   | "zoningAttorneys"
   | "taxAttorneys"
+  | "titleCompanies"
   | "lenders";
 
 /** One dated record that names the person: a permit, a zoning case or a tax appeal. */
@@ -59,6 +60,8 @@ export interface ProfessionalRecord {
   groupCount: number;
   firstYear: number | null;
   lastYear: number | null;
+  /** The newest sale, when the State's filing for it was read and does not say who handled the closing. */
+  unnamedClosing?: { date: string; escrow?: string };
   /** Retrieval status: successful empty results are available, not partial. Pending ones are still being looked up. */
   sourceCoverage: Record<string, { status: "available" | "partial" | "unavailable" | "pending" }>;
 }

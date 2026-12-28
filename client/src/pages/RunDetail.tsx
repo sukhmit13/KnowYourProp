@@ -1,4 +1,5 @@
-import { countyUnits, listingUnits, propertyUnits, filedUnits } from "@shared/propertyUnits";
+import { unitCheck } from "@shared/unitCheck";
+import { countyUnits, listingUnits, propertyUnits, filedResidence, filedUnits } from "@shared/propertyUnits";
 import { permitsAt } from "@shared/permitUnits";
 import { AppealCompsPanel } from "@/components/report/AppealCompsPanel";
 import { AssessorAppeals } from "@/components/report/AssessorAppeals";
@@ -3552,7 +3553,7 @@ export default function RunDetail() {
     // Property-tax bill data and the citywide attorney roll-up are not this source.
     taxAppealData: pinLookupData?.appealHistory ?? null,
     assessorAppeals: pinLookupData?.assessorAppeals ?? null,
-    sales: pinLookupData?.saleHistory?.map((s) => ({ saleDate: s.saleDate, buyerName: s.buyerName })) ?? null,
+    sales: pinLookupData?.saleHistory?.map((s) => ({ saleDate: s.saleDate, buyerName: s.buyerName, closing: s.closing, recordUrl: s.recordUrl })) ?? null,
     lienData: lienData ? {
       pin: lienData.pin, searchFailed: lienData.searchFailed, scrapedAt: lienData.scrapedAt,
       documents: (lienData.documents ?? lienData.mortgages ?? []).filter((d: any) => /^(mortgage|mechanic|lien|other_lien)$/.test(d.category)).map((d: any) => ({
@@ -7878,6 +7879,8 @@ export default function RunDetail() {
               setManualStories={setManualStories}
               handleSaveManualProperty={handleSaveManualProperty}
               updateManualProperty={updateManualProperty}
+              filedResidence={filedResidence(pinLookupData?.saleHistory)}
+              unitCheck={unitCheck({ homes, county: unitInputs.county, condo: isCondoUnit, zoning: facts?.zoning, lotSf: Number(propertyTaxData?.landSquareFeet) || null, yearBuilt: Number(propertyTaxData?.yearBuilt) || null })}
               homes={propertyUnits({ ...unitInputs, board: { count: zoningHistoryView.boardUnitCount, date: zoningHistoryView.caseRows.find((item: any) => item.decision === "Approved")?.date ?? null } })}
               historic={!historicShown ? undefined : (subsection) => (
                 <div id="print-section-historic-status">

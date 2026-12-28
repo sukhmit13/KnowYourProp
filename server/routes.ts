@@ -22,6 +22,7 @@ import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type Histo
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
+import { residenceNote, unitCheck, unitFinding, unitMatch } from "@shared/unitCheck";
 import { existingUseFinding, sameUse, settleExisting, type CurrentUse } from "@shared/currentUse";
 import type { LicenseHistory } from "@shared/licenseHistory";
 import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialDistricts";
@@ -78,7 +79,7 @@ import { captureReportData, loadReportRecord } from "./reportRecord";
 import { shareAnswers } from "./sharedCache";
 import { incentiveContext, localLookupIsOutside, reportUnits } from "./reportInputs";
 import { assessorBuilding } from "./assessorBuilding";
-import { countyUnits } from "@shared/propertyUnits";
+import { countyUnits, filedResidence } from "@shared/propertyUnits";
 import { listingAsShown, headerListing, marketStatus } from "@shared/marketStatus";
 import { derivePlacesSearchTerm } from "@shared/placesSearch";
 import { savedUse, useCategory, useScanDecision } from "@shared/projectUses";
@@ -753,6 +754,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))
     ? existingUseFinding(hereNow.use, settleExisting(hereNow.use, zoningAnswer(hereNow.use, geo.zoning, geo.officialAreas?.lot), hereNow, null, geo.zoning), hereNow, geo.zoning) : null;
   let taxEvidence: any = null;
+  let unitCount: ReturnType<typeof unitFinding> = null;
   let lienEvidence: any = null;
 
   if (!pin && parcel?.noParcel) {
@@ -773,11 +775,16 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
       const taxData = await taxRequest!;
       taxEvidence = taxData;
       const homes = reportUnits(run, { tax: taxData, pinDetail: parcel, listing: (run as any).listingSnapshot, permits: await permitRequest });
+      const units = unitCheck({ homes, county: countyUnits(taxData, parcel), condo: scope.condoUnitPurchase || parcel?.characteristicsData?.isCondo === true || /^299$/.test(String(taxData?.propertyClass ?? '').replace(/\D/g, '')),
+        zoning: geo?.zoning, lotSf: Number(taxData?.landSquareFeet) || null, yearBuilt: Number(structure.yearBuilt) || null });
+      unitCount = unitFinding(units);
       if (homes.claims.length) {
         extraLines.push(`\nHOMES ON THE PROPERTY (the report uses ${homes.count ?? 'no number'}, from ${homes.label}):`);
         for (const claim of homes.claims) extraLines.push(`  ${claim.label}: ${claim.count}${claim.date ? ` (${claim.date})` : ''}`);
         if (homes.permit) extraLines.push(`  Permit ${homes.permit.permit ?? ''} issued ${homes.permit.issued ?? 'on an unstated date'}, ${homes.permit.complete ? 'closed as complete' : 'not closed as complete'}: ${homes.permit.text}`);
         if (homes.sale) extraLines.push(`  The sale filing's count is what the buyer and seller reported that day. It does not show that every unit is legal; only a City zoning certificate does.${homes.sale.earlier.map((e) => ` The filing of ${e.date} said ${e.count}.`).join('')}`);
+        for (const line of [units ? null : unitMatch(homes), scope.condoUnitPurchase ? null : residenceNote(filedResidence(parcel?.saleHistory))]) if (line) extraLines.push(`  ${line}`);
+        if (units) extraLines.push(`  Unit count check: ${units.body} The site adds this finding itself, so do not write another one about the unit count.`);
         const before = countyUnits(taxData, parcel)?.previous;
         if (before) extraLines.push(`  The county recorded ${before.dwellings} in ${before.year}.`);
       }
@@ -1253,7 +1260,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental, existingUse };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental, existingUse, unitCount };
 }
 
 async function generateInsightReportContent(
@@ -1270,7 +1277,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental, existingUse } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental, existingUse, unitCount } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1349,7 +1356,7 @@ async function generateInsightReportContent(
   const finish = (draft: InsightReportContent) => {
     const { content, removed } = keepSupported(draft, evidence.sections);
     if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
-    const finished = addFinding(addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental), existingUse);
+    const finished = addFinding(addFinding(addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental), existingUse), unitCount);
     if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
     return { html: renderInsightReport(run.address, generationDate, finished) };
   };

@@ -17,6 +17,7 @@ const GROUPS: Array<{ key: ProfessionKey; label: string; note?: string }> = [
   { key: "expediters", label: "Permit Expediters" },
   { key: "zoningAttorneys", label: "Zoning Attorneys", note: "with the result of each case" },
   { key: "taxAttorneys", label: "Tax Appeal Attorneys", note: "results are for this property only" },
+  { key: "titleCompanies", label: "Title Companies", note: "from past sales" },
   { key: "lenders", label: "Lenders", note: "parties with a claim, not hired work" },
 ];
 
@@ -185,6 +186,7 @@ export function ProfessionalRecordSection({
   if (groups.length > 0 && (data.firstYear == null || data.lastYear == null)) {
     qualifications.push("Filing-year bounds are incomplete; the earliest and latest filing years could not both be confirmed.");
   }
+  if (data.unnamedClosing) qualifications.push(`The State's filing for the ${formatDate(data.unnamedClosing.date, "day")} sale does not name the title company${data.unnamedClosing.escrow ? `. Its escrow number is ${data.unnamedClosing.escrow}` : ""}.`);
   qualifications.push("A profession with no record is not shown.");
   qualifications.push("Zoning Board of Appeals entries reflect indexed published resolutions, not an exhaustive history across all years.");
   return (
@@ -193,7 +195,7 @@ export function ProfessionalRecordSection({
         <div className="kyp-block ind">
           <div className="bv">{incompleteRetrieval && data.totalNames === 0 ? "—" : data.totalNames}</div>
           <div className="bl">Name{data.totalNames === 1 ? "" : "s"} on record</div>
-          <div className="bd">{data.sourceCoverage?.recorder ? "permits, zoning, tax appeals and recorded documents" : "permits, zoning and tax appeals"}</div>
+          <div className="bd">{data.sourceCoverage?.recorder ? "permits, zoning, tax appeals, sales and recorded documents" : "permits, zoning, tax appeals and sales"}</div>
         </div>
         <div className="kyp-block slate">
           <div className="bv">{incompleteRetrieval && data.groupCount === 0 ? "—" : data.groupCount}</div>
@@ -225,7 +227,7 @@ export function ProfessionalRecordSection({
         </section>
       ))}
       <div className="kyp-src">
-        <p>{qualifications.length > 0 && <>{qualifications.join(" ")} </>}A name on a permit shows who was listed for the work, not who finished it. A permit can name a trade without saying which part of the job it did. Sources: <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">City of Chicago building permits</a>, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Cook County Assessor permits</a>, Chicago City Clerk and Zoning Board of Appeals records, <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review appeals</a>, <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals since {ASSESSOR_APPEALS_SINCE}</a>{data.sourceCoverage?.recorder && ", Cook County Recorder"}. Different spellings of one name are grouped.</p>
+        <p>{qualifications.length > 0 && <>{qualifications.join(" ")} </>}A name on a permit shows who was listed for the work, not who finished it. A permit can name a trade without saying which part of the job it did. Sources: <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">City of Chicago building permits</a>, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Cook County Assessor permits</a>, Chicago City Clerk and Zoning Board of Appeals records, <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review appeals</a>, <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals since {ASSESSOR_APPEALS_SINCE}</a>, <a href="https://data.illinois.gov/d/it54-y4c6" target="_blank" rel="noopener noreferrer">Illinois sale filings</a>{data.sourceCoverage?.recorder && ", Cook County Recorder"}. Different spellings of one name are grouped.</p>
       </div>
     </div>
   );
