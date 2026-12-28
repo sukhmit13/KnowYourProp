@@ -2,9 +2,15 @@
 
 For checking a listing's claims against permits. Not built into the site yet.
 
-- Sources: Municipal Code 14A-4-402 and the City's "Full List" page (chicago.gov, guide-to-building-permits, bldg-permit-not-required/all.html). Both were read through web search extracts because chicago.gov refuses automated reads. **Read the page itself before building this.**
-- No permit: replacing a roof that slopes 2:12 or more on homes up to 4 stories, tear-off included; cabinets, counters, tile, paint and flooring without plumbing or electrical connections; swapping a fixture in the same spot; up to 1,000 sq ft of drywall; windows and doors in kind.
-- Permit: any flat or low-slope roof, structural work, moved or added plumbing, new wiring, new air conditioning, moved walls or doorways, new window openings.
-- The City's 2019 homeowner guide and its 311 page still say 5:12 and three units. The newer list says 2:12 and four stories.
+- Sources: Municipal Code 14A-4-402 and the City's "Full List" and "Express Permit" pages, saved from a browser by the user on December 28, 2026 and read in full.
+- No permit (homes up to 4 stories): replacing a roof that slopes 2:12 or more, tear-off included; cabinets, counters, tile, paint and flooring without plumbing or electrical connections; up to 1,000 sq ft of drywall; windows, doors and siding in kind in the same opening; swapping a furnace, boiler, air conditioner or water heater in kind; up to 50 sq ft of masonry; fences up to 5 feet; low-voltage wiring.
+- **A new sink, toilet, tub or faucet needs an Express Permit, even in the same spot.** Only leak repair and taking a toilet out and putting the same one back are exempt. The 311 page and the 2019 guide say otherwise and are out of date.
+- Any building: roof patching up to 25% of the roof is exempt. Replacing a flat or low-slope roof is not.
+- Express Permit, no drawings: new wiring, fixtures, small plumbing changes, new central air, flat roof replacement, tuckpointing, remodels of one home up to 2,000 sq ft that keep the walls.
+- Express Permit with drawings: the same remodel with walls moved, repairs to roof framing.
+- Not Express, so full plans: structural work, new openings in outside walls, new or moved stairs, unheated space turned into living space, lowering a basement floor, changing the number of units, additions.
 - Landmarks are stricter. Work without a permit must still meet code.
 - Tilers have no City trade license and tile alone needs no permit, so permits cannot list tilers.
+- Mockup of the opening question: the reader's own words pick topics, the reader ticks what is changing, and these fixed rules decide. AI never decides.
+- **User (December 28, 2026):** say same-spot swaps technically need a permit, "but no one actually does that." Never flag a missing permit for one. The City's permit file backs it: 534, 497 and 456 permits worded "in-kind replacement of N plumbing fixtures" in 2024, 2025 and 2026, all of Chicago. Some swaps are also inside bigger remodel permits.
+- **User:** the Permits & Violations section stays history only. This check belongs in the Insight Report and the opening questions.
