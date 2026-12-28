@@ -8,6 +8,7 @@ export interface LocalRentalListing {
   distanceMiles: number;
   sourceUrl: string | null;
   listedDate: string | null;
+  neighborhood?: string | null;
 }
 
 export function distanceMiles(lat: number, lng: number, otherLat: number, otherLng: number) {
@@ -17,7 +18,7 @@ export function distanceMiles(lat: number, lng: number, otherLat: number, otherL
   return 3958.7613 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 }
 
-export function normalizeLocalRentals(rows: any[], lat: number, lng: number, radiusMiles = 0.75): LocalRentalListing[] {
+export function normalizeLocalRentals(rows: any[], lat: number, lng: number, radiusMiles = 0.75, areaOf?: (lat: number, lng: number) => string | null): LocalRentalListing[] {
   const seen = new Set<string>();
   return rows.flatMap(row => {
     if (typeof row.price !== "number" || !(row.price >= 400 && row.price <= 15000)
@@ -39,6 +40,7 @@ export function normalizeLocalRentals(rows: any[], lat: number, lng: number, rad
       distanceMiles: Math.round(distance * 1000) / 1000,
       sourceUrl: typeof row.url === "string" && /^https?:\/\//.test(row.url) ? row.url : null,
       listedDate: row.listedDate ?? null,
+      ...(areaOf ? { neighborhood: areaOf(row.latitude, row.longitude) } : {}),
     }];
   }).sort((a, b) => a.distanceMiles - b.distanceMiles);
 }

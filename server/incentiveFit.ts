@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import * as turf from "@turf/turf";
+import { COMMUNITY_AREA_NAMES } from "../shared/communityAreaNames";
 import { onListChange } from "./keptLists";
 import { features, fetchJson, pointQuery, type Fetcher } from "./officialAreas";
 import { INCENTIVE_RULES, propertyKind, type HistoricRecord, type IncentiveContext } from "../shared/incentiveRules";
@@ -103,6 +104,12 @@ export function communityAreaAt(lat: number, lon: number): { number: number; nam
   areas ??= JSON.parse(fs.readFileSync(path.join(here, "data/chicago_community_areas.geojson"), "utf-8"));
   const hit = areas.features.find((f: any) => turf.booleanPointInPolygon([lon, lat], f));
   return hit ? { number: Number(hit.properties.area_numbe), name: hit.properties.community } : null;
+}
+
+/** The City's name for the community area a point is in, spelled for reading. */
+export function neighborhoodAt(lat: number, lon: number): string | null {
+  const area = communityAreaAt(lat, lon);
+  return area ? COMMUNITY_AREA_NAMES[String(area.number)] ?? null : null;
 }
 
 /** Each fact is looked up once per check, and the public answers are saved for everyone. */

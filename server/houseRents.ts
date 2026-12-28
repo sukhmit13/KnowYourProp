@@ -1,19 +1,20 @@
 import { addressUnit } from "../shared/addressUnit";
-import { isHouseClass, rentRow, type RentGroup, type RentRow } from "../shared/rentByType";
+import { crossing, isHouseClass, rentRow, type RentGroup, type RentRow } from "../shared/rentByType";
 import { countyStreet, countyStreetNames } from "./countyStreet";
 import { countyRows, quoted } from "./countySales";
 import { allowRentalProviderAttempt, withRentalCacheLock } from "./rentalCache";
 import { allActiveRentals, getCached, RentcastUnavailable, setCached } from "./rentcast";
+import { neighborhoodAt } from "./incentiveFit";
 import { distanceMiles } from "./rentalComparables";
 
 /**
  * Asking rents for detached houses. Few are listed at any one time, so the search is wider than for apartments and,
- * where too few are for rent today, counts houses listed in the past year. RentCast calls some two-flat units
+ * where too few are for rent today, counts houses listed in the past year. The property's own neighborhood comes first. RentCast calls some two-flat units
  * houses, so each address must also be a house in the County's records.
  */
-interface House { address: string; price: number; bedrooms: number | null; squareFeet: number | null; lat: number; lng: number; active: boolean }
+interface House { address: string; price: number; bedrooms: number | null; squareFeet: number | null; lat: number; lng: number; active: boolean; listedDate?: string | null }
 interface Saved { houses: House[]; pastYear: boolean; checked: boolean; fetchedAt: number }
-const ENOUGH = 5, WIDE = 3, PAST = 1.5;
+const ENOUGH = 5, OWN_AREA = 3, WIDE = 3, PAST = 1.5;
 /** One search serves every property in a square about 0.7 by 0.5 mile, so it reaches this much farther than any of them needs. */
 const SPARE = 0.5;
 
@@ -22,7 +23,7 @@ export function readHouses(rows: any[], active: boolean): House[] {
     const address = String(r.formattedAddress ?? "").trim();
     if (r.propertyType !== "Single Family" || !address || addressUnit(address) || !(r.price >= 400 && r.price <= 15000)
       || !Number.isFinite(r.latitude) || !Number.isFinite(r.longitude)) return [];
-    return [{ address, price: r.price, bedrooms: typeof r.bedrooms === "number" ? r.bedrooms : null, squareFeet: r.squareFootage > 0 ? r.squareFootage : null, lat: r.latitude, lng: r.longitude, active }];
+    return [{ address, price: r.price, bedrooms: typeof r.bedrooms === "number" ? r.bedrooms : null, squareFeet: r.squareFootage > 0 ? r.squareFootage : null, lat: r.latitude, lng: r.longitude, active, listedDate: r.listedDate ?? null }];
   });
 }
 
@@ -53,24 +54,35 @@ export async function countyHouses(houses: House[], ask: typeof countyRows = cou
   });
 }
 
-/** The nearest search that finds enough houses of each size: for rent today first, then the past year, then farther out. */
-export function houseRows(houses: House[], lat: number, lng: number, pastYear: boolean): RentRow[] {
-  const placed = houses.map((h) => ({ ...h, miles: distanceMiles(lat, lng, h.lat, h.lng) }));
-  const within = (miles: number, past: boolean) => {
+/**
+ * Rents change from one neighborhood to the next, so houses in the property's own community area come first, even when
+ * others are closer. Only where the area has fewer than three does the search take in the neighborhoods around it.
+ */
+export function houseRows(houses: House[], lat: number, lng: number, pastYear: boolean, areaOf: (lat: number, lng: number) => string | null = neighborhoodAt): RentRow[] {
+  const own = areaOf(lat, lng);
+  const placed = houses.map((h) => ({ ...h, distanceMiles: distanceMiles(lat, lng, h.lat, h.lng), neighborhood: areaOf(h.lat, h.lng) }));
+  const within = (miles: number, past: boolean, ownOnly: boolean) => {
     const seen = new Set<string>();
     // The same house listed today and earlier counts once, at today's rent.
-    return placed.filter((h) => h.miles <= miles && (h.active || past)).sort((a, b) => Number(b.active) - Number(a.active))
+    return placed.filter((h) => h.distanceMiles <= miles && (h.active || past) && (!ownOnly || h.neighborhood === own)).sort((a, b) => Number(b.active) - Number(a.active))
       .filter((h) => !seen.has(h.address.toUpperCase()) && !!seen.add(h.address.toUpperCase()));
   };
-  const tries = [{ miles: 0.75, past: false }, { miles: PAST, past: false }, ...(pastYear ? [{ miles: PAST, past: true }] : []), { miles: WIDE, past: false }];
-  return [1, 2, 3, 4, 5].flatMap((bedrooms) => {
-    let best: RentRow | null = null;
+  const past = (miles: number) => pastYear ? [{ miles, past: true }] : [];
+  const best = (bedrooms: number, tries: { miles: number; past: boolean }[], ownOnly: boolean) => {
+    let found: RentRow | null = null;
     for (const t of tries) {
-      const row = rentRow(within(t.miles, t.past), bedrooms);
-      if (row && (!best || row.totalListings > best.totalListings)) best = { ...row, radiusMiles: t.miles, ...(t.past ? { pastYear: true } : {}) };
-      if (best && best.totalListings >= ENOUGH) break;
+      const row = rentRow(within(t.miles, t.past, ownOnly), bedrooms);
+      if (row && (!found || row.totalListings > found.totalListings)) found = { ...row, radiusMiles: t.miles, ...(t.past ? { pastYear: true } : {}), ...(ownOnly ? { neighborhood: own } : {}) };
+      if (found && found.totalListings >= ENOUGH) break;
     }
-    return best ? [best] : [];
+    return found;
+  };
+  return [1, 2, 3, 4, 5].flatMap((bedrooms) => {
+    const here = own ? best(bedrooms, [{ miles: PAST, past: false }, ...past(PAST), { miles: WIDE, past: false }, ...past(WIDE)], true) : null;
+    const row = here && here.totalListings >= OWN_AREA ? here : best(bedrooms, [{ miles: 0.75, past: false }, { miles: PAST, past: false }, ...past(PAST), { miles: WIDE, past: false }], false);
+    // Only what the page shows is sent.
+    return row ? [{ ...crossing(row, row === here ? null : own), listings: row.listings!.map(({ address, price, bedrooms, squareFeet, distanceMiles, neighborhood, listedDate, active }) =>
+      ({ address, price, bedrooms, squareFeet, distanceMiles: Math.round(distanceMiles! * 10) / 10, neighborhood, listedDate, active })) }] : [];
   });
 }
 
@@ -87,9 +99,8 @@ export async function getHouseRents(lat: number, lng: number, rentals = allActiv
       if (!process.env.RENTCAST_API_KEY || !(await allowRentalProviderAttempt(client, key))) return fallback;
       try {
         const now = readHouses(await rentals(center[0], center[1], WIDE + SPARE, undefined, "&propertyType=Single%20Family"), true);
-        const few = [2, 3, 4].some((beds) => now.filter((h) => h.bedrooms === beds && distanceMiles(center[0], center[1], h.lat, h.lng) <= PAST - SPARE).length < ENOUGH);
-        const past = few ? await rentals(center[0], center[1], PAST + SPARE, undefined, "&propertyType=Single%20Family&daysOld=*:365", "Inactive").then((rows) => readHouses(rows, false))
-          .catch((e: any) => { console.warn("[HOUSE RENTS] Past year not read:", e.message); return null; }) : null;
+        const past = await rentals(center[0], center[1], PAST + SPARE, undefined, "&propertyType=Single%20Family&daysOld=*:365", "Inactive").then((rows) => readHouses(rows, false))
+          .catch((e: any) => { console.warn("[HOUSE RENTS] Past year not read:", e.message); return null; });
         data = { houses: [...now, ...(past ?? [])], pastYear: !!past, checked: false, fetchedAt: Date.now() };
       } catch (e: any) {
         console.error("[HOUSE RENTS] RentCast:", e.message);

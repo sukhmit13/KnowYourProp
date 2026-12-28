@@ -1,3 +1,4 @@
+import { rentWhere } from "@shared/rentByType";
 import type { ListedRent } from "@shared/listedRents";
 
 export interface RentSuggestion { kind: "roll" | "past" | "nearby" | "hud"; monthly: number; beds: number | null; text: string; /** The seller's hope, not a rent anyone paid or asked. */ projected?: boolean; unplaced?: boolean }
@@ -54,7 +55,7 @@ export function rentSuggestions({ homes, isCondo, roll, history, nearby, zip, zi
       const kind = nearby?.kind ? size.replace(/^homes/, nearby.kind) : size;
       const near = nearby?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
       const area = zip?.byBedroom?.find(r => Number(r.bedrooms) === beds && Number(r.medianRent) > 0);
-      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${kind} for rent${near.pastYear ? " in the past year" : ""}${near.radiusMiles ?? nearby?.radiusMiles ? ` within ${near.radiusMiles ?? nearby?.radiusMiles} mi` : " nearby"}` });
+      if (near) suggestions.push({ kind: "nearby", monthly: Number(near.medianRent), beds, text: `middle of ${near.totalListings} ${kind} for rent${near.pastYear ? " in the past year" : ""}${" "}${rentWhere(near, near.radiusMiles ?? nearby?.radiusMiles)}` });
       else if (area) suggestions.push({ kind: "nearby", monthly: Number(area.medianRent), beds, text: `middle of ${area.totalListings} ${size} for rent in ${zipCode ?? "the ZIP"}` });
       const fair = Number(hud?.rents?.[["efficiency", "oneBed", "twoBed", "threeBed", "fourBed"][beds]]);
       if (fair > 0) suggestions.push({ kind: "hud", monthly: fair, beds, text: "HUD fair market rent, utilities included" });

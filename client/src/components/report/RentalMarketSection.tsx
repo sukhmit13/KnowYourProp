@@ -4,7 +4,7 @@ import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { FairMarketRentData } from "@/hooks/use-runs";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
 import { Out } from "./ZoningBlocks";
-import { apartmentRents, type RentGroup } from "@shared/rentByType";
+import { apartmentRents, rentWhere, type RentGroup, type RentRow } from "@shared/rentByType";
 import { CommercialLeases, readableLeases } from "./CommercialLeases";
 
 const money = (value: unknown) => {
@@ -46,6 +46,22 @@ function ListingTable({ items, unitRequested, testId }: { items: any[]; unitRequ
       </tr>;
     })}</tbody>
   </table></div>;
+}
+
+/** Each address behind the medians, so a reader can judge how alike the homes and their blocks are. */
+function RentListings({ rows, noun, open }: { rows: RentRow[]; noun: string; open?: number }) {
+  return <>{rows.filter((row) => row.listings?.some((r) => r.address)).map((row) => <details key={row.bedrooms} className="kyp-disclose" data-testid={`rent-listings-${noun}-${row.bedrooms}`} {...(row.bedrooms === open ? { "data-print-open": true } : {})}>
+    <summary><span className="lbl">{beds(row.bedrooms)}: the {count(row.listings!.length, noun)}</span><span className="chv" aria-hidden="true">▾</span></summary>
+    <div className="kyp-tscroll"><table className="kyp-dtab">
+      <thead><tr><th>Address</th><th>Asking rent</th><th>Size</th></tr></thead>
+      <tbody>{row.listings!.map((r, i) => <tr key={`${r.address}-${i}`}>
+        <td><Out href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address!)}`}>{r.address!.replace(/, Chicago, IL.*$/i, "")}</Out>
+          <span className="why">{[r.neighborhood, r.distanceMiles != null ? `${r.distanceMiles.toFixed(1)} mi` : null].filter(Boolean).join(", ")}</span></td>
+        <td className="hero">{money(r.price)}<span className="why">{r.active === false ? "Past listing" : "For rent now"}{r.listedDate && `, listed ${date(r.listedDate.slice(0, 10), { month: "short", year: "numeric" })}`}</span></td>
+        <td>{r.squareFeet ? `${r.squareFeet.toLocaleString("en-US")} sf` : "—"}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>)}</>;
 }
 
 /** `null` means RentCast answered and has none; `undefined` means it has not answered. */
@@ -128,10 +144,10 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
       <div className={`kyp-blocks ${latest ? "four" : ""}`} data-testid="rental-market-blocks">
         {alike ? <div className="kyp-block ind">
           <div className="bv">{money(alike.medianRent)}<u>/mo</u></div>
-          <div><div className="bl">Median asking rent, {alike.bedrooms}-bedroom house</div><div className="bd">{count(alike.totalListings, "house")} within {alike.radiusMiles} mi{alike.pastYear && ", past year"}</div></div>
+          <div><div className="bl">Median asking rent, {alike.bedrooms}-bedroom house</div><div className="bd">{count(alike.totalListings, "house")} {rentWhere(alike)}{alike.pastYear && ", past year"}</div></div>
         </div> : <div className="kyp-block ind">
           <div className="bv">{money(two?.near?.medianRent ?? two?.wide?.medianRent)}{two && <u>/mo</u>}</div>
-          <div><div className="bl">{mixed ? "Median 2-bedroom asking rent" : "Median 2-bedroom apartment rent"}</div><div className="bd">{two?.near ? `Within 0.75 mi · ${count(two.near.totalListings, "listing")}` : two?.wide ? `Across ZIP ${zipCode} · ${count(two.wide.totalListings, "listing")}` : rentsLoading ? "Loading" : gap ? "RentCast did not answer" : "Too few 2-bedroom listings"}</div></div>
+          <div><div className="bl">{mixed ? "Median 2-bedroom asking rent" : "Median 2-bedroom apartment rent"}</div><div className="bd">{two?.near ? `${count(two.near.totalListings, "listing")} ${mixed ? "within 0.75 mi" : rentWhere(two.near, 0.75)}` : two?.wide ? `Across ZIP ${zipCode} · ${count(two.wide.totalListings, "listing")}` : rentsLoading ? "Loading" : gap ? "RentCast did not answer" : "Too few 2-bedroom listings"}</div></div>
         </div>}
         <div className="kyp-block dark">
           <div className="bv">{money(hudRent(fmr, hudBeds))}{fmr && <u>/mo</u>}</div>
@@ -176,13 +192,13 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
                 <thead><tr><th>Home size</th>{mixed ? <><th>Within 0.75 mi</th><th>ZIP {zipCode}</th></> : <th>Asking rent</th>}<th>HUD{fmr && ` FY${fmr.fiscalYear}`}</th><th>Asking vs. HUD</th><th>Median size</th></tr></thead>
                 <tbody>{rows.map((row) => <tr key={row.bedrooms}>
                   <td>{beds(row.bedrooms)}</td>
-                  <td className="hero">{money(row.near?.medianRent)}{row.near && <span className="why">{count(row.near.totalListings, "listing")}</span>}</td>
+                  <td className="hero">{money(row.near?.medianRent)}{row.near && <span className="why">{count(row.near.totalListings, "listing")}{!mixed && ` ${rentWhere(row.near, 0.75)}`}</span>}</td>
                   {mixed && <td>{money(row.wide?.medianRent)}{row.wide && <span className="why">{count(row.wide.totalListings, "listing")}</span>}</td>}
                   <td>{money(row.hud)}</td>
                   <td>{row.vsHud == null ? "—" : `${row.vsHud > 0 ? "+" : ""}${row.vsHud}%`}</td>
                   <td>{row.sqft ? `${Math.round(row.sqft).toLocaleString("en-US")} sf` : "—"}</td>
                 </tr>)}</tbody>
-              </table></div>{gap && <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>{gap}</div>}</>}
+              </table></div>{units && !mixed && <RentListings rows={units.byBedroom} noun="listing" />}{gap && <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>{gap}</div>}</>}
             {zip?.overall?.medianDaysOnMarket != null && Number.isFinite(zip.overall.medianDaysOnMarket) && <div className="kyp-recgrid inline" style={{ gridTemplateColumns: "1fr" }}>
               <div><span className="k">Median days listed, ZIP {zipCode}</span><span className="v">{zip.overall.medianDaysOnMarket}<u>days</u></span></div>
             </div>}
@@ -195,14 +211,14 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
             {housesLoading ? <div className="kyp-status-empty unknown">House rents are loading.</div>
               : !houses ? <div className="kyp-status-empty unknown">House rents could not be checked.</div>
               : !houses.byBedroom.length ? <div className="kyp-status-empty">Too few houses for rent within 3 mi to give a median rent.</div>
-              : <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="house-rents-table">
+              : <><div className="kyp-tscroll"><table className="kyp-dtab" data-testid="house-rents-table">
                 <thead><tr><th>Home size</th><th>Asking rent</th><th>Median size</th></tr></thead>
                 <tbody>{houses.byBedroom.map((row) => <tr key={row.bedrooms}>
                   <td>{beds(row.bedrooms)}</td>
-                  <td className="hero">{money(row.medianRent)}<span className="why">{count(row.totalListings, "house")} within {row.radiusMiles} mi, {row.pastYear ? "past year" : "for rent now"}</span></td>
+                  <td className="hero">{money(row.medianRent)}<span className="why">{count(row.totalListings, "house")} {rentWhere(row)}, {row.pastYear ? "past year" : "for rent now"}</span></td>
                   <td>{row.medianSqft ? `${row.medianSqft.toLocaleString("en-US")} sf` : "—"}</td>
                 </tr>)}</tbody>
-              </table></div>}
+              </table></div><RentListings rows={houses.byBedroom} noun="house" open={alike?.bedrooms} /></>}
           </div>
         </section>}
       </div>

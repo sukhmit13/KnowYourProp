@@ -10,6 +10,7 @@
 
 import type { PoolClient } from 'pg';
 import { rentalCacheIsFresh, allowRentalProviderAttempt, withRentalCacheLock } from './rentalCache';
+import { neighborhoodAt } from "./incentiveFit";
 import { normalizeLocalRentals, type LocalRentalListing } from "./rentalComparables";
 import { getAssociatedAddresses } from "./pinResolver";
 import { remember } from "./sharedCache";
@@ -63,6 +64,7 @@ export interface RentcastMarketData {
 export interface RadiusRentData {
   /** Preserve actual nearby listings; bedroom aggregates alone cannot establish comparability. */
   listings?: LocalRentalListing[];
+  neighborhood?: string | null;
   isStale?: boolean;
   refreshError?: string;
   lat: number;
@@ -374,7 +376,8 @@ async function getRentcastRadiusLocked(
     }
 
     const result: RadiusRentData = {
-      listings: normalizeLocalRentals(valid, lat, lng, radiusMiles),
+      listings: normalizeLocalRentals(valid, lat, lng, radiusMiles, neighborhoodAt),
+      neighborhood: neighborhoodAt(lat, lng),
       lat, lng, radiusMiles,
       totalListings: valid.length,
       overall: {

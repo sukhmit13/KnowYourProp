@@ -140,3 +140,12 @@ test("apartments and houses are two tables, and a house leads with the rent for 
   assert.equal(page({ nearby })("[data-testid=rental-house-rents]").length, 0);
   assert.match(page({ zip: { byBedroom: [{ bedrooms: 2, medianRent: 2300, totalListings: 90 }] } })("[data-testid=rental-asking-rents]").text(), /all home types/);
 });
+
+test("the listings behind a rent are named, with their neighborhood and distance", () => {
+  const listings = [{ address: "10 N Sample St, Chicago, IL 60601", price: 3900, bedrooms: 3, squareFeet: 1500, distanceMiles: 0.4, neighborhood: "West Town", active: false, listedDate: "2026-05-02T00:00:00.000Z" }];
+  const houses = { kind: "houses", fetchedAt: Date.now(), byBedroom: [{ bedrooms: 3, medianRent: 3900, medianSqft: 1500, totalListings: 4, radiusMiles: 1.5, pastYear: true, neighborhood: "West Town", listings }] };
+  const $ = page({ houses, showHouses: true, house: { beds: 3 } });
+  assert.match($("[data-testid=house-rents-table]").text(), /4 houses in West Town, past year/);
+  assert.match($("[data-testid=rent-listings-house-3]").text(), /10 N Sample StWest Town, 0\.4 mi\$3,900Past listing, listed May 20261,500 sf/);
+  assert.equal($("[data-testid=rent-listings-house-3]").attr("data-print-open"), "true");
+});
