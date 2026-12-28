@@ -42,6 +42,15 @@ test("every station gets its riders and rank", () => {
   assert.match(page, /-30%/);
 });
 
+test("every bus route gets its riders and rank, named as a route", () => {
+  const stops = [1, 2, 3].map((i) => ({ stopName: `${i} Sample`, stationId: `${i}`, distance: i, routes: [`Sample & ${i}`] }));
+  const stations = stops.map((s, i) => ({ stationId: s.stationId, latest: { weekday: 1000 * (i + 1), saturday: 5, sunday: 4 }, weekdayRank: 9 - i, totalStationsRanked: 127, trendPct: 5, since2019Pct: -30 }));
+  const page = html(<StationRiders kind="route" stops={stops} stations={stations} month="October 2026" />);
+  assert.equal(page.match(/of 127/g)?.length, 3);
+  assert.match(page, /Riders on the whole route/);
+  assert.match(page, /CTA%20bus%20stop|CTA\+bus\+stop/);
+});
+
 test("a district is introduced only where the lot is in one", () => {
   assert.equal(districtIntro(undefined as any), null);
 });

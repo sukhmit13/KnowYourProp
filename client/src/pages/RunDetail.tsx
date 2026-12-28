@@ -2006,7 +2006,6 @@ export default function RunDetail() {
       if (num && !seen.has(num)) {
         seen.add(num);
         result.push(num);
-        if (result.length >= 2) break;
       }
     }
     return result.length > 0 ? result : undefined;
@@ -6235,7 +6234,7 @@ export default function RunDetail() {
 
                     {/* Availability group headers — each folds its group of cards */}
                     {incMeta.counts.likely > 0 && (
-                      <button type="button" id="inc-group-relevant" className={`kyp-group on${likelyIncOpen ? ' openg' : ''}`} style={{ order: 999 }}
+                      <button type="button" data-print-keep id="inc-group-relevant" className={`kyp-group on${likelyIncOpen ? ' openg' : ''}`} style={{ order: 999 }}
                         onClick={() => setLikelyIncOpen(o => !o)} aria-expanded={likelyIncOpen} data-testid="button-toggle-likely-incentives">
                         {<>
                           <span className="kyp-gcount">{incMeta.counts.likely}</span>
@@ -6246,7 +6245,7 @@ export default function RunDetail() {
                       </button>
                     )}
                     {incMeta.counts.confirm > 0 && (
-                      <button type="button" className={`kyp-group warn${confirmIncOpen ? ' openg' : ''}`} style={{ order: 1999 }}
+                      <button type="button" data-print-keep className={`kyp-group warn${confirmIncOpen ? ' openg' : ''}`} style={{ order: 1999 }}
                         onClick={() => setConfirmIncOpen(o => !o)} aria-expanded={confirmIncOpen} data-testid="button-toggle-confirm-incentives">
                         {<>
                           <span className="kyp-gcount">{incMeta.counts.confirm}</span>
@@ -6257,7 +6256,7 @@ export default function RunDetail() {
                       </button>
                     )}
                     {incMeta.counts.na > 0 && (
-                      <button type="button" className={`kyp-group off${naIncOpen ? ' openg' : ''}`} style={{ order: 2999 }}
+                      <button type="button" data-print-keep className={`kyp-group off${naIncOpen ? ' openg' : ''}`} style={{ order: 2999 }}
                         onClick={() => setNaIncOpen(o => !o)} aria-expanded={naIncOpen} data-reveals="" data-testid="button-toggle-na-incentives">
                         {<>
                           <span className="kyp-gcount">{incMeta.counts.na}</span>
@@ -8872,7 +8871,10 @@ export default function RunDetail() {
                               </div>
                             ) : ctaBusRidershipData?.routes?.length ? (
                               <div className="space-y-4">
-                                {ctaBusRidershipData.routes.map((route: any, rIdx: number) => (
+                                <StationRiders kind="route" month={ctaBusRidershipData.systemStats?.latestMonth ? monthName(ctaBusRidershipData.systemStats.latestMonth) : null}
+                                  stops={ctaBusRidershipData.routes.map((route: any) => { const stop = transitData.ctaBus.find((b: any) => busRouteNumber(b.routes?.[0]) === String(route.route)); return { stopName: `${route.route} ${route.routeName}`, stationId: String(route.route), distance: stop?.distance ?? "", routes: stop ? [stop.stopName] : [] }; })}
+                                  stations={ctaBusRidershipData.routes.map((route: any) => ({ ...route, stationId: String(route.route), totalStationsRanked: route.totalRoutesRanked }))} />
+                                {ctaBusRidershipData.routes.slice(0, 2).map((route: any, rIdx: number) => (
                                   <div key={rIdx} className="space-y-3">
                                     {<div className="kyp-rhead">
                                       <span className="kyp-rname" data-testid={`badge-bus-ridership-route-${rIdx}`}>#{route.route} {route.routeName}</span>

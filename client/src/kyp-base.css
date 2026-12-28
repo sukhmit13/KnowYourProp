@@ -2543,3 +2543,7 @@ button.kyp-calc-row{cursor:pointer}button.kyp-calc-row:hover{background:var(--ky
 .kyp-titleco p{margin:0}
 .kyp-updates{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--kyp-ink2)}
 .kyp-updates b{color:var(--kyp-ink)}
+/* Two charts side by side share the width evenly, so the second one is never cut off, on paper or a narrow page. */
+.kyp-mix{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kyp-mixcard{min-width:0}
+@media print{.kyp-mix{grid-template-columns:minmax(0,1fr)}.kyp-mixcard{break-inside:avoid}.kyp-mixrow .nm{white-space:normal;overflow:visible}}
