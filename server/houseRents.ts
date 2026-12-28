@@ -1,5 +1,5 @@
 import { addressUnit } from "../shared/addressUnit";
-import { crossing, isHouseClass, rentRow, type RentGroup, type RentRow, type TooFew, type TypedRental } from "../shared/rentByType";
+import { askedThisYear, crossing, isHouseClass, rentRow, type RentGroup, type RentRow, type TooFew, type TypedRental } from "../shared/rentByType";
 import { countyStreet, countyStreetNames } from "./countyStreet";
 import { countyRows, quoted } from "./countySales";
 import { allowRentalProviderAttempt, withRentalCacheLock } from "./rentalCache";
@@ -65,7 +65,7 @@ export function houseRows(houses: House[], lat: number, lng: number, pastYear: b
     const seen = new Set<string>();
     // One house counts once, at its rent today or else its newest one, even when an older listing spells the lot as "10-12".
     const spot = (h: House) => { const s = countyStreet(h.address); return s ? [s.houseNumber, s.direction, s.name, s.suffix].join(" ") : h.address.toUpperCase(); };
-    return placed.filter((h) => h.distanceMiles <= miles && (h.active || past) && (!ownOnly || h.neighborhood === own)).sort((a, b) => Number(b.active) - Number(a.active) || String(b.listedDate ?? "").localeCompare(String(a.listedDate ?? "")))
+    return placed.filter((h) => h.distanceMiles <= miles && (h.active || past) && askedThisYear(h) && (!ownOnly || h.neighborhood === own)).sort((a, b) => Number(b.active) - Number(a.active) || String(b.listedDate ?? "").localeCompare(String(a.listedDate ?? "")))
       .filter((h) => !seen.has(spot(h)) && !!seen.add(spot(h)));
   };
   const past = (miles: number) => pastYear ? [{ miles, past: true }] : [];

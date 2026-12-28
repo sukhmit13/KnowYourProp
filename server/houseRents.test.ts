@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apartmentRents, bathLabel, byBath, isHouseClass, rentRow, rentWhere, sameBaths, usualBaths } from "../shared/rentByType";
+import { apartmentRents, askedThisYear, bathLabel, byBath, isHouseClass, rentRow, rentWhere, sameBaths, usualBaths } from "../shared/rentByType";
 import { countyHouses, getHouseRents, houseRows, housesKey, readHouses } from "./houseRents";
 import { pool } from "./db";
 
@@ -88,4 +88,18 @@ test("a house listed as 10-12 and again as 10 counts once, at its newest rent", 
   const at = (address: string, price: number, listedDate: string) => ({ address, price, bedrooms: 3, squareFeet: 1500, lat: 41.7, lng: -87.65, active: false, listedDate });
   const rows = houseRows([at("10-12 W Sample Pl, Chicago, IL 60601", 3300, "2026-03-02"), at("10 W Sample Pl, Chicago, IL 60601", 3000, "2026-03-20"), at("20 W Sample Pl, Chicago, IL 60601", 4000, "2026-05-01"), at("30 W Sample Pl, Chicago, IL 60601", 5000, "2026-05-01")], 41.7, -87.65, true, () => null);
   assert.deepEqual(rows.byBedroom[0].listings!.map((r) => r.price).sort(), [3000, 4000, 5000]);
+});
+
+test("an ad from years ago and a second ad for the same unit are not counted", () => {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const ad = (address: string, price: number, days: number) => ({ address, price, bedrooms: 3, bathrooms: 1, squareFeet: 1500, propertyType: "Apartment", listedDate: ago(days), distanceMiles: 0.1 });
+  const rows = apartmentRents({ listings: [ad("10 N Sample St, Unit 2, Chicago, IL 60601", 2500, 60), ad("10 N Sample St, Chicago, IL 60601", 2500, 5), ad("10 N Sample St, Unit 3, Chicago, IL 60601", 2500, 9),
+    ad("12 N Sample St, Chicago, IL 60601", 2900, 30), ad("14 N Sample St, Unit 1, Chicago, IL 60601", 1500, 1600)] })!;
+  assert.deepEqual(rows.byBedroom[0].listings!.map((r) => r.price), [2500, 2500, 2900]);
+  // The same unit at two rents is one home at its newest rent. With no unit named, a different rent may be another home.
+  const units = apartmentRents({ listings: [ad("10 N Sample St, Apt 2, Chicago, IL 60601", 2400, 200), ad("10 N Sample St, Unit 2, Chicago, IL 60601", 2500, 10), ad("10 N Sample St, Chicago, IL 60601", 2700, 10), ad("12 N Sample St, Apt 2, Chicago, IL 60601", 2900, 10)] })!;
+  assert.deepEqual(units.byBedroom[0].listings!.map((r) => r.price), [2500, 2700, 2900]);
+  assert.deepEqual([askedThisYear({ listedDate: ago(364) }), askedThisYear({ listedDate: ago(367) }), askedThisYear({ listedDate: null })], [true, false, true]);
+  const house = (n: number, days: number) => ({ address: `${n} N Sample St`, price: 3000 + n, bedrooms: 3, squareFeet: null, lat: 41.7, lng: -87.65, active: true, listedDate: ago(days) });
+  assert.equal(houseRows([house(1, 5), house(2, 5), house(3, 5), house(4, 900)], 41.7, -87.65, true, () => null).byBedroom[0].totalListings, 3);
 });

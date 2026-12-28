@@ -1,3 +1,5 @@
+import { askedThisYear } from "../shared/rentByType";
+
 export interface LocalRentalListing {
   address: string;
   price: number;
@@ -52,7 +54,7 @@ export function selectLocalRentalComps(listings: LocalRentalListing[], subject: 
   const kind = (type: string | null | undefined) => String(type ?? "").replace(/[^a-z]/gi, "").toLowerCase();
   const propertyType = kind(subject.propertyType);
   if (subject.bedrooms == null || !propertyType) return { listings: [], basis: "Subject bedroom count/property type unavailable; no subject rent estimate supported." };
-  const matches = listings.filter(row => row.distanceMiles <= 0.75
+  const matches = listings.filter(row => row.distanceMiles <= 0.75 && askedThisYear(row)
     && row.bedrooms === subject.bedrooms && kind(row.propertyType) === propertyType
     && (subject.bathrooms == null || row.bathrooms === subject.bathrooms)
     && (subject.squareFeet == null || row.squareFeet != null && Math.abs(row.squareFeet / subject.squareFeet - 1) <= 0.2));

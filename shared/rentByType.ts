@@ -1,3 +1,5 @@
+import { addressUnit, withoutAddressUnit } from "./addressUnit";
+
 /** Asking rents kept apart by the kind of home. A house with its own yard is not a bigger apartment. */
 export interface TypedRental { price: number; bedrooms: number | null; bathrooms?: number | null; squareFeet: number | null; propertyType?: string | null; address?: string; distanceMiles?: number; neighborhood?: string | null; listedDate?: string | null; active?: boolean }
 export interface RentRow { bedrooms: number; medianRent: number; medianSqft: number | null; totalListings: number;
@@ -75,12 +77,30 @@ export function rentWhere(row: RentRow, radiusMiles = row.radiusMiles): string {
   return `${radiusMiles ? `within ${radiusMiles} mi` : "nearby"}${row.outsideOf ? `, some outside ${row.outsideOf}` : ""}`;
 }
 
+/** Some ads stay up for years at the rent they opened with. A rent asked more than a year ago is not today's. */
+export const askedThisYear = (r: { listedDate?: string | null }, now = Date.now()) => !r.listedDate || !(now - Date.parse(r.listedDate) > 365 * 86_400_000);
+/**
+ * One ad per home. "Apt 2" and "Unit 2" in one building are the same home, at its newest rent. An ad naming no unit is
+ * dropped when a numbered one there has the same rent, beds, baths and size; at another rent it could be another home.
+ */
+export function oneAdPerHome<T extends TypedRental>(rows: T[]): T[] {
+  const building = (r: T) => withoutAddressUnit(r.address!).toUpperCase(), listed = (r: T) => Date.parse(r.listedDate ?? "") || 0;
+  const newest = new Map<string, T>();
+  for (const r of rows) {
+    const unit = r.address && addressUnit(r.address), key = `${unit && building(r)}|${unit}`, seen = newest.get(key);
+    if (unit && (!seen || listed(r) > listed(seen))) newest.set(key, r);
+  }
+  const named = Array.from(newest.values());
+  const same = (r: T) => [building(r), r.price, r.bedrooms, r.bathrooms, r.squareFeet].join("|"), taken = new Set(named.map(same));
+  return rows.filter((r) => !r.address || (addressUnit(r.address) ? named.includes(r) : !taken.has(same(r))));
+}
+
 /** Enough in the property's own community area to leave the others out. */
 const OWN_AREA = 5;
 /** Apartments and condos out of every listing nearby, its own neighborhood's first. Null when the saved answer has no single listings to sort. */
 export function apartmentRents(nearby: { listings?: TypedRental[]; radiusMiles?: number; fetchedAt?: number; neighborhood?: string | null } | null | undefined): RentGroup | null {
   if (!Array.isArray(nearby?.listings)) return null;
-  const units = nearby!.listings.filter((r) => isApartment(r.propertyType));
+  const units = oneAdPerHome(nearby!.listings.filter((r) => isApartment(r.propertyType) && askedThisYear(r)));
   const tooFew = [0, 1, 2, 3, 4, 5].map((bedrooms) => ({ bedrooms, listings: units.filter((r) => r.bedrooms === bedrooms) })).filter((g) => g.listings.length && g.listings.length < FEWEST);
   return { kind: "apartments", radiusMiles: nearby!.radiusMiles, fetchedAt: nearby!.fetchedAt, tooFew, byBedroom: [0, 1, 2, 3, 4, 5].flatMap((b) => {
     const area = nearby!.neighborhood, own = area ? rentRow(units.filter((r) => r.neighborhood === area), b) : null;
