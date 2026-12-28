@@ -1,4 +1,5 @@
 import { fetchBuildingRecords } from "./permits";
+import { fetchEnvironmentHistory } from "./environmentHistory";
 import { getLicenseHistory } from "./licenseHistory";
 import { findPin, getAssociatedAddresses } from "./pinResolver";
 import { getAhead, recent } from "./sharedCache";
@@ -15,6 +16,11 @@ const parcelAddresses = (address: string, pins: string[]) => pins.length
 /** Permits, violations and hearings for the address and for every other address of its parcels. */
 export function getBuildingRecords(address: string, pins: string[]) {
   return fetchBuildingRecords(address, pins, parcelAddresses(address, pins));
+}
+
+/** The City's environmental records for every address of the parcel, and what is right next door. */
+export async function getEnvironmentHistory(address: string, pins: string[], lat: number, lon: number) {
+  return fetchEnvironmentHistory(lat, lon, Array.from(new Set([address, ...await parcelAddresses(address, pins) ?? []])));
 }
 
 /** Every business licensed at the address or at another address of its parcels. */

@@ -13,7 +13,7 @@ export interface EvidenceSection { id: string; title: string; label: string; tex
 const LABELS: Array<[RegExp, string]> = [
   [/^READER ANSWERS/, "Your Answers & Calculator"], [/^REPORT DATE/, "Report Date"],
   [/^ADDITION CHECK/, "Development Potential"], [/^RENOVATED HOME|^NEARBY SALES/, "Nearby Sales"], [/^MLS|LISTING SNAPSHOT/, "Active Listing"],
-  [/^PROPERTY TAX/, "Property Taxes"], [/^RECORDER/, "Ownership & Title"], [/^DOCUMENTED WORK/, "Permits & Violations"],
+  [/^PROPERTY TAX/, "Property Taxes"], [/^RECORDER/, "Ownership & Title"], [/^DOCUMENTED WORK|^ENVIRONMENTAL HISTORY/, "Permits & Violations"],
   [/PROFESSIONALS/, "Professional Record"], [/^RENTAL MARKET|RENT-OUT/, "Rental Market"], [/^COMMERCIAL LEASE|LOOPNET|HOURLY SPACE/, "Commercial Leases"],
   [/^ZONING|^FAR |^PERMITTED USES/, "Zoning"], [/^LANDMARK/, "Historic Status"], [/^TRANSIT|^VEHICLE/, "Transit Access"],
   [/^CHILDCARE/, "Schools & Childcare"], [/^COMMUNITY DEMOGRAPHICS|^SENIOR/, "Neighborhood & People"],

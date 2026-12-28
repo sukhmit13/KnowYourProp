@@ -71,6 +71,7 @@ const SECTIONS: Record<string, string> = {
   "/api/airbnb-stats": "Short-term rentals",
   "/api/short-term-rental-rules": "Whether short-term rentals are allowed here",
   "/api/appeal-comps": "Property tax appeal comps: similar homes nearby and their County values",
+  "/api/environment-history": "Environmental history: tanks, cleanup letters, past uses and tickets",
   "/api/block-facts": "The block: homes on each lot and extra homes the City approved this year",
   "/api/lot-layout": "Lot, building outline and setbacks measured from City and County maps",
   "/api/foundation-costs": "What underpinning alone has cost on recent City permits",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lastLicensedDay, licenseHistoryLine } from "@shared/licenseHistory";
-import { coversAddress, getLicenseHistory, licensedBusinesses, type LicenseRecord } from "./licenseHistory";
+import { coversAddress, currentUse, getLicenseHistory, licensedBusinesses, type LicenseRecord } from "./licenseHistory";
 import { cityAddress } from "./permits";
 
 const row = (over: Partial<LicenseRecord>): LicenseRecord => ({
@@ -82,4 +82,19 @@ test("a source that did not answer is never read as no license", async () => {
     globalThis.fetch = async () => Response.json([]);
     assert.match(licenseHistoryLine(await getLicenseHistory("1935 W Thomas St")), /No City business license found/);
   } finally { globalThis.fetch = original; }
+});
+
+test("the current use is named only when the licenses agree on one", () => {
+  const now = { license_start_date: "2025-01-01", expiration_date: "2027-01-01" };
+  const gas = row({ ...now, account_number: "7", license_description: "Filling Station" }), pub = row(now);
+  const shop = row({ ...now, account_number: "8", license_description: "Limited Business License", business_activity: "Hair Services" });
+  assert.equal(currentUse([pub], today)?.use, "Tavern / Bar");
+  assert.equal(currentUse([pub, shop], today), null, "two different tenants");
+  assert.equal(currentUse([gas, shop], today)?.use, "Gas Station", "a gas station is the property");
+  assert.equal(currentUse([row({})], today), null, "nothing in force");
+  const wine = row({ ...now, license_description: "Package Goods" });
+  assert.equal(currentUse([wine], today)?.use, "Liquor Store (Package Goods)");
+  assert.equal(currentUse([wine, row({ ...now, license_description: "Retail Food Establishment", business_activity: "Retail Sales of Perishable Foods" })], today), null, "a grocery or a liquor store");
+  const gap = currentUse([row({ license_start_date: "2008-01-01", expiration_date: "2010-01-01" }), pub], today)?.gap;
+  assert.equal(gap?.months, 179);
 });

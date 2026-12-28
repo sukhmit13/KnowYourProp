@@ -1,5 +1,6 @@
 import { titleCaseBusiness } from "@shared/businessLicenses";
 import type { LicensedBusiness, LicenseHistory } from "@shared/licenseHistory";
+import { mainUse, sameUse, useOfLicense, WHOLE_PROPERTY, type CurrentUse } from "@shared/currentUse";
 import { isAtAPlace, LATE_RENEWAL_DAYS, nameKey } from "./newBusinesses";
 import { cityAddress } from "./permits";
 
@@ -123,6 +124,33 @@ export function licensedBusinesses(rows: LicenseRecord[], today: string): Pick<L
   return { businesses: businesses.sort(newestFirst), other: other.sort(newestFirst) };
 }
 
+/** One use, only when every licensed business here points to it, or one of them is the whole property. Several different tenants are never guessed between. */
+export function currentUse(rows: LicenseRecord[], today: string): CurrentUse | null {
+  const place = rows.flatMap(row => { const t = term(row); return t && isAtAPlace(row.license_description ?? "", row.business_activity) ? [{ row, ...t, use: useOfLicense(row.license_description, row.business_activity) }] : []; });
+  const now = place.filter(p => p.from <= today && p.to >= today);
+  const tenants = new Map<string, typeof now>();
+  for (const p of now) tenants.set(p.row.account_number, [...(tenants.get(p.row.account_number) ?? []), p]);
+  const found = Array.from(tenants.values()).map(all => {
+    const use = mainUse(Array.from(new Set(all.flatMap(p => p.use ? [p.use] : []))));
+    const liquor = all.some(p => /^Consumption on Premises/i.test(p.row.license_description ?? ""));
+    // A grocery store with a liquor license holds a package goods license too, so the two together do not say which it is.
+    if (use === "Liquor Store (Package Goods)" && all.some(p => /^Retail Food/i.test(p.row.license_description ?? ""))) return { use: null, all };
+    return { use: use === "Restaurant (No Liquor)" && liquor ? "Restaurant (With Liquor)" : use, all };
+  });
+  const pick = found.find(f => WHOLE_PROPERTY.includes(f.use ?? "")) ?? (found.every(f => f.use && f.use === found[0].use) ? found[0] : undefined);
+  if (!pick?.use) return null;
+  const same = place.filter(p => p.use && sameUse(p.use, pick.use!) && p.from <= today).sort((a, b) => a.from.localeCompare(b.from));
+  let end = same[0].to, gap: CurrentUse["gap"] = null;
+  for (const p of same.slice(1)) {
+    const days = daysBetween(end, p.from);
+    if (days > LATE_RENEWAL_DAYS && days / 30.44 > (gap?.months ?? 0)) gap = { from: end, to: p.from, months: Math.floor(days / 30.44) };
+    if (p.to > end) end = p.to;
+  }
+  const mine = pick.all.find(p => p.use) ?? pick.all[0];
+  return { use: pick.use, name: titleCaseBusiness((mine.row.doing_business_as_name || "The business").trim()), since: same[0].from, sinceBeforeRecords: same[0].row.application_type === "RENEW",
+    through: same.filter(p => p.to >= today).map(p => p.to).sort().pop()!, gap };
+}
+
 /** Every address of the property is asked for at once. An address that could not be searched is named, never read as "none". */
 export async function getLicenseHistory(address: string, otherAddresses: Promise<string[]> = Promise.resolve([]), now = new Date()): Promise<LicenseHistory> {
   const searched: string[] = [], missedAddresses: string[] = [];
@@ -139,5 +167,5 @@ export async function getLicenseHistory(address: string, otherAddresses: Promise
   const others = otherAddresses.then(list => Promise.all(Array.from(new Set(list)).filter(a => a !== address).map(look)));
   await Promise.all([own, others]);
   const today = now.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
-  return { ...licensedBusinesses(Array.from(records.values()), today), searched, missedAddresses };
+  return { ...licensedBusinesses(Array.from(records.values()), today), currentUse: missedAddresses.length ? null : currentUse(Array.from(records.values()), today), searched, missedAddresses };
 }

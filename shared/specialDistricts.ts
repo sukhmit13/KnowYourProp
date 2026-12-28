@@ -1,5 +1,5 @@
 import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
-import { in606, inPilsen, ORDINANCES, type RuleRow } from "./lotRules";
+import { in606, inPilsen, ORDINANCES, type NewHomeRule, type RuleRow } from "./lotRules";
 import type { LotRules } from "./officialAreas";
 
 /** Uses a special district prohibits whatever the base district says. Each entry was read in the ordinance itself, at its source. */
@@ -48,8 +48,12 @@ export interface ZoningAnswer {
   uncheckedLink?: string;
   /** Whether a new one can be built turns on the homes already on this side of the block. */
   byBlock?: { district: string };
+  /** A new home of this kind is stopped near transit. `message` says why for this lot. */
+  nearTransit?: boolean;
   /** The home picked is the one already standing here. */
   standing?: boolean;
+  /** The use is licensed here today. "grandfathered": the license file shows it may stay. "here": it needs a special use if new. "unsettled": a long gap leaves the question open. */
+  existing?: "grandfathered" | "here" | "unsettled";
 }
 type Lot = Pick<LotRules, "status" | "specialDistricts"> | null | undefined;
 
@@ -73,11 +77,23 @@ export function applySpecialDistricts(use: string, base: ZoningAnswer, lot: Lot)
  * Finishes an answer that turns on the block, once the page knows what stands on the lot and the block is counted.
  * The rule is about a new house. One that is already there needs no permission to stay, so it is never "check conditions".
  */
-export function settleByBlock(use: string, answer: ZoningAnswer, home: { name: string | null; homes: number | null }, rows: RuleRow[]): ZoningAnswer {
+export function settleByBlock(use: string, answer: ZoningAnswer, home: { name: string | null; homes: number | null }, rows: RuleRow[], near: NewHomeRule | "unknown" | null = null): ZoningAnswer {
+  const a = byBlockCount(use, answer, home, rows);
+  // 17-2-0303-B and 17-3-0307: some new homes are stopped near transit.
+  if ((use !== "Detached House" && use !== "Two-Flat") || a.permission === "not_allowed" || a.standing || !near) return a;
+  const stopped = near !== "unknown" && near.stops.includes(use), what = use === "Detached House" ? "single-family house" : "two-flat";
+  if (near === "unknown") return a;
+  if (stands(use, home) && (stopped || a.permission === "conditional")) return { ...a, permission: "permitted", standing: true,
+    message: `This is already a ${what}, and it can stay one.${stopped ? ` Tearing it down to build a new one is a separate question, and the answer is no. ${near.why}` : ""}` };
+  if (stopped) return { ...a, permission: "not_allowed", prohibitedBy: "transit rule for Community Preservation Areas", nearTransit: true, message: near.why };
+  return a.permission === "conditional" && !a.byBlock ? { ...a, permission: "permitted", message: `A new ${what} is allowed by right.` } : a;
+}
+const stands = (use: string, home: { name: string | null; homes: number | null }) =>
+  use === "Detached House" ? home.name === "Single-Family Home" && (home.homes ?? 1) === 1 : home.name === "Two-Flat" && (home.homes ?? 2) === 2;
+function byBlockCount(use: string, answer: ZoningAnswer, home: { name: string | null; homes: number | null }, rows: RuleRow[]): ZoningAnswer {
   if (!answer.byBlock) return answer;
   const rebuild = rows.find((r) => r.key === "new-house")?.answer ?? null, what = use.toLowerCase();
-  const standing = use === "Detached House" ? home.name === "Single-Family Home" && (home.homes ?? 1) === 1 : home.name === "Two-Flat" && (home.homes ?? 2) === 2;
-  if (standing) return { ...answer, permission: "permitted", standing: true,
+  if (stands(use, home)) return { ...answer, permission: "permitted", standing: true,
     message: `This is already a ${what}, and it can stay one.${rebuild ? ` Tearing it down to build a new one is a separate question. The block count says: ${lower(rebuild)}.` : ""}` };
   if (rebuild?.startsWith("Allowed")) return { ...answer, permission: "permitted", message: `A new ${what} passes this district's block count.` };
   if (rebuild === "Not allowed") return { ...answer, permission: "not_allowed", prohibitedBy: answer.byBlock.district, message: `A new ${what} does not pass the block count in the ${answer.byBlock.district}. The count is under Special district rules.` };

@@ -203,12 +203,14 @@ User (Dec 26, 2026): "maybe we should highlight the neighborhoods when it comes 
 - User's frame of reference, for checking the logic, not as rules to build in: Ukrainian Village = Grand to Augusta, Western to Ashland; north of Augusta starts Wicker Park / East Village; nothing north of Grand is United Center; west of Western and south of Chicago is Smith Park.
 - Ideas, not approved: look for the name in evidence tied to the address or its block (the property's own listing, nearby listings, news stories, business names), and use it only when several separate sources agree. Word it as usage beside the official name, e.g. "Officially West Town; often called Ukrainian Village", and cite it. Say nothing when sources disagree. Listings can stretch a name to sell, so one listing is not enough. "Nearest name on the map" fails: it gives United Center here.
 
-## 19. Older storefronts on residential zoning (not built)
+## 19. Older storefronts on residential zoning (built Dec 28, 2026: `shared/currentUse.ts`)
 
 User (Dec 26, 2026): this is "additional general knowledge context" for the Insight Report "even if we're not directly calling this out in the report", because "we can back into that based off of the other data". A lapsed business license is "something that needs to be held in an insight report."
 
 - The rule: a use the zoning no longer allows can stay if it was legal when it started, but it is lost after 18 months in a row of being discontinued (17-15-0304-A, current code). Zoning may allow a change to a similar use with Zoning Administrator approval.
-- Still to confirm in the current code: that failing to keep a valid business license counts as discontinued. Read only in a 2007 copy (17-15-0304-A.3).
+- Confirmed word for word in the code current through September 29, 2026: failing to keep a valid business license counts as discontinued (17-15-0304-A.3); the right runs with the land, not the owner (17-15-0106); a business in an R district may expand only with a variation (17-15-0303-B.3); the owner carries the burden of proof (17-15-0104).
+- User (Dec 28, 2026): "If we can confirm for ourselves that it is grandfathered in, we should do that. We shouldn't leave it up to the user." So the ruling in Zoning says Grandfathered In, Already Here or Not Settled, with the license dates as proof. Only a gap of 18 months or more leaves it open, and then it says what record would settle it.
+- The project use starts as the current use from the City license. Clearing it by hand sticks.
 - When it applies: R zoning, plus commercial space on the county record or a past business license, plus a use the district does not list. A use that is allowed there, was approved as a special use, or sits in a planned development is a different case. Check zoning history first: a rezoning can restart the question.
 - How to back into it: City business licenses (`r5kz-chrr`) at the address and its other addresses. Take the latest expiration date across all licenses that need the space, not the newest row. Checked: 1935 W Thomas (Inner Town Pub) has a tavern license running from 2002 to Nov 2028; 1858 W Iowa (Nilda's Place) the same.
 - Three outcomes: license current = use appears active; expired under 18 months = give the date the 18 months would end; expired 18 months or more = right at risk.

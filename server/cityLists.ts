@@ -23,6 +23,7 @@ import { R3_AREAS } from "./r3Areas";
 import { IHDA_LIST } from "./ihda";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
+import { L_TRACKS } from "./lTracks";
 import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
 import { SBA_LOANS } from "./sbaLoans";
@@ -347,6 +348,7 @@ export const CITY_LISTS: KeptList[] = [
   MAIN_STREETS,
   NEIGHBORHOOD_BUSINESSES,
   NEARBY_PLACES,
+  L_TRACKS,
   AREA_INDEX,
   CRIME_BY_AREA,
   CPS_SCHOOLS,

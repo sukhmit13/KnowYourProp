@@ -1,3 +1,4 @@
+import { NONCONFORMING_LINK, ZONING_CHECK_LINK } from "@shared/currentUse";
 import type { ZoningInfo } from "@shared/schema";
 import type { RuleRow } from "@shared/lotRules";
 import { districtsListing, groupUses, type ZoningAnswer } from "@shared/specialDistricts";
@@ -72,7 +73,7 @@ export function ZoningSection(p: ZoningSectionProps) {
     permitted: { tone: "grn", value: "By right", note: answer?.standing ? "Already here, and it can stay" : "No Zoning Board hearing, no City Council" },
     special_use: { tone: "orange", value: "Special use", note: "Zoning Board of Appeals" },
     conditional: { tone: "orange", value: "Check conditions", note: "The answer depends on the details" },
-    not_allowed: answer?.prohibitedBy
+    not_allowed: answer?.existing === "grandfathered" ? { tone: "grn", value: "Grandfathered in", note: "Already here, and it can stay" } : answer?.existing === "here" ? { tone: "grn", value: "Already here", note: "It has its own approval" } : answer?.existing === "unsettled" ? { tone: "orange", value: "Not settled", note: "Here today, after a long gap" } : answer?.prohibitedBy
       ? { tone: "red", value: "Not allowed", note: "Prohibited by the special district" }
       : { tone: "red", value: "Not allowed", note: "Needs a rezoning by City Council" },
   };
@@ -116,7 +117,15 @@ export function ZoningSection(p: ZoningSectionProps) {
                 <p className="vp">{answer.message}</p>
               </div>
             )}
-            {permission === "special_use" && (
+            {answer.existing && (
+              <div className={`kyp-verdict ${answer.existing === "unsettled" ? "watch" : "ok"}`} data-testid="verdict-existing">
+                <span className="vk">{answer.existing === "grandfathered" ? "Grandfathered in" : answer.existing === "here" ? "Already here" : "Already here, right to stay not settled"}</span>
+                <div className="vh">{answer.existing === "unsettled" ? "A long gap in the licenses leaves one question" : "It can stay"}</div>
+                <p className="vp">{answer.message}</p>
+                <p className="kyp-src flow">Proof: the licenses and dates in Business License History. Rules: <a href={NONCONFORMING_LINK} target="_blank" rel="noopener noreferrer">Chicago Zoning Ordinance 17-15-0304</a> and the City's <a href={ZONING_CHECK_LINK} target="_blank" rel="noopener noreferrer">zoning check for business licenses</a>.</p>
+              </div>
+            )}
+            {permission === "special_use" && !answer.existing && (
               <div className="kyp-verdict watch" data-testid="verdict-special-use">
                 <span className="vk">Special use required</span>
                 <div className="vh">A hearing, not a rezoning</div>
@@ -129,11 +138,11 @@ export function ZoningSection(p: ZoningSectionProps) {
                 </ol>
               </div>
             )}
-            {permission === "not_allowed" && (answer.prohibitedBy ? (
+            {permission === "not_allowed" && !answer.existing && (answer.prohibitedBy ? (
               <div className="kyp-verdict no" data-testid="verdict-prohibited">
                 <span className="vk">Not permitted</span>
-                <div className="vh">{answer.byBlock ? "The homes on this block rule it out" : "The special district prohibits this use"}</div>
-                {answer.byBlock ? <p className="vp">{answer.message}</p> : <p className="vp">The <b>{answer.prohibitedBy}</b> prohibits this use, <b>{use}</b>, on this lot. A rezoning changes the district, not the overlay.</p>}
+                <div className="vh">{answer.nearTransit ? "Something larger fits, so a new one can't be built here" : answer.byBlock ? "The homes on this block rule it out" : "The special district prohibits this use"}</div>
+                {answer.byBlock || answer.nearTransit ? <p className="vp">{answer.message}</p> : <p className="vp">The <b>{answer.prohibitedBy}</b> prohibits this use, <b>{use}</b>, on this lot. A rezoning changes the district, not the overlay.</p>}
               </div>
             ) : (
               <div className="kyp-verdict no" data-testid="verdict-not-permitted">

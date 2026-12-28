@@ -1,3 +1,5 @@
+import type { CurrentUse } from "./currentUse";
+
 /** Every business the City has licensed at one property, built from the City's own license terms. */
 export interface LicensedBusiness {
   name: string;
@@ -27,6 +29,8 @@ export interface LicenseHistory {
   other: LicensedBusiness[];
   /** Every address of the property that was searched. */
   searched: string[];
+  /** What is operating here today, where the licenses in force agree on one use. */
+  currentUse: CurrentUse | null;
   /** Addresses whose search failed. */
   missedAddresses: string[];
 }

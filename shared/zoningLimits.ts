@@ -3,10 +3,10 @@
 // Authority: Chicago Zoning Ordinance, Title 17, sections 17-2-0303/0304 (R), 17-3-0402/0403 (B, C),
 // 17-4-0404/0405 (D), 17-5-0404 (M).
 // https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-48750
-// Copied 2026-12-25 from 2nd City Zoning's open-source table.
-// Still to check by hand against the current ordinance: FAR for RT-4A, RM-5.5, RM-6, RM-6.5 and T;
-// lot area for RT-4A.
-// Checked against 2026 S-75: residential lot area (17-2-0303-A), downtown lot area and FAR (17-4-0404-A, 17-4-0405-A).
+// First copied 2026-12-25 from 2nd City Zoning's open-source table.
+// Every figure checked 2026-12-28 against the American Legal copy of Title 17 downloaded that day: 17-2-0303-A, 17-2-0304-A,
+// 17-3-0402-A, 17-3-0403-A, 17-4-0404-A, 17-4-0405-A, 17-5-0404, 17-6-0304 area (T, 1.5). An "A" suffix (RT-4A) follows its
+// base district (17-2-0105-C).
 // far = maximum floor area ratio. lotAreaPerUnit = minimum lot SF per standard dwelling unit.
 export const ZONING_LIMITS: Record<string, { far: number; lotAreaPerUnit: number | null }> = {
   'B1-1': { far: 1.2, lotAreaPerUnit: 2500 },

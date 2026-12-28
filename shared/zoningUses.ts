@@ -8,8 +8,8 @@ type UseRow = { row: string; condition?: string; note?: string };
 
 const R_COLUMNS = ['RS-1', 'RS-2', 'RS-3', 'RT-3.5', 'RT-4', 'RM-4.5', 'RM-5', 'RM-6'];
 const R_USES: Record<string, UseRow> = {
-  'Detached House': { row: 'PPPCCCCC', condition: 'See section 17-2-0303-B.' },
-  'Two-Flat': { row: 'NNPPPCCC', condition: 'See section 17-2-0303-B.' },
+  'Detached House': { row: 'PPPCCCCC', condition: 'By right, except that near transit in a Community Preservation Area a new one is allowed only when nothing larger fits the lot (section 17-2-0303-B).' },
+  'Two-Flat': { row: 'NNPPPCCC', condition: 'By right, except that near transit in a Community Preservation Area a new one is allowed only when nothing larger fits the lot (section 17-2-0303-B).' },
   'Townhouse': { row: 'NNNPPPPP' },
   'Multi-Unit Residential': { row: 'NNNPPPPP' },
   'Elderly Housing': { row: 'NNNPPPPP' },

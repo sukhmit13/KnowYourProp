@@ -5,7 +5,9 @@ export const PLACE_LABEL: Record<PlaceKind, string> = {
 };
 export interface NearestPlace { kind: PlaceKind; name: string; address: string | null; detail: string | null; miles: number }
 /** A kind whose list could not be read is in `unread`, so it is never shown as if there were none. */
-export interface PlacesNearby { places: NearestPlace[]; unread: PlaceKind[]; checkedAt: string | null }
+export interface PlacesNearby { places: NearestPlace[]; unread: PlaceKind[]; checkedAt: string | null; /** Null when the list could not be read. */ tracks?: LTracks | null }
+/** The closest "L" tracks above ground, and the closest subway when it is nearer. */
+export interface LTracks { above: { lines: string; distanceFt: number } | null; subway: { lines: string; distanceFt: number } | null; dataYear: string }
 
 export interface VacantAddress {
   address: string; miles: number;

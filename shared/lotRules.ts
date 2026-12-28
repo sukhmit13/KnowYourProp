@@ -1,4 +1,5 @@
 import type { LotRules } from "./officialAreas";
+import { ZONING_LIMITS } from "./zoningLimits";
 import { spaceBehind, type LotLayout } from "./lotLayout";
 
 /** One side of the street between the two nearest cross streets, counted from county records. */
@@ -29,7 +30,7 @@ export interface BlockFacts {
 export interface RuleSource { label: string; url: string }
 export interface RuleRow { key: string; rule: string; answer: string; why: string; source: RuleSource; also?: RuleSource }
 
-type Lot = Pick<LotRules, "specialDistricts"> | null | undefined;
+type Lot = (Pick<LotRules, "specialDistricts"> & Partial<Pick<LotRules, "aro">>) | null | undefined;
 const clerk = (label: string, id: string): RuleSource => ({ label, url: `https://chicityclerkelms.chicago.gov/Matter/?matterId=${id}` });
 /** Every rule below was read in the ordinance the City Clerk publishes at these links. */
 export const ORDINANCES = {
@@ -97,6 +98,25 @@ export function twoFlatRule(zoning: string | null | undefined, lot: Lot, block?:
   return { applies, why: `It needs 60% of the lots on this side of the block to hold more than one home. County records show ${severalOn(side)} of ${side.lots}.${unsure(side)}${applies === "close" ? CLOSE : ""}` };
 }
 
+export type NewHome = "Detached House" | "Two-Flat";
+export interface NewHomeRule { /** Which new homes the rule stops here. */ stops: NewHome[]; why: string }
+/**
+ * Sections 17-2-0303-B.3 and B.4 and 17-3-0307: near transit in a Community Preservation Area, a new house (and in RM, B
+ * and C districts a new two-flat) is prohibited unless nothing larger fits. Null when the rule does not reach this district.
+ * "unknown" when the City's map or the lot size could not be read.
+ */
+export function newHomeRule(zoning: string | null | undefined, lot: Pick<LotRules, "aro"> | null | undefined, transitServed: boolean | null | undefined, lotSf: number | null): NewHomeRule | "unknown" | null {
+  const code = zone(zoning).replace(/A$/, ""), rt = /^RT/.test(code), per = ZONING_LIMITS[code]?.lotAreaPerUnit;
+  if (!/^(RT|RM|B[123]|C[123])-?\d/.test(code) || !per) return null;
+  if (transitServed === false || (lot?.aro && lot.aro !== "preservation")) return { stops: [], why: "" };
+  if (transitServed == null || !lot?.aro || !lotSf) return "unknown";
+  const homes = Math.floor(lotSf / per);
+  const stops: NewHome[] = rt ? (homes >= 2 ? ["Detached House"] : []) : homes >= 3 ? ["Detached House", "Two-Flat"] : homes === 2 ? ["Detached House"] : [];
+  const fits = homes >= 3 && !rt ? "a building of 3 or more units" : "a two-flat";
+  return { stops, why: `This lot is near transit in a Community Preservation Area, where the zoning code stops a new ${stops.length ? stops.map((s) => s === "Detached House" ? "single-family house" : "two-flat").join(" or ") : "single-family house"} when something larger fits. ${stops.length
+    ? `At ${n(per)} sq ft of lot per unit, this ${n(lotSf)} sq ft lot has room for ${fits}.` : `This ${n(lotSf)} sq ft lot has room for one unit, so a new house is still allowed.`}` };
+}
+
 export interface LotRulesInput {
   zoning: string | null | undefined;
   lot: Lot;
@@ -104,10 +124,19 @@ export interface LotRulesInput {
   homes: number | null;
   block?: BlockFacts | null;
   today?: string;
+  /** Near transit on the City's map. Null when the map could not be read. */
+  transitServed?: boolean | null;
 }
 
 /** What the special districts mean for this lot, worked out rather than left for the reader to ask. */
-export function specialDistrictRules({ zoning, lot, lotSf, homes, block, today = new Date().toISOString().slice(0, 10) }: LotRulesInput): RuleRow[] {
+export function specialDistrictRules(input: LotRulesInput): RuleRow[] {
+  const near = newHomeRule(input.zoning, input.lot, input.transitServed, input.lotSf);
+  return [...districtRows(input), ...(near && near !== "unknown" && near.stops.length ? [{
+    key: "new-house-transit", rule: near.stops.length > 1 ? "Building a new house or two-flat" : "Building a new single-family house", answer: "Not allowed",
+    why: `${near.why} This is about a new one, not one already standing.`, source: ORDINANCES.transitUnits,
+  }] : [])];
+}
+function districtRows({ zoning, lot, lotSf, homes, block, today = new Date().toISOString().slice(0, 10) }: LotRulesInput): RuleRow[] {
   const north = in606(lot), pilsen = inPilsen(lot);
   if (!north && !pilsen) return [];
   const rows: RuleRow[] = [];

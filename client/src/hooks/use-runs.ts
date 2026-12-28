@@ -2504,6 +2504,23 @@ export function useCombinedPermitViolations(
   });
 }
 
+/** Buried tanks, cleanup letters, past uses and environmental tickets here and next door. Chicago only. */
+export function useEnvironmentHistory(address: string | null | undefined, associatedPins: string[], lat: number | null | undefined, lon: number | null | undefined, city?: string | null) {
+  return useQuery<import("@shared/environmentHistory").EnvironmentHistory>({
+    queryKey: ['/api/environment-history', address, associatedPins, lat, lon, CACHE_VERSION],
+    enabled: !!address && lat != null && lon != null && (!city || /^chicago$/i.test(city)),
+    queryFn: async () => {
+      const res = await fetch('/api/environment-history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ primaryAddress: address, associatedPins, lat, lon }) });
+      if (!res.ok) throw new Error('Environmental records could not be checked');
+      return res.json();
+    },
+    // The parcel number arrives after the address. Keep what is on the page while its other addresses are checked.
+    placeholderData: (previous, query) => query?.queryKey[1] === address ? previous : undefined,
+    staleTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+  });
+}
+
 // Crime reports
 export function useCrimeStats(lat: number | null | undefined, lng: number | null | undefined, address?: string | null) {
   return useQuery<NearbyCrime | null>({
@@ -3536,7 +3553,7 @@ export function useBusinessLicenseHistory(address: string | undefined, pins: str
     enabled: !!address,
     queryFn: async () => {
       // v: answers saved before the history was rebuilt have another shape.
-      const params = new URLSearchParams({ address: address!, pins: parcels, v: '2' });
+      const params = new URLSearchParams({ address: address!, pins: parcels, v: '3' });
       const res = await fetch(`/api/business-license-history?${params}`, { credentials: 'include' });
       if (!res.ok) throw new Error('City business licenses could not be checked');
       return res.json();

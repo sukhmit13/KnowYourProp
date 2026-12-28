@@ -22,10 +22,12 @@ import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type Histo
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
+import { settleExisting, type CurrentUse } from "@shared/currentUse";
+import type { LicenseHistory } from "@shared/licenseHistory";
 import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialDistricts";
 import { propertyName } from "@shared/propertyName";
 import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
-import { aduFor, approvalRules, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
+import { aduFor, approvalRules, needsSideCount, newHomeRule, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { layoutLines, type LotLayout } from "@shared/lotLayout";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
@@ -53,7 +55,7 @@ import {
 } from "./westTownTaxPilot";
 import { getLienData, searchOwnerLiensOnly } from "./lienSearch";
 import { findPin, resolvePinFromAddress, fetchSurroundings } from "./pinResolver";
-import { getBuildingRecords, getPropertyLicenseHistory, openReportAhead, startAhead } from "./startAhead";
+import { getBuildingRecords, getEnvironmentHistory, getPropertyLicenseHistory, openReportAhead, startAhead } from "./startAhead";
 import { chicagoPin } from "./pinSearch";
 import { asPin } from "@shared/parcelSuggestion";
 import { createPropertyContext, getPropertyContext, resolvePropertyIdForAddress, validateContextObject } from "./propertyContext";
@@ -104,6 +106,7 @@ import { buildPropertyInsightContentPrompt } from "./prompts/reportPromptBuilder
 import { validateInsightReportContent, renderInsightReport, type InsightReportContent } from "./insightReportTemplate";
 import { keepSupported, numberEvidence, unsupported } from "./insightProvenance";
 import { addFinding, renovatedNearbyFinding } from "./renovatedNearby";
+import { environmentFinding, environmentLines, type EnvironmentHistory } from "../shared/environmentHistory";
 import { condoPurchasePolicy, insightRequirements, salvageInsightDraft, validateInsightEditorialPolicy } from "./insightReportPolicy";
 import { applyShortened, dropUnflaggedTitleFindings, overLengthFields, shortenPrompt } from "./insightReportRepair";
 import { cachedInsightParcel, insightListing, insightNearbySales, insightReportSources, startInsightSources } from "./insightReportSources";
@@ -239,7 +242,7 @@ function rateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 // Builds a rich context block for a single run+geocode for use in the AI chat
-async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null; layout?: LotLayout | null; structure?: Structure | null }): Promise<string> {
+async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { tax?: any; pin: string | null; excludeDevelopmentAnalysis: boolean; block?: BlockFacts | null; layout?: LotLayout | null; structure?: Structure | null; currentUse?: CurrentUse | null }): Promise<string> {
   const lines: string[] = [`ADDRESS: ${run.address}`];
 
   // Basic geocode fields
@@ -335,11 +338,14 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       lines.push(`  Industrial Allowed: ${zoningInfo.industrialAllowed ? 'Yes' : 'No'}`);
 
       const lot = geo.officialAreas?.lot, block = reportOptions?.block, homes = run.manualUnits ?? county?.dwellings ?? null;
-      const districtRules = specialDistrictRules({ zoning: geo.zoning, lot, lotSf: landSf, homes, block });
+      const near = geo.officialAreas?.transit?.status, transitServed = near === 'yes' ? true : near === 'no' ? false : null;
+      const districtRules = specialDistrictRules({ zoning: geo.zoning, lot, lotSf: landSf, homes, block, transitServed });
       if (districtRules.length) lines.push(`\nSPECIAL DISTRICT RULES FOR THIS LOT (each worked out from the ordinance linked):`, ...ruleLines(districtRules));
       if (run.lastProjectType) picked = settleByBlock(run.lastProjectType, zoningAnswer(run.lastProjectType, geo.zoning, lot),
-        { name: propertyName({ propertyClass: reportOptions?.tax?.propertyClass, buildings: reportOptions?.tax?.buildings }), homes }, districtRules);
-      if (picked?.byBlock) lines.push(`  Selected use, ${run.lastProjectType}: ${picked.message}`);
+        { name: propertyName({ propertyClass: reportOptions?.tax?.propertyClass, buildings: reportOptions?.tax?.buildings }), homes }, districtRules, newHomeRule(geo.zoning, lot, transitServed, landSf));
+      if (picked && run.lastProjectType) picked = settleExisting(run.lastProjectType, picked, reportOptions?.currentUse, null, geo?.zoning);
+      if (picked?.existing) lines.push(`  Selected use, ${run.lastProjectType}, is already here: ${picked.existing === "grandfathered" ? "GRANDFATHERED IN. " : ""}${picked.message}`);
+      if (picked?.byBlock || picked?.nearTransit || picked?.standing) lines.push(`  Selected use, ${run.lastProjectType}: ${picked.message}`);
       const twoFlat = twoFlatRule(geo.zoning, lot, block);
       if (twoFlat) lines.push(`  Two-flat lot-size rule (1,500 sq ft per home instead of 2,500): ${twoFlat.applies === 'yes' ? 'applies' : twoFlat.applies === 'no' ? 'does not apply' : 'not settled'}. ${twoFlat.why}`);
       const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block, layout: reportOptions?.layout });
@@ -386,7 +392,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
     const conditionalUses: string[] = [];
     for (const category of getBusinessUseCategories()) {
       for (const use of getBusinessUsesByCategory(category)) {
-        const result = picked?.byBlock && use.name === run.lastProjectType ? picked : zoningAnswer(use.name, geo.zoning, geo.officialAreas?.lot);
+        const result = picked && use.name === run.lastProjectType ? picked : zoningAnswer(use.name, geo.zoning, geo.officialAreas?.lot);
         if (result.permission === 'permitted') {
           if (!permittedByCategory[category]) permittedByCategory[category] = [];
           if (permittedByCategory[category].length < 5) permittedByCategory[category].push(use.name);
@@ -710,6 +716,14 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
   ]).catch((e) => { console.error('[EVIDENCE] block failed: appealComps', e); return null; });
   const savedPermits = record.find('/api/permits-violations-combined', { primaryAddress: run.address });
+  const environmentRequest: Promise<EnvironmentHistory | null> = geo?.lat == null || geo?.lon == null ? Promise.resolve(null) : Promise.race([
+    Promise.resolve(record.find('/api/environment-history', { primaryAddress: run.address }) ?? getEnvironmentHistory(run.address, pin ? [pin] : [], Number(geo.lat), Number(geo.lon))),
+    new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: environment', e); return null; });
+  const licenseRequest = Promise.race([
+    record.use<LicenseHistory>('/api/business-license-history', { address: run.address }, () => getPropertyLicenseHistory(run.address, pin ? [pin] : [])),
+    new Promise<null>((done) => setTimeout(done, 20_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: licenses', e); return null; });
   const permitRequest = Promise.resolve(savedPermits?.permits ?? fetchPermitHistory(run.address).catch(() => null));
   const scope = condoPurchasePolicy(run, parcel);
   const { block } = geo?.zoning && !scope.excludeDevelopmentAnalysis ? await record.use<{ block: BlockFacts | null }>('/api/block-facts', { address: run.address }, async () =>
@@ -727,10 +741,14 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     costs: await record.use<{ costs: FoundationCosts | null }>('/api/foundation-costs', {}, async () => ({ costs: await (await import('./foundationCosts')).getFoundationCosts() })).then((r) => r.costs, () => null),
     listingDisagrees: basementDisagrees(structure, [run.listingSnapshot?.remarksSummary, ...(run.listingSnapshot?.keyFacts ?? [])].filter(Boolean).join('. ')),
   } : null;
-  const baseContext = await buildPropertyChatContext(run, geo, { pin, block, layout, structure, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: shownTax });
+  const licenses = await licenseRequest;
+  const baseContext = await buildPropertyChatContext(run, geo, { currentUse: scope.condoUnitPurchase ? null : licenses?.currentUse, pin, block, layout, structure, excludeDevelopmentAnalysis: scope.excludeDevelopmentAnalysis, tax: shownTax });
 
   const extraLines: string[] = [];
   let matchedHomegrownZone: "A" | "B" | null = null;
+  const environment = await environmentRequest;
+  extraLines.push(...(environment ? environmentLines(environment) : ['\nENVIRONMENTAL HISTORY: could not be checked. Do not state or imply anything about tanks or contamination.']));
+  const environmental = environment && environmentFinding(environment, { home: /^2/.test(String(structure.propertyClass ?? '')) });
   let taxEvidence: any = null;
   let lienEvidence: any = null;
 
@@ -1232,7 +1250,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental };
 }
 
 async function generateInsightReportContent(
@@ -1249,7 +1267,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1328,7 +1346,7 @@ async function generateInsightReportContent(
   const finish = (draft: InsightReportContent) => {
     const { content, removed } = keepSupported(draft, evidence.sections);
     if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
-    const finished = addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition));
+    const finished = addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental);
     if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
     return { html: renderInsightReport(run.address, generationDate, finished) };
   };
@@ -4453,6 +4471,18 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     }
   });
 
+  /** Tanks, cleanup letters, past uses and environmental tickets at every address of the parcel, and what is next door. */
+  app.post('/api/environment-history', async (req, res) => {
+    const { primaryAddress, associatedPins, lat, lon } = req.body ?? {};
+    if (!primaryAddress || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ message: 'primaryAddress, lat and lon are required' });
+    try {
+      res.json(await getEnvironmentHistory(primaryAddress, Array.isArray(associatedPins) ? associatedPins.map(String) : [], lat, lon));
+    } catch (error: any) {
+      console.error('[environment]', error?.message);
+      res.status(502).json({ message: "The City's environmental records could not be checked right now" });
+    }
+  });
+
   // === CRIME STATISTICS ===
   
   app.get('/api/crime-stats', async (req, res) => {
@@ -5307,8 +5337,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   app.get('/api/places-nearby', async (req, res) => {
     const at = spotOf(req.query);
     if (!at) return res.status(400).json({ message: 'lat and lon are required' });
-    const { placesNearby } = await import('./placesNearby');
-    res.json(placesNearby(at.lat, at.lon));
+    const [{ placesNearby }, { lTracks }] = await Promise.all([import('./placesNearby'), import('./lTracks')]);
+    res.json({ ...placesNearby(at.lat, at.lon), tracks: lTracks(at.lat, at.lon) });
   });
   app.get('/api/vacant-buildings', async (req, res) => {
     const at = spotOf(req.query);

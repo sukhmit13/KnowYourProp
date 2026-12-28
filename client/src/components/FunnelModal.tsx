@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import ReactDOM from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Mic, MicOff, Search, X } from "lucide-react";
+import { officialUse } from "@shared/projectUses";
+import { useBusinessLicenseHistory } from "@/hooks/use-runs";
 import { Logo } from "@/components/Logo";
 
 export interface FunnelAnswers {
@@ -195,6 +197,22 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
 
   const [useTypeSearch, setUseTypeSearch] = useState(initialAnswers?.projectType ?? "");
   const [useTypeSelected, setUseTypeSelected] = useState(initialAnswers?.projectType != null);
+  // What is licensed at the address now is filled in, so only someone planning a change has to pick.
+  const { data: licenses } = useBusinessLicenseHistory(initialAnswers ? undefined : address, []);
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  const useTouched = useRef(false);
+  const looksForHome = role === "owner_primary" || role === "renter" || transactionType === "leasing_residential";
+  useEffect(() => {
+    const now = licenses?.currentUse;
+    if (!now || looksForHome || useTouched.current || projectType || useTypeSearch) return;
+    const name = USE_TYPES.find((t) => t === now.use) ?? USE_TYPES.find((t) => officialUse(t) === now.use) ?? now.use;
+    setProjectType(name); setUseTypeSearch(name); setUseTypeSelected(true); setFilledFrom(now.name);
+  }, [licenses?.currentUse, looksForHome, projectType, useTypeSearch]);
+  useEffect(() => {
+    if (!looksForHome || !filledFrom || useTouched.current) return;
+    setProjectType(null); setUseTypeSearch(""); setUseTypeSelected(false); setFilledFrom(null);
+  }, [looksForHome, filledFrom]);
+
   const [showUseDropdown, setShowUseDropdown] = useState(false);
   const [drillDownActive, setDrillDownActive] = useState(false);
   const [drillDownValue, setDrillDownValue] = useState("");
@@ -302,6 +320,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
 
   const selectUseType = (t: string) => {
     const isNA = t === "Not Applicable / Unknown";
+    useTouched.current = true; setFilledFrom(null);
     setProjectType(isNA ? null : t);
     setUseTypeSearch(isNA ? "" : t);
     setUseTypeSelected(true);
@@ -538,6 +557,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
               {/* Step 2a: Searchable use type dropdown */}
               {step === 2 && !drillDownActive && (
                 <div className="space-y-3">
+                  {filledFrom && <p className="text-sm font-body text-gray-600" data-testid="text-funnel-current-use">Filled in from the City license for {filledFrom}, which is here now. Change it only if you plan something different.</p>}
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                     <input
@@ -545,6 +565,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
                       type="text"
                       value={useTypeSearch}
                       onChange={(e) => {
+                        useTouched.current = true; setFilledFrom(null);
                         setUseTypeSearch(e.target.value);
                         setProjectType(null);
                         setShowUseDropdown(true);
@@ -573,7 +594,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
                     {useTypeSearch && (
                       <button
                         type="button"
-                        onClick={() => { setUseTypeSearch(""); setProjectType(null); setShowUseDropdown(false); useTypeInputRef.current?.focus(); }}
+                        onClick={() => { useTouched.current = true; setFilledFrom(null); setUseTypeSearch(""); setProjectType(null); setShowUseDropdown(false); useTypeInputRef.current?.focus(); }}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8b8a84] hover:text-foreground"
                       >
                         <X className="w-4 h-4" />
@@ -616,7 +637,7 @@ export function FunnelModal({ address, onComplete, initialAnswers }: Props) {
                     Next →
                   </button>
                   <button
-                    onClick={() => { setProjectType(null); setUseTypeSelected(false); setDirection(1); setStep(3); }}
+                    onClick={() => { useTouched.current = true; setFilledFrom(null); setProjectType(null); setUseTypeSearch(""); setUseTypeSelected(false); setDirection(1); setStep(3); }}
                     className="w-full text-xs font-body text-foreground border border-[#ddd9d0] rounded-[10px] py-2.5 hover:border-[#2b3a9e] hover:text-[#2b3a9e] transition-colors text-center"
                     data-testid="button-funnel-use-type-skip"
                   >

@@ -1,5 +1,5 @@
 import React from "react";
-import { expresswayName, milesText, PLACE_LABEL, railroadName, stadiumName, trailName, type ParcelSurroundings, type PlacesNearby, type VacantAddress, type VacantBuildings } from "@shared/whatsNearby";
+import { expresswayName, milesText, PLACE_LABEL, railroadName, stadiumName, trailName, type LTracks, type ParcelSurroundings, type PlacesNearby, type VacantAddress, type VacantBuildings } from "@shared/whatsNearby";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
@@ -28,17 +28,19 @@ function Places({ data }: { data: PlacesNearby }) {
 }
 
 /** What the Assessor records around the parcel. Each line keeps its own year, because the County does not update them together. */
-function Surroundings({ d }: { d: ParcelSurroundings }) {
-  const far = (feet: number) => milesText(feet / 5280), trail = d.bikeTrail && trailName(...d.bikeTrail.names);
+function Surroundings({ d, tracks }: { d: ParcelSurroundings | null; tracks?: LTracks | null }) {
+  const far = (feet: number) => milesText(feet / 5280), trail = d?.bikeTrail && trailName(...d.bikeTrail.names);
   const rows: [string, string, string, string][] = [];
-  if (d.railroad) rows.push(["Railroad tracks", railroadName(d.railroad.name) ?? "Owner not on file", far(d.railroad.distanceFt), d.railroad.dataYear]);
-  if (d.highway) rows.push(["Expressway or ramp", `${expresswayName(d.highway.name)}${d.highway.dailyTraffic > 0 ? ` · ${n(Math.round(d.highway.dailyTraffic))} vehicles a day` : ""}`, far(d.highway.distanceFt), d.highway.dataYear]);
-  if (d.lakeMichigan) rows.push(["Lake Michigan", "", far(d.lakeMichigan.distanceFt), d.lakeMichigan.dataYear]);
-  if (d.bikeTrail) rows.push(["Off-street bike trail", trail ?? "", far(d.bikeTrail.distanceFt), d.bikeTrail.dataYear]);
-  if (d.stadium) rows.push(["Stadium or arena", stadiumName(d.stadium.name), far(d.stadium.distanceFt), d.stadium.dataYear]);
-  if (d.vacantLand) rows.push(["Vacant lot", `PIN ${d.vacantLand.nearestPin.replace(/^(\d{2})(\d{2})(\d{3})(\d{3}).*$/, "$1-$2-$3-$4")}`, far(d.vacantLand.distanceFt), d.vacantLand.dataYear]);
-  if (d.foreclosures) rows.push(["Foreclosures within ½ mile, five years", d.foreclosures.per1000Pins == null ? "" : `${d.foreclosures.per1000Pins.toFixed(1)} for every 1,000 parcels`, n(d.foreclosures.count), d.foreclosures.dataYear]);
-  if (d.airportNoise != null) rows.push(["Airport noise, modeled", "average day and night level", `${d.airportNoise.toFixed(0)} decibels`, d.dataYear]);
+  if (tracks?.above) rows.push(["“L” tracks above ground", tracks.above.lines, far(tracks.above.distanceFt), tracks.dataYear]);
+  if (tracks?.subway) rows.push(["“L” subway tunnel", tracks.subway.lines, far(tracks.subway.distanceFt), tracks.dataYear]);
+  if (d?.railroad) rows.push(["Railroad tracks", railroadName(d.railroad.name) ?? "Owner not on file", far(d.railroad.distanceFt), d.railroad.dataYear]);
+  if (d?.highway) rows.push(["Expressway or ramp", `${expresswayName(d.highway.name)}${d.highway.dailyTraffic > 0 ? ` · ${n(Math.round(d.highway.dailyTraffic))} vehicles a day` : ""}`, far(d.highway.distanceFt), d.highway.dataYear]);
+  if (d?.lakeMichigan) rows.push(["Lake Michigan", "", far(d.lakeMichigan.distanceFt), d.lakeMichigan.dataYear]);
+  if (d?.bikeTrail) rows.push(["Off-street bike trail", trail ?? "", far(d.bikeTrail.distanceFt), d.bikeTrail.dataYear]);
+  if (d?.stadium) rows.push(["Stadium or arena", stadiumName(d.stadium.name), far(d.stadium.distanceFt), d.stadium.dataYear]);
+  if (d?.vacantLand) rows.push(["Vacant lot", `PIN ${d.vacantLand.nearestPin.replace(/^(\d{2})(\d{2})(\d{3})(\d{3}).*$/, "$1-$2-$3-$4")}`, far(d.vacantLand.distanceFt), d.vacantLand.dataYear]);
+  if (d?.foreclosures) rows.push(["Foreclosures within ½ mile, five years", d.foreclosures.per1000Pins == null ? "" : `${d.foreclosures.per1000Pins.toFixed(1)} for every 1,000 parcels`, n(d.foreclosures.count), d.foreclosures.dataYear]);
+  if (d?.airportNoise != null) rows.push(["Airport noise, modeled", "average day and night level", `${d.airportNoise.toFixed(0)} decibels`, d.dataYear]);
   return <div style={{ overflowX: "auto" }}><table className="kyp-dtab" data-testid="surroundings">
     <thead><tr><th>What</th><th style={left}>Detail</th><th style={pad}>Distance or amount</th><th style={pad}>Data from</th></tr></thead>
     <tbody>{rows.map(([what, detail, amount, year]) => <tr key={what}><td>{what}</td><td style={left}>{detail || "—"}</td><td style={pad}>{amount}</td><td style={pad}>{year}</td></tr>)}</tbody>
@@ -86,7 +88,7 @@ export function WhatsNearbySection({ places, vacant, surroundings, hasPin, cultu
     {culture?.(1)}
     <section aria-label="Surroundings">
       <KypSubhead subsection={after + 1}><span className="lbl">Surroundings</span><span className="ct">measured from the parcel</span></KypSubhead>
-      {surroundings.isLoading ? <Loading /> : surroundings.data ? <Surroundings d={surroundings.data} />
+      {surroundings.isLoading ? <Loading /> : surroundings.data || p?.tracks ? <><Surroundings d={surroundings.data ?? null} tracks={p?.tracks} />{surroundings.isError && <p className="kyp-status-empty unknown">The County's record could not be checked.</p>}</>
         : surroundings.isError ? <p className="kyp-status-empty unknown">The County's record could not be checked.</p>
         : <p className="kyp-emptypanel">{hasPin ? "The County has no record of this parcel's surroundings." : "Shown once the property's PIN is confirmed."}</p>}
     </section>
@@ -98,8 +100,8 @@ export function WhatsNearbySection({ places, vacant, surroundings, hasPin, cultu
       <p>All distances are straight lines, not walking routes. Parks and bike routes are measured to their nearest edge. Names link to a Google search, not a verified match.</p>
       <p>Supermarkets are stores that accept SNAP and that the U.S. Department of Agriculture classes as a supermarket or super store, so smaller groceries are not counted. Hospitals are general hospitals that Medicare lists as open with their own emergency department. Trade and beauty schools are left out of colleges.</p>
       <p>A 311 report is a resident saying a building looks vacant. A closed request means the City handled it, not that the building is occupied. A City notice comes from an inspector. Lists show reports from the past 12 months and notices from the past 24.</p>
-      <p>Foreclosure counts reach the County late, so the newest months are incomplete. Airport noise is the County's model for O'Hare and Midway, not a measurement: 50 is its starting level for a quiet area, and federal guidelines treat 65 and up as unsuited to homes without soundproofing. A year under "Data from" is the year the County last updated that item.</p>
-      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago 311 requests, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
+      <p>Foreclosure counts reach the County late, so the newest months are incomplete. Airport noise is the County's model for O'Hare and Midway, not a measurement: 50 is its starting level for a quiet area, and federal guidelines treat 65 and up as unsuited to homes without soundproofing. “L” track distances come from the City's track map. Tracks marked above ground include stretches at street level. No published noise figure is accurate for one address, so visit when trains are running. A year under "Data from" is the year the County last updated that item.</p>
+      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route and “L” track maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago 311 requests, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
     </div>
   </div>;
 }

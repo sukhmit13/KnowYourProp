@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aduRules, conversionUnits, needsSideCount, shareOver, specialDistrictRules, twoFlatRule, type BlockFacts, type BlockLots } from "./lotRules";
+import { aduRules, conversionUnits, needsSideCount, newHomeRule, shareOver, specialDistrictRules, twoFlatRule, type BlockFacts, type BlockLots } from "./lotRules";
+import { settleByBlock, zoningAnswer } from "./specialDistricts";
 
 const block606 = { specialDistricts: [{ name: "Predominance of the Block (606) District" }] };
 const pilsen = { specialDistricts: [{ name: "Pilsen Multi-Unit Preservation District" }] };
@@ -106,4 +107,33 @@ test("where and when a home can be added", () => {
   assert.equal(aduRow("labor")!.answer, "Coach house only");
   // One added inside plus a coach house makes two, so the rent rule is always worth stating.
   assert.ok(aduRow("affordable"));
+});
+
+test("near transit in a Community Preservation Area, a new house is stopped only when something larger fits", () => {
+  const rule = (zoning: string, lotSf: number | null, over: { aro?: any; near?: boolean | null } = {}) =>
+    newHomeRule(zoning, { aro: "aro" in over ? over.aro : "preservation" }, "near" in over ? over.near : true, lotSf);
+  const stops = (...a: Parameters<typeof rule>) => { const r = rule(...a); return r && r !== "unknown" ? r.stops : r; };
+  assert.deepEqual(stops("RT-4", 3125), ["Detached House"]);
+  assert.deepEqual(stops("RT-4A", 3125), ["Detached House"]);
+  assert.deepEqual(stops("RT-4", 1900), []);
+  assert.deepEqual(stops("RM-5", 3125), ["Detached House", "Two-Flat"]);
+  assert.deepEqual(stops("B2-1", 5000), ["Detached House"]);
+  assert.equal(stops("RS-3", 3125), null, "the rule does not reach RS districts");
+  assert.deepEqual(stops("RT-4", 3125, { aro: "inclusionary" }), []);
+  assert.deepEqual(stops("RT-4", 3125, { near: false }), []);
+  assert.equal(stops("RT-4", 3125, { near: null }), "unknown");
+  assert.equal(stops("RT-4", null), "unknown");
+  assert.equal(stops("RT-4", 3125, { aro: undefined }), "unknown");
+});
+test("the new-house answer is worked out, and a house already there can stay", () => {
+  const lot = { status: "yes" as const, specialDistricts: [], aro: "preservation" as const };
+  const settle = (name: string, near: ReturnType<typeof newHomeRule>) => settleByBlock("Detached House", zoningAnswer("Detached House", "RT-4", lot), { name, homes: 1 }, [], near);
+  const near = newHomeRule("RT-4", lot, true, 3125), away = newHomeRule("RT-4", lot, false, 3125);
+  assert.equal(settle("Two-Flat", near).permission, "not_allowed");
+  assert.equal(settle("Two-Flat", near).nearTransit, true);
+  assert.equal(settle("Two-Flat", away).permission, "permitted");
+  assert.equal(settle("Two-Flat", "unknown").permission, "conditional");
+  const home = settle("Single-Family Home", near);
+  assert.ok(home.standing && /can stay one/.test(home.message) && /answer is no/.test(home.message));
+  assert.equal(specialDistrictRules({ zoning: "RT-4", lot, lotSf: 3125, homes: 1, transitServed: true })[0].key, "new-house-transit");
 });

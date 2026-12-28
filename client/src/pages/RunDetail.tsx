@@ -21,6 +21,7 @@ import { isSettledHome, lendingFits, onCorridor, usesForHome } from "@shared/hom
 import { isSiteOrder, startingOrder } from "@shared/sectionOrders";
 import { AccordionSection, buildSubsectionNumbers, KypSubhead, SectionNumberContext } from "@/components/report/AccordionSection";
 import { RuleNotice } from "@/components/report/RuleNotice";
+import { EnvironmentHistoryPanel } from "@/components/report/EnvironmentHistoryPanel";
 import { FireMapLinks, HistoricStatusPanel } from "@/components/report/HistoricStatusPanel";
 import { anyUnchecked, demolitionDelay, historicBadge, historicTakeaway, isDesignated } from "@shared/historicStatus";
 import { NewBusinessLicensesSection } from "@/components/report/NewBusinessLicensesSection";
@@ -45,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -92,7 +93,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
 import { applySpecialDistricts, settleByBlock } from "@shared/specialDistricts";
-import { approvalRules, aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
+import { approvalRules, aduFor, newHomeRule, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
 import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
 import { describesBuilding, mayAddFloor } from "@shared/additionCheck";
@@ -118,6 +119,7 @@ import { busRouteNumber, directionName, monthName } from "@shared/transit";
 import { Long } from "@/components/report/Long";
 import { ratioText } from "@shared/childcareDesert";
 import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
+import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
 import { licenseHistoryLine } from "@shared/licenseHistory";
 import { LicenseHistorySection } from "@/components/report/LicenseHistorySection";
 import type { HomeDeal, HomeDealInputs } from "@/lib/residentialDeal";
@@ -2229,6 +2231,7 @@ export default function RunDetail() {
     associatedPins,
     facts?.city
   );
+  const environment = useEnvironmentHistory(run?.address, associatedPins, facts?.lat, facts?.lon, facts?.city);
   const permitsData = combinedPermitViolations?.permits || null;
   const violationsData = combinedPermitViolations?.violations || null;
   // The one reading of the violations that the header, the section and the assistant all use.
@@ -2708,10 +2711,34 @@ export default function RunDetail() {
     maxFar: zoningInfo?.maxFAR, lotAreaPerHome: zoningInfo?.minLotAreaPerUnit,
   });
 
-  const districtRules = specialDistrictRules({ zoning: facts?.zoning, lot: lotOfficial, lotSf: potential.lotSf, homes: homes.count, block: blockFacts });
+  const transitStatus = facts?.officialAreas?.transit?.status;
+  const transitServed = transitStatus === "yes" ? true : transitStatus === "no" ? false : null;
+  const districtRules = specialDistrictRules({ zoning: facts?.zoning, lot: lotOfficial, lotSf: potential.lotSf, homes: homes.count, block: blockFacts, transitServed });
+  const newHome = newHomeRule(facts?.zoning, lotOfficial, transitServed, potential.lotSf);
+  const zoningHistoryAlts = useMemo(
+    () => assemblage ? assemblage.members.filter((m) => m.role === 'companion').map((m) => m.address).filter(Boolean) : undefined,
+    [assemblage],
+  );
+  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, zoningHistoryAlts, facts?.lat, facts?.lon, !isLoadingFacts);
+  const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory, isPlaceholderData: checkingMoreLicenses } = useBusinessLicenseHistory(run?.address, associatedPins);
   // What stands on the lot and the block count are known only here, so the shown answer is finished here.
-  const zoningRuling = effectiveCompatibility && selectedProjectType ? settleByBlock(selectedProjectType, effectiveCompatibility,
-    { name: propertyName({ propertyClass: assessorClass, isCondo: isCondoUnit, buildings: propertyTaxData?.buildings, rearBuilding: rearBuildingData?.rear }), homes: homes.count }, districtRules) : effectiveCompatibility;
+  const settledByLot = effectiveCompatibility && selectedProjectType ? settleByBlock(selectedProjectType, effectiveCompatibility,
+    { name: propertyName({ propertyClass: assessorClass, isCondo: isCondoUnit, buildings: propertyTaxData?.buildings, rearBuilding: rearBuildingData?.rear }), homes: homes.count }, districtRules, newHome) : effectiveCompatibility;
+  // A use already licensed here is judged on its own record, not as a new one.
+  const currentUse = isCondoUnit ? null : bizLicenseHistoryData?.currentUse ?? null;
+  const zoningRuling = settledByLot && selectedProjectType ? settleExisting(selectedProjectType, settledByLot, currentUse, currentUse ? approvalFor(currentUse.use, zoningHistoryData?.items) : null, facts?.zoning) : settledByLot;
+  const staysHere = zoningRuling?.existing === "grandfathered" || zoningRuling?.existing === "here";
+  const usedNow = !!currentUse && !!selectedProjectType && sameUse(selectedProjectType, currentUse.use);
+  // The project use starts as what is operating here now. Someone looking for a home, a use already chosen and a use cleared by hand are left alone.
+  const useClearedKey = `kyp-use-cleared-${id}`;
+  useEffect(() => {
+    if (!run?.id || run.lastProjectType || selectedProjectType || !currentUse || checkingMoreLicenses || isProjectTypeLocked || isStandaloneReport) return;
+    if (/^(owner_primary|renter)$/.test(run.lastRole ?? "") || run.lastTransactionType === "leasing_residential") return;
+    try { if (localStorage.getItem(useClearedKey)) return; } catch { /* storage is off: fill it in */ }
+    handleProjectTypeChange(currentUse.use);
+  }, [run?.id, run?.lastProjectType, selectedProjectType, currentUse?.use, checkingMoreLicenses]);
+  // Competitors are worth looking up for a business that can stay.
+  useEffect(() => { if (staysHere && useScan === "not_allowed" && selectedProjectType) setScanAnywayFor(`${id}|${selectedProjectType}`); }, [staysHere, useScan, selectedProjectType, id]);
   const adu = isCondoUnit || !facts?.zoning ? null : aduFor(facts, { homes: homes.count, yearBuilt: Number(propertyTaxData?.yearBuilt) || null, block: blockFacts, layout: lotLayout });
 
   const approval = isCondoUnit ? [] : approvalRules({ zoning: facts?.zoning, lot: lotOfficial, transitServed: facts?.officialAreas?.transit?.status === "yes", lotSf: potential.lotSf, homesAllowed: potential.homesAllowed });
@@ -2784,11 +2811,6 @@ export default function RunDetail() {
   const { data: zbaApprovalsData, isLoading: isLoadingZbaApprovals, isError: isErrorZbaApprovals } = useZbaApprovals(wardNumber);
   // Verified co-parcels (assemblage) are searched alongside the subject address —
   // ordinances for a double lot are often filed under the companion's number or a range.
-  const zoningHistoryAlts = useMemo(
-    () => assemblage ? assemblage.members.filter((m) => m.role === 'companion').map((m) => m.address).filter(Boolean) : undefined,
-    [assemblage],
-  );
-  const { data: zoningHistoryData, isLoading: isLoadingZoningHistory, isError: isZoningHistoryError } = useZoningHistory(run?.address, zoningHistoryAlts, facts?.lat, facts?.lon, !isLoadingFacts);
   const zoningHistoryView = useMemo(
     () => buildZoningHistoryView(zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage),
     [zoningHistoryData?.items, facts?.zoning, run?.address, zoningHistoryData?.coverage],
@@ -2800,7 +2822,6 @@ export default function RunDetail() {
     () => zoningHistoryCoverageText(zoningHistoryData?.coverage),
     [zoningHistoryData?.coverage],
   );
-  const { data: bizLicenseHistoryData, isLoading: isLoadingBizLicenseHistory, isPlaceholderData: checkingMoreLicenses } = useBusinessLicenseHistory(run?.address, associatedPins);
   const { data: nearbyProjects, isLoading: isLoadingNearbyProjects, isError: isErrorNearbyProjects } = useNearbyProjects(facts?.lat, facts?.lon);
   const { data: hmdaData, isLoading: isLoadingHmda } = useHmdaStats(facts?.tractGeoid, facts?.communityArea);
   const { data: transactionTrendsData, isLoading: isLoadingTransactionTrends, isError: isTransactionTrendsError, refetch: refetchTransactionTrends } = useTransactionTrends(facts?.zipCode);
@@ -2884,7 +2905,7 @@ export default function RunDetail() {
     "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, lotLayout: lotLayoutData, addition, foundationCosts },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
-    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsNearby: vacantBuildings.data },
+    "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, environmentalHistory: environment.data, vacantBuildingsNearby: vacantBuildings.data },
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
@@ -3462,6 +3483,7 @@ export default function RunDetail() {
     ['professionals', permitProfessionalsVisible],
     ['violations', !isLoadingViolations],
     ['hearings', !isLoadingViolations],
+    ['environment', !environment.isLoading],
   ]);
   const dobFirmList = dobDerived?.professionals.map(p => ({ name: p.name, role: p.role })) || [];
   const { data: dobEnrichment, isLoading: isLoadingDobEnrichment } = useQuery<{ results: Array<{ name: string; matched: boolean; citywide: { permits: number; totalValue: number; lastActiveYear: number | null; mix: string } | null }>; asOf: string } | null>({
@@ -3895,6 +3917,9 @@ export default function RunDetail() {
     : !zoningPermission
     ? settledHome ? `${homeName} in ${facts?.zoning}.` : `${facts?.zoning || 'Zoning'} — pick a use and it is tested against the district.`
     : zoningRuling?.standing ? zoningRuling.message
+    : zoningRuling?.existing === "grandfathered" ? `${selectedProjectType} is grandfathered in: licensed here since ${currentUse!.since.slice(0, 4)}${currentUse!.sinceBeforeRecords ? " or earlier" : ""}, and it can stay.`
+    : zoningRuling?.existing === "here" ? `${selectedProjectType} is already licensed here and can stay. A new one would need approval.`
+    : zoningRuling?.existing === "unsettled" ? `${selectedProjectType} is licensed here now, but a long gap leaves its right to stay open.`
     : zoningPermission === 'permitted'
       ? `A ${selectedProjectType} is allowed by right in ${facts?.zoning}.`
       : zoningPermission === 'special_use'
@@ -4532,7 +4557,7 @@ export default function RunDetail() {
     const verdict: "good" | "watch" | "context" =
       scan?.verdict?.tone === "good" ? "good" : scan?.verdict?.tone === "attention" ? "watch" : "context";
     const checking = checkingHeaders[rowId] === true;
-    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'NOT ALLOWED' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "countyRecord" ? historicStatusBadge : scan?.verdict?.label;
+    const currentBadge = checking ? "Checking" : rowId === "zoning" ? zoningRuling?.existing === "grandfathered" ? "GRANDFATHERED IN" : zoningRuling?.existing === "here" ? "ALREADY HERE" : zoningPermission === 'permitted' ? 'BY-RIGHT' : zoningPermission === 'special_use' ? 'SPECIAL USE' : zoningPermission === 'conditional' ? 'CHECK CONDITIONS' : zoningPermission ? 'NOT ALLOWED' : facts?.zoning || undefined : rowId === "propertyTax" ? propertyTaxBadge : rowId === "listing" ? listingBadge : rowId === "businessLicenses" ? businessLicensesBadge : rowId === "countyRecord" ? historicStatusBadge : scan?.verdict?.label;
     const fallbackBadge = fallbackSummaryBadge(headerFallbackStates[rowId]);
     const pos = accOrder.indexOf(rowId);
     return {
@@ -4541,10 +4566,10 @@ export default function RunDetail() {
       order: (pos < 0 ? accOrder.length : pos) + 1,
       eyebrow: title,
       takeaway: checking ? "Checking records for this section." : rowId === "zoning" ? <>{zoningTakeaway}{zoningPast && ` ${zoningPast}`}</> : rowId === "propertyTax" ? propertyTaxTakeaway : rowId === "listing" ? listingTakeaway : rowId === "businessLicenses" ? businessLicensesTakeaway : rowId === "countyRecord" ? <>{historicStatusBadge && `${historicLine} `}{summary}{!historicStatusBadge && historicLine && ` ${historicLine}`}</> : rowId === "proximity" || rowId === "schools" || rowId === "entCulture" ? summary : scan?.takeaway ?? summary,
-      verdict: checking || rowId === "businessLicenses" ? "context" as const : (rowId === "zoning" && zoningPermission === "not_allowed") || (rowId === "analysis" && useScan === "not_allowed" && !scanAnyway) ? "stop" as const : verdict,
+      verdict: checking || rowId === "businessLicenses" ? "context" as const : (rowId === "zoning" && zoningPermission === "not_allowed" && !zoningRuling?.existing) || (rowId === "analysis" && useScan === "not_allowed" && !scanAnyway) ? "stop" as const : verdict,
       badge: rowId === "ownership" ? (currentBadge || undefined) : (currentBadge || fallbackBadge.label),
       badgeTone: rowId === "analysis" && useScan === "not_allowed" && !scanAnyway ? "r" as const : !currentBadge ? fallbackBadge.tone : checking ? "indigo" as const : rowId === "zoning"
-        ? zoningPermission === 'permitted' ? "g" as const : zoningPermission === 'not_allowed' ? "r" as const : zoningPermission ? "o" as const : "indigo" as const
+        ? zoningPermission === 'permitted' ? "g" as const : staysHere ? "g" as const : zoningPermission === 'not_allowed' && !zoningRuling?.existing ? "r" as const : zoningPermission ? "o" as const : "indigo" as const
         : rowId === "countyRecord"
         ? "indigo" as const
         : rowId === "listing"
@@ -4939,7 +4964,7 @@ export default function RunDetail() {
                   <div className="mid">
                     <div className="st">Step One · Your intended use</div>
                     {s1 ? (
-                      <div className="ln">{useType ? String(useType) : <>{homeName} <span className="em">· from the county record</span></>}{useType && zoningRuling?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}</div>
+                      <div className="ln">{useType ? String(useType) : <>{homeName} <span className="em">· from the county record</span></>}{useType && zoningRuling?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}{useType && staysHere && <span className="kyp-usechip">✓ Already here, and it can stay</span>}</div>
                     ) : (<>
                       <div className="ln">What do you plan to do with this property?</div>
                       <div className="pay">See if your use is allowed here, and which incentives you qualify for.</div>
@@ -5055,6 +5080,7 @@ export default function RunDetail() {
                             <span data-testid="text-selected-project-type">
                               Checking: <b>{selectedProjectType}</b>
                               {confirmedFreeform && <span> — "{confirmedFreeform}"</span>}
+                              {usedNow && <span className="em" data-testid="text-current-use"> · what {currentUse!.name} runs here now, from its City license. Change it if you plan something else.</span>}
                             </span>
                           ) : (
                             <span>{settledHome ? <>Current use: <b>{homeName}</b>, from the county record</> : "Pick your intended use to test it against this district."}</span>
@@ -5154,7 +5180,7 @@ export default function RunDetail() {
                                   variant="ghost"
                                   size="icon"
                                   data-testid="button-clear-project-type"
-                                  onClick={() => handleProjectTypeChange(null)}
+                                  onClick={() => { try { localStorage.setItem(useClearedKey, "1"); } catch { /* only stops it from being filled in again */ } handleProjectTypeChange(null); }}
                                   title="Clear project use"
                                 >
                                   <XCircle className="w-4 h-4 text-foreground" />
@@ -5162,7 +5188,7 @@ export default function RunDetail() {
                               )}
                             </div>
                           </div>
-                          {useScan === "not_allowed" && (
+                          {useScan === "not_allowed" && !staysHere && (
                             <div className="kyp-verdict no" role="status" data-testid="text-use-not-allowed">
                               <span className="vk">Not allowed</span>
                               <p className="vp"><b>{selectedProjectType}</b> is not allowed {effectiveCompatibility?.prohibitedBy ? `on this lot by the ${effectiveCompatibility.prohibitedBy}` : `in ${facts?.zoning}. It would need a rezoning passed by City Council`}. Competitors will not be looked up.</p>
@@ -8218,6 +8244,7 @@ export default function RunDetail() {
               {/* ---- C. Building Violations and hearings ---- */}
               <BuildingViolations data={violationsData} rows={violationRows} isLoading={isLoadingViolations} checkingMore={checkingMoreAddresses} subsection={permitSubsections.violations} />
               <CityHearings hearings={combinedPermitViolations?.hearings} scofflaw={combinedPermitViolations?.scofflaw} isLoading={isLoadingViolations} subsection={permitSubsections.hearings} recordedAs={hearingsRecordedAs} />
+              <EnvironmentHistoryPanel data={environment.data} isLoading={environment.isLoading} subsection={permitSubsections.environment}><FireMapLinks /></EnvironmentHistoryPanel>
 
               {/* ---- D. Sidewalk Cafe Permits (kept as-is) ---- */}
               {isLoadingSidewalkCafe ? (
