@@ -90,3 +90,4 @@
 - [TaxSmart target areas](taxsmart-target-areas.md) — the City list, the 2010-to-2020 tract match, and an open question: does the automatic refresh work once published
 - [Environmental history](environmental-history.md) — tanks, cleanup letters, past uses; how each becomes an insight
 - [New houses near transit](new-house-near-transit.md) — when a new house is prohibited, and how the site works it out
+- [Code book findings](code-book-findings.md) — the full Municipal Code: what it confirmed, and a ranked list of rules worth adding

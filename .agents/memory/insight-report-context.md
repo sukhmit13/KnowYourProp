@@ -210,6 +210,7 @@ User (Dec 26, 2026): this is "additional general knowledge context" for the Insi
 - The rule: a use the zoning no longer allows can stay if it was legal when it started, but it is lost after 18 months in a row of being discontinued (17-15-0304-A, current code). Zoning may allow a change to a similar use with Zoning Administrator approval.
 - Confirmed word for word in the code current through September 29, 2026: failing to keep a valid business license counts as discontinued (17-15-0304-A.3); the right runs with the land, not the owner (17-15-0106); a business in an R district may expand only with a variation (17-15-0303-B.3); the owner carries the burden of proof (17-15-0104).
 - User (Dec 28, 2026): "If we can confirm for ourselves that it is grandfathered in, we should do that. We shouldn't leave it up to the user." So the ruling in Zoning says Grandfathered In, Already Here or Not Settled, with the license dates as proof. Only a gap of 18 months or more leaves it open, and then it says what record would settle it.
+- Exception (17-13-1003-Z): a nonconforming tavern in an R district. A new license for a new operator needs a Zoning Administrator adjustment and then City Council approval, so the right does not simply pass to a buyer. Any other use: it does.
 - The project use starts as the current use from the City license. Clearing it by hand sticks.
 - When it applies: R zoning, plus commercial space on the county record or a past business license, plus a use the district does not list. A use that is allowed there, was approved as a special use, or sits in a planned development is a different case. Check zoning history first: a rezoning can restart the question.
 - How to back into it: City business licenses (`r5kz-chrr`) at the address and its other addresses. Take the latest expiration date across all licenses that need the space, not the newest row. Checked: 1935 W Thomas (Inner Town Pub) has a tavern license running from 2002 to Nov 2028; 1858 W Iowa (Nilda's Place) the same.
@@ -218,3 +219,7 @@ User (Dec 26, 2026): this is "additional general knowledge context" for the Insi
 - Next step to offer: a zoning attorney, and the choice between a rezoning and a use the current zoning allows. Point to the professional record and ward attorney list as a directory, not a recommendation.
 - Location context: user sees little sense in R zoning on a commercial corridor and expects a rezoning there to make more sense than one on a neighborhood corner such as 1935 W Thomas. State the nearby zoning and corridor as facts; never predict approval.
 - The dates come from `lastLicensedDay()` in `shared/licenseHistory.ts` (Business License History, rebuilt Dec 26, 2026).
+
+## Where our data falls short (user, December 28, 2026)
+
+State where the data falls short, if it does, and only when no other source can make up for it. First try another source. If none has it, the report says plainly what is missing and why, once, next to the fact it affects. A failed lookup is "could not be checked", never "none found".

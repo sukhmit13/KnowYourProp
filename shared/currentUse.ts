@@ -86,8 +86,28 @@ export function settleExisting(use: string, answer: ZoningAnswer, here: CurrentU
   const old = here.sinceBeforeRecords || here.since < CODE_BEGAN;
   const why = `${now}${here.gap ? `, with no gap of 18 months or more (the longest was ${here.gap.months} months)` : ", with no gap"}. The City checks zoning before it licenses a business.`;
   // 17-15-0106: the right runs with the land. 17-15-0303-B3: a business in a residential district needs a variation to grow.
-  const rule = "That right stays with the property, so a new owner or tenant keeps it, unless the use stops or goes without a license for 18 months in a row.";
+  // 17-13-1003-Z: a tavern in a residential district is the exception. A new operator's license needs City Council approval.
+  const tavern = use === "Tavern / Bar" && /^R/i.test(zoning ?? "");
+  const rule = tavern ? "The current operator can keep going, unless it closes or goes without a license for 18 months in a row. A new operator needs a new license, and for a tavern in a residential district City Council has to approve that. A buyer who plans to run it should make the offer depend on that approval."
+    : "That right stays with the property, so a new owner or tenant keeps it, unless the use stops or goes without a license for 18 months in a row.";
   const grow = /^R/i.test(zoning ?? "") ? " Expanding it would need a variation from the Zoning Board." : "";
   if (answer.permission === "special_use") return { ...answer, existing: "here", message: `${why} A new one would need a special use. ${rule}` };
   return { ...answer, existing: "grandfathered", message: `${why} ${old ? "The use is older than today's zoning code." : "It was approved then, and today's zoning would not allow a new one."} ${rule}${grow}` };
+}
+
+/** What the ruling means for an offer. Written by the site from the license record and the code, never by the AI. */
+export function existingUseFinding(use: string, ruling: ZoningAnswer, here: CurrentUse, zoning?: string | null) {
+  if (!ruling.existing) return null;
+  const what = use === "Tavern / Bar" ? "tavern" : use.split(" / ")[0].toLowerCase();
+  const sources = ["Business License History", "Zoning"];
+  if (ruling.existing === "unsettled") return here.gap && { status: "yellow" as const, sources,
+    title: `Confirm the ${what[0].toUpperCase()}${what.slice(1)} Can Stay Before You Remove Contingencies`,
+    body: `The City shows no license here for ${here.gap.months} months, from ${month(here.gap.from)} to ${month(here.gap.to)}. A gap of 18 months or more ends grandfathering. If you plan to keep it a ${what}, make your offer depend on seeing the zoning approval behind the license issued after that gap.` };
+  if (ruling.existing !== "grandfathered") return null;
+  if (use === "Tavern / Bar" && /^R/i.test(zoning ?? "")) return { status: "yellow" as const, sources,
+    title: "Grandfathered In, but a New Tavern License Needs City Council Approval",
+    body: `The tavern is grandfathered in, so it can keep running where today's zoning would not allow a new one. The license does not come with the building, though. If you plan to run it as a tavern, you need your own license, and in a residential district City Council has to approve it. Make the offer contingent on that approval, and don't let the tavern sit unlicensed for 18 months.` };
+  return { status: "green" as const, sources,
+    title: `Grandfathered In: The ${what[0].toUpperCase()}${what.slice(1)} Can Stay With a New Owner`,
+    body: `Today's zoning would not allow a new one here, but this one can stay and a new owner keeps that right. It ends if the use stops, or goes without a license, for 18 months in a row. Keep that clock in mind if you plan to close it and renovate.${what === "tavern" ? " You still need your own liquor license." : ""}` };
 }

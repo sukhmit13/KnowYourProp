@@ -20,7 +20,7 @@ export function getBuildingRecords(address: string, pins: string[]) {
 
 /** The City's environmental records for every address of the parcel, and what is right next door. */
 export async function getEnvironmentHistory(address: string, pins: string[], lat: number, lon: number) {
-  return fetchEnvironmentHistory(lat, lon, Array.from(new Set([address, ...await parcelAddresses(address, pins) ?? []])));
+  return fetchEnvironmentHistory(lat, lon, Array.from(new Set([address, ...await parcelAddresses(address, pins) ?? []])), pins);
 }
 
 /** Every business licensed at the address or at another address of its parcels. */

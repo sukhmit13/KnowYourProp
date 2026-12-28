@@ -22,7 +22,7 @@ import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type Histo
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
-import { settleExisting, type CurrentUse } from "@shared/currentUse";
+import { existingUseFinding, sameUse, settleExisting, type CurrentUse } from "@shared/currentUse";
 import type { LicenseHistory } from "@shared/licenseHistory";
 import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialDistricts";
 import { propertyName } from "@shared/propertyName";
@@ -749,6 +749,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const environment = await environmentRequest;
   extraLines.push(...(environment ? environmentLines(environment) : ['\nENVIRONMENTAL HISTORY: could not be checked. Do not state or imply anything about tanks or contamination.']));
   const environmental = environment && environmentFinding(environment, { home: /^2/.test(String(structure.propertyClass ?? '')) });
+  const hereNow = scope.condoUnitPurchase ? null : licenses?.currentUse;
+  const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))
+    ? existingUseFinding(hereNow.use, settleExisting(hereNow.use, zoningAnswer(hereNow.use, geo.zoning, geo.officialAreas?.lot), hereNow, null, geo.zoning), hereNow, geo.zoning) : null;
   let taxEvidence: any = null;
   let lienEvidence: any = null;
 
@@ -1250,7 +1253,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     console.log(`[DIAG] contains "${k}":`, fullContext.includes(k));
   }
 
-  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental };
+  return { run, geo, pin: pin ?? null, fullContext, coverage, editorialPolicy, renovatedNearby: supplement.renovatedNearby, addition, environmental, existingUse };
 }
 
 async function generateInsightReportContent(
@@ -1267,7 +1270,7 @@ async function generateInsightReportContent(
   // buildInsightReportEvidence) — the returned `run` is already sanitized.
   const startedAt = Date.now();
   const seconds = (since: number) => ((Date.now() - since) / 1000).toFixed(1);
-  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
+  const { run, geo, pin, fullContext, editorialPolicy, renovatedNearby, addition, environmental, existingUse } = await buildInsightReportEvidence(runId, { publicRecordOnly: asIs, refreshListing: true });
   console.log(`[INSIGHT REPORT] run ${runId} evidence ready in ${seconds(startedAt)}s`);
 
   // Assemble funnel signals ("as-is" = public-record only; no user-deal flags)
@@ -1346,7 +1349,7 @@ async function generateInsightReportContent(
   const finish = (draft: InsightReportContent) => {
     const { content, removed } = keepSupported(draft, evidence.sections);
     if (removed.length) console.warn(`[INSIGHT REPORT] run ${runId} took out ${removed.length} statement(s) not in the report: ${removed.join(' | ')}`);
-    const finished = addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental);
+    const finished = addFinding(addFinding(addFinding(addFinding(content, renovatedNearby && renovatedNearbyFinding(renovatedNearby)), addition && additionFinding(addition)), environmental), existingUse);
     if (!finished.findings.length) throw new Error('Nothing in the draft could be matched to the report');
     return { html: renderInsightReport(run.address, generationDate, finished) };
   };

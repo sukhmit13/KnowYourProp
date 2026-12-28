@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvalFor, settleExisting, useOfLicense, type CurrentUse } from "./currentUse";
+import { approvalFor, settleExisting, useOfLicense, type CurrentUse, existingUseFinding } from "./currentUse";
 import type { ZoningAnswer } from "./specialDistricts";
 
 const no: ZoningAnswer = { permission: "not_allowed", message: "" };
@@ -13,7 +13,10 @@ test("a use licensed without an 18-month gap is grandfathered in, with the proof
   assert.match(a.message, /Sample Tap is licensed here through November 2028/);
   assert.match(a.message, /since 2002 or earlier, with no gap/);
   assert.match(a.message, /a new owner or tenant keeps it/);
-  assert.match(settleExisting("Tavern / Bar", no, tavern, null, "RS-3").message, /variation from the Zoning Board/);
+  const inR = settleExisting("Tavern / Bar", no, tavern, null, "RS-3").message;
+  assert.match(inR, /variation from the Zoning Board/);
+  assert.match(inR, /City Council has to approve/);
+  assert.doesNotMatch(inR, /new owner or tenant keeps it/);
   assert.equal(ans({ gap: { from: "2010-01-01", to: "2011-01-01", months: 12 } }).existing, "grandfathered");
 });
 test("an 18-month gap is said to be unsettled, with what would settle it", () => {
@@ -39,4 +42,12 @@ test("licenses are read by activity, or by their old name", () => {
   assert.equal(useOfLicense("Regulated Business License", "Hotel - 7 or More Sleeping Rooms"), "Hotel / Motel");
   assert.equal(useOfLicense("Regulated Business License", "Vacation Rental Building Containing Five or More Dwelling Units For Transient Occupancy"), null);
   assert.equal(useOfLicense("Limited Business License", "Retail Sales of General Merchandise"), null);
+});
+test("a grandfathered tavern in a residential district becomes an offer condition, any other use does not", () => {
+  const f = (use: string, zoning: string, here = tavern) => existingUseFinding(use, settleExisting(use, no, here, null, zoning), here, zoning);
+  assert.match(f("Tavern / Bar", "RS-3")!.title, /^Grandfathered In, but .*City Council/);
+  assert.match(f("Tavern / Bar", "RS-3")!.body, /City Council has to approve/);
+  assert.match(f("Tavern / Bar", "B1-1")!.title, /^Grandfathered In: The Tavern Can Stay/);
+  assert.equal(f("Tavern / Bar", "RS-3", { ...tavern, gap: { from: "2010-01-01", to: "2012-01-01", months: 24 } })!.status, "yellow");
+  assert.equal(f("Gas Station", "RS-3"), null);
 });

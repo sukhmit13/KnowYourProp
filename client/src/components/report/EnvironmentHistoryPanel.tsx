@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { NotChecked } from "@/components/report/BuildingViolations";
 import { Long } from "@/components/report/Long";
-import { away, isHere, letterStatus, NOTICE_TEXT, tankStatus, USE_NAME, years, type EnvironmentHistory } from "@shared/environmentHistory";
+import { away, isHere, letterStatus, NOTICE_TEXT, stateStatus, tankStatus, tankWords, USE_NAME, years, type EnvironmentHistory } from "@shared/environmentHistory";
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const DATA = "https://data.cityofchicago.org/d/";
@@ -12,6 +12,8 @@ interface Line { key: string; feet: number; address: string; what: string; detai
 
 function linesOf(h: EnvironmentHistory): Line[] {
   return [
+    ...(h.state ?? []).map((r) => ({ feet: 0, address: "", key: `s${r.id}`, what: "Underground tanks, State record", when: "",
+      detail: <>{stateStatus(r)}{r.violations && " An open notice of violation is listed."}{r.tanks.filter((t) => t.status !== "removed").map((t, i) => <span key={i} className="block">{cap(tankWords(t))}</span>)}<a href={`https://webapps.sfm.illinois.gov/USTSearch/Facility.aspx?ID=${r.id}`} target="_blank" rel="noopener noreferrer">See the State's record</a></> })),
     ...h.tanks.map((t, i) => ({ ...t, key: `t${i}`, what: "Underground tanks", detail: `${t.products.length ? `${cap(t.products.join(", "))}. ` : ""}${tankStatus(t)}`, when: years(t.first, t.last) })),
     ...h.letters.map((l, i) => ({ ...l, key: `l${i}`, what: "Leaking tank cleanup", detail: `${letterStatus(l)}${l.incident ? ` State incident ${l.incident}.` : ""}`, when: l.date ? day(l.date) : "" })),
     ...h.notices.map((n, i) => ({ ...n, key: `n${i}`, what: n.kind === "street" ? "Street contamination agreement" : "Thorium review", detail: NOTICE_TEXT[n.kind], when: n.date ? day(n.date) : "" })),
@@ -55,7 +57,7 @@ export function EnvironmentHistoryPanel({ data, isLoading, subsection, children 
         </details>}
         {children}
         <p className="kyp-src flow">
-          A record shows what was reported to the City, not what is in the ground today. Older tank permits run from the 1940s, and the same tank can appear twice. The City stopped updating its underground tank list, and the State Fire Marshal now keeps the current one, so ask there about newer tanks and removals. Distances are straight lines from the building. Source: City of Chicago <a href={`${DATA}ug5u-hxnx`} target="_blank" rel="noopener noreferrer">storage tanks</a>, <a href={`${DATA}6gqn-e2ij`} target="_blank" rel="noopener noreferrer">cleanup letters and holds</a>, <a href={`${DATA}i9rk-duva`} target="_blank" rel="noopener noreferrer">inspections</a>, <a href={`${DATA}ir7v-8mc8`} target="_blank" rel="noopener noreferrer">permits</a> and <a href={`${DATA}yqn4-3th2`} target="_blank" rel="noopener noreferrer">tickets</a>.
+          A record shows what was reported to the City, not what is in the ground today. Older tank permits run from the 1940s, and the same tank can appear twice. For this property, tanks come from the State Fire Marshal's current list. Nearby tanks come from the City's list, which it no longer updates. Distances are straight lines from the building. Source: City of Chicago <a href={`${DATA}ug5u-hxnx`} target="_blank" rel="noopener noreferrer">storage tanks</a>, <a href={`${DATA}6gqn-e2ij`} target="_blank" rel="noopener noreferrer">cleanup letters and holds</a>, <a href={`${DATA}i9rk-duva`} target="_blank" rel="noopener noreferrer">inspections</a>, <a href={`${DATA}ir7v-8mc8`} target="_blank" rel="noopener noreferrer">permits</a> and <a href={`${DATA}yqn4-3th2`} target="_blank" rel="noopener noreferrer">tickets</a>, and the <a href="https://webapps.sfm.illinois.gov/USTSearch/" target="_blank" rel="noopener noreferrer">State Fire Marshal's tank search</a>.
         </p>
       </>}
     </div>

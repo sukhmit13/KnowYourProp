@@ -1,8 +1,9 @@
 import { cityAddress } from "./permits";
 import { feetTo } from "./placesNearby";
+import { fetchStateTanks } from "./stateTanks";
 import { recent } from "./sharedCache";
 import { titleCase } from "../shared/professionalRollUp";
-import type { CleanupLetter, EnvironmentHistory, EnvironmentNotice, EnvironmentTicket, PastUse, PastUseKind, TankSite } from "../shared/environmentHistory";
+import type { CleanupLetter, EnvironmentHistory, EnvironmentNotice, EnvironmentTicket, PastUse, PastUseKind, StateTankRecord, TankSite } from "../shared/environmentHistory";
 
 /**
  * The City's environmental files, by address. They also hold owners', companies' and inspectors' names. Those columns
@@ -190,13 +191,20 @@ export function buildEnvironmentHistory(lat: number, lon: number, addresses: str
   return { checkedAt: now, feet: NEARBY_FEET, missed: (Object.keys(PART) as (keyof EnvironmentRows)[]).filter((k) => !rows[k]).map((k) => PART[k]), tanks, letters, notices, uses, tickets };
 }
 
-export async function fetchEnvironmentHistory(lat: number, lon: number, addresses: string[]): Promise<EnvironmentHistory> {
+/** The State's list is current and the City's is not. The City's line for this property stays only when it counts more tanks. */
+export function withState(h: EnvironmentHistory, state: StateTankRecord[] | null): EnvironmentHistory {
+  if (!state) return { ...h, missed: [...h.missed, "the State's tank list"] };
+  const listed = state.reduce((n, r) => n + r.tanks.length, 0);
+  return { ...h, state, tanks: h.tanks.filter((t) => t.feet > 0 || t.put > listed) };
+}
+export async function fetchEnvironmentHistory(lat: number, lon: number, addresses: string[], pins: string[] = []): Promise<EnvironmentHistory> {
   const spots = addresses.map(cityAddress).filter((a): a is Spot => !!a);
   if (!spots.length) throw new Error("The address could not be read");
   const here = (set: string) => spots.map((at) => whereHere(set, at)).join(" OR ");
   const around = (set: string) => `(within_circle(location,${lat},${lon},${METERS}) OR ${here(set)})`;
   const load = (part: string, set: string, select: string, where: string) => ask(set, select, where).catch((err) => { console.error(`[environment] ${part}:`, err.message); return null; });
-  const [tanks, holds, inspections, permits, tickets] = await Promise.all([
+  const [state, tanks, holds, inspections, permits, tickets] = await Promise.all([
+    Promise.race([fetchStateTanks(addresses, pins), new Promise<never>((_, no) => setTimeout(no, 18_000, new Error("no answer in 18 seconds")).unref())]).catch((err) => { console.error("[environment] State tanks:", err.message); return null; }),
     load("tanks", "ug5u-hxnx", "tank_type,tank_product,installation_date,removal_abandoned_date,comment,data_source", around("ug5u-hxnx")),
     load("holds", "6gqn-e2ij", "moratorium_type,date,comment", around("6gqn-e2ij")),
     load("inspections", "i9rk-duva", "inspection_category,inspection_sub_category,inspection_date", around("i9rk-duva")),
@@ -205,5 +213,5 @@ export async function fetchEnvironmentHistory(lat: number, lon: number, addresse
   ]);
   const rows = { tanks, holds, inspections, permits, tickets };
   if (Object.values(rows).every((r) => !r)) throw new Error("The City's environmental records did not answer");
-  return buildEnvironmentHistory(lat, lon, addresses, rows, new Date().toISOString());
+  return withState(buildEnvironmentHistory(lat, lon, addresses, rows, new Date().toISOString()), state);
 }

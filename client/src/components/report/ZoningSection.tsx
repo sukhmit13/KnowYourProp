@@ -120,7 +120,7 @@ export function ZoningSection(p: ZoningSectionProps) {
             {answer.existing && (
               <div className={`kyp-verdict ${answer.existing === "unsettled" ? "watch" : "ok"}`} data-testid="verdict-existing">
                 <span className="vk">{answer.existing === "grandfathered" ? "Grandfathered in" : answer.existing === "here" ? "Already here" : "Already here, right to stay not settled"}</span>
-                <div className="vh">{answer.existing === "unsettled" ? "A long gap in the licenses leaves one question" : "It can stay"}</div>
+                <div className="vh">{answer.existing === "unsettled" ? "A long gap in the licenses leaves one question" : /City Council has to approve/.test(answer.message) ? "It can stay, but a new operator needs approval" : "It can stay"}</div>
                 <p className="vp">{answer.message}</p>
                 <p className="kyp-src flow">Proof: the licenses and dates in Business License History. Rules: <a href={NONCONFORMING_LINK} target="_blank" rel="noopener noreferrer">Chicago Zoning Ordinance 17-15-0304</a> and the City's <a href={ZONING_CHECK_LINK} target="_blank" rel="noopener noreferrer">zoning check for business licenses</a>.</p>
               </div>
