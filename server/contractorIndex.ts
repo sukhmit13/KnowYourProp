@@ -136,7 +136,7 @@ async function ask(params: Record<string, string>): Promise<any[]> {
 }
 
 export const CONTRACTOR_INDEX: KeptList = {
-  key: "contractors-v3", files: [CONTRACTOR_FILE, PEOPLE_FILE], days: 14,
+  key: "contractors-v4", files: [CONTRACTOR_FILE, PEOPLE_FILE], days: 14,
   build: async () => {
     const now = new Date();
     const contacts = Array.from({ length: 15 }, (_, i) => [`contact_${i + 1}_type`, `contact_${i + 1}_name`]).flat();

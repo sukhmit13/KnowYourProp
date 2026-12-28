@@ -185,7 +185,9 @@ export function classifyPermitProjectScope(permit: {
     'nonstructural alteration', 'non-structural alteration',
     'repair and replace', 'repairs to existing',
   ]);
-  const hasBroadScope = isGroundUp || isGutRehab || hasAddition || has(['basement', 'foundation', 'structural', 'whole property']);
+  // "NONSTRUCTURAL INTERIOR WORK" is the City's own label for an ordinary remodel, the opposite of a structural job.
+  const isStructural = text.replace(/non[-\s]?structural/g, '').includes('structural');
+  const hasBroadScope = isGroundUp || isGutRehab || hasAddition || isStructural || has(['basement', 'foundation', 'whole property']);
 
   const strictBathroom = hasBathroom && !hasKitchen && !hasBroadScope && !isCommercial;
   const strictKitchen = hasKitchen && !hasBathroom && !hasBroadScope && !isCommercial;

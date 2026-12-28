@@ -97,3 +97,8 @@ assert.deepEqual(contacts.map(contact => contact.name).sort(), ["FRAME CO", "TRA
 assert.equal(contacts.find(contact => contact.name === "FRAME CO")?.roles[0], "carpentry/framing");
 
 console.log(`contractor classification rules passed (${cases.length} scope fixtures)`);
+// The City's "nonstructural" label does not make a bathroom remodel a structural job.
+const bathroomOnly = (work_description: string) => classifyPermitProjectScope({ work_description }).strictBathroom;
+assert.equal(bathroomOnly("SCOPE: NONSTRUCTURAL INTERIOR BATHROOM REMODEL, TILE AND FIXTURES. 1 RESIDENTIAL UNIT(S)"), true);
+assert.equal(bathroomOnly("NON-STRUCTURAL BATHROOM REMODEL"), true);
+assert.equal(bathroomOnly("NONSTRUCTURAL BATHROOM REMODEL AND STRUCTURAL REPAIRS"), false);
