@@ -127,6 +127,7 @@ import { OutsideChicagoError, useReportCountyRecords } from "@/hooks/use-runs";
 import { restaurantKey } from "@shared/restaurantName";
 import { OutsideChicago } from "@/components/OutsideChicago";
 import { useAutoListingCheck } from "@/hooks/use-auto-listing-check";
+import { amountOwed } from "@shared/taxSaleStatus";
 import { headerListing, listingAsShown, listingNeedsRecheck, marketStatus, needsSecondSource, isOnMarket } from "@shared/marketStatus";
 import { DaycareAnalysis } from "@/components/report/DaycareAnalysis";
 import { ProjectUseAreaControl, LicensedBusinessList, OpenStatusContext, ProjectUseCountBlocks, ProjectUseGoogleMaps } from "@/components/report/ProjectUseAnalysisSpine";
@@ -3663,6 +3664,7 @@ export default function RunDetail() {
     market: { title: "Mortgage & Lending Market", summary: "Who lends here, on what terms, and what has been changing hands.", info: ["Residential mortgage market (HMDA)", "Area transaction trends", "Recently sold comps", "Commercial lending — SBA 504", "Commercial lending — SBA 7(a)"] },
   };
   const propertyTaxYears = propertyTaxData?.taxYears ?? [];
+  const taxOwed = amountOwed(propertyTaxData);
   const taxRows = taxBillRows(propertyTaxData);
   const lastCompleteTaxYear = lastFullBill(propertyTaxData);
   const propertyAssessments = pinLookupData?.assessedValues ?? [];
@@ -3749,9 +3751,9 @@ export default function RunDetail() {
   const propertyTaxTakeaway = pendingUnverifiedTaxBill
     ? "Retrieving the Treasurer bill. Assessor values are available while the bill lookup completes."
     : propertyTaxData?.paymentStatus === "due"
-    ? "A balance is due on the latest bill. The county does not mark it delinquent."
+    ? `${taxOwed ? `${taxOwed} is` : "A balance is"} due on the latest bill. The county does not mark it delinquent.`
     : propertyTaxData?.paymentStatus === "delinquent"
-    ? "Delinquent balance reported — verify the payoff with the Treasurer before closing."
+    ? `${taxOwed ? `${taxOwed} owed, reported delinquent` : "Delinquent balance reported"} — verify the payoff with the Treasurer before closing.`
     : propertyTaxData?.paymentStatus === "sold"
       ? "A tax sale is reported — confirm redemption status with the County Clerk."
       : propertyTaxData?.paymentStatus === "unknown"
@@ -5288,6 +5290,7 @@ export default function RunDetail() {
                           </div>
 
                            {topListing.why && <div className="kyp-note" data-testid="listing-unproven"><b>Not fully confirmed.</b> {topListing.why} The top of the report leaves the status out until it is confirmed.</div>}
+                           {market?.state === "not_listed" && listingSnapshot.secondSource && listingSnapshot.secondSource.state !== "unavailable" && <div className="kyp-note" data-testid="listing-second-source">RentCast, a second source checked {new Date(listingSnapshot.secondSource.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, {listingSnapshot.secondSource.state === "inactive" ? "no longer shows it on the market" : "has no listing under this address"}. An agent can hide the address of a home that is for sale, and then neither search may find it.</div>}
                            {listingSnapshot.status === 'not_found' ? (
                              <>
                                {listingSnapshot.unverifiedUrl && <div className="kyp-note" data-testid="listing-unverified">The search found <a href={listingSnapshot.unverifiedUrl} target="_blank" rel="noopener noreferrer">a listing page</a>, but it does not show this address, so nothing on it is repeated here.</div>}
@@ -7432,6 +7435,7 @@ export default function RunDetail() {
                               propertyTaxData.paymentStatus === "sold" ? "Tax sale recorded" :
                                 propertyTaxData.paymentStatus === "unknown" ? "Status unverified" : "Status pending"}
                         </span>
+                        {taxOwed && <b data-testid="tax-amount-due">{taxOwed} due</b>}
                         {propertyTaxYears.length > 0 && propertyTaxData.treasurerScrapedAt && <span className="kyp-tax-muted" data-testid="tax-bill-checked">Checked {new Date(propertyTaxData.treasurerScrapedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>}
                         {propertyTaxData.isStale && <span className="kyp-tax-muted">Refreshing the Treasurer record…</span>}
                       </div>
@@ -7496,7 +7500,7 @@ export default function RunDetail() {
                                           <span className={`kyp-tax-year-status ${year.status}`}>
                                             {year.fromAssessor ? (propertyTaxData.treasurerLookupStatus === "pending" ? "Checking" : "Not confirmed") : year.status === "paid" ? "Paid" :
                                               year.status === "partial" ? `${year.amountDue.toLocaleString("en-US", { style: "currency", currency: "USD" })} due` :
-                                                year.status === "unpaid" ? "Unpaid" : "Unknown"}
+                                                year.status === "unpaid" ? year.amountDue > 0 ? `${year.amountDue.toLocaleString("en-US", { style: "currency", currency: "USD" })} due` : "Unpaid" : "Unknown"}
                                           </span>
                                         </td>
                                       </tr>

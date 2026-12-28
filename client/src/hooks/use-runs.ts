@@ -3677,6 +3677,7 @@ export interface ListingSnapshotData {
   ebitda?: number | null;
   checkedAt: string;
   detailsCheckedAt?: string;
+  secondSource?: import("@shared/marketStatus").SecondSource;
   unverifiedUrl?: string;
 }
 

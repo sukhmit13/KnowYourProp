@@ -30,6 +30,12 @@ export function derivePaymentStatus(
   return full.length && full.every(year => year.status === "paid" && year.amountDue === 0) ? "current" : "unknown";
 }
 
+/** Everything the Treasurer shows as still due, across the years it lists. Null when nothing is due or nothing was read. */
+export function amountOwed(data: { taxYears?: TaxYearEntry[] | null } | null | undefined): string | null {
+  const cents = (data?.taxYears ?? []).reduce((sum, year) => sum + Math.round(Math.max(0, Number(year.amountDue) || 0) * 100), 0);
+  return cents > 0 ? (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }) : null;
+}
+
 /** Read the county's affirmative, parcel-specific warning, not sale navigation or eligibility text. */
 export function extractSoldTaxYears(bodyText: string): number[] {
   const text = bodyText.replace(/\s+/g, " ");

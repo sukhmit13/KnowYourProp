@@ -1,6 +1,6 @@
 // Status-only recheck of a listing that was already looked up in full. Between checks only
 // the status and price move, so this asks for nothing else and leaves the details alone.
-import { citedPage } from "./listingAddress";
+import { citedPage, listingNumbers, type KnownListing } from "./listingAddress";
 import { readListingJson, type ListingSnapshot } from "./listingSnapshot";
 
 const MODEL = process.env.LISTING_STATUS_MODEL || "claude-haiku-5-5";
@@ -22,14 +22,16 @@ export interface ListingStatusCheck {
   checkedAt: string;
 }
 
-export function buildListingStatusPrompt(address: string, previous: Pick<ListingSnapshot, "statusLabel" | "listPrice" | "checkedAt" | "sourceUrl">, today = new Date().toISOString().slice(0, 10)): string {
+export function buildListingStatusPrompt(address: string, previous: Pick<ListingSnapshot, "statusLabel" | "listPrice" | "checkedAt" | "sourceUrl"> & KnownListing, today = new Date().toISOString().slice(0, 10)): string {
+  const { mls } = listingNumbers(previous, address);
   return `Today is ${today}. Check whether the real-estate listing status or asking price of this exact property has changed:
 
 ${address}
 
 Last known (${previous.checkedAt.slice(0, 10)}): ${previous.statusLabel}${previous.listPrice ? `, asking $${previous.listPrice}` : ""}${previous.sourceUrl ? `, ${previous.sourceUrl}` : ""}
 
-Search the web, at most ${MAX_SEARCHES} times. Start with the address plus "for sale OR pending OR under contract OR sold". Useful sites: Redfin, Zillow, Realtor.com, LoopNet, Crexi, brokerages.
+Search the web, at most ${MAX_SEARCHES} times. Start with the address plus "for sale OR pending OR under contract OR sold". Useful sites: Redfin, Zillow, Realtor.com, LoopNet, Crexi, brokerages.${mls ? `
+The last known listing is MLS# ${mls}. Search that number too. Agents sometimes hide the street address, so a page titled "Undisclosed address" with this MLS number, or the same home number in its link, is this property.` : ""}
 
 Rules:
 - Pages about this address also show cards for nearby or similar homes with their own "SOLD", "Active" and price labels. Check the address on the card: those are other properties. A sale counts only from this property's own status or sale history.
@@ -46,10 +48,10 @@ Reply with ONLY this JSON:
 }
 
 /** Reads the reply. A status with no page about this address behind it, from the actual search results, counts as not found. */
-export function readStatusCheck(response: any, address: string, now = new Date().toISOString()): ListingStatusCheck {
+export function readStatusCheck(response: any, address: string, now = new Date().toISOString(), known?: KnownListing): ListingStatusCheck {
   const parsed = readListingJson(response);
   if (!["active", "pending", "off_market", "not_found"].includes(parsed.status)) throw new Error(`Listing status check returned invalid status: ${parsed.status}`);
-  const backed = parsed.status !== "not_found" && citedPage(response, parsed.sourceUrl, address) === "same";
+  const backed = parsed.status !== "not_found" && citedPage(response, parsed.sourceUrl, address, known) === "same";
   if (parsed.status !== "not_found" && !backed) console.warn("[LISTING STATUS] Ignored a status with no page behind it");
   const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
   return {
@@ -92,7 +94,7 @@ export async function fetchListingStatus(address: string, previous: ListingSnaps
     ...({ output_config: { effort: "low" } } as Record<string, unknown>),
   }, { timeout: 60_000, maxRetries: 1 });
   console.log(`[LISTING STATUS] ${model} "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
-  return readStatusCheck(response, address);
+  return readStatusCheck(response, address, undefined, previous);
 }
 
 const day = (text: string) => Date.parse(`${text.slice(0, 10)}T00:00:00Z`);
@@ -121,7 +123,8 @@ export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatus
     status: check.status,
     statusLabel: check.statusLabel,
     sourceName: check.sourceName ?? previous.sourceName,
-    sourceUrl: check.sourceUrl ?? previous.sourceUrl,
+    // The link that names the address stays: a hidden-address page is only recognized through it.
+    sourceUrl: check.sourceUrl && !/undisclosed/i.test(check.sourceUrl) ? check.sourceUrl : previous.sourceUrl,
     listPrice: check.listPrice ?? previous.listPrice,
     priceSeenAt: check.listPrice != null ? check.checkedAt : previous.listPrice != null ? previous.priceSeenAt ?? previous.checkedAt : undefined,
     soldDate: check.soldDate,

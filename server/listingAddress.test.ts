@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { citedPage, pageAddress } from "./listingAddress";
+import { citedPage, listingNumbers, pageAddress } from "./listingAddress";
 
 test("a page about this house is told from one about a neighbor", () => {
   const is = (page: string, address: string, want: string | null) => assert.equal(pageAddress(page, address), want, `${page} / ${address}`);
@@ -39,4 +39,17 @@ test("an answer needs a page from its own search that names this property", () =
   assert.equal(cite("https://www.crexi.com/properties/77"), "same");
   assert.equal(cite("https://www.zillow.com/522-N-Claremont-Ave"), null, "a link the search never returned");
   assert.equal(cite(null), null);
+});
+
+test("a listing whose agent hides the address is known by its own numbers", () => {
+  const address = "10 N Sample St, Chicago, IL 60601", known = { sourceUrl: "https://www.redfin.com/IL/Chicago/10-N-Sample-St-60601/home/555", keyFacts: ["MLS# 12000001, source MRED"] };
+  const page = (url: string, title: string) => ({ content: [{ type: "web_search_tool_result", content: [{ url, title }] }] });
+  const hidden = "https://www.redfin.com/IL/Chicago/Undisclosed-address-60601/home/555", other = "https://www.redfin.com/IL/Chicago/Undisclosed-address-60601/home/777";
+  assert.deepEqual(listingNumbers(known, address), { home: "redfin 555", mls: "12000001" });
+  assert.equal(citedPage(page(hidden, "Undisclosed address"), hidden, address, known), "same");
+  assert.equal(citedPage(page(hidden, "Undisclosed address"), hidden, address), null, "nothing known, nothing assumed");
+  assert.equal(citedPage(page(other, "Undisclosed address"), other, address, known), null, "another hidden home");
+  assert.equal(citedPage(page(other, "Undisclosed address | MLS# 12000001"), other, address, known), "same");
+  assert.equal(citedPage(page(other, "12 N Sample St | MLS# 12000001"), other, address, known), "other", "a page that names another house");
+  assert.equal(listingNumbers({ sourceUrl: "https://www.redfin.com/IL/Chicago/12-N-Sample-St-60601/home/9" }, address).home, null);
 });

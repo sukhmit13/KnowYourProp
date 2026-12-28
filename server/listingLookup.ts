@@ -44,7 +44,7 @@ async function checkedTwice(address: string, found: ListingSnapshot): Promise<Li
   if (hasDetails(listing)) {
     const check = await fetchListingStatus(address, listing, CONFIRM_MODEL).catch(failed);
     agreed = check && applyStatusCheck(listing, check);
-  } else agreed = await fetchListingSnapshot(address).catch(failed);
+  } else agreed = await fetchListingSnapshot(address, listing).catch(failed);
   return agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing;
 }
 
@@ -53,11 +53,15 @@ async function searched(address: string, saved: ListingSnapshot | null): Promise
   const onMarket = (status: string) => status === "active" || status === "pending";
   const check = await checkListingStatus(address, saved);
   // Newly on the market: a new listing, so its price, remarks and claims are all new.
-  if (onMarket(check.status) && (!onMarket(saved.status) || saved.onlySecondSource && !hasDetails(saved))) return fetchListingSnapshot(address);
+  if (onMarket(check.status) && (!onMarket(saved.status) || saved.onlySecondSource && !hasDetails(saved))) {
+    // If the full reading cannot find it, two checks still did, and what was read before stands.
+    const read = await fetchListingSnapshot(address, saved).catch((e) => { console.error("[LISTING SNAPSHOT] New listing not read:", e); return null; });
+    return read && onMarket(read.status) ? read : applyStatusCheck(saved, check);
+  }
   if (check.status === "not_found") return reconcileListing(saved, { ...saved, ...check, ...(onMarket(saved.status) ? { wasOnMarket: true } : {}) });
   const next = applyStatusCheck(saved, check);
   if (!onMarket(next.status) || !detailsAreOld(saved)) return next;
   // Still listed a month later: read the remarks, dues and rents again. If that fails, today's status still stands.
-  const fresh = await fetchListingSnapshot(address).catch((e) => { console.error("[LISTING SNAPSHOT] Details not read again:", e); return null; });
+  const fresh = await fetchListingSnapshot(address, saved).catch((e) => { console.error("[LISTING SNAPSHOT] Details not read again:", e); return null; });
   return fresh && onMarket(fresh.status) ? { ...keepListedRents(saved, fresh), wasOnMarket: true } : next;
 }

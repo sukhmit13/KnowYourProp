@@ -40,13 +40,28 @@ const pageKey = (url: unknown) => {
   try { const u = new URL(String(url)); return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "")).toLowerCase(); } catch { return null; }
 };
 
+export interface KnownListing { sourceUrl?: string | null; keyFacts?: string[]; remarksSummary?: string | null; listedDate?: string | null }
+const PAGE_ID = /redfin\.com\/.*\/home\/(\d+)|zillow\.com\/.*?(\d+)_zpid|(?:loopnet)\.com\/listing\/.*?(\d{5,})/i;
+const homeId = (url: unknown) => { const m = String(url ?? "").match(PAGE_ID); return m ? `${String(url).match(/redfin|zillow|loopnet/i)![0].toLowerCase()} ${m[1] ?? m[2] ?? m[3]}` : null; };
+
+/** The numbers a listing keeps when its agent hides the street address: the site's own number for the home, and the MLS number. */
+export function listingNumbers(known: KnownListing | null | undefined, address: string): { home: string | null; mls: string | null } {
+  const mls = [...(known?.keyFacts ?? []), known?.remarksSummary ?? ""].join(" ").match(/\bMLS\s*(?:#|no\.?|number|id)?\s*:?\s*#?\s*(\d{7,9})\b/i);
+  // Only a link that named this address when it was read vouches for its number.
+  return { home: pageAddress(known?.sourceUrl ?? "", address) === "same" ? homeId(known!.sourceUrl) : null, mls: mls?.[1] ?? null };
+}
+
 /** What stands behind an AI answer: "same" only when its page came from the actual search and names this property. */
-export function citedPage(response: { content?: any[] }, sourceUrl: unknown, address: string): "same" | "other" | null {
+export function citedPage(response: { content?: any[] }, sourceUrl: unknown, address: string, known?: KnownListing | null): "same" | "other" | null {
   const cited = pageKey(sourceUrl);
   if (!cited) return null;
   const titles = (response.content ?? []).filter((block) => block.type === "web_search_tool_result" && Array.isArray(block.content))
     .flatMap((block) => block.content).filter((result: any) => pageKey(result.url) === cited).map((result: any) => String(result.title ?? ""));
   if (!titles.length) return null;
   const seen = [cited, ...titles].map((text) => pageAddress(text, address));
-  return seen.includes("same") ? "same" : seen.includes("other") ? "other" : null;
+  if (seen.includes("same")) return "same";
+  if (seen.includes("other")) return "other";
+  // "Undisclosed address": the page names no house, but carries the number of the listing already read for this one.
+  const { home, mls } = listingNumbers(known, address);
+  return home && homeId(sourceUrl) === home || mls && titles.some((title) => new RegExp(`\\b${mls}\\b`).test(title)) ? "same" : null;
 }

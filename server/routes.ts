@@ -1,3 +1,4 @@
+import { amountOwed } from "../shared/taxSaleStatus";
 import { CITY_MAP_FILES } from "./cityMaps";
 import { onListChange } from "./keptLists";
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
@@ -760,7 +761,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
         if (!taxData.taxYears?.length && taxData.assessorBills?.years.length) {
           extraLines.push(`  Full-year bills from the Cook County Assessor's tax database (payment not confirmed by the Treasurer): ${taxData.assessorBills.years.slice(0, 3).map((y: any) => `${y.year}: $${Number(y.billed).toLocaleString()}`).join(', ')}`);
         }
-        if (taxData.paymentStatus) extraLines.push(`  Payment Status: ${taxData.paymentStatus === 'due' ? 'balance due, not marked delinquent' : taxData.paymentStatus}`);
+        if (taxData.paymentStatus) extraLines.push(`  Payment Status: ${taxData.paymentStatus === 'due' ? 'balance due, not marked delinquent' : taxData.paymentStatus}${amountOwed(taxData) ? `, ${amountOwed(taxData)} due` : ''}`);
         if (taxData.taxYears?.length) {
           const recent = taxData.taxYears.slice(0, 3);
           extraLines.push(`  Recent Years: ${recent.map((y: any) => `${y.year}: $${Number(y.billed || y.amountDue || 0).toLocaleString()}`).join(', ')}`);

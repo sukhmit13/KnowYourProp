@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractSoldTaxYears, taxStatusBadges, derivePaymentStatus, latestFullBillYear } from "./taxSaleStatus";
+import { extractSoldTaxYears, taxStatusBadges, derivePaymentStatus, latestFullBillYear, amountOwed } from "./taxSaleStatus";
 
 test("reads the live county warning with line breaks and NBSP, without a SOLD TAXES heading", () => {
   assert.deepEqual(extractSoldTaxYears(`Are Your Taxes Paid?
@@ -90,4 +90,11 @@ test("paid years are current, and the bill's year is its own", () => {
   assert.equal(derivePaymentStatus([bill(2025, 520, 480, 0)]), "current");
   assert.equal(derivePaymentStatus([]), "unknown");
   assert.equal(latestFullBillYear([bill(2026, 520, 0, 0), bill(2025, 520, 480, 0)]), 2025);
+});
+
+test("the amount owed adds every year still due, and says nothing when nothing is", () => {
+  const year = (amountDue: number) => ({ year: 2025, installment1: 100, installment2: 100, billed: 200, amountDue, status: "unpaid" }) as any;
+  assert.equal(amountOwed({ taxYears: [year(1366.18), year(77.3), year(0)] }), "$1,443.48");
+  assert.equal(amountOwed({ taxYears: [year(0)] }), null);
+  assert.equal(amountOwed(null), null);
 });

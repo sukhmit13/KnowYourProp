@@ -5,7 +5,7 @@
 
 import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
 import type { SecondSource } from "../shared/marketStatus";
-import { citedPage } from "./listingAddress";
+import { citedPage, listingNumbers, type KnownListing } from "./listingAddress";
 import { readRentRoll, type ListedRent } from "../shared/listedRents";
 
 const MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
@@ -185,10 +185,11 @@ export function unverifiedListing(url: unknown): ListingSnapshot {
   };
 }
 
-export async function fetchListingSnapshot(address: string): Promise<ListingSnapshot> {
+export async function fetchListingSnapshot(address: string, known?: KnownListing | null): Promise<ListingSnapshot> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  const prompt = buildListingSnapshotPrompt(address);
+  const { mls } = listingNumbers(known, address);
+  const prompt = buildListingSnapshotPrompt(address) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property.` : '');
 
   const stream = client.messages.stream({
     model: MODEL,
@@ -205,7 +206,7 @@ export async function fetchListingSnapshot(address: string): Promise<ListingSnap
   const statuses = ['active', 'pending', 'off_market', 'not_found'];
   const claimFields = ['unitCount', 'yearBuilt', 'lotSizeSf', 'annualTaxes', 'renovationYear', 'grossAnnualIncome'];
   if (!statuses.includes(parsed.status)) throw new Error(`Listing snapshot returned invalid status: ${parsed.status}`);
-  const cited = parsed.status === 'not_found' ? null : citedPage(response, parsed.sourceUrl, address);
+  const cited = parsed.status === 'not_found' ? null : citedPage(response, parsed.sourceUrl, address, known);
   if (parsed.status !== 'not_found' && cited !== 'same') {
     console.warn(`[LISTING SNAPSHOT] Not repeated: the page ${cited === 'other' ? 'names another address' : 'could not be tied to this address'}`);
     return unverifiedListing(cited === 'other' ? null : parsed.sourceUrl);
