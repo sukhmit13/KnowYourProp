@@ -1,11 +1,13 @@
 import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
-import { withCountySize, type LotLayout, type LotPicture, type MappedBuilding, type Point, type Side } from "../shared/lotLayout";
+import { withCountySize, type Behind, type LotLayout, type LotPicture, type MappedBuilding, type Point, type Side } from "../shared/lotLayout";
 import { askCounty } from "./askCounty";
 import { countyStreet, countyStreetNames, type CountyStreet } from "./countyStreet";
 import { MONTHLY_DAYS, remember } from "./sharedCache";
 
 const CITY_LOTS = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1/query";
+/** Every parcel, from the Clerk's tax map. The City's lots above leave out those without an address, so blocks have holes. */
+const COUNTY_PARCELS = "https://gis.cookcountyil.gov/traditional/rest/services/clerkCadastre/MapServer/1/query";
 /** Curbs from the City's operational map, the same service as the lot lines. */
 const CITY_CURBS = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/60/query";
 const COUNTY_CARDS = "https://datacatalog.cookcountyil.gov/resource/x54s-btds.json";
@@ -99,10 +101,46 @@ const CURB_FEET = [3, 60];
 /** Feet shown on each side of the lot. */
 const SIDE_VIEW = 20;
 
+/** Open ground this wide between two lots, in feet, with no street in it, is an alley. Closer than the first and the lots touch. */
+const ALLEY_FEET = [7, 40], TOUCHING_FEET = 4;
+/** How far back to look. A wide street with its sidewalks is within this. */
+const LOOK_BACK = 90;
+export interface Around { lots: Ring[]; streets: { name: string; lines: Ring[] }[] }
+
 interface Piece { outline: Xy[];  s: [number, number]; t: [number, number]; area: number; full: { width: number; depth: number; area: number } | null; height: number | null; past: { front: number; rear: number }; over: number }
 
+/** The nearest place a line crosses straight back from the rear lot line, in feet from it. */
+function nextBack(lines: Xy[][], at: number, rear: number, from: number): number {
+  let nearest = Infinity;
+  for (const line of lines) for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    if ((a[0] <= at) === (b[0] <= at)) continue;
+    const away = a[1] + ((at - a[0]) / (b[0] - a[0])) * (b[1] - a[1]) - rear;
+    if (away >= from && away < nearest) nearest = away;
+  }
+  return nearest;
+}
+/**
+ * Looks straight back from points along the rear line. The middle three must see the same thing, or nothing is said. Behind an
+ * alley they may look down open ground instead, as where another alley meets this one, if two points in all see the alley. The
+ * outer two only help there, as the next lot's side line can sit a little inside this one's.
+ */
+function behindLot(land: { s: [number, number]; t: [number, number] }, around: { lots: Xy[][]; streets: { name: string; lines: Xy[][] }[] }): Behind | undefined {
+  const look = (k: number): Behind | "open" | null => {
+    const at = land.s[0] + k * (land.s[1] - land.s[0]), rear = land.t[1];
+    const lot = nextBack(around.lots, at, rear, -TOUCHING_FEET);
+    const street = around.streets.map((r) => ({ name: r.name, away: nextBack(r.lines, at, rear, 0) })).sort((a, b) => a.away - b.away)[0];
+    if (street && street.away < Math.min(lot, LOOK_BACK)) return { kind: "street", name: street.name };
+    return lot <= TOUCHING_FEET ? { kind: "lot" } : lot >= ALLEY_FEET[0] && lot <= ALLEY_FEET[1] ? { kind: "alley" } : lot > ALLEY_FEET[1] ? "open" : null;
+  };
+  const alley = (x: Behind | "open" | null) => !!x && x !== "open" && x.kind === "alley";
+  const middle = [0.2, 0.5, 0.8].map(look), [first] = middle;
+  if (first && first !== "open" && middle.every((x) => JSON.stringify(x) === JSON.stringify(first))) return first;
+  return middle.every((x) => alley(x) || x === "open") && [...middle, look(0.05), look(0.95)].filter(alley).length >= 2 ? { kind: "alley" } : undefined;
+}
+
 /** Measures a lot from its outline, the buildings on it and the line of the street it is addressed on. All in degrees. */
-export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[], curbs: Ring[] = []): LotLayout {
+export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[], curbs: Ring[] = [], around?: Around): LotLayout {
   const [lon0, lat0] = lot[0];
   const across = feetPerDegree * Math.cos((lat0 * Math.PI) / 180);
   const xy = ([lon, lat]: [number, number]): Xy => [(lon - lon0) * across, (lat - lat0) * feetPerDegree];
@@ -185,8 +223,9 @@ export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[], c
   }
   const nearest = Math.min(...outs.filter((o) => o >= CURB_FEET[0]));
   const curb = nearest <= CURB_FEET[1] ? round(nearest) : undefined;
+  const rear = around && behindLot(land, { lots: around.lots.map(turned), streets: around.streets.map((r) => ({ name: r.name, lines: r.lines.map(turned) })) });
   const runs = Math.max(0, ...pieces.map((p) => p.past.rear));
-  const view: LotPicture["view"] = [-SIDE_VIEW, -((curb ?? 16) + 12), tenth(width + SIDE_VIEW), tenth(depth + Math.min(runs, 20) + 12)];
+  const view: LotPicture["view"] = [-SIDE_VIEW, -((curb ?? 16) + 12), tenth(width + SIDE_VIEW), tenth(depth + Math.min(runs, 20) + Math.max(20, (width + 2 * SIDE_VIEW) / 6))];
   const half = Math.hypot(view[2] - view[0], view[3] - view[1]) / 2;
   // The middle of the view, back in feet east and north of the lot's first corner.
   const mid = [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2];
@@ -199,7 +238,7 @@ export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[], c
       2 * half * right[0], 2 * half * t[0], -2 * half * right[1], -2 * half * t[1],
       mid[0] - half * right[0] + half * right[1], mid[1] - half * t[0] + half * t[1],
     ].map((n) => Number(n.toFixed(4))) as LotPicture["place"],
-    view, curb, lot: drawn(turned(lot)), north: [Number(right[1].toFixed(4)), Number(t[1].toFixed(4))],
+    view, curb, rear, lot: drawn(turned(lot)), north: [Number(right[1].toFixed(4)), Number(t[1].toFixed(4))],
     buildings: Array.from(new Set(pieces.map((p) => p.outline))).map(drawn),
   };
   if (!pieces.length) return { status: "measured", ...lotSize, picture, building: null, front: null, behind: null, sides: [], over: 0, rear: [], past: 0, pastEnd: null, since: [] };
@@ -302,6 +341,13 @@ async function countyLotSize(pin10: string): Promise<number | null> {
   return newest.length && newest.every((n: number) => n > 0 && n === newest[0]) ? newest[0] : null;
 }
 
+/** Whether a stretch of street carries this house number, on the odd or even side it belongs to. */
+export const servesHouse = (r: any, house: number) => [[r.l_f_add, r.l_t_add], [r.r_f_add, r.r_t_add]].some(([a, b]) => {
+  const from = Math.min(Number(a), Number(b)), to = Math.max(Number(a), Number(b));
+  return from > 0 && from % 2 === house % 2 && house >= from && house <= to;
+});
+const streetTitle = (r: any) => [r.pre_dir, r.street_nam, r.street_typ].filter(Boolean).join(" ").toLowerCase().replace(/\b[a-z]/g, (c: string) => c.toUpperCase());
+
 async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayout> {
   const lots = (await read("City parcel map", `${CITY_LOTS}?${new URLSearchParams({
     where: `PIN10='${pin10}'`, outFields: "PIN10,SHAPE.AREA", outSR: "4326", f: "json",
@@ -316,13 +362,12 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
   // Far enough, about 400 feet, to reach the street in front of a deep lot.
   const reach = 0.0012;
   const corners = [[w - reach, s - reach], [e + reach, s - reach], [e + reach, n + reach], [w - reach, n + reach], [w - reach, s - reach]].map((p) => p.join(" ")).join(",");
-  const [outlines, streets, since, year, curbs, countySqft] = await Promise.all([
+  const [outlines, streets, since, year, curbs, countySqft, near] = await Promise.all([
     read("County building map", `${COUNTY_BUILDINGS}?${new URLSearchParams({
       geometry: [w, s, e, n].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "Height", f: "json",
     })}`),
     read("City street map", `${CITY_STREETS}?${new URLSearchParams({
-      $select: "the_geom", $limit: "200",
-      $where: `pre_dir='${street.direction}' AND street_nam in(${quoted(countyStreetNames(street.name))})${street.suffix ? ` AND street_typ='${street.suffix}'` : ""} AND intersects(the_geom,'POLYGON((${corners}))')`,
+      $select: "the_geom,pre_dir,street_nam,street_typ,status,l_f_add,l_t_add,r_f_add,r_t_add", $limit: "200", $where: `intersects(the_geom,'POLYGON((${corners}))')`,
     })}`),
     laterPermits(street),
     newestPhoto(),
@@ -331,18 +376,31 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
       geometry: [w - reach / 2, s - reach / 2, e + reach / 2, n + reach / 2].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "OBJECTID", f: "json",
     })}`).then((r) => (r.features ?? []).flatMap((f: any) => f.geometry?.paths ?? []) as Ring[], (err) => { console.warn("[lot-layout]", err.message); return null; }),
     countyLotSize(pin10).catch((err) => { console.warn("[lot-layout]", err.message); return undefined; }),
+    // Only the label behind the lot needs this, so a failure leaves it off.
+    read("County parcel map", `${COUNTY_PARCELS}?${new URLSearchParams({
+      geometry: [w - reach / 4, s - reach / 4, e + reach / 4, n + reach / 4].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "PIN10", f: "json",
+    })}`).then((r) => r.exceededTransferLimit || !Array.isArray(r.features) ? null : r.features, (err) => { console.warn("[lot-layout]", err.message); return null; }),
   ]);
   if (!Array.isArray(outlines.features) || outlines.exceededTransferLimit) throw new Error("County building map did not answer in full");
-  const lines = streets.flatMap((r: any) => r.the_geom?.type === "LineString" ? [r.the_geom.coordinates] : r.the_geom?.coordinates ?? []);
-  const layout = measureLayout(ring[0], outlines.features.map((f: any) => ({ rings: f.geometry.rings, height: Number(f.attributes.Height) || null })), lines, curbs ?? []);
+  const drawn = (r: any): Ring[] => r.the_geom?.type === "LineString" ? [r.the_geom.coordinates] : r.the_geom?.coordinates ?? [];
+  const names = countyStreetNames(street.name);
+  const own = (r: any) => r.pre_dir === street.direction && names.includes(r.street_nam) && (!street.suffix || r.street_typ === street.suffix);
+  // The City can draw two lines under one street name. The one numbered for this house is the one in front of it.
+  const named = streets.filter(own), numbered = named.filter((r: any) => servesHouse(r, Number(street.houseNumber)));
+  const lines = (numbered.length ? numbered : named).flatMap(drawn);
+  const around: Around | undefined = near ? {
+    lots: near.filter((f: any) => f.attributes.PIN10 !== pin10).flatMap((f: any) => f.geometry?.rings ?? []),
+    streets: streets.filter((r: any) => r.status !== "V").map((r: any) => ({ name: streetTitle(r), lines: drawn(r) })),
+  } : undefined;
+  const layout = measureLayout(ring[0], outlines.features.map((f: any) => ({ rings: f.geometry.rings, height: Number(f.attributes.Height) || null })), lines, curbs ?? [], around);
   if (layout.status !== "measured") return layout;
   const settled = countySqft === undefined ? layout : withCountySize(layout, countySqft);
-  return { ...settled, since, picture: year ? { ...settled.picture!, year } : undefined };
+  return { ...settled, since, aroundRead: !!near, picture: year ? { ...settled.picture!, year } : undefined };
 }
 
 /** Lot and building sizes for one address, shared by every report. Kept only when every source answered. */
 export function getLotLayout(address: string, pin: string): Promise<LotLayout> {
   const street = countyStreet(address), lot = pin.replace(/\D/g, "").slice(0, 10);
   if (!street?.direction || lot.length !== 10) return Promise.resolve({ status: "no-lot" });
-  return remember("lot-layout-checked", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined));
+  return remember("lot-layout-rear6", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined && found.aroundRead !== false));
 }

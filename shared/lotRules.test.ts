@@ -46,6 +46,8 @@ test("a two-flat needs 3,000 square feet in the 606 district", () => {
 test("the demolition fee follows the homes, and both pilots end after 2029", () => {
   assert.equal(rule("demolition", { homes: 2 })!.answer, "$60,000 fee");
   assert.equal(rule("demolition", { homes: 4 })!.answer, "$80,000 fee");
+  assert.equal(rule("demolition", { homes: 0 })!.answer, "No fee without a home");
+  assert.match(rule("demolition", {})!.why, /60% of the area's median income.*court ordered.*Rebuilding your own house still pays/);
   assert.equal(rule("demolition", { today: "2030-01-01" }), undefined);
   assert.equal(rule("tenants", { today: "2030-01-01" }), undefined);
   assert.match(rule("tenants", { homes: 2 })!.why, /30 days' notice.*15 days/);

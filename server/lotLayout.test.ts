@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { behindFeet, countySizeNote, frontFeet, isMeasured, layoutLines, mapsDisagree, rearDoubt, sideFeet, withCountySize, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
 import { aduFor } from "../shared/lotRules";
-import { getLotPhoto, measureLayout, outlineWork, squareCorners } from "./lotLayout";
+import { getLotPhoto, measureLayout, outlineWork, servesHouse, squareCorners } from "./lotLayout";
 
 // A made-up block in feet: the street runs east-west along y = -30, and lots run north from y = 0.
 const LAT = 41.9, LON = -87.7, FEET = 364567;
@@ -176,4 +176,28 @@ test("a fence-thin strip in the outline is not building, a bay is", () => {
   assert.deepEqual([measure([strip]).building!.depth, measure([strip]).behind], [50, 60]);
   const bay = { rings: [[[4, 15], [22, 15], [22, 30], [24, 30], [24, 40], [22, 40], [22, 65], [4, 65], [4, 15]].map(at)], height: 28 };
   assert.equal(measure([bay]).building!.width, 20);
+});
+
+test("what is behind the lot is an alley, a named street or the next lot, and never a guess", () => {
+  const lot = box(0, 0, 25, 125), behind = (lots: number[][], back?: number) => (measureLayout(lot, [], street, [], {
+    lots: lots.map(([a, b, c, d]) => box(a, b, c, d)), streets: back ? [{ name: "W Back St", lines: [[[-300, back], [300, back]].map(at)] }] : [],
+  }) as MeasuredLot).picture!.rear;
+  assert.deepEqual(behind([[-10, 141, 40, 260]]), { kind: "alley" });
+  assert.deepEqual(behind([[-10, 125, 40, 260]]), { kind: "lot" });
+  assert.deepEqual(behind([[-10, 185, 40, 260]], 155), { kind: "street", name: "W Back St" });
+  // A street past the lots behind is not what this lot meets.
+  assert.deepEqual(behind([[-10, 141, 40, 200]], 210), { kind: "alley" });
+  // Another alley meets this one right behind the lot.
+  assert.deepEqual(behind([[-10, 141, 4, 260], [21, 141, 60, 260]]), { kind: "alley" });
+  // Open land, or half a lot, settles nothing.
+  assert.equal(behind([]), undefined);
+  assert.equal(behind([[-10, 125, 12, 260], [13, 141, 40, 260]]), undefined);
+  assert.equal(measure([]).picture!.rear, undefined);
+});
+
+test("the street in front is the stretch numbered for the house", () => {
+  const stretch = { l_f_add: "1501", l_t_add: "1537", r_f_add: "1500", r_t_add: "1536" };
+  assert.ok(servesHouse(stretch, 1503) && servesHouse(stretch, 1536));
+  assert.ok(!servesHouse(stretch, 1481) && !servesHouse(stretch, 1539));
+  assert.ok(!servesHouse({ l_f_add: "0", l_t_add: "0", r_f_add: "1444", r_t_add: "1480" }, 1453));
 });

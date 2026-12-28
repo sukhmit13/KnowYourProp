@@ -1,5 +1,5 @@
 import { BUSINESS_USES, checkZoningCompatibility } from "./businessUses";
-import { in606, inPilsen, ORDINANCES } from "./lotRules";
+import { in606, inPilsen, ORDINANCES, type RuleRow } from "./lotRules";
 import type { LotRules } from "./officialAreas";
 
 /** Uses a special district prohibits whatever the base district says. Each entry was read in the ordinance itself, at its source. */
@@ -21,6 +21,10 @@ export interface ZoningAnswer {
   unchecked?: string;
   /** The City's own page with that district's rules. */
   uncheckedLink?: string;
+  /** Whether a new one can be built turns on the homes already on this side of the block. */
+  byBlock?: { district: string };
+  /** The home picked is the one already standing here. */
+  standing?: boolean;
 }
 type Lot = Pick<LotRules, "status" | "specialDistricts"> | null | undefined;
 
@@ -32,10 +36,27 @@ export function applySpecialDistricts(use: string, base: ZoningAnswer, lot: Lot)
   const ban = prohibitedBySpecialDistrict(lot).find((p) => p.uses.includes(use));
   if (ban) return { permission: "not_allowed", message: `${use} is prohibited on this lot by the ${ban.district}.`, prohibitedBy: ban.district };
   const blockTest = lot && base.permission === "permitted" && ((in606(lot) && use === "Detached House") || (inPilsen(lot) && ["Detached House", "Two-Flat"].includes(use)));
-  if (blockTest) return { ...base, permission: "conditional", message: `A new ${use.toLowerCase()} depends on what already stands on this side of the block. The count is under Special district rules.` };
+  const byBlock = lot?.specialDistricts.find((d) => in606({ specialDistricts: [d] }) || inPilsen({ specialDistricts: [d] }));
+  if (blockTest && byBlock) return { ...base, byBlock: { district: byBlock.name }, permission: "conditional", message: `A new ${use.toLowerCase()} depends on what already stands on this side of the block. The count is under Special district rules.` };
   const unread = lot?.specialDistricts?.find((d) => !NOT_ABOUT_USES.test(d.name) && !in606({ specialDistricts: [d] }) && !inPilsen({ specialDistricts: [d] }) && !PROHIBITED.some((p) => p.name.test(d.name)));
   return unread ? { ...base, unchecked: unread.name, uncheckedLink: unread.link } : base;
 }
+
+/**
+ * Finishes an answer that turns on the block, once the page knows what stands on the lot and the block is counted.
+ * The rule is about a new house. One that is already there needs no permission to stay, so it is never "check conditions".
+ */
+export function settleByBlock(use: string, answer: ZoningAnswer, home: { name: string | null; homes: number | null }, rows: RuleRow[]): ZoningAnswer {
+  if (!answer.byBlock) return answer;
+  const rebuild = rows.find((r) => r.key === "new-house")?.answer ?? null, what = use.toLowerCase();
+  const standing = use === "Detached House" ? home.name === "Single-Family Home" && (home.homes ?? 1) === 1 : home.name === "Two-Flat" && (home.homes ?? 2) === 2;
+  if (standing) return { ...answer, permission: "permitted", standing: true,
+    message: `This is already a ${what}, and it can stay one.${rebuild ? ` Tearing it down to build a new one is a separate question. The block count says: ${lower(rebuild)}.` : ""}` };
+  if (rebuild?.startsWith("Allowed")) return { ...answer, permission: "permitted", message: `A new ${what} passes this district's block count.` };
+  if (rebuild === "Not allowed") return { ...answer, permission: "not_allowed", prohibitedBy: answer.byBlock.district, message: `A new ${what} does not pass the block count in the ${answer.byBlock.district}. The count is under Special district rules.` };
+  return rebuild ? { ...answer, message: `${answer.message} It says: ${lower(rebuild)}.` } : answer;
+}
+const lower = (words: string) => words[0].toLowerCase() + words.slice(1);
 
 export const zoningAnswer = (use: string, zoning: string, lot?: Lot): ZoningAnswer =>
   applySpecialDistricts(use, checkZoningCompatibility(use, zoning), lot);
@@ -43,11 +64,11 @@ export const zoningAnswer = (use: string, zoning: string, lot?: Lot): ZoningAnsw
 export interface UseGroups { byRight: string[]; specialUse: string[]; conditional: string[] }
 
 /** Every use run through the same check the ruling uses. Null when the district sets its own uses. */
-export function groupUses(zoning: string | null | undefined, lot?: Lot): UseGroups | null {
+export function groupUses(zoning: string | null | undefined, lot?: Lot, settled?: { use: string; answer: ZoningAnswer } | null): UseGroups | null {
   if (!zoning || !/^(RS|RT|RM|B[1-3]|C[1-3]|D[CXRS]|M[1-3])-?\d/i.test(zoning.trim())) return null;
   const groups: UseGroups = { byRight: [], specialUse: [], conditional: [] };
   for (const { name } of BUSINESS_USES) {
-    const { permission } = zoningAnswer(name, zoning, lot);
+    const { permission } = settled?.use === name ? settled.answer : zoningAnswer(name, zoning, lot);
     if (permission === "permitted") groups.byRight.push(name);
     if (permission === "special_use") groups.specialUse.push(name);
     if (permission === "conditional") groups.conditional.push(name);

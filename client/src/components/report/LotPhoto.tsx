@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { MAPPED_YEAR, behindFeet, frontFeet, rearDoubt, type LotPicture, type MeasuredLot, type Point, type Side } from "@shared/lotLayout";
+import { MAPPED_YEAR, behindFeet, behindWords, frontFeet, rearDoubt, type LotPicture, type MeasuredLot, type Point, type Side } from "@shared/lotLayout";
 
 const LOT = "#ff2438", BUILDING = "#00e0ff", INK = "#10151a";
 const points = (p: Point[]) => p.map((xy) => xy.join(",")).join(" ");
@@ -35,7 +35,7 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
   const doubt = rearDoubt(layout), bottom = layout.lotDepth + doubt;
   const xs = picture.lot.map((p) => p[0]);
   const left = Math.min(...xs), right = Math.max(...xs), middle = (left + right) / 2;
-  const b = layout.building, curb = picture.curb;
+  const b = layout.building, curb = picture.curb, under = Math.max(5, 20 * px);
 
   const size = (words: string, note?: string) => [Math.max(words.length * 10.4, (note?.length ?? 0) * 7.2) + 16, note ? 44 : 27];
   /** White words on a dark tag, so they read over grass, roofs and shadow alike. */
@@ -120,7 +120,8 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
           {measure("depth", x0 + 13 * px, 0, x0 + 13 * px, layout.lotDepth)}
           {tag("lot", x0 + 16 * px, layout.lotDepth * (sideways ? 0.5 : 0.62), `Lot ${layout.lotDepth} ft deep`, undefined, sideways ? 0 : -90)}
           {tags}
-          {tag("wide", middle, bottom + (sideways ? 5 : 6), `Lot ${layout.lotWidth} ft wide`, undefined, sideways ? -90 : 0)}
+          {tag("wide", middle, bottom + under, `Lot ${layout.lotWidth} ft wide`, undefined, sideways ? -90 : 0)}
+          {picture.rear && tag("rear", middle, bottom + under + Math.max(8, 34 * px), behindWords(picture.rear), undefined, sideways ? -90 : 0)}
           {curb != null && <>
             {tag("street", middle, -curb - 6, "Street", undefined, sideways ? -90 : 0)}
             {stretch("walk", -curb, 0, `${curb} ft`, sideways ? "Sidewalk" : "Sidewalk area")}

@@ -4,6 +4,9 @@ export interface MappedBuilding { width: number; depth: number; footprint: numbe
 export type Side = "North" | "South" | "East" | "West";
 
 export type Point = [number, number];
+/** An alley, the lot that touches the rear line, or the street that runs there by name. */
+export type Behind = { kind: "alley" } | { kind: "lot" } | { kind: "street"; name: string };
+export const behindWords = (rear: Behind) => rear.kind === "street" ? rear.name : rear.kind === "alley" ? "Alley" : "No alley behind";
 /**
  * What to draw over the County's aerial photo. Points are feet from the front left corner of the lot
  * as seen with the street at the top: x to the right, y toward the rear.
@@ -19,6 +22,8 @@ export interface LotPicture {
   buildings: Point[][];
   /** Feet from the front lot line out to the curb. Left out when the City's curb map does not show one in front. */
   curb?: number;
+  /** What the rear lot line meets. Left out when the maps do not settle it. */
+  rear?: Behind;
   /** Which way north points in the drawing. */
   north: Point;
   /** Year of the newest County photo. */
@@ -55,6 +60,8 @@ export type LotLayout =
       pastEnd: "front" | "rear" | null;
       /** Work permitted after the outlines were made that could have changed them. null when permits did not answer. */
       since: { date: string; what: string }[] | null;
+      /** False when the County's map of the lots around this one did not answer, so what is behind is not known. */
+      aroundRead?: boolean;
       /** Left out when the County lists no photo, and in reports saved before photos were added. */
       picture?: LotPicture;
     };
@@ -145,6 +152,7 @@ export function layoutLines(layout: LotLayout | null | undefined): string[] {
       `  ${spaceBehind(layout)}`,
       ...layout.rear.map((r) => `  Separate rear building: ${r.width} by ${r.depth} ft${r.height ? `, highest point ${r.height} ft` : ""}. The map does not say what it is.`),
     ] : [`  No building on the ${MAPPED_YEAR} map.`]),
+    ...(layout.picture?.rear ? [`  Behind the rear lot line: ${behindWords(layout.picture.rear)}`] : []),
     ...(mapsDisagree(layout) ? [`  ${mapsDisagree(layout)}`] : []),
     ...(layout.since == null ? [`  Permits after ${MAPPED_YEAR} could not be checked.`] : layout.since.map((p) => `  Permitted since the map was made: ${p.what}, ${p.date}`)),
   ];

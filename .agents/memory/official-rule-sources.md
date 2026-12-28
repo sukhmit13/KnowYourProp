@@ -60,3 +60,13 @@
 - So depth changes only when a building runs past the mapped rear line and the County's size gives the same deeper lot. Any other difference is stated, not fixed.
 - The front lot line is never moved. The curb comes from the City's operational map, layer 60.
 - The County parcel map draws the same lines as the City's, so it is not a second opinion.
+- What is behind the lot: straight back from the rear line on the County Clerk's parcel map (`clerkCadastre` layer 1) and the City street lines.
+  A 7 to 40 foot gap is an alley, a street line is named, a touching lot means no alley. Anything mixed is left blank. The City's lot layer
+  lacks parcels without an address, so it cannot be used for this. Checked on about 240 lots and against photos.
+- The City can draw two lines under one street name. Use the stretch numbered for the house, or the drawing comes out backwards.
+
+## Block rules and the demolition fee
+- The 606 and Pilsen block counts are about establishing a new house or two-flat. A home already standing is allowed (`settleByBlock`).
+- Demolition fee: O2021-746 set it up with two exceptions, 50% of replacement homes at 60% of median income, and ordered emergency demolition.
+  SO2024-0011001 raised the amounts and runs through 2029. There is no exception for an owner rebuilding.
+- The Pedestrian Street wording links to section 17-3-0500. The code site refuses automated reads, so that text was not read directly.

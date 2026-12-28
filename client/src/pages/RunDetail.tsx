@@ -88,7 +88,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Building2, CheckCircle2, XCircle, Home, Store, Factory, AlertTriangle, Info, ExternalLink, User, Vote, Bus, RefreshCw, Zap, Fuel, Hotel, Utensils, Coffee, Wine, ShoppingCart, Mail, Eye, Globe, Briefcase, TrendingDown, Star, ChevronRight, Landmark, Building, Award, Calculator, TreePine, Pencil, Plus, History, FileText, Waves, Bike, Plane, Navigation, CreditCard, Lock, Mic, Car, Tag, Copy, BookOpen, EyeOff } from "lucide-react";
 import { yearsTile } from "@/lib/wardZoningDisplay";
-import { applySpecialDistricts } from "@shared/specialDistricts";
+import { applySpecialDistricts, settleByBlock } from "@shared/specialDistricts";
 import { aduFor, specialDistrictRules, twoFlatRule } from "@shared/lotRules";
 import { checkZoningCompatibility } from "@shared/businessUses";
 import { ZoningSection } from "@/components/report/ZoningSection";
@@ -2697,6 +2697,9 @@ export default function RunDetail() {
   });
 
   const districtRules = specialDistrictRules({ zoning: facts?.zoning, lot: lotOfficial, lotSf: potential.lotSf, homes: homes.count, block: blockFacts });
+  // What stands on the lot and the block count are known only here, so the shown answer is finished here.
+  const zoningRuling = effectiveCompatibility && selectedProjectType ? settleByBlock(selectedProjectType, effectiveCompatibility,
+    { name: propertyName({ propertyClass: assessorClass, isCondo: isCondoUnit, buildings: propertyTaxData?.buildings, rearBuilding: rearBuildingData?.rear }), homes: homes.count }, districtRules) : effectiveCompatibility;
   const adu = isCondoUnit || !facts?.zoning ? null : aduFor(facts, { homes: homes.count, yearBuilt: Number(propertyTaxData?.yearBuilt) || null, block: blockFacts, layout: lotLayout });
 
   // The building under an addition, for a reader who says they want one.
@@ -2864,7 +2867,7 @@ export default function RunDetail() {
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
     "County record and physical characteristics": { pinLookupData, propertyTaxData, appealComps, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
-    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, adu, lotLayout: lotLayoutData, addition, foundationCosts },
+    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, lotLayout: lotLayoutData, addition, foundationCosts },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, vacantBuildingsNearby: vacantBuildings.data },
@@ -3865,18 +3868,19 @@ export default function RunDetail() {
   const historicShown = !accHidden.historic;
   const historicLine = !historicShown || isLoadingLandmark ? "" : historic?.takeaway ?? "Historic status could not be checked.";
   const historicStatusBadge = historicShown ? historic?.tag : undefined;
-  const zoningPermission = selectedProjectType ? effectiveCompatibility?.permission : null;
+  const zoningPermission = selectedProjectType ? zoningRuling?.permission : null;
   const zoningTakeaway = isPlannedDevelopment
     ? `${facts?.zoning} — use permissions depend on the adopted Planned Development ordinance.`
     : !zoningPermission
     ? settledHome ? `${homeName} in ${facts?.zoning}.` : `${facts?.zoning || 'Zoning'} — pick a use and it is tested against the district.`
+    : zoningRuling?.standing ? zoningRuling.message
     : zoningPermission === 'permitted'
       ? `A ${selectedProjectType} is allowed by right in ${facts?.zoning}.`
       : zoningPermission === 'special_use'
         ? `A ${selectedProjectType} needs Special Use approval in ${facts?.zoning} — a ZBA hearing, not a rezoning.`
         : zoningPermission === 'conditional'
-        ? effectiveCompatibility?.message ?? ''
-        : effectiveCompatibility?.prohibitedBy ? effectiveCompatibility.message
+        ? zoningRuling?.message ?? ''
+        : zoningRuling?.prohibitedBy ? zoningRuling.message
         : `A ${selectedProjectType} is not allowed in ${facts?.zoning} — it needs a City Council map amendment.`;
   // Only replace findings during the initial fetch, not a refresh with cached data.
   const checkingHeaders: Record<string, boolean> = {
@@ -4910,7 +4914,7 @@ export default function RunDetail() {
                   <div className="mid">
                     <div className="st">Step One · Your intended use</div>
                     {s1 ? (
-                      <div className="ln">{useType ? String(useType) : <>{homeName} <span className="em">· from the county record</span></>}{useType && effectiveCompatibility?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}</div>
+                      <div className="ln">{useType ? String(useType) : <>{homeName} <span className="em">· from the county record</span></>}{useType && zoningRuling?.permission === "permitted" && <span className="kyp-usechip">✓ Allowed by right</span>}</div>
                     ) : (<>
                       <div className="ln">What do you plan to do with this property?</div>
                       <div className="pay">See if your use is allowed here, and which incentives you qualify for.</div>
@@ -5064,7 +5068,7 @@ export default function RunDetail() {
                     areas={facts.officialAreas}
                     districtRules={districtRules} countingBlock={isCountingBlock}
                     use={selectedProjectType}
-                    answer={effectiveCompatibility}
+                    answer={zoningRuling} isHome={useScan === "home"}
                     isAdu={isAduProjectType}
                     license={useLicenseChip(selectedProjectType)}
                     nearbyCount={(() => {

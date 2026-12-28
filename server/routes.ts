@@ -21,7 +21,8 @@ import { anyListed, demolitionDelay, historicFacts, isHistoricStatus, type Histo
 import * as turf from '@turf/turf';
 import { getZoningInfo, heightText } from "@shared/zoningData";
 import { appealLines, type AppealComps } from "@shared/appealComps";
-import { zoningAnswer } from "@shared/specialDistricts";
+import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialDistricts";
+import { propertyName } from "@shared/propertyName";
 import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { aduFor, needsSideCount, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { layoutLines, type LotLayout } from "@shared/lotLayout";
@@ -315,6 +316,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
   if (run.askingPrice) lines.push(`  Asking Price: $${Number(run.askingPrice).toLocaleString()}`);
 
   // Zoning details + use compatibility matrix
+  let picked: ZoningAnswer | null = null;
   if (geo?.zoning && !reportOptions?.excludeDevelopmentAnalysis) {
     const zoningInfo = getZoningInfo(geo.zoning);
     if (zoningInfo) {
@@ -332,6 +334,9 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
       const lot = geo.officialAreas?.lot, block = reportOptions?.block, homes = run.manualUnits ?? county?.dwellings ?? null;
       const districtRules = specialDistrictRules({ zoning: geo.zoning, lot, lotSf: landSf, homes, block });
       if (districtRules.length) lines.push(`\nSPECIAL DISTRICT RULES FOR THIS LOT (each worked out from the ordinance linked):`, ...ruleLines(districtRules));
+      if (run.lastProjectType) picked = settleByBlock(run.lastProjectType, zoningAnswer(run.lastProjectType, geo.zoning, lot),
+        { name: propertyName({ propertyClass: reportOptions?.tax?.propertyClass, buildings: reportOptions?.tax?.buildings }), homes }, districtRules);
+      if (picked?.byBlock) lines.push(`  Selected use, ${run.lastProjectType}: ${picked.message}`);
       const twoFlat = twoFlatRule(geo.zoning, lot, block);
       if (twoFlat) lines.push(`  Two-flat lot-size rule (1,500 sq ft per home instead of 2,500): ${twoFlat.applies === 'yes' ? 'applies' : twoFlat.applies === 'no' ? 'does not apply' : 'not settled'}. ${twoFlat.why}`);
       const adu = aduFor(geo, { homes, yearBuilt: yearBuilt ? Number(yearBuilt) : null, block, layout: reportOptions?.layout });
@@ -372,7 +377,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
     const conditionalUses: string[] = [];
     for (const category of getBusinessUseCategories()) {
       for (const use of getBusinessUsesByCategory(category)) {
-        const result = zoningAnswer(use.name, geo.zoning, geo.officialAreas?.lot);
+        const result = picked?.byBlock && use.name === run.lastProjectType ? picked : zoningAnswer(use.name, geo.zoning, geo.officialAreas?.lot);
         if (result.permission === 'permitted') {
           if (!permittedByCategory[category]) permittedByCategory[category] = [];
           if (permittedByCategory[category].length < 5) permittedByCategory[category].push(use.name);

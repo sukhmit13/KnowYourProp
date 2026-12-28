@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { ZoningInfo } from "@shared/schema";
 import { parkingTileFor, type OfficialAreas } from "@shared/officialAreas";
 import type { RuleRow } from "@shared/lotRules";
-import { groupUses, prohibitedBySpecialDistrict } from "@shared/specialDistricts";
+import { groupUses, prohibitedBySpecialDistrict, type ZoningAnswer } from "@shared/specialDistricts";
 import { heightTile } from "@/lib/wardZoningDisplay";
 import { KypSubhead } from "./AccordionSection";
 
@@ -47,14 +47,15 @@ export function ZoningLotRules({ subsection, zoning, areas }: { subsection?: num
     transit?.metra && "a Metra station area",
     transit?.bus.length ? `the ${transit.bus.join(" and ")} bus ${transit.bus.length > 1 ? "corridors" : "corridor"}` : null,
   ].filter(Boolean).join(", ");
-  const rows: [string, React.ReactNode, string][] = [
+  // Each row says what the rule is, whether or not it applies here.
+  const rows: [string, React.ReactNode, React.ReactNode][] = [
     ["Pedestrian street", lot ? (lot.pedestrianStreet ? "Yes" : "No") : missing,
-      lot?.pedestrianStreet ? "Limits driveways, drive-throughs and ground-floor design (§ 17-3-0500)." : ""],
+      <>A shopping street the City keeps friendly to walkers. New buildings must sit up at the sidewalk with windows and doors facing it, and new driveways and drive-throughs are limited. <Out href={CODE}>City code § 17-3-0500 ↗</Out></>],
     ["Special district", !lot ? missing : lot.specialDistricts.length
-      ? lot.specialDistricts.map((d, i) => <span key={d.name}>{i > 0 && ", "}{d.link ? <Out href={d.link}>{d.name} ↗</Out> : d.name}</span>) : "None", ""],
+      ? lot.specialDistricts.map((d, i) => <span key={d.name}>{i > 0 && ", "}{d.link ? <Out href={d.link}>{d.name} ↗</Out> : d.name}</span>) : "None", "Extra rules City Council passed for one area, on top of the zoning district. They can limit what is built or torn down."],
     ["Transit-served location", !transit || transit.status === "unknown" ? missing : transit.cta || transit.bus.length ? "Yes" : transit.metra ? "Metra station area" : "No",
-      served && `Inside ${served}.`],
-    ["Planned Development", /^PD/i.test(zoning) ? zoning : "No", ""],
+      <>Close enough to a train station or busy bus route that new construction can have less parking.{served && ` Inside ${served}.`} <Out href={PARKING_LAW}>SO2025-0015577 ↗</Out></>],
+    ["Planned Development", /^PD/i.test(zoning) ? zoning : "No", "A site with its own custom ordinance in place of the standard rules."],
   ];
   if (lot?.rezoned) rows.push(["Last rezoning", lot.rezoned.url
     ? <Out href={lot.rezoned.url}>{day(lot.rezoned.date)} · {lot.rezoned.record} ↗</Out> : `${day(lot.rezoned.date)} · ${lot.rezoned.record}`, ""]);
@@ -77,7 +78,7 @@ export function RuleTable({ rows, testId }: { rows: RuleRow[]; testId: string })
     <table className="kyp-dtab" data-testid={testId}>
       <thead><tr><th>Rule</th><th>This lot</th></tr></thead>
       <tbody>{rows.map((r) => (
-        <tr key={r.key}><td>{r.rule}<span className="why">{r.why} <Out href={r.source.url}>{r.source.label} ↗</Out></span></td><td>{r.answer}</td></tr>
+        <tr key={r.key}><td>{r.rule}<span className="why">{r.why} <Out href={r.source.url}>{r.source.label} ↗</Out>{r.also && <> <Out href={r.also.url}>{r.also.label} ↗</Out></>}</span></td><td>{r.answer}</td></tr>
       ))}</tbody>
     </table>
   );
@@ -112,9 +113,13 @@ function UseChips({ label, uses, first }: { label: string; uses: string[]; first
   );
 }
 
-export function ZoningUses({ subsection, zoning, areas }: { subsection?: number; zoning: string; areas?: OfficialAreas | null }) {
+export function ZoningUses({ subsection, zoning, areas, settled }: {
+  subsection?: number; zoning: string; areas?: OfficialAreas | null;
+  /** The use picked, when the lot itself settled its answer. The list must not say otherwise. */
+  settled?: { use: string; answer: ZoningAnswer } | null;
+}) {
   const lot = areas?.lot;
-  const groups = useMemo(() => groupUses(zoning, lot), [zoning, lot]);
+  const groups = useMemo(() => groupUses(zoning, lot, settled), [zoning, lot, settled?.use, settled?.answer.permission]);
   if (!groups) return null;
   const banned = prohibitedBySpecialDistrict(lot);
   return (

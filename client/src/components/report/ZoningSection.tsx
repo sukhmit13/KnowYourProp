@@ -18,6 +18,8 @@ export interface ZoningSectionProps {
   use: string | null;
   answer: ZoningAnswer | null;
   isAdu: boolean;
+  /** A home, which has no competitors to count. */
+  isHome?: boolean;
   license: string | null;
   nearbyCount: number | string;
   ward: number | null;
@@ -67,7 +69,7 @@ export function ZoningSection(p: ZoningSectionProps) {
 
   const withArticle = /^[aeiou]/i.test(use ?? "") ? "An" : "A";
   const headline = {
-    permitted: { tone: "grn", value: "By right", note: "No Zoning Board hearing, no City Council" },
+    permitted: { tone: "grn", value: "By right", note: answer?.standing ? "Already here, and it can stay" : "No Zoning Board hearing, no City Council" },
     special_use: { tone: "orange", value: "Special use", note: "Zoning Board of Appeals" },
     conditional: { tone: "orange", value: "Check conditions", note: "The answer depends on the details" },
     not_allowed: answer?.prohibitedBy
@@ -81,12 +83,12 @@ export function ZoningSection(p: ZoningSectionProps) {
         <div className="kyp-blocks hero one"><Block tone="ind count" value={zoning} label="Zoning district" note={info?.name || zoning} /></div>
       ) : (
         <>
-          <div className={`kyp-blocks${answer.prohibitedBy ? " hero two" : ""}`}>
+          <div className={`kyp-blocks${answer.prohibitedBy || p.isHome && (permission === "permitted" || permission === "conditional") ? " hero two" : ""}`}>
             <Block {...headline[permission]} label="Zoning check" />
             <Block tone="ind" value={zoning} label="Zoning district"
               note={permission === "conditional" && groupUses(zoning) ? "Use listed with a condition" : permission === "conditional" || answer.prohibitedBy ? info?.name || zoning : permission === "not_allowed" ? "Use not listed in this district" : "Use listed in this district"} />
             {answer.prohibitedBy ? null : permission === "permitted" || permission === "conditional"
-              ? <Block tone="dark" value={p.nearbyCount} label="Same use within ½ mi" note={`${use} · Google Maps`} />
+              ? p.isHome ? null : <Block tone="dark" value={p.nearbyCount} label="Same use within ½ mi" note={`${use} · Google Maps`} />
               : permission === "special_use"
                 ? <Block tone="dark" value={special ? `${special.granted} of ${special.total}` : "—"} label={`Special uses granted, ${wardName}`} note={p.filings ? `Cases filed since ${p.filings.since} · city docket` : "City docket"} />
                 : <Block tone="dark" value={listing ? listing.families.length > 4 ? `${listing.families.length} types` : listing.families.join(", ") : "None"} label="Districts that list this use"
@@ -97,12 +99,12 @@ export function ZoningSection(p: ZoningSectionProps) {
             {permission === "permitted" && (
               <div className="kyp-verdict ok" data-testid="verdict-permitted">
                 <span className="vk">Allowed by right</span>
-                <div className="vh">No zoning relief needed</div>
-                <p className="vp">{withArticle} <b>{use}</b> is permitted <b>as-of-right</b> in {zoning}. No special use or variation is needed for the use itself.</p>
+                <div className="vh">{answer.standing ? "Already here, and it can stay" : "No zoning relief needed"}</div>
+                {answer.standing ? <p className="vp">{answer.message}</p> : <p className="vp">{withArticle} <b>{use}</b> is permitted <b>as-of-right</b> in {zoning}. No special use or variation is needed for the use itself.</p>}
                 {p.isAdu && <p className="vp mt-1">{answer.message}</p>}
                 <div className="kyp-yn">
                   <div className="r y"><span className="m">✓</span><span>No Zoning Board hearing or City Council zoning approval for this use.</span></div>
-                  {flagged && <div className="r w"><span className="m">!</span><span>This lot has extra rules. See “Extra rules on this lot” below before designing the ground floor.</span></div>}
+                  {flagged && <div className="r w"><span className="m">!</span><span>This lot has extra rules. See “Extra rules on this lot” below before you build.</span></div>}
                   {!p.isAdu && p.license && <div className="r w"><span className="m">!</span><span>Check applicable licensing: {p.license}.</span></div>}
                 </div>
               </div>
@@ -130,8 +132,8 @@ export function ZoningSection(p: ZoningSectionProps) {
             {permission === "not_allowed" && (answer.prohibitedBy ? (
               <div className="kyp-verdict no" data-testid="verdict-prohibited">
                 <span className="vk">Not permitted</span>
-                <div className="vh">The special district prohibits this use</div>
-                <p className="vp">The <b>{answer.prohibitedBy}</b> prohibits this use, <b>{use}</b>, on this lot. A rezoning changes the district, not the overlay.</p>
+                <div className="vh">{answer.byBlock ? "The homes on this block rule it out" : "The special district prohibits this use"}</div>
+                {answer.byBlock ? <p className="vp">{answer.message}</p> : <p className="vp">The <b>{answer.prohibitedBy}</b> prohibits this use, <b>{use}</b>, on this lot. A rezoning changes the district, not the overlay.</p>}
               </div>
             ) : (
               <div className="kyp-verdict no" data-testid="verdict-not-permitted">
@@ -154,7 +156,7 @@ export function ZoningSection(p: ZoningSectionProps) {
       {info && <ZoningLimits subsection={at.limits} zoning={zoning} info={info} areas={areas} />}
       <ZoningLotRules subsection={at.lot} zoning={zoning} areas={areas} />
       {!!at.district && <SpecialDistrictRules subsection={at.district} rows={p.districtRules!} checking={p.countingBlock} />}
-      <ZoningUses subsection={at.uses} zoning={zoning} areas={areas} />
+      <ZoningUses subsection={at.uses} zoning={zoning} areas={areas} settled={use && answer?.byBlock ? { use, answer } : null} />
       {info?.description && <p className="kyp-note"><b>{zoning}:</b> {info.description}</p>}
       {p.history?.(at.history)}
       {kind && p.ward && (

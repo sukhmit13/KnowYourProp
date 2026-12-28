@@ -27,7 +27,7 @@ export interface BlockFacts {
   adu: { year: number; approved: number; waiting: number } | null;
 }
 export interface RuleSource { label: string; url: string }
-export interface RuleRow { key: string; rule: string; answer: string; why: string; source: RuleSource }
+export interface RuleRow { key: string; rule: string; answer: string; why: string; source: RuleSource; also?: RuleSource }
 
 type Lot = Pick<LotRules, "specialDistricts"> | null | undefined;
 const clerk = (label: string, id: string): RuleSource => ({ label, url: `https://chicityclerkelms.chicago.gov/Matter/?matterId=${id}` });
@@ -35,6 +35,8 @@ const clerk = (label: string, id: string): RuleSource => ({ label, url: `https:/
 export const ORDINANCES = {
   block606: clerk("SO2020-6206", "63478CF8-E10D-ED11-82E3-001DD80693B4"),
   changes2024: clerk("SO2024-0011001", "C3F5E354-5F44-EF11-8409-001DD8306DF0"),
+  /** Set up the demolition fee and its two exceptions. SO2024-0011001 raised the amounts and left the exceptions alone. */
+  demolition2021: clerk("O2021-746", "643BE2FC-E10D-ED11-82E3-001DD80698CB"),
   twoFlat: clerk("O2024-0014256", "0DD5E942-F3B0-EF11-B8E9-001DD809D24B"),
   pilsen: clerk("O2021-1650", "FADA7C04-E20D-ED11-82E3-001DD80693B4"),
   milwaukee: clerk("SO2026-0027187", "2DB03E0C-6C80-F111-AB0E-001DD80216AA"),
@@ -121,7 +123,7 @@ export function specialDistrictRules({ zoning, lot, lotSf, homes, block, today =
       key: "new-house", rule: "Building a new single-family house",
       answer: noTwoFlat ? "Allowed: a two-flat does not fit" : over == null ? uncounted(block) : over === "yes" ? "Not allowed" : over === "no" ? "Allowed" : "Too close to call",
       why: `Blocked when more than ${percent}% of the lots on this side of the block hold more than one home.${block && side
-        ? ` County records show ${severalOn(side)} of ${side.lots}, from ${sideText(block)}.${unsure(side)}${over === "close" ? CLOSE : ""}` : ""} The house already on the lot can stay.`,
+        ? ` County records show ${severalOn(side)} of ${side.lots}, from ${sideText(block)}.${unsure(side)}${over === "close" ? CLOSE : ""}` : ""} This is about a new house, not one already standing.`,
       source: ORDINANCES.block606,
     });
   }
@@ -139,9 +141,9 @@ export function specialDistrictRules({ zoning, lot, lotSf, homes, block, today =
   if (today <= PILOTS_END) {
     rows.push({
       key: "demolition", rule: "Tearing down a home",
-      answer: homes == null ? "$60,000 or more" : homes <= 2 ? "$60,000 fee" : `$${n(homes * 20_000)} fee`,
-      why: "The City charges $60,000 for a house, townhouse or two-flat, and $20,000 per home for a larger building or coach house. Waived when half the new homes are income-restricted, or for an ordered emergency demolition. In effect through 2029.",
-      source: ORDINANCES.changes2024,
+      answer: homes == null ? "$60,000, or $20,000 a home" : homes === 0 ? "No fee without a home" : homes <= 2 ? "$60,000 fee" : `$${n(homes * 20_000)} fee`,
+      why: `A City fee on top of the normal permits, charged only here and in ${north ? "Pilsen" : "the 606 area"}: $60,000 for a house, townhouse or two-flat, or $20,000 per home for a larger building or coach house. Two exceptions: half the new homes are set aside for households at or below 60% of the area's median income, or the City or a court ordered it torn down as dangerous. Rebuilding your own house still pays. In effect through 2029.`,
+      source: ORDINANCES.changes2024, also: ORDINANCES.demolition2021,
     });
     if (north) rows.push({
       key: "tenants", rule: "Selling with tenants in place",
@@ -257,4 +259,4 @@ export const aduFor = (facts: AduFacts, known: Partial<Pick<AduInput, "homes" | 
 });
 
 /** The same rows as plain lines, for the Insight Report and the chat. */
-export const ruleLines = (rows: RuleRow[]) => rows.map((r) => `  ${r.rule}: ${r.answer}. ${r.why} (Source: ${r.source.label}, ${r.source.url})`);
+export const ruleLines = (rows: RuleRow[]) => rows.map((r) => `  ${r.rule}: ${r.answer}. ${r.why} (Source: ${[r.source, ...(r.also ? [r.also] : [])].map((s) => `${s.label}, ${s.url}`).join("; ")})`);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { districtsListing, groupUses, zoningAnswer } from "./specialDistricts";
+import { districtsListing, groupUses, settleByBlock, zoningAnswer } from "./specialDistricts";
+import type { RuleRow } from "./lotRules";
 
 const lot = (name: string) => ({ status: "yes" as const, specialDistricts: [{ name }] });
 const milwaukee = lot("Milwaukee Avenue Special Character Overlay District");
@@ -33,4 +34,24 @@ test("districts with their own ordinance get no list", () => {
 
 test("districts that list a use come from the use table", () => {
   assert.deepEqual(districtsListing("Manufacturing (Heavy)"), { families: ["M3"], by: "By right" });
+});
+
+test("a house already standing can stay, and only a new one turns on the block", () => {
+  const area = lot("Predominance of the Block (606) District"), base = zoningAnswer("Detached House", "RS-3", area);
+  const row = (answer: string): RuleRow[] => [{ key: "new-house", rule: "", answer, why: "", source: { label: "", url: "" } }];
+  const settle = (name: string | null, homes: number | null, answer: string) => settleByBlock("Detached House", base, { name, homes }, row(answer));
+  assert.equal(base.permission, "conditional");
+  for (const answer of ["Allowed", "Not allowed", "Too close to call", "Checking…"]) {
+    const here = settle("Single-Family Home", 1, answer);
+    assert.deepEqual([here.permission, here.standing], ["permitted", true]);
+    assert.ok(here.message.endsWith(`The block count says: ${answer[0].toLowerCase()}${answer.slice(1)}.`));
+  }
+  assert.equal(settle("Vacant Land", 0, "Allowed").permission, "permitted");
+  assert.equal(settle("Vacant Land", 0, "Not allowed").permission, "not_allowed");
+  assert.equal(settle("Two-Flat", 2, "Too close to call").permission, "conditional");
+  assert.equal(settle(null, null, "Could not be counted").permission, "conditional");
+  const outside = zoningAnswer("Detached House", "RS-3");
+  assert.equal(settleByBlock("Detached House", outside, { name: "Single-Family Home", homes: 1 }, []), outside);
+  // The list of allowed uses says the same.
+  assert.ok(groupUses("RS-3", area, { use: "Detached House", answer: settle("Single-Family Home", 1, "Allowed") })!.byRight.includes("Detached House"));
 });

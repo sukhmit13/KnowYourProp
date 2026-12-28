@@ -10,7 +10,9 @@ import { useLocation } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { PrintHeader } from "@/components/PrintHeader";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
-import { applySpecialDistricts, type ZoningAnswer } from "@shared/specialDistricts";
+import { applySpecialDistricts, settleByBlock, type ZoningAnswer } from "@shared/specialDistricts";
+import { propertyName } from "@shared/propertyName";
+import { countyUnits } from "@shared/propertyUnits";
 import { heightText } from "@shared/zoningData";
 import { useWardFilings } from "@/components/report/ZoningFilings";
 import { useCompare } from "@/contexts/CompareContext";
@@ -291,6 +293,9 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
   const { data: pinLookupData } = usePinLookup(address, facts?.lat, facts?.lon, false, runData?.confirmedPin);
   const pin = pinLookupData?.pin;
   const { data: propertyTaxData } = usePropertyTax(pin);
+  // The block is not counted on this page, but a house that is already standing needs no count.
+  const zoningRuling = compatibility && selectedProjectType ? settleByBlock(selectedProjectType, compatibility,
+    { name: propertyName({ propertyClass: propertyTaxData?.propertyClass, buildings: propertyTaxData?.buildings }), homes: countyUnits(propertyTaxData)?.dwellings ?? null }, []) : compatibility;
   
   const { data: crimeData, isLoading: isLoadingCrime } = useCrimeStats(
     visibleSections.has('crimeStats') ? facts?.lat : undefined,
@@ -548,23 +553,23 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                 
                 <div className={`rounded-lg p-2 flex items-center gap-2 border ${
                   !selectedProjectType ? 'bg-white border-[#eae8e2]' :
-                  compatibility?.permission === 'permitted' ? 'bg-green-50 border-green-300' :
-                  compatibility?.permission === 'conditional' ? 'bg-orange-50 border-orange-300' :
+                  zoningRuling?.permission === 'permitted' ? 'bg-green-50 border-green-300' :
+                  zoningRuling?.permission === 'conditional' ? 'bg-orange-50 border-orange-300' :
                   'bg-red-50 border-red-300'
                 }`}>
                   {!selectedProjectType ? (
                     <span className="text-xs text-muted-foreground">Select project use</span>
-                  ) : compatibility?.permission === 'permitted' ? (
+                  ) : zoningRuling?.permission === 'permitted' ? (
                     <>
                       <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
                       <span className="text-xs font-medium text-green-700">Permitted</span>
                     </>
-                  ) : compatibility?.permission === 'conditional' ? (
+                  ) : zoningRuling?.permission === 'conditional' ? (
                     <>
                       <AlertTriangle className="w-4 h-4 text-orange-700 shrink-0" />
-                      <span className="text-xs font-medium text-orange-800">Check conditions. {compatibility.message}</span>
+                      <span className="text-xs font-medium text-orange-800">Check conditions. {zoningRuling.message}</span>
                     </>
-                  ) : compatibility?.permission === 'special_use' ? (
+                  ) : zoningRuling?.permission === 'special_use' ? (
                     <>
                       <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
                       <span className="text-xs font-medium text-red-700">Special Use</span>
