@@ -5,7 +5,7 @@ import { readListingJson, type ListingSnapshot } from "./listingSnapshot";
 
 const MODEL = process.env.LISTING_STATUS_MODEL || "claude-haiku-5-5";
 /** Confirms a change before it is shown. The same model as the full lookup. */
-const CONFIRM_MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
+export const CONFIRM_MODEL = process.env.REPORT_MODEL || "claude-sonnet-5";
 const MAX_SEARCHES = 3;
 const DAY = 24 * 60 * 60 * 1000;
 /** Remarks, dues and rents of a listing still on the market are read again after this long. */
@@ -115,7 +115,7 @@ export const detailsAreOld = (listing: ListingSnapshot, now = Date.now()) =>
 
 /** The saved details with today's status and price. */
 export function applyStatusCheck(previous: ListingSnapshot, check: ListingStatusCheck): ListingSnapshot {
-  const { unconfirmedAt: _confirmedAgain, ...details } = previous as ListingSnapshot & { unconfirmedAt?: string };
+  const { unconfirmedAt: _confirmedAgain, onlySecondSource: _searchedAgain, ...details } = previous as ListingSnapshot & { unconfirmedAt?: string };
   return {
     ...details,
     status: check.status,

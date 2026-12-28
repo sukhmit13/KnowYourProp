@@ -47,7 +47,8 @@ Built: `headerListing(listing, countySales)` in `shared/marketStatus.ts` is the 
 - Price: only when that day's check saw it and both sources give the same one. `priceSeenAt` keeps the day an older price was seen.
 - Under contract is never shown: RentCast has only Active and Inactive, so nothing backs it up.
 - Sold: only with the County's deed, and without the listing site's price.
-- RentCast is asked only when the search finds the property on the market, about once a day per listed address, alone again after 10 minutes if it failed. No answer is never read as off market.
+- RentCast is asked about once a day per listed address, alone again after 10 minutes if it failed. No answer is never read as off market.
+- Since Dec 28, 2026 it is also asked when the search says "not listed" (about once a week per address). Before, nobody checked a "no", and it stood for seven days: the user found a home for sale that the report called not listed. If RentCast saw it for sale within two days, the web is searched once more. Both agree: a normal listing. Only RentCast: Active Listing says "Reported for sale" and why (`onlySecondSource`); the top of the report stays silent. A sale the page dates after the listing stands.
 - `fetchSaleHistory` returns [] when the County has no sale and null when it did not answer.
 
 What RentCast says about its listings (developers.rentcast.io, Dec 2026): public sources, not directly from the MLS; each listing updated at least daily; new ones in 12 to 24 hours; homes, apartments and land, not stores, offices or industrial. So storefront sales never reach the header today.

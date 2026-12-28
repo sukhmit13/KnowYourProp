@@ -193,10 +193,10 @@ export function headerListing(saved: any, countySales?: CountySales, now = Date.
 
   const second: SecondSource | undefined = listing.secondSource;
   const kind = status.state === "for_lease" ? "lease" : "sale";
+  if (listing.onlySecondSource) return no("RentCast, which rereads listings daily, shows it for sale. Our web search did not confirm it.");
   if (!second || second.kind !== kind || second.state === "unavailable" || now - Date.parse(second.checkedAt) > HEADER_FRESH_MS)
     return no("A second source could not be checked.");
-  const seen = Date.parse(second.lastSeenAt ?? "");
-  if (second.state !== "active" || !(now - seen <= SEEN_DAYS * DAY))
+  if (second.state !== "active" || !seenLately(second, now))
     return no(second.state === "none" ? "A second source has no listing for this address."
       : "A second source no longer shows it on the market.");
   if (kind === "sale") {
@@ -219,9 +219,19 @@ export function listingNeedsRecheck(snapshot: any, now = Date.now()): boolean {
   return !status || now - lastLooked(snapshot) >= (snapshot.unverifiedUrl ? 1 : LISTING_FRESH_DAYS[status.state]) * DAY;
 }
 
+/** "Not listed", or a listing the latest search did not find again: worth asking a second source before it is repeated. */
+export const secondSourceDoubts = (snapshot: any, now = Date.now()) =>
+  snapshot?.status === "active" && !!snapshot.unconfirmedAt && !isLease(snapshot.statusLabel) || ["off_market", "not_found"].includes(snapshot?.status) && marketStatus(snapshot, undefined, now)?.state === "not_listed";
+export const seenLately = (second: SecondSource, now: number) => now - Date.parse(second.lastSeenAt ?? "") <= SEEN_DAYS * DAY;
+/** The sale a page reports closed this very listing; the second source just has not caught up. */
+export const saleInListing = (soldDate: unknown, second: SecondSource) => {
+  const sold = dateRange(soldDate as string);
+  return !!sold && (!second.listedDate || sold.to >= Date.parse(second.listedDate));
+};
+
 /** A listing saved before second sources were asked, or whose second source did not answer, asks only that again. */
 export function needsSecondSource(snapshot: any, now = Date.now()): boolean {
-  if (snapshot?.status !== "active" || snapshot.unconfirmedAt) return false;
+  if (!secondSourceDoubts(snapshot, now) && (snapshot?.status !== "active" || snapshot.unconfirmedAt)) return false;
   const second = snapshot.secondSource;
   return !second || second.state === "unavailable" && now - (Date.parse(second.checkedAt) || 0) >= 10 * 60_000;
 }

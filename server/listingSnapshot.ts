@@ -63,6 +63,8 @@ export interface ListingSnapshot {
   priceSeenAt?: string;
   /** What a second source said, asked whenever the search finds the property on the market. */
   secondSource?: SecondSource;
+  /** The web search found no current listing, but the second source sees one for sale now. */
+  onlySecondSource?: boolean;
   /** Set once a status-only check has run: when everything except status and price was read. */
   detailsCheckedAt?: string;
   /** An earlier check saw this property for sale, so a later sale is its own. */

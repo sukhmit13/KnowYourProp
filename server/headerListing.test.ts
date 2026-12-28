@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { headerListing, needsSecondSource } from "../shared/marketStatus";
-import { askSecondSource, readSecondSource, withSecondSource } from "./listingSecondSource";
+import { askSecondSource, readSecondSource, stillForSale, withSecondSource } from "./listingSecondSource";
 import { applyStatusCheck } from "./listingStatus";
 
 const now = Date.parse("2026-12-26T18:00:00Z"), checkedAt = "2026-12-26T15:00:00Z";
@@ -72,10 +72,12 @@ test("the second source is read for this address and unit only", () => {
   assert.equal(read({ error: "x" }), "unavailable");
 });
 
-test("it is asked only for a listing found today, and a failure is never read as off market", async () => {
+test("it is not asked about contracts, unconfirmed leases or settled sales, and a failure is never read as off market", async () => {
   const urls: string[] = [];
   const answer = (status: number, body: any = []) => async (url: string) => { urls.push(url); return { ok: status === 200, status, json: async () => body }; };
-  for (const quiet of [listing({ status: "not_found" }), listing({ status: "off_market" }), listing({ status: "pending" }), listing({ unconfirmedAt: checkedAt })])
+  const soldLately = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+  for (const quiet of [listing({ status: "pending" }), listing({ status: "pending", unconfirmedAt: checkedAt }), listing({ statusLabel: "For Lease", unconfirmedAt: checkedAt }),
+    listing({ status: "off_market", statusLabel: "Sold", soldDate: soldLately, wasOnMarket: true, checkedAt: new Date().toISOString() })])
     assert.equal((await withSecondSource("1 N State St", quiet, answer(200))).secondSource, undefined);
   assert.equal(urls.length, 0);
   assert.equal((await askSecondSource("1 N State St", "sale", answer(404))).state, "none");
@@ -88,7 +90,27 @@ test("it is asked only for a listing found today, and a failure is never read as
 test("a missing or failed second answer is asked again without paying for the search again", () => {
   assert.equal(needsSecondSource(listing({ secondSource: undefined }), now), true);
   assert.equal(needsSecondSource(listing(), now), false);
-  assert.equal(needsSecondSource(listing({ status: "not_found", secondSource: undefined }), now), false);
+  assert.equal(needsSecondSource(listing({ status: "not_found", secondSource: undefined }), now), true, "a saved 'not listed' that nobody double-checked");
+  assert.equal(needsSecondSource(listing({ status: "off_market", secondSource: { ...second, state: "none" } }), now), false);
   const failed = (at: string) => needsSecondSource(listing({ secondSource: { ...second, state: "unavailable", checkedAt: at } }), now);
   assert.deepEqual([failed("2026-12-26T17:55:00Z"), failed("2026-12-26T17:00:00Z")], [false, true]);
+});
+
+test("'not listed' is not repeated while the second source sees the home for sale", async () => {
+  const today = new Date().toISOString(), address = "10 N Sample St, Chicago, IL 60601";
+  const row = (over: object = {}) => ({ formattedAddress: address, status: "Active", price: 510000, removedDate: null, listedDate: "2026-12-01T00:00:00Z", lastSeenDate: today, ...over });
+  const ask = (rows: any[]) => async () => ({ ok: true, status: 200, json: async () => rows });
+  const missed = listing({ status: "off_market", statusLabel: "Delisted", whyHistorical: "No newer listing found.", secondSource: undefined, checkedAt: "2026-12-20T00:00:00Z", keyFacts: ["Side drive"] });
+  const found: any = await withSecondSource(address, missed, ask([row()]));
+  assert.deepEqual([found.status, found.listPrice, found.onlySecondSource, found.whyHistorical, found.keyFacts[0]], ["active", 510000, true, null, "Side drive"]);
+  assert.equal(found.detailsCheckedAt, "2026-12-20T00:00:00Z");
+  const header = headerListing(found, [], Date.now());
+  assert.equal(header.shown, null, "one source alone never reaches the top of a report");
+  assert.match(header.why!, /RentCast/);
+  const agreed: any = applyStatusCheck(found, { status: "active", statusLabel: "Active", listPrice: 510000, checkedAt: today } as any);
+  assert.deepEqual(headerListing(agreed, [], Date.now()).shown, { label: "For sale", price: "$510,000", checkedAt: today }, "a second search that finds it settles it");
+  for (const [name, rows] of [["gone", [row({ status: "Inactive" })]], ["not seen for days", [row({ lastSeenDate: "2026-11-01T00:00:00Z" })]], ["never listed", []]] as [string, any[]][])
+    assert.equal((await withSecondSource(address, missed, ask(rows))).status, "off_market", name);
+  const closed = { ...listing({ status: "off_market" }), soldDate: "2026-12-10" };
+  assert.equal(stillForSale(closed, { ...second, checkedAt } as any).status, "off_market", "a reported sale of this listing stands");
 });

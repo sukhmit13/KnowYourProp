@@ -1,6 +1,6 @@
 import { fetchListingSnapshot, type ListingSnapshot } from "./listingSnapshot";
 import { pageAddress } from "./listingAddress";
-import { applyStatusCheck, checkListingStatus, detailsAreOld } from "./listingStatus";
+import { applyStatusCheck, checkListingStatus, detailsAreOld, fetchListingStatus, CONFIRM_MODEL } from "./listingStatus";
 import { listingNeedsRecheck, needsSecondSource, newestListing, reconcileListing } from "../shared/marketStatus";
 import { keepListedRents } from "../shared/listedRents";
 import { withSecondSource } from "./listingSecondSource";
@@ -28,8 +28,24 @@ async function lookUp(address: string, force: boolean): Promise<ListingSnapshot>
     // An answer saved before pages were checked may be a neighbor's: its own link gives that away.
     .then((all) => newestListing(all.filter((one: any) => !one?.sourceUrl || pageAddress(one.sourceUrl, address) !== "other")))
     .catch((e) => { console.error("[LISTING SNAPSHOT] Saved lookup unavailable:", e); return null; });
-  if (saved && !force && !listingNeedsRecheck(saved)) return needsSecondSource(saved) ? withSecondSource(address, saved) : saved;
-  return withSecondSource(address, await searched(address, saved));
+  if (saved && !force && !listingNeedsRecheck(saved)) return needsSecondSource(saved) ? checkedTwice(address, saved) : saved;
+  return checkedTwice(address, await searched(address, saved));
+}
+
+const hasDetails = (listing: ListingSnapshot) => !!listing.remarksSummary || listing.keyFacts.length > 0;
+
+/** When only the second source sees it for sale, the web is searched once more, now knowing there is a listing to find. */
+async function checkedTwice(address: string, found: ListingSnapshot): Promise<ListingSnapshot> {
+  const listing = await withSecondSource(address, found);
+  if (!listing.onlySecondSource) return listing;
+  console.warn("[LISTING SNAPSHOT] The search found no current listing, but RentCast has one; searching again");
+  const failed = (e: unknown) => { console.error("[LISTING SNAPSHOT] Second search failed:", e); return null; };
+  let agreed: ListingSnapshot | null;
+  if (hasDetails(listing)) {
+    const check = await fetchListingStatus(address, listing, CONFIRM_MODEL).catch(failed);
+    agreed = check && applyStatusCheck(listing, check);
+  } else agreed = await fetchListingSnapshot(address).catch(failed);
+  return agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing;
 }
 
 async function searched(address: string, saved: ListingSnapshot | null): Promise<ListingSnapshot> {
@@ -37,7 +53,7 @@ async function searched(address: string, saved: ListingSnapshot | null): Promise
   const onMarket = (status: string) => status === "active" || status === "pending";
   const check = await checkListingStatus(address, saved);
   // Newly on the market: a new listing, so its price, remarks and claims are all new.
-  if (onMarket(check.status) && !onMarket(saved.status)) return fetchListingSnapshot(address);
+  if (onMarket(check.status) && (!onMarket(saved.status) || saved.onlySecondSource && !hasDetails(saved))) return fetchListingSnapshot(address);
   if (check.status === "not_found") return reconcileListing(saved, { ...saved, ...check, ...(onMarket(saved.status) ? { wasOnMarket: true } : {}) });
   const next = applyStatusCheck(saved, check);
   if (!onMarket(next.status) || !detailsAreOld(saved)) return next;

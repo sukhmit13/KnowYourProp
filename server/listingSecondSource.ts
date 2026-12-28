@@ -1,7 +1,7 @@
 // A second source for a listing that a web search says is on the market. RentCast collects listings on its own and
 // reads each one again every day. It covers homes, apartment buildings and land; not stores, offices or industrial.
 import { addressUnit } from "../shared/addressUnit";
-import { isLease, type SecondSource } from "../shared/marketStatus";
+import { isLease, saleInListing, secondSourceDoubts, seenLately, type SecondSource } from "../shared/marketStatus";
 import { pageAddress } from "./listingAddress";
 import type { ListingSnapshot } from "./listingSnapshot";
 
@@ -41,9 +41,26 @@ export async function askSecondSource(address: string, kind: SecondSource["kind"
   return readSecondSource(listings, address, kind, new Date().toISOString());
 }
 
-/** Asked only when the search found it on the market just now, so most reports cost nothing extra. */
+/**
+ * Asked whether the search found the listing or not: a web search can miss a home that is plainly for sale.
+ * "Not listed" is held for a week, so that costs one question an address a week.
+ */
 export async function withSecondSource<T extends ListingSnapshot>(address: string, snapshot: T, ask?: Ask): Promise<T> {
   const { secondSource: _before, ...rest } = snapshot;
-  if (snapshot.status !== "active" || (snapshot as any).unconfirmedAt) return rest as T;
-  return { ...rest, secondSource: await askSecondSource(address, isLease(snapshot.statusLabel) ? "lease" : "sale", ask) } as T;
+  const doubted = secondSourceDoubts(snapshot);
+  if (!doubted && (snapshot.status !== "active" || (snapshot as any).unconfirmedAt)) return rest as T;
+  const secondSource = await askSecondSource(address, !doubted && isLease(snapshot.statusLabel) ? "lease" : "sale", ask);
+  return (doubted ? stillForSale(rest as T, secondSource) : { ...rest, secondSource }) as T;
+}
+
+/** The second source sees it for sale now, so "not listed" is not repeated. Anything less changes nothing. */
+export function stillForSale<T extends ListingSnapshot>(snapshot: T, second: SecondSource): T {
+  if (second.state !== "active" || !seenLately(second, Date.parse(second.checkedAt)) || saleInListing(snapshot.soldDate, second)) return { ...snapshot, secondSource: second };
+  const { unconfirmedAt: _seenAgain, unverifiedUrl: _page, ...rest } = snapshot as T & { unconfirmedAt?: string };
+  return {
+    ...rest, status: "active", statusLabel: "For sale", onlySecondSource: true, secondSource: second, wasOnMarket: true, whyHistorical: null, soldDate: null, soldPrice: null,
+    listPrice: second.price ?? snapshot.listPrice, priceSeenAt: second.price != null ? second.checkedAt : snapshot.priceSeenAt ?? snapshot.checkedAt,
+    listedDate: snapshot.listedDate ?? second.listedDate?.slice(0, 10) ?? null, daysOnMarket: null,
+    checkedAt: second.checkedAt, detailsCheckedAt: snapshot.detailsCheckedAt ?? snapshot.checkedAt,
+  } as unknown as T;
 }
