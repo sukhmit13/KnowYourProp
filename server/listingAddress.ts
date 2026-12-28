@@ -1,6 +1,7 @@
 // Whether a page found in a listing search is about the property that was asked for.
 import { addressUnit, STREET_SUFFIXES } from "../shared/addressUnit";
 import { countyStreet, countyStreetNames } from "./countyStreet";
+import type { SecondSource } from "../shared/marketStatus";
 
 const plain = (text: string) => text.toUpperCase().replace(/%20/g, " ").replace(/#/g, " UNIT ").replace(/[^A-Z0-9]+/g, " ").trim();
 const DIRECTION = "N|S|E|W|NORTH|SOUTH|EAST|WEST";
@@ -40,7 +41,7 @@ const pageKey = (url: unknown) => {
   try { const u = new URL(String(url)); return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "")).toLowerCase(); } catch { return null; }
 };
 
-export interface KnownListing { sourceUrl?: string | null; keyFacts?: string[]; remarksSummary?: string | null; listedDate?: string | null }
+export interface KnownListing { sourceUrl?: string | null; keyFacts?: string[]; remarksSummary?: string | null; listedDate?: string | null; onlySecondSource?: boolean; secondSource?: SecondSource }
 const PAGE_ID = /redfin\.com\/.*\/home\/(\d+)|zillow\.com\/.*?(\d+)_zpid|(?:loopnet)\.com\/listing\/.*?(\d{5,})/i;
 const homeId = (url: unknown) => { const m = String(url ?? "").match(PAGE_ID); return m ? `${String(url).match(/redfin|zillow|loopnet/i)![0].toLowerCase()} ${m[1] ?? m[2] ?? m[3]}` : null; };
 

@@ -246,8 +246,11 @@ button.incwrap-grp,.incwrap button.grouph{background:none;border:0;width:100%;te
   }
 }
 
-.print-only {
-  display: none;
+/* Wins over a component's own display (a grid, say), which showed the print copy on screen too. */
+@media screen {
+  .print-only {
+    display: none !important;
+  }
 }
 
 /* Kill all Radix/CSS animations while the print-expand is in progress so every

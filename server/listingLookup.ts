@@ -1,9 +1,9 @@
-import { fetchListingSnapshot, type ListingSnapshot } from "./listingSnapshot";
+import { fetchListingSnapshot, unverifiedListing, type ListingSnapshot } from "./listingSnapshot";
 import { pageAddress } from "./listingAddress";
 import { applyStatusCheck, checkListingStatus, detailsAreOld, fetchListingStatus, CONFIRM_MODEL } from "./listingStatus";
 import { listingNeedsRecheck, needsSecondSource, newestListing, reconcileListing } from "../shared/marketStatus";
 import { keepListedRents } from "../shared/listedRents";
-import { withMissingFacts, withSecondSource } from "./listingSecondSource";
+import { isOtherListing, stillForSale, withMissingFacts, withPage, withSecondSource } from "./listingSecondSource";
 import { storage } from "./storage";
 
 const inFlight = new Map<string, Promise<ListingSnapshot>>();
@@ -29,6 +29,11 @@ async function lookUp(address: string, force: boolean): Promise<ListingSnapshot>
     .then((all) => newestListing(all.filter((one: any) => !one?.sourceUrl || pageAddress(one.sourceUrl, address) !== "other")))
     .catch((e) => { console.error("[LISTING SNAPSHOT] Saved lookup unavailable:", e); return null; });
   if (saved && !force && !listingNeedsRecheck(saved)) return needsSecondSource(saved) ? checkedTwice(address, saved) : saved;
+  if (saved?.onlySecondSource && !hasDetails(saved)) {
+    // Only the second source had it: that is asked first, and one search follows with what it knows.
+    const again = await checkedTwice(address, saved);
+    return again.status === "active" ? again : checkedTwice(address, await searched(address, again));
+  }
   return checkedTwice(address, await searched(address, saved));
 }
 
@@ -37,16 +42,18 @@ const hasDetails = (listing: ListingSnapshot) => !!listing.sourceUrl && (!!listi
 
 /** When only the second source sees it for sale, the web is searched once more, now knowing there is a listing to find. */
 async function checkedTwice(address: string, found: ListingSnapshot): Promise<ListingSnapshot> {
-  const listing = await withSecondSource(address, found);
+  const asked = await withSecondSource(address, found);
+  // The web found an older listing of this address, such as the lot before the house: today's is looked for instead.
+  const listing = isOtherListing(asked) ? stillForSale(unverifiedListing(null), asked.secondSource!) : asked;
   if (!listing.onlySecondSource) return withMissingFacts(listing);
   console.warn("[LISTING SNAPSHOT] The search found no current listing, but RentCast has one; searching again");
   const failed = (e: unknown) => { console.error("[LISTING SNAPSHOT] Second search failed:", e); return null; };
-  let agreed: ListingSnapshot | null;
   if (hasDetails(listing)) {
     const check = await fetchListingStatus(address, listing, CONFIRM_MODEL).catch(failed);
-    agreed = check && applyStatusCheck(listing, check);
-  } else agreed = await fetchListingSnapshot(address, listing).catch(failed);
-  return withMissingFacts(agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing);
+    const agreed = check && applyStatusCheck(listing, check);
+    return withMissingFacts(agreed?.status === "active" ? { ...agreed, wasOnMarket: true, secondSource: listing.secondSource } : listing);
+  }
+  return withMissingFacts(withPage(listing, await fetchListingSnapshot(address, listing).catch(failed)));
 }
 
 async function searched(address: string, saved: ListingSnapshot | null): Promise<ListingSnapshot> {
@@ -54,7 +61,7 @@ async function searched(address: string, saved: ListingSnapshot | null): Promise
   const onMarket = (status: string) => status === "active" || status === "pending";
   const check = await checkListingStatus(address, saved);
   // Newly on the market: a new listing, so its price, remarks and claims are all new.
-  if (onMarket(check.status) && (!onMarket(saved.status) || saved.onlySecondSource && !hasDetails(saved))) {
+  if (onMarket(check.status) && !onMarket(saved.status)) {
     // If the full reading cannot find it, two checks still did, and what was read before stands.
     const read = await fetchListingSnapshot(address, saved).catch((e) => { console.error("[LISTING SNAPSHOT] New listing not read:", e); return null; });
     return read && onMarket(read.status) ? read : applyStatusCheck(saved, check);

@@ -216,14 +216,18 @@ export const isOnMarket = (status: MarketStatus | null) => !!status && ["for_sal
 
 const lastLooked = (snapshot: any) => Math.max(Date.parse(snapshot?.checkedAt ?? "") || 0, Date.parse(snapshot?.unconfirmedAt ?? "") || 0);
 
+const HIDDEN_ADDRESSES_SINCE = Date.parse("2026-12-28T02:51:00Z");
+
 export function listingNeedsRecheck(snapshot: any, now = Date.now()): boolean {
   const status = marketStatus(snapshot);
+  // Said before the check could recognize a listing whose address is hidden: looked up once more, not held for the week.
+  if (status?.state === "not_listed" && snapshot.sourceUrl && lastLooked(snapshot) < HIDDEN_ADDRESSES_SINCE && now >= HIDDEN_ADDRESSES_SINCE) return true;
   return !status || now - lastLooked(snapshot) >= (snapshot.unverifiedUrl ? 1 : LISTING_FRESH_DAYS[status.state]) * DAY;
 }
 
-/** "Not listed", or a listing the latest search did not find again: worth asking a second source before it is repeated. */
+/** "Not listed", a listing the latest search did not find again, or one only the second source has: that source is asked before it is repeated. */
 export const secondSourceDoubts = (snapshot: any, now = Date.now()) =>
-  snapshot?.status === "active" && !!snapshot.unconfirmedAt && !isLease(snapshot.statusLabel) || ["off_market", "not_found"].includes(snapshot?.status) && marketStatus(snapshot, undefined, now)?.state === "not_listed";
+  snapshot?.status === "active" && (!!snapshot.unconfirmedAt || !!snapshot.onlySecondSource) && !isLease(snapshot.statusLabel) || ["off_market", "not_found"].includes(snapshot?.status) && marketStatus(snapshot, undefined, now)?.state === "not_listed";
 export const seenLately = (second: SecondSource, now: number) => now - Date.parse(second.lastSeenAt ?? "") <= SEEN_DAYS * DAY;
 /** The sale a page reports closed this very listing; the second source just has not caught up. */
 export const saleInListing = (soldDate: unknown, second: SecondSource) => {
@@ -235,6 +239,8 @@ export const saleInListing = (soldDate: unknown, second: SecondSource) => {
 export function needsSecondSource(snapshot: any, now = Date.now()): boolean {
   if (!secondSourceDoubts(snapshot, now) && (snapshot?.status !== "active" || snapshot.unconfirmedAt)) return false;
   const second = snapshot.secondSource;
+  // Saved before the second source's facts about the home were kept.
+  if (snapshot.onlySecondSource && second?.state === "active" && !second.home) return true;
   return !second || second.state === "unavailable" && now - (Date.parse(second.checkedAt) || 0) >= 10 * 60_000;
 }
 

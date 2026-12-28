@@ -29,6 +29,42 @@ export function homeLines(home: SecondSource["home"]): string[] {
   ].filter((line): line is string => !!line);
 }
 
+/** The web's "for sale" and the second source's are different listings: prices far apart, the second one newer, and not the same home. */
+export function isOtherListing(listing: ListingSnapshot & { secondSource?: SecondSource }): boolean {
+  const second = listing.secondSource, home = second?.home;
+  if (listing.status !== "active" || listing.onlySecondSource || second?.kind !== "sale" || second.state !== "active" || !home || !seenLately(second, Date.parse(second.checkedAt))) return false;
+  if (!listing.listPrice || !second.price || Math.abs(listing.listPrice - second.price) <= second.price * 0.25) return false;
+  if (listing.bedrooms != null && listing.bedrooms === home.beds) return false;
+  const ours = Date.parse(listing.listedDate ?? ""), theirs = Date.parse(second.listedDate ?? "");
+  return !(ours >= theirs);
+}
+
+/**
+ * The page found on the second search, set beside the second source's listing. A page about another listing of the same
+ * address (the lot before the house) is not used. One about this home but at an older price gives its description, not
+ * today's price, and does not count as a second source agreeing that it is for sale.
+ */
+export function withPage<T extends ListingSnapshot>(listing: T, page: ListingSnapshot | null): T {
+  const second = (listing as T & { secondSource?: SecondSource }).secondSource;
+  if (page?.status !== "active" || !second) return listing;
+  const samePrice = second.price != null && page.listPrice === second.price;
+  const mls = second.home?.mls, sameNumber = !!mls && [...page.keyFacts, page.remarksSummary ?? ""].join(" ").includes(mls);
+  const sameHome = second.home?.beds != null && page.bedrooms === second.home.beds
+    && !(page.squareFeet && second.home.squareFeet && Math.abs(page.squareFeet - second.home.squareFeet) > second.home.squareFeet * 0.1);
+  if (!samePrice && !sameNumber && !sameHome) return listing;
+  const oldPrice = !samePrice && second.price != null && page.listPrice != null ? page.listPrice : null;
+  const saysOldPrice = (text: string) => oldPrice != null && (text.includes(oldPrice.toLocaleString("en-US")) || text.includes(String(oldPrice)));
+  return {
+    ...page, wasOnMarket: true, secondSource: second,
+    ...(second.price != null ? { listPrice: second.price, priceSeenAt: samePrice ? page.checkedAt : second.checkedAt } : {}),
+    listedDate: second.listedDate?.slice(0, 10) ?? page.listedDate, daysOnMarket: second.home?.daysOnMarket ?? page.daysOnMarket,
+    ...(oldPrice != null ? {
+      onlySecondSource: true, keyFacts: page.keyFacts.filter((fact) => !saysOldPrice(fact)),
+      remarksSummary: page.remarksSummary?.split(/(?<=[.!?])\s+/).filter((line) => !saysOldPrice(line)).join(" ") || null,
+    } : {}),
+  } as unknown as T;
+}
+
 /** What the listing page left out and the second source has, each line credited. Nothing the page said is replaced. */
 export function withMissingFacts<T extends ListingSnapshot>(listing: T): T {
   const second = (listing as T & { secondSource?: SecondSource }).secondSource, home = second?.home, facts = listing.keyFacts ?? [];
@@ -89,6 +125,11 @@ export async function withSecondSource<T extends ListingSnapshot>(address: strin
 
 /** The second source sees it for sale now, so "not listed" is not repeated. Anything less changes nothing. */
 export function stillForSale<T extends ListingSnapshot>(snapshot: T, second: SecondSource): T {
+  // It was for sale on this source's word alone, and that word is withdrawn.
+  if (snapshot.onlySecondSource && (second.state === "inactive" || second.state === "none")) {
+    const { onlySecondSource: _word, unconfirmedAt: _seen, ...rest } = snapshot as T & { unconfirmedAt?: string };
+    return { ...rest, status: "not_found", statusLabel: "No listing found", secondSource: second, checkedAt: second.checkedAt } as unknown as T;
+  }
   if (second.state !== "active" || !seenLately(second, Date.parse(second.checkedAt)) || saleInListing(snapshot.soldDate, second)) return { ...snapshot, secondSource: second };
   const { unconfirmedAt: _seenAgain, unverifiedUrl: _page, ...rest } = snapshot as T & { unconfirmedAt?: string };
   const read = !!snapshot.remarksSummary || (snapshot.keyFacts ?? []).length > 0, home = second.home;

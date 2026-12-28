@@ -1,7 +1,8 @@
+import { currentListingHint } from "./listingSnapshot";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { headerListing, needsSecondSource } from "../shared/marketStatus";
-import { askSecondSource, readSecondSource, stillForSale, withMissingFacts, withSecondSource } from "./listingSecondSource";
+import { listingNeedsRecheck, headerListing, needsSecondSource } from "../shared/marketStatus";
+import { askSecondSource, readSecondSource, stillForSale, isOtherListing, withMissingFacts, withPage, withSecondSource } from "./listingSecondSource";
 import { applyStatusCheck } from "./listingStatus";
 import { listingNumbers } from "./listingAddress";
 
@@ -113,6 +114,13 @@ test("'not listed' is not repeated while the second source sees the home for sal
   assert.deepEqual([bare.sourceName, bare.listedDate, bare.keyFacts], ["RentCast", "2026-12-01", ["Single Family", "3 bedrooms, 1 bath", "1,500 square feet", "MLS# 12000001"]]);
   assert.doesNotMatch(JSON.stringify(bare), /Pat Sample/, "no agent names");
   assert.equal(listingNumbers(bare, address).mls, "12000001", "the second search looks for that number");
+  const { home: _home, ...oldAnswer } = bare.secondSource;
+  assert.equal(needsSecondSource({ ...bare, secondSource: oldAnswer }), true, "saved without the home's facts: asked again when the report opens");
+  assert.equal(needsSecondSource(bare), false, "asked once");
+  const filled: any = await withSecondSource(address, { ...bare, keyFacts: [], sourceName: null, secondSource: oldAnswer }, ask([row({ mlsNumber: "12000001", squareFootage: 1500 })]));
+  assert.deepEqual([filled.sourceName, filled.keyFacts.includes("1,500 square feet")], ["RentCast", true]);
+  const dropped: any = await withSecondSource(address, bare, ask([]));
+  assert.deepEqual([dropped.status, dropped.onlySecondSource], ["not_found", undefined], "its only source dropped it");
   const page: any = { ...bare, onlySecondSource: undefined, sourceUrl: "https://www.redfin.com/x", keyFacts: ["3 bedrooms, 1 bath", "MLS# 12000001"], squareFeet: null, claims: [] };
   assert.deepEqual(withMissingFacts(page).keyFacts.slice(2), ["1,500 square feet (RentCast)"], "only what the page left out, credited");
   assert.equal(withMissingFacts(withMissingFacts(page)).keyFacts.length, 3, "added once");
@@ -122,4 +130,33 @@ test("'not listed' is not repeated while the second source sees the home for sal
     assert.equal((await withSecondSource(address, missed, ask(rows))).status, "off_market", name);
   const closed = { ...listing({ status: "off_market" }), soldDate: "2026-12-10" };
   assert.equal(stillForSale(closed, { ...second, checkedAt } as any).status, "off_market", "a reported sale of this listing stands");
+});
+
+test("a 'not listed' from before hidden addresses were recognized is looked up once more", () => {
+  const saved = (checkedAt: string, sourceUrl: string | null) => ({ status: "not_found", statusLabel: "No listing found", sourceUrl, checkedAt });
+  const now = Date.parse("2026-12-28T12:00:00Z"), url = "https://www.redfin.com/IL/Chicago/10-N-Sample-St-60601/home/555";
+  assert.equal(listingNeedsRecheck(saved("2026-12-25T12:00:00Z", url), now), true);
+  assert.equal(listingNeedsRecheck(saved("2026-12-25T12:00:00Z", null), now), false, "nothing known to recognize it by");
+  assert.equal(listingNeedsRecheck(saved("2026-12-28T05:00:00Z", url), now), false);
+});
+
+test("the page found with the second source's facts must be that listing, not an older one", () => {
+  const second: any = { name: "RentCast", kind: "sale", state: "active", price: 900_000, listedDate: "2026-12-01", lastSeenAt: "2026-12-28", checkedAt: "2026-12-28T04:00:00Z",
+    home: { mls: "12000009", propertyType: "Single Family", beds: 5, baths: 3, squareFeet: 3000, lotSquareFeet: 3000, yearBuilt: 2026, daysOnMarket: 27 } };
+  const listing: any = { status: "active", statusLabel: "For sale", onlySecondSource: true, secondSource: second, listPrice: 900_000, keyFacts: [], remarksSummary: null, checkedAt: second.checkedAt };
+  const page = (more: any): any => ({ status: "active", statusLabel: "Active", sourceUrl: "https://example.com/1", listPrice: 900_000, bedrooms: 5, squareFeet: 3000, listedDate: null, daysOnMarket: null, keyFacts: [], remarksSummary: "New house.", checkedAt: "2026-12-28T04:01:00Z", ...more });
+  assert.equal(withPage(listing, page({ listPrice: 200_000, bedrooms: null, squareFeet: null, remarksSummary: "Vacant lot." })), listing, "the lot before the house");
+  assert.equal(withPage(listing, null), listing);
+  const web = (more: any): any => page({ secondSource: second, ...more });
+  assert.equal(isOtherListing(web({ listPrice: 200_000, bedrooms: null, listedDate: "2024-11-22" })), true, "the lot's old listing is not today's");
+  assert.equal(isOtherListing(web({ listPrice: 200_000, bedrooms: null, listedDate: "2026-12-20" })), false, "the web's is newer");
+  assert.equal(isOtherListing(web({ listPrice: 850_000 })), false, "a price cut");
+  assert.equal(isOtherListing(web({ listPrice: 200_000 })), false, "the same home");
+  const same: any = withPage(listing, page({}));
+  assert.deepEqual([same.onlySecondSource, same.remarksSummary, same.listPrice, same.daysOnMarket], [undefined, "New house.", 900_000, 27]);
+  const older: any = withPage(listing, page({ listPrice: 950_000, keyFacts: ["Listed for $950,000", "Roof deck"], remarksSummary: "New house. Asking $950,000." }));
+  assert.deepEqual([older.onlySecondSource, older.listPrice, older.keyFacts, older.remarksSummary], [true, 900_000, ["Roof deck"], "New house."], "its description, not its price or its word that it is for sale");
+  const hint = currentListingHint("10 N Sample St, Chicago, IL", listing);
+  assert.match(hint, /new construction 5 bedroom Single Family \$900,000/);
+  assert.equal(currentListingHint("10 N Sample St, Chicago, IL", { ...listing, onlySecondSource: undefined }), "");
 });

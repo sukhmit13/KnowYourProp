@@ -63,3 +63,6 @@ Hidden addresses (Dec 28, 2026): an agent can hide the street address, and Redfi
 
 RentCast's MLS number (Dec 28, 2026): the first live catch was a home RentCast had and the web search missed. RentCast's sale listing carries the MLS number, size, beds, baths and days on market, so the second web search looks for that number, and the section shows those facts, credited to RentCast, when no page could be read. Never keep its agent or office fields.
 RentCast's size, lot and year may themselves come from public records, so they are shown as facts and never "checked against the County": a match would prove nothing. It has no description and no tax amount; those come only from the listing page.
+A fix to the check must also reach answers already saved, or the report keeps showing the old one until its days run out: `listingNeedsRecheck` and `needsSecondSource` say which saved answers are looked up again when the report opens.
+
+Why a new house's page was missed (Dec 28, 2026): searching the address brought up only the vacant lot's old listing, repeated on many sites. The address with "new construction", the bedrooms and the price brought up the house. `currentListingHint` now gives the second search those facts, and `withPage` checks that the page is that listing. A page at an older price gives the description only; it is not a second source agreeing.

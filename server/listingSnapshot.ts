@@ -185,11 +185,26 @@ export function unverifiedListing(url: unknown): ListingSnapshot {
   };
 }
 
+/**
+ * What the second source knows about today's listing, so the search looks for that one. An address alone can lead
+ * to an older listing: the vacant lot a new house was built on.
+ */
+export function currentListingHint(address: string, known?: KnownListing | null): string {
+  const second = known?.onlySecondSource ? known.secondSource : null, home = second?.home;
+  if (!second || !home) return '';
+  const price = second.price ? `$${second.price.toLocaleString('en-US')}` : null;
+  const newHome = !!home.yearBuilt && home.yearBuilt >= new Date(second.checkedAt).getFullYear() - 1;
+  const facts = [home.propertyType, home.beds != null && `${home.beds} bedrooms`, home.squareFeet && `${home.squareFeet.toLocaleString('en-US')} sq ft`, home.yearBuilt && `built ${home.yearBuilt}`, price, second.listedDate && `listed ${second.listedDate.slice(0, 10)}`].filter(Boolean).join(', ');
+  const query = [address, newHome && 'new construction', home.beds && `${home.beds} bedroom`, home.propertyType, price].filter(Boolean).join(' ');
+  return `\n- A listing data service read today shows this property for sale now: ${facts}. Also search: "${query}". The page to read is the one about THIS home. A listing with a different kind of property, such as the vacant lot it was built on, or a much older one, is not it, however many pages repeat it.
+- A page that matches this home may carry a number from another listing service, so do not rule it out by comparing MLS numbers. Report the price the page itself shows, even if it differs from the price above, and never copy the facts above into your answer: report only what the page says.`;
+}
+
 export async function fetchListingSnapshot(address: string, known?: KnownListing | null): Promise<ListingSnapshot> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const { mls } = listingNumbers(known, address);
-  const prompt = buildListingSnapshotPrompt(address) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property. Then read that listing in full: its description, square footage, lot size, year built, dues and the taxes it quotes.` : '');
+  const prompt = buildListingSnapshotPrompt(address) + currentListingHint(address, known) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property. Then read that listing in full: its description, square footage, lot size, year built, dues and the taxes it quotes.` : '');
 
   const stream = client.messages.stream({
     model: MODEL,
