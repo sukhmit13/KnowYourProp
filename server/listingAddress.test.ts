@@ -1,3 +1,4 @@
+import { askWithPages } from "./listingPages";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { citedPage, listingNumbers, pageAddress } from "./listingAddress";
@@ -52,4 +53,15 @@ test("a listing whose agent hides the address is known by its own numbers", () =
   assert.equal(citedPage(page(other, "Undisclosed address | MLS# 12000001"), other, address, known), "same");
   assert.equal(citedPage(page(other, "12 N Sample St | MLS# 12000001"), other, address, known), "other", "a page that names another house");
   assert.equal(listingNumbers({ sourceUrl: "https://www.redfin.com/IL/Chicago/12-N-Sample-St-60601/home/9" }, address).home, null);
+});
+
+test("a page the search opened counts by its own title, and paused turns are read together", async () => {
+  const url = "https://www.example-brokerage.com/listing/abc", address = "10 N Sample St, Chicago, IL";
+  const opened = (title: string) => ({ content: [{ type: "web_fetch_tool_result", content: { type: "web_fetch_result", url, content: { title } } }] });
+  assert.equal(citedPage(opened("10 N Sample St, Chicago, IL 60601"), url, address), "same");
+  assert.equal(citedPage(opened("12 N Sample St, Chicago, IL 60601"), url, address), "other");
+  const turns = [{ stop_reason: "pause_turn", content: opened("10 N Sample St").content, usage: { output_tokens: 5 } }, { stop_reason: "end_turn", content: [{ type: "text", text: "{}" }], usage: { output_tokens: 7 } }];
+  const sent: number[] = [];
+  const all = await askWithPages(async (messages) => { sent.push(messages.length); return turns[sent.length - 1]; }, "question");
+  assert.deepEqual([sent, all.stop_reason, all.content.length, all.usage.output_tokens], [[1, 2], "end_turn", 2, 12]);
 });

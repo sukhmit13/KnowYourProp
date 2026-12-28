@@ -56,6 +56,9 @@ async function checkedTwice(address: string, found: ListingSnapshot): Promise<Li
   return withMissingFacts(withPage(listing, await fetchListingSnapshot(address, listing).catch(failed)));
 }
 
+const listedLately = (saved: ListingSnapshot, now = Date.now()) =>
+  hasDetails(saved) && !saved.soldDate && now - Date.parse(saved.listedDate ?? "") < 365 * 24 * 60 * 60 * 1000;
+
 async function searched(address: string, saved: ListingSnapshot | null): Promise<ListingSnapshot> {
   if (!saved) return fetchListingSnapshot(address);
   const onMarket = (status: string) => status === "active" || status === "pending";
@@ -65,6 +68,11 @@ async function searched(address: string, saved: ListingSnapshot | null): Promise
     // If the full reading cannot find it, two checks still did, and what was read before stands.
     const read = await fetchListingSnapshot(address, saved).catch((e) => { console.error("[LISTING SNAPSHOT] New listing not read:", e); return null; });
     return read && onMarket(read.status) ? read : applyStatusCheck(saved, check);
+  }
+  if (check.status === "not_found" && listedLately(saved)) {
+    // A short check that finds nothing is weak evidence against a listing read within the year: look properly before saying so.
+    const read = await fetchListingSnapshot(address, saved).catch((e) => { console.error("[LISTING SNAPSHOT] Full look failed:", e); return null; });
+    if (read && onMarket(read.status)) return { ...keepListedRents(saved, read), wasOnMarket: true };
   }
   if (check.status === "not_found") return reconcileListing(saved, { ...saved, ...check, ...(onMarket(saved.status) ? { wasOnMarket: true } : {}) });
   const next = applyStatusCheck(saved, check);

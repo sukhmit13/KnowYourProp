@@ -58,6 +58,11 @@ export function citedPage(response: { content?: any[] }, sourceUrl: unknown, add
   if (!cited) return null;
   const titles = (response.content ?? []).filter((block) => block.type === "web_search_tool_result" && Array.isArray(block.content))
     .flatMap((block) => block.content).filter((result: any) => pageKey(result.url) === cited).map((result: any) => String(result.title ?? ""));
+  // A page that was opened also says what it is about in its own title.
+  for (const block of response.content ?? []) {
+    const page = block.type === "web_fetch_tool_result" && block.content?.type === "web_fetch_result" ? block.content : null;
+    if (page && pageKey(page.url) === cited) titles.push(String(page.content?.title ?? ""));
+  }
   if (!titles.length) return null;
   const seen = [cited, ...titles].map((text) => pageAddress(text, address));
   if (seen.includes("same")) return "same";

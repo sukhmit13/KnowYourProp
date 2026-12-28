@@ -1,5 +1,6 @@
 // Status-only recheck of a listing that was already looked up in full. Between checks only
 // the status and price move, so this asks for nothing else and leaves the details alone.
+import { askWithPages, OPEN_PAGES_RULE, openPages } from "./listingPages";
 import { citedPage, listingNumbers, type KnownListing } from "./listingAddress";
 import { readListingJson, type ListingSnapshot } from "./listingSnapshot";
 
@@ -86,13 +87,13 @@ export async function checkListingStatus(address: string, previous: ListingSnaps
 export async function fetchListingStatus(address: string, previous: ListingSnapshot, model: string): Promise<ListingStatusCheck> {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  const response = await client.messages.create({
+  const response = await askWithPages((messages) => client.messages.create({
     model,
     max_tokens: 4000,
-    messages: [{ role: "user", content: buildListingStatusPrompt(address, previous) }],
-    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES } as any],
+    messages,
+    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES }, openPages(2)] as any,
     ...({ output_config: { effort: "low" } } as Record<string, unknown>),
-  }, { timeout: 60_000, maxRetries: 1 });
+  }, { timeout: 60_000, maxRetries: 1 }), buildListingStatusPrompt(address, previous) + OPEN_PAGES_RULE);
   console.log(`[LISTING STATUS] ${model} "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
   return readStatusCheck(response, address, undefined, previous);
 }

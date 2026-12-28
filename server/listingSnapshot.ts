@@ -5,6 +5,7 @@
 
 import { normalizeListingHoa, type ListingHoaDues } from "../shared/listingHoa";
 import type { SecondSource } from "../shared/marketStatus";
+import { askWithPages, OPEN_PAGES_RULE, openPages } from "./listingPages";
 import { citedPage, listingNumbers, type KnownListing } from "./listingAddress";
 import { readRentRoll, type ListedRent } from "../shared/listedRents";
 
@@ -204,17 +205,16 @@ export async function fetchListingSnapshot(address: string, known?: KnownListing
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const { mls } = listingNumbers(known, address);
-  const prompt = buildListingSnapshotPrompt(address) + currentListingHint(address, known) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property. Then read that listing in full: its description, square footage, lot size, year built, dues and the taxes it quotes.` : '');
+  const prompt = buildListingSnapshotPrompt(address) + OPEN_PAGES_RULE + currentListingHint(address, known) + (mls ? `\n- An earlier check read this property's listing as MLS# ${mls}. Search that number too: agents sometimes hide the street address, and a page titled "Undisclosed address" with this MLS number is this property. Then read that listing in full: its description, square footage, lot size, year built, dues and the taxes it quotes.` : '');
 
-  const stream = client.messages.stream({
+  const response = await askWithPages((messages) => client.messages.stream({
     model: MODEL,
     max_tokens: 16000,
-    messages: [{ role: 'user', content: prompt }],
-    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 } as any],
+    messages,
+    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }, openPages(4)] as any,
     ...({ thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } } as Record<string, unknown>),
-  });
-  const response = await stream.finalMessage();
-  console.log(`[LISTING SNAPSHOT] "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
+  }).finalMessage(), prompt);
+  console.log(`[LISTING SNAPSHOT] "${address}" searches=${response.usage?.server_tool_use?.web_search_requests ?? 0} opened=${response.usage?.server_tool_use?.web_fetch_requests ?? 0} tokens in=${response.usage?.input_tokens} out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
 
   const parsed = readListingJson(response);
 
