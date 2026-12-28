@@ -63,9 +63,10 @@ export function houseRows(houses: House[], lat: number, lng: number, pastYear: b
   const placed = houses.map((h) => ({ ...h, distanceMiles: distanceMiles(lat, lng, h.lat, h.lng), neighborhood: areaOf(h.lat, h.lng) }));
   const within = (miles: number, past: boolean, ownOnly: boolean) => {
     const seen = new Set<string>();
-    // The same house listed today and earlier counts once, at today's rent.
-    return placed.filter((h) => h.distanceMiles <= miles && (h.active || past) && (!ownOnly || h.neighborhood === own)).sort((a, b) => Number(b.active) - Number(a.active))
-      .filter((h) => !seen.has(h.address.toUpperCase()) && !!seen.add(h.address.toUpperCase()));
+    // One house counts once, at its rent today or else its newest one, even when an older listing spells the lot as "10-12".
+    const spot = (h: House) => { const s = countyStreet(h.address); return s ? [s.houseNumber, s.direction, s.name, s.suffix].join(" ") : h.address.toUpperCase(); };
+    return placed.filter((h) => h.distanceMiles <= miles && (h.active || past) && (!ownOnly || h.neighborhood === own)).sort((a, b) => Number(b.active) - Number(a.active) || String(b.listedDate ?? "").localeCompare(String(a.listedDate ?? "")))
+      .filter((h) => !seen.has(spot(h)) && !!seen.add(spot(h)));
   };
   const past = (miles: number) => pastYear ? [{ miles, past: true }] : [];
   const best = (bedrooms: number, tries: { miles: number; past: boolean }[], ownOnly: boolean) => {

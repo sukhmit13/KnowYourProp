@@ -83,3 +83,9 @@ test("one size is split by bath count, and a home is matched to its own", () => 
   assert.deepEqual(byBath(rentRow([at(1, 1), at(1, 2), at(1, 3)], 3)!), []);
   assert.equal(usualBaths(row), 2);
 });
+
+test("a house listed as 10-12 and again as 10 counts once, at its newest rent", () => {
+  const at = (address: string, price: number, listedDate: string) => ({ address, price, bedrooms: 3, squareFeet: 1500, lat: 41.7, lng: -87.65, active: false, listedDate });
+  const rows = houseRows([at("10-12 W Sample Pl, Chicago, IL 60601", 3300, "2026-03-02"), at("10 W Sample Pl, Chicago, IL 60601", 3000, "2026-03-20"), at("20 W Sample Pl, Chicago, IL 60601", 4000, "2026-05-01"), at("30 W Sample Pl, Chicago, IL 60601", 5000, "2026-05-01")], 41.7, -87.65, true, () => null);
+  assert.deepEqual(rows.byBedroom[0].listings!.map((r) => r.price).sort(), [3000, 4000, 5000]);
+});
