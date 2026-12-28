@@ -5370,8 +5370,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
   app.get('/api/places-nearby', async (req, res) => {
     const at = spotOf(req.query);
     if (!at) return res.status(400).json({ message: 'lat and lon are required' });
-    const [{ placesNearby }, { lTracks }] = await Promise.all([import('./placesNearby'), import('./lTracks')]);
-    res.json({ ...placesNearby(at.lat, at.lon), tracks: lTracks(at.lat, at.lon) });
+    const [{ placesNearby }, { lTracks }, { railTracks }] = await Promise.all([import('./placesNearby'), import('./lTracks'), import('./railTracks')]);
+    res.json({ ...placesNearby(at.lat, at.lon), tracks: lTracks(at.lat, at.lon), rail: railTracks(at.lat, at.lon) });
   });
   app.get('/api/vacant-buildings', async (req, res) => {
     const at = spotOf(req.query);

@@ -127,6 +127,8 @@ export function isFinished(body: any): boolean {
   if ("communityArea" in body && "olderOnlySlots" in body && !("prices" in body)) return false;
   // And crime counts limited to the ten commonest types, which left out homicides and robberies, with last calendar year's ranking.
   if ("cityMedianCount" in body || "crimesByType" in (body.quarterMile ?? {})) return false;
+  // And closest places from before Metra and freight tracks were measured.
+  if (Array.isArray(body.places) && "unread" in body && !("rail" in body)) return false;
   // And a hand-typed James Beard list without the Best Chef awards or the date it was checked.
   if ("citywideTotal" in body && "restaurants" in body && body.citywideTotal === 11 && !("latestAward" in body)) return false;
   // And license histories matched on the exact street number only, which missed businesses filed under a range of numbers.

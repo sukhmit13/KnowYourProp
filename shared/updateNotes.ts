@@ -12,7 +12,7 @@ export const UPDATE_NOTES: Record<string, string> = {
   schools: "Daycare licenses and school records are checked every 14 days. A daycare's own posted price is kept for 60 days. CPS publishes enrollment once a year, and the State rates every school each fall.",
   crime: "The City adds reports daily and leaves out the latest seven days. This site checks an address again after 14 days.",
   transit: "The CTA publishes ridership monthly. This site checks routes, stations and ridership once a month.",
-  proximity: "The list of nearby places is rebuilt weekly. Restaurant guides, landmarks and vacant buildings are checked every 14 days.",
+  proximity: "The list of nearby places is rebuilt weekly. Train track maps are checked every 30 days. Restaurant guides, landmarks and vacant buildings are checked every 14 days.",
   market: "Mortgage records come out once a year and are checked monthly. Recorded sales are checked every 14 days.",
   professionals: "Checked again after 14 days, from the same City and County records as the other sections.",
   potential: "The zoning, lot and building maps are checked again after 14 to 30 days. The County's building outlines date from 2022.",

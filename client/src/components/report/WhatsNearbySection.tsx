@@ -1,5 +1,5 @@
 import React from "react";
-import { expresswayName, milesText, PLACE_LABEL, railroadName, stadiumName, trailName, type LTracks, type ParcelSurroundings, type PlacesNearby, type VacantAddress, type VacantBuildings } from "@shared/whatsNearby";
+import { expresswayName, milesText, PLACE_LABEL, railroadName, stadiumName, trailName, type LTracks, type RailTracks, type ParcelSurroundings, type PlacesNearby, type VacantAddress, type VacantBuildings } from "@shared/whatsNearby";
 import { comparedWithHomes, reportedHere, surgeLine, topicLabel, type NearbyRequests } from "@shared/serviceRequests";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
@@ -29,12 +29,15 @@ function Places({ data }: { data: PlacesNearby }) {
 }
 
 /** What the Assessor records around the parcel. Each line keeps its own year, because the County does not update them together. */
-function Surroundings({ d, tracks }: { d: ParcelSurroundings | null; tracks?: LTracks | null }) {
+function Surroundings({ d, tracks, rail }: { d: ParcelSurroundings | null; tracks?: LTracks | null; rail?: RailTracks | null }) {
   const far = (feet: number) => milesText(feet / 5280), trail = d?.bikeTrail && trailName(...d.bikeTrail.names);
   const rows: [string, string, string, string][] = [];
   if (tracks?.above) rows.push(["“L” tracks above ground", tracks.above.lines, far(tracks.above.distanceFt), tracks.dataYear]);
   if (tracks?.subway) rows.push(["“L” subway tunnel", tracks.subway.lines, far(tracks.subway.distanceFt), tracks.dataYear]);
-  if (d?.railroad) rows.push(["Railroad tracks", railroadName(d.railroad.name) ?? "Owner not on file", far(d.railroad.distanceFt), d.railroad.dataYear]);
+  if (rail?.commuter) rows.push([rail.commuter.lines.join() === "South Shore Line" ? "Commuter train tracks" : "Metra tracks", rail.commuter.lines.join(", "), far(rail.commuter.distanceFt), rail.dataYear]);
+  if (rail?.other) rows.push(["Other railroad tracks", [rail.other.owner, rail.other.kind].filter(Boolean).join(", "), far(rail.other.distanceFt), rail.dataYear]);
+  // The County's single closest railroad, which can be the same "L" tracks again, is only for when the railroad map is missing.
+  if (!rail && d?.railroad && !(tracks && d.railroad.name === "CTA")) rows.push(["Railroad tracks", railroadName(d.railroad.name) ?? "Owner not on file", far(d.railroad.distanceFt), d.railroad.dataYear]);
   if (d?.highway) rows.push(["Expressway or ramp", `${expresswayName(d.highway.name)}${d.highway.dailyTraffic > 0 ? ` · ${n(Math.round(d.highway.dailyTraffic))} vehicles a day` : ""}`, far(d.highway.distanceFt), d.highway.dataYear]);
   if (d?.lakeMichigan) rows.push(["Lake Michigan", "", far(d.lakeMichigan.distanceFt), d.lakeMichigan.dataYear]);
   if (d?.bikeTrail) rows.push(["Off-street bike trail", trail ?? "", far(d.bikeTrail.distanceFt), d.bikeTrail.dataYear]);
@@ -108,7 +111,7 @@ export function WhatsNearbySection({ places, vacant, requests, surroundings, has
     {culture?.(1)}
     <section aria-label="Surroundings">
       <KypSubhead subsection={after + 1}><span className="lbl">Surroundings</span><span className="ct">measured from the parcel</span></KypSubhead>
-      {surroundings.isLoading ? <Loading /> : surroundings.data || p?.tracks ? <><Surroundings d={surroundings.data ?? null} tracks={p?.tracks} />{surroundings.isError && <p className="kyp-status-empty unknown">The County's record could not be checked.</p>}</>
+      {surroundings.isLoading ? <Loading /> : surroundings.data || p?.tracks || p?.rail ? <><Surroundings d={surroundings.data ?? null} tracks={p?.tracks} rail={p?.rail} />{surroundings.isError && <p className="kyp-status-empty unknown">The County's record could not be checked.</p>}</>
         : surroundings.isError ? <p className="kyp-status-empty unknown">The County's record could not be checked.</p>
         : <p className="kyp-emptypanel">{hasPin ? "The County has no record of this parcel's surroundings." : "Shown once the property's PIN is confirmed."}</p>}
     </section>
@@ -125,8 +128,8 @@ export function WhatsNearbySection({ places, vacant, requests, surroundings, has
       <p>Supermarkets are stores that accept SNAP and that the U.S. Department of Agriculture classes as a supermarket or super store, so smaller groceries are not counted. Hospitals are general hospitals that Medicare lists as open with their own emergency department. Trade and beauty schools are left out of colleges.</p>
       <p>A 311 report is a resident saying a building looks vacant. A closed request means the City handled it, not that the building is occupied. A City notice comes from an inspector. Lists show reports from the past 12 months and notices from the past 24.</p>
       <p>Flooding, sewer, rat and dumping counts are only what people reported, so few reports doesn't mean a block stays dry. Many people pump out a basement without calling, and a report isn't a City finding. Each address counts once however often someone called, and canceled requests are left out.{r?.sample ? ` The comparison counts the same reports around ${n(r.sample)} homes spread across Chicago, and doesn't adjust for how many homes are close by.` : ""} Illinois has <a href="https://www.ilga.gov/legislation/ilcs/documents/076500770K35.htm" target="_blank" rel="noopener noreferrer">sellers of one- to four-unit homes</a> answer a basement flooding question, and has <a href="https://www.ilga.gov/legislation/ilcs/documents/076507050K25.htm" target="_blank" rel="noopener noreferrer">landlords of garden, basement and first-floor units</a> disclose flooding from the past 10 years.</p>
-      <p>Foreclosure counts reach the County late, so the newest months are incomplete. Airport noise is the County's model for O'Hare and Midway, not a measurement: 50 is its starting level for a quiet area, and federal guidelines treat 65 and up as unsuited to homes without soundproofing. “L” track distances come from the City's track map. Tracks marked above ground include stretches at street level. No published noise figure is accurate for one address, so visit when trains are running. A year under "Data from" is the year the County last updated that item.</p>
-      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route and “L” track maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago <a href="https://data.cityofchicago.org/d/v6vf-nfxy" target="_blank" rel="noopener noreferrer">311 requests</a>, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
+      <p>Foreclosure counts reach the County late, so the newest months are incomplete. Airport noise is the County's model for O'Hare and Midway, not a measurement: 50 is its starting level for a quiet area, and federal guidelines treat 65 and up as unsuited to homes without soundproofing. “L” track distances come from the City's track map. Tracks marked above ground include stretches at street level. Metra and other railroad tracks come from the Federal Railroad Administration’s map, and the line names from Metra’s own routes. Freight trains can share Metra tracks. Abandoned and out-of-service tracks are left out. No published noise figure is accurate for one address, so visit when trains are running. A year under "Data from" is the year the County last updated that item.</p>
+      <p>Sources: Chicago Park District, Chicago Public Library and City of Chicago bike route and “L” track maps, U.S. Department of Agriculture, Centers for Medicare & Medicaid Services and U.S. Department of Education{p?.checkedAt ? `, checked ${day(p.checkedAt)}` : ""}; <a href="https://www.arcgis.com/home/item.html?id=e143f436d4774402aa8cca1e663b1d24" target="_blank" rel="noopener noreferrer">Federal Railroad Administration</a> rail map; Metra schedule file; Cook County Assessor{surroundings.data ? `, ${surroundings.data.dataYear} file` : ""}; City of Chicago <a href="https://data.cityofchicago.org/d/v6vf-nfxy" target="_blank" rel="noopener noreferrer">311 requests</a>, building violations and vacant building fines{v ? `, checked ${day(v.checkedAt)}` : ""}.</p>
     </div>
   </div>;
 }
