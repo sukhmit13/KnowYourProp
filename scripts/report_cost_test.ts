@@ -12,7 +12,11 @@ import { sectionTitle } from "../server/reportRecord";
 
 const newest = ((await db.execute(sql`SELECT id, extract(epoch FROM created_at AT TIME ZONE 'UTC') AS made FROM runs ORDER BY created_at DESC LIMIT 1`)) as any).rows[0];
 if (!newest) { console.log("No report yet."); process.exit(0); }
-const made = Number(newest.made);
+const made = Number(newest.made), hours = (Date.now() / 1000 - made) / 3600;
+if (hours > 3) {
+  console.log(`The newest report in this workspace is ${Math.round(hours)} hours old, so there is nothing to measure.\nPress Run at the top of Replit, open the preview it shows (not knowyourprop.com, which keeps its reports somewhere else), make one report there, open every section, then run this again.`);
+  process.exit(0);
+}
 const records: any[] = ((await db.execute(sql`SELECT path, extract(epoch FROM fetched_at) AS at FROM report_records WHERE run_id = ${newest.id}`)) as any).rows;
 const times = records.map((r) => ({ what: sectionTitle(r.path) ?? r.path, s: Math.round(Number(r.at) - made) })).sort((a, b) => a.s - b.s);
 const fresh = times.filter((t) => t.s >= 0), after = (share: number) => fresh[Math.max(0, Math.ceil(fresh.length * share) - 1)]?.s ?? "?";

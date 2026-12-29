@@ -13,7 +13,7 @@ import { getShared, putShared } from "./sharedCache";
  */
 const ZILLOW = "delicious_zebu~zillow-property-details-scraper", REALTOR = "kawsar~Realtor-Property-Details-Cheap";
 const SPEND_CAP = 0.05, WAIT_S = 120, DAY = 86_400_000;
-const STORE = "rental-ads-5", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
+const STORE = "rental-ads-6", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
 
 const TALKS: Record<Topic, RegExp> = {
   parking: /\bparking\b|\bgarage\b|\bcarport\b|\bdriveway\b/i,
@@ -34,6 +34,12 @@ const TALKS: Record<Topic, RegExp> = {
 /** People, contact details, and anything about who may live there are left out. */
 const LEFT_OUT = /@|\b\d{3}[-. )]+\d{3}[-. ]\d{4}\b|https?:|www\.|\b(?:listed|presented|marketed|managed|courtesy) (?:by|of)\b|\b(?:agent|broker|realtor|landlord name|call|text|e-?mail)\b|\b(?:section 8|voucher|famil(?:y|ies)|child(?:ren)?|kids|adults? only|christian|church|married|single (?:person|professional))\b/i;
 const LONGEST = 180;
+/** Ads wrap these in sales talk, so a long sentence is cut to the part about them. Who pays for what needs the whole sentence. */
+const CUT_AT: Partial<Record<Topic, number>> = { parking: 90, laundry: 90, pets: 120 };
+/** Named one by one instead of quoted: "dishwasher", not the sentence selling it. */
+const NAMED: Topic[] = ["features", "amenities"];
+const named = (line: string, topic: Topic) => Array.from(line.matchAll(new RegExp(`${TALKS[topic].source}(?:\\s*\\([^)]{1,30}\\))?`, "gi")))
+  .filter((m) => !/\b(?:no|not|without|non)[\s-]+(?:\w+\s+)?$/i.test(line.slice(0, m.index))).map((m) => m[0].trim());
 
 /** Short passages of the ad, by topic, word for word. */
 export function adWords(text: unknown): Pick<RentalAd, "facts" | "unclear"> {
@@ -41,12 +47,17 @@ export function adWords(text: unknown): Pick<RentalAd, "facts" | "unclear"> {
   const lines = (typeof text === "string" ? text : "").split(/\r?\n+|(?<=[.!?])\s+|\s*[•▪;]\s*|\s+\*\s+/).map((s) => s.replace(/\s+/g, " ").replace(/^[-*\s]+/, "").trim()).filter(Boolean);
   for (const topic of Object.keys(TALKS) as Topic[]) {
     const about = lines.filter((line) => TALKS[topic].test(line));
+    if (NAMED.includes(topic)) {
+      const names = about.filter((line) => !LEFT_OUT.test(line)).flatMap((line) => named(line, topic)).filter((name, i, all) => all.findIndex((n) => n.toLowerCase() === name.toLowerCase()) === i);
+      if (names.length) facts.push({ topic, quote: names.slice(0, 8).join(", ") });
+      continue;
+    }
     const quotes = about.flatMap((line) => {
-      if (line.length <= LONGEST) return [line];
+      if (line.length <= (CUT_AT[topic] ?? LONGEST)) return [line];
       // A long sentence is cut to the parts about this topic, and says so.
       return line.split(/,\s+/).filter((part) => TALKS[topic].test(part) && part.length <= LONGEST).map((part) => `… ${part} …`);
     }).filter((quote) => !LEFT_OUT.test(quote)).filter((quote, i, all) => all.findIndex((q) => q.toLowerCase() === quote.toLowerCase()) === i);
-    facts.push(...quotes.slice(0, topic === "features" || topic === "amenities" ? 3 : 2).map((quote) => ({ topic, quote })));
+    facts.push(...quotes.slice(0, 2).map((quote) => ({ topic, quote })));
     if (about.length && !quotes.length) unclear.push(topic);
   }
   return { facts, unclear };

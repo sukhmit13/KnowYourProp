@@ -5,7 +5,7 @@
 import { lookupLocation } from "../server/gis";
 import { findRentalAds } from "../server/rentalAds";
 import { getRentcastPropertyHistory } from "../server/rentcast";
-import { ALWAYS, byUnit, checkText, monthlyCost, moveInCost, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type Topic } from "../shared/rentalAds";
+import { ALWAYS, byUnit, checkText, monthlyCost, moveInCost, newerAd, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type Topic } from "../shared/rentalAds";
 
 const addresses = process.argv.slice(2);
 if (!addresses.length || addresses.length > 6) { console.error("Give 1 to 6 Chicago addresses, each in quotes."); process.exit(1); }
@@ -25,6 +25,8 @@ for (const typed of addresses) {
     const check = priceCheck(item, ads, history!.fetchedAt);
     log(`    ${item.unit ? `Unit ${item.unit}, ` : ""}${usd(item.price)}, listed ${item.listedDate?.slice(0, 10) ?? "?"}, removed ${item.removedDate?.slice(0, 10) ?? "no"} -> ${STATE_LABEL[rentalState(item, items, { now: history!.fetchedAt, ads })]}. ${check ? checkText(check) : "No other site covers it"}`);
   }
+  const newer = newerAd(items, ads);
+  if (newer) log(`  NEWER AD RentCast does not have: ${newer.site}, ${usd(newer.rent)}, listed ${newer.listed}, removed ${newer.removed ?? "no"}`);
   if (!ads.length) log("  ADS: none matched this address and unit");
   for (const group of byUnit(ads)) {
     log(`  ADS${group[0].unit ? `, unit ${group[0].unit}` : ""}:`);

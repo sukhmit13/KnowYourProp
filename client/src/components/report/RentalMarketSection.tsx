@@ -1,7 +1,7 @@
 import { DEPOSIT_RULE_URL, SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
-import { ALWAYS, byUnit, checkText, depositInMonths, monthlyCost, moveInCost, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
+import { ALWAYS, byUnit, checkText, depositInMonths, monthlyCost, moveInCost, newerAd, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
@@ -192,7 +192,9 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
   const sized = house ? houses?.byBedroom.find((row) => row.bedrooms === (house.beds ?? 3)) : null, alike = sized && sameBaths(sized, house!.baths);
   const hudBeds = alike && alike.bedrooms <= 4 ? alike.bedrooms : 2;
   const items: any[] = history?.items ?? [];
-  const latest = items[0];
+  const newer = newerAd(items, ads?.ads);
+  // A newer ad on another site is the last listed rent, whatever RentCast has.
+  const latest = newer ? { ...(items.find((item) => (item.unit ?? null) === newer.unit) ?? { unit: newer.unit }), price: newer.rent, listedDate: newer.listed } : items[0];
   const lastRents = lastByUnit(items), earlier = items.filter((item) => !lastRents.includes(item));
   const inBuilding = buildingComps(items, history?.fetchedAt ?? Date.now());
   const told = { all: items, ads: ads?.ads ?? [], asOf: history?.fetchedAt, sales };
@@ -260,6 +262,7 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
                   <ListingTable items={earlier} {...told} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
                 <p className="kyp-hsum">"Likely rented" means the ad came down and no new one followed within 30 days. It isn't confirmed by a lease.</p>
               </>}
+            {newer && <p className="kyp-hsum" data-testid="newer-ad"><Out href={newer.url}>{newer.site} ↗</Out> has a newer ad that RentCast doesn't: {money(newer.rent)}/mo, listed {date(newer.listed)}{newer.removed && `, removed ${date(newer.removed)}`}.</p>}
             <RentalAdBlock ads={ads} failed={adsFailed} onRetry={onRetryAds} />
           </div>
         </section>

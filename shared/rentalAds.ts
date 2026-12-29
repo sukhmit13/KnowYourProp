@@ -46,6 +46,8 @@ export function rentalState(item: any, items: any[], { now = Date.now(), sales =
   const unit = unitKey(item.unit), others = items.filter((x) => x !== item);
   // An ad with no unit number, in a building with several, could be any of them.
   if (!unit && items.some((x) => unitKey(x.unit))) return "off";
+  // Without the day it was listed, the removal date is only when RentCast lost track of it.
+  if (listed == null) return "off";
   const until = removed + GONE_DAYS * DAY;
   const again = others.some((x) => {
     if (unitKey(x.unit) && unitKey(x.unit) !== unit) return false;
@@ -104,9 +106,29 @@ export function monthlyCost(ads: RentalAd[]): string | null {
     const part = f.text.match(/\b(?:tenants?|renters?|residents?)\b[^.;]*?\b(?:pays?|responsible|covers?)\b[^.;]*/i)?.[0].split(/\b(?:landlord|owner|management)\b/i)[0].toLowerCase() ?? "";
     return /\ball utilities\b/.test(part) ? ["all utilities"] : BILLS.filter((bill) => new RegExp(`\\b${bill}`).test(part));
   }).filter((bill, i, all) => all.indexOf(bill) === i);
-  if (!extra.length && !tenant.length) return null;
+  const covered = coveredBills(ads).filter((bill) => !tenant.includes(bill) && !tenant.includes("all utilities"));
+  if (!extra.length && !tenant.length && !covered.length) return null;
   const bills = tenant.includes("all utilities") ? ["all utilities"] : tenant;
-  return [`${usd(rent)} rent${extra.length ? `, plus ${extra.join(" and ")}` : ""}`, bills.length ? `You also pay for ${bills.join(", ").replace(/, ([^,]*)$/, " and $1")}` : null].filter(Boolean).join(". ");
+  return [`${usd(rent)} rent${extra.length ? `, plus ${extra.join(" and ")}` : ""}`, covered.length ? `The rent covers ${listed(covered)}` : null, bills.length ? `You also pay for ${listed(bills)}` : null].filter(Boolean).join(". ");
+}
+
+/** Bills the ad says the rent covers. A sentence that says "not included" is left alone. */
+export function coveredBills(ads: RentalAd[]): string[] {
+  return quoted(ads, ["utilities", "heatbill"]).filter((f) => !/\bnot\b|n['’]t\b|\bincluded\s*:?\s*no\b|\bexclud/i.test(f.text)).flatMap((f) => {
+    const text = f.text.toLowerCase(), owner = text.match(/\b(?:landlord|owner)\b[^.;]*?\b(?:pays?|responsible|covers?)\b[^.;]*/)?.[0].split(/\b(?:tenants?|renters?|residents?)\b/)[0] ?? "";
+    const part = `${owner} ${/\b(?:tenants?|renters?|residents?)\b/.test(text) ? "" : text.match(/[^.;]*\bincluded\b|\b(?:rent )?includes?\b[^.;]*/)?.[0] ?? ""}`;
+    return BILLS.filter((bill) => new RegExp(`\\b${bill}`).test(part));
+  }).filter((bill, i, all) => all.indexOf(bill) === i);
+}
+const listed = (words: string[]) => words.join(", ").replace(/, ([^,]*)$/, " and $1");
+
+/** An ad for the same unit that went up after the newest one RentCast has. */
+export function newerAd(items: any[], ads: RentalAd[] | null | undefined): RentalAd | null {
+  const newest = (ads ?? []).filter((ad) => ad.listed && ad.rent).sort((a, b) => b.listed!.localeCompare(a.listed!))[0];
+  if (!newest) return null;
+  const known = items.filter((item) => unitKey(item.unit) === unitKey(newest.unit)).map((item) => day(item.listedDate) ?? day(item.removedDate) ?? 0);
+  // The sources date the same ad a few days apart.
+  return day(newest.listed)! > Math.max(0, ...known) + 14 * DAY ? newest : null;
 }
 
 /** What the ad says is due before moving in. Null when it names nothing past the first month. */
