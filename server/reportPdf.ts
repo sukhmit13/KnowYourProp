@@ -15,6 +15,8 @@ import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
 import { postedNear } from './daycarePosted';
+import { rentalAdsFor, liveStore } from './rentalAds';
+import { adParking, type RentalAds } from '../shared/rentalAds';
 import { industryRows } from "@shared/tractJobs";
 import { countyUnits } from '@shared/propertyUnits';
 import { demolitionDelay, historicTakeaway, isHistoricStatus } from "../shared/historicStatus";
@@ -103,6 +105,8 @@ interface GatheredData {
   childcare: Awaited<ReturnType<typeof getCommunityAreaChildcareAccess>> | null;
   /** Prices nearby centers post, as already saved. This document never starts a search. */
   posted: Awaited<ReturnType<typeof postedNear>> | null;
+  /** The saved rental ad for this address. Printing never starts a search. */
+  rentalAds?: RentalAds | null;
   incentives: CheckResult[] | null;
   demographics: DemographicTrends | null;
   languages: CommunityLanguages | null;
@@ -320,6 +324,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
+  d.rentalAds = await soft(rentalAdsFor(run.address, { start: false }, liveStore(async () => [])), 'rental ad');
   if (d.lat != null && d.lon != null) d.posted = await soft(postedNear(nearbyChildcare(d.lat, d.lon, 1).locations, { start: false }), 'daycare prices');
   d.demographics = demographics;
   d.airbnb = airbnb;
@@ -766,11 +771,12 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <thead><tr><th>Stop / Station</th><th>Lines / Routes</th><th>Distance</th></tr></thead>
       <tbody>${rows.slice(0, 5).map((s: any) => `<tr><td>${esc(s.stopName)}</td><td>${esc((s.routes ?? []).join(', ') || '—')}</td><td>${s.distance != null ? s.distance.toFixed(2) + ' mi' : '—'}</td></tr>`).join('')}</tbody>
     </table>` : '';
-  const ga = d.around, garage = garageOnRecord(d.pinDetail?.characteristicsData), said = listingParking(L, marketStatus(L, d.pinDetail?.saleHistory));
+  const ga = d.around, garage = garageOnRecord(d.pinDetail?.characteristicsData), ad = adParking(d.rentalAds), said = listingParking(L, marketStatus(L, d.pinDetail?.saleHistory));
   const aroundHtml = ga ? `
     <h3 class="sub-h">Street &amp; Parking</h3>
     <table class="dt"><tbody>
       ${said ? `<tr><td>Parking in the listing</td><td>${esc(listingParkingText(said))}<br><small>${esc(listingParkingSource(said))}</small></td></tr>` : ''}
+      ${ad ? `<tr><td>Parking in the rental ad</td><td>${esc(ad.text)}<br><small>${esc(ad.note)}</small></td></tr>` : ''}
       ${garage ? `<tr><td>Garage, County record</td><td>${esc(garage)}</td></tr>` : ''}
       <tr><td>Street parking</td><td>${ga.parking ? esc(`${parkingText(ga.parking)} ${PARKING_GAP}`) : 'Could not be checked'}</td></tr>
       ${ga.street ? `<tr><td>Street</td><td>${esc([blockText(ga.street), `The block is ${lengthText(ga.street.blockFt)} long.`, runText(ga.street)].filter(Boolean).join(' '))}</td></tr>` : ''}

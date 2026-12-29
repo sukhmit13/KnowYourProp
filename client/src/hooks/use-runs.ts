@@ -2963,6 +2963,8 @@ export function useNearbyArtGalleries(lat: number | undefined, lon: number | und
 export const useProjectNews = (reportKey: string | number | undefined, start: boolean, retry: number) => useNewsSearch<import("@shared/newsReport").ProjectNews>('/api/project-news', reportKey, '', start, retry);
 /** Prices nearby daycare centers post on their own websites. Works like `useNews`. */
 export const usePostedDaycares = (reportKey: string | number | undefined, start: boolean, retry: number) => useNewsSearch<import("@shared/daycarePosted").DaycarePosted>('/api/daycare-prices', reportKey, '', start, retry);
+/** The rental ad for this address. Works like `useNews`. */
+export const useRentalAds = (reportKey: string | number | undefined, start: boolean, retry: number) => useNewsSearch<import("@shared/rentalAds").RentalAds>('/api/rental-ads', reportKey, '', start, retry);
 /** In the News. Without `start` it only reads news already saved, which costs nothing. While searches run, it asks again. */
 export const useNews = (reportKey: string | number | undefined, use: string, start: boolean, retry: number) => useNewsSearch<import("@shared/newsReport").NewsReport>('/api/news-nearby', reportKey, use, start, retry);
 function useNewsSearch<T extends { status: string }>(path: string, reportKey: string | number | undefined, use: string, start: boolean, retry: number) {

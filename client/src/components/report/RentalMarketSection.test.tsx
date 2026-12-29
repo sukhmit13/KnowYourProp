@@ -3,7 +3,7 @@ import test from "node:test";
 import { load } from "cheerio";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-import { hudRent, lastByUnit, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
+import { hudRent, lastByUnit, RentalAdBlock, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
 import { daysListed, middleOf } from "@shared/leaseMarket";
 import { aduFor } from "@shared/lotRules";
 import { DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
@@ -186,4 +186,17 @@ test("a one-bath house is compared with one-bath houses, and two listings are ne
   assert.doesNotMatch($("body").text(), /They usually have/);
   const larger = { ...houses, byBedroom: [{ ...houses.byBedroom[0], listings: listings.slice(2) }] };
   assert.match(page({ houses: larger, showHouses: true, house: { beds: 3, baths: 1 } })("body").text(), /They usually have 2 baths\. This one has 1 full bath on record\./);
+});
+
+test("the rental ad is quoted with its source, and an unread page is only linked", () => {
+  const ads = { status: "ready" as const, checkedAt: "2026-12-29T12:00:00Z", links: [{ site: "apartments.com", url: "https://www.apartments.com/x", unit: null }],
+    ads: [{ url: "https://www.domu.com/x", unit: null, rent: 2500, gone: null, dated: "Updated Dec 20, 2026", facts: [{ topic: "pets" as const, quote: "Cats OK, no dogs" }] }] };
+  const shown = load(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads, items: [] }))), text = shown.text();
+  assert.match(text, /\$2,500\/mo/);
+  assert.match(text, /Ask if it's still available/);
+  assert.match(text, /ParkingNot mentioned/);
+  assert.equal(shown("a[href*='domu']").length, 1);
+  assert.equal(shown("[data-testid=rental-ad-links] a").length, 1);
+  assert.match(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads: { ...ads, ads: [] }, items: [] })), /none could be opened/);
+  assert.equal(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads: { ...ads, status: "off" }, items: [] })), "");
 });

@@ -56,6 +56,7 @@ const SECTIONS: Record<string, string> = {
   "/api/childcare-enhanced-zip": "Childcare demand by ZIP",
   "/api/day-care/nearby": "Licensed day cares nearby",
   "/api/daycare-prices": "Prices nearby daycare centers post on their own websites",
+  "/api/rental-ads": "Rental ad for this address",
   "/api/grocery": "Grocery access",
   "/api/google-places": "Nearby businesses on Google Maps",
   "/api/open-status": "Open or closed status of licensed businesses on Google Maps",
@@ -135,7 +136,7 @@ export function isFinished(body: any): boolean {
   // And license histories matched on the exact street number only, which missed businesses filed under a range of numbers.
   if (Array.isArray(body.records) && "found" in body && "totalCount" in body) return false;
   // In the News, or the prices daycares post, before anyone has opened it or while its searches are still running.
-  if ((body.status === "off" || body.status === "working") && ("searches" in body || "centers" in body)) return false;
+  if ((body.status === "off" || body.status === "working") && ("searches" in body || "centers" in body || "ads" in body)) return false;
   const failed = (part: any) => part && (part.apiError === true || part.searchFailed === true);
   return !(failed(body) || failed(body.permitsData) || failed(body.violationsData) || failed(body.nearby) || failed(body.quarterMile)
     || body.status === "pending" || body.status === "error" || body.status === "unknown" || body.treasurerLookupStatus === "pending"

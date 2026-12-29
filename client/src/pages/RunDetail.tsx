@@ -49,7 +49,7 @@ import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { HousePricesBySize, SalePricesByYear } from '@/components/report/SalePricesByYear';
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -128,6 +128,7 @@ import { StationRiders } from "@/components/report/StationRiders";
 import { DivvyStations, GettingAroundSources, RideTimes, StreetParking } from "@/components/report/GettingAround";
 import { garageOnRecord } from "@shared/gettingAround";
 import { listingParking } from "@shared/listingParking";
+import { adParking } from "@shared/rentalAds";
 import { mapsSearch } from "@shared/mapLink";
 import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
 import { licenseHistoryLine } from "@shared/licenseHistory";
@@ -2822,6 +2823,14 @@ export default function RunDetail() {
   // The first answer after asking is a copy of the one before it, so it does not count.
   postedNow.current = { settled: posted.isError || (postedStarted && !posted.isPlaceholderData && !!posted.data && posted.data.status !== 'working') };
   const retryPosted = isStandaloneReport ? undefined : () => setPostedAsked((now) => ({ id: id!, retry: (now?.retry ?? 0) + 1 }));
+  // The rental ad for this address is looked up when a section that shows it is opened.
+  const [adsAsked, setAdsAsked] = useState<{ id: number; retry: number } | null>(null);
+  useEffect(() => {
+    if (id && accOpen.rentalMarket && !document.body.hasAttribute('data-print-expanding')) setAdsAsked((now) => now?.id === id ? now : { id, retry: 0 });
+  }, [id, accOpen.rentalMarket]);
+  const adsStarted = adsAsked?.id === id && !!id;
+  const rentalAds = useRentalAds(shareKey ?? run?.id, adsStarted, adsStarted ? adsAsked!.retry : 0);
+  const retryAds = isStandaloneReport ? undefined : () => setAdsAsked((now) => ({ id: id!, retry: (now?.retry ?? 0) + 1 }));
   const projectNewsStarted = projectNewsAsked?.id === id && !!id;
   const projectNews = useProjectNews(shareKey ?? run?.id, projectNewsStarted, projectNewsStarted ? projectNewsAsked!.retry : 0);
   const newsStarted = newsAsked?.id === id && !!id;
@@ -2928,7 +2937,7 @@ export default function RunDetail() {
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
-    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), parkingInListing: listingParking(listingSnapshot), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
+    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), parkingInListing: listingParking(listingSnapshot), parkingInRentalAd: adParking(rentalAds.data), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
@@ -2940,7 +2949,7 @@ export default function RunDetail() {
     "Closest places and surroundings": { closestPlaces: placesNearby.data, surroundings: surroundings.data },
     "Culture, entertainment, murals and architecture": { michelinData, jbaData, muralsData, artGalleriesData },
     "Development potential": { potential, mappedLot, companionMappedLot },
-    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, houseRentsData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
+    "Rental market and short-term rentals": { rentcastHistoryData, rentalAds: rentalAds.data?.ads, rentcastData, rentcastRadiusData, houseRentsData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Typical home insurance cost in the ZIP": { homeInsuranceData },
@@ -7958,7 +7967,7 @@ export default function RunDetail() {
           <AccordionSection {...accProps("rentalMarket")}>
             <div id="print-section-rental-market">
               {facts && <RentalMarketSection
-                facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory}
+                facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory} ads={rentalAds.data} adsFailed={rentalAds.isError} onRetryAds={retryAds}
                 zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
                 house={detachedHouse ? { beds: pinLookupData?.characteristicsData?.bedrooms ?? null, baths: pinLookupData?.characteristicsData?.fullBaths ?? null } : null} showHouses={wantsHouseRents} houses={houseRentsData} housesLoading={isLoadingHouseRents}
                 fmr={fmrData} fmrLoading={isLoadingFmr} hostLivesIn={isCondoUnit || !homes.count ? null : homes.count <= 4} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
@@ -8478,7 +8487,7 @@ export default function RunDetail() {
                     {inCity && <>
                       <div data-testid="transit-street">
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.street}><span className="lbl">Street & Parking</span><span className="rule"/></KypSubhead>
-                        <StreetParking asked={around} garage={garageOnRecord(pinLookupData?.characteristicsData)} listing={listingParking(listingSnapshot, market)} />
+                        <StreetParking asked={around} garage={garageOnRecord(pinLookupData?.characteristicsData)} listing={listingParking(listingSnapshot, market)} ad={adParking(rentalAds.data)} />
                       </div>
                       <div data-testid="transit-rides">
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.rides}><span className="lbl">Rides Without a Transfer</span><span className="rule"/></KypSubhead>

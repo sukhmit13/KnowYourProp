@@ -13,12 +13,13 @@ const Fact = ({ label, value, note, wide }: { label: string; value: React.ReactN
 );
 
 /** What the listing says about parking, the garage on the County record, permit parking on the block, and which way the street runs. */
-export function StreetParking({ asked: { data, isLoading }, garage, listing }: { asked: Asked; garage: string | null; listing?: ListingParking | null }) {
+export function StreetParking({ asked: { data, isLoading }, garage, listing, ad }: { asked: Asked; garage: string | null; listing?: ListingParking | null; ad?: { text: string; note: string } | null }) {
   const street = data?.street, parking = data?.parking, missed = data?.missed ?? [];
   const run = street && runText(street);
   return <>
     <div className="kyp-facts bold" data-testid="street-parking">
       {listing && <Fact label="Parking in the listing" wide value={listingParkingText(listing)} note={listingParkingSource(listing)} />}
+      {ad && <Fact label="Parking in the rental ad" wide value={ad.text} note={ad.note} />}
       <Fact label="Street parking" wide value={parking ? parkingText(parking) : isLoading ? wait : failed("Permit parking")} note={parking && PARKING_GAP} />
       {garage && <Fact label="Garage" value={garage} note="County record. It doesn't say who may use it." />}
       {street && <Fact label="Direction" wide={!garage} value={travelText(street)} note={<>{street.between.every(Boolean) ? `Between ${street.between.join(" and ")}` : "On this block"}, {lengthText(street.blockFt)}</>} />}

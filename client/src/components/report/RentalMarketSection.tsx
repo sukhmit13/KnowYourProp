@@ -1,6 +1,7 @@
 import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
+import { adState, siteOf, TOPICS, type RentalAds } from "@shared/rentalAds";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
@@ -49,6 +50,31 @@ function ListingTable({ items, unitRequested, testId }: { items: any[]; unitRequ
       </tr>;
     })}</tbody>
   </table></div>;
+}
+
+/** The ad for this home, in its own words. */
+export function RentalAdBlock({ ads, items, failed, onRetry }: { ads?: RentalAds | null; items: any[]; failed?: boolean; onRetry?: () => void }) {
+  if (failed || ads?.status === "failed") return <div className="kyp-status-empty unknown">The rental ad search didn't finish.{onRetry && <> <button type="button" className="kyp-hlmore" onClick={onRetry}>Try again</button></>}</div>;
+  if (ads?.status === "working") return <div className="kyp-status-empty unknown">Looking for a rental ad at this address.</div>;
+  if (!ads || ads.status !== "ready") return null;
+  const links = ads.links.filter((link) => !ads.ads.some((ad) => siteOf(ad.url) === link.site && ad.unit === link.unit));
+  return <div data-testid="rental-ads">
+    {ads.ads.map((ad) => <table className="kyp-dtab" key={ad.url} data-testid="rental-ad" style={{ marginBottom: 14 }}>
+      <thead><tr><th style={{ width: "32%" }}>{ad.unit ? `Unit ${ad.unit} ad` : "Rental ad"}</th><th style={{ textAlign: "left" }}>What it says</th></tr></thead>
+      <tbody>
+        {ad.rent != null && <tr><td>Rent</td><td className="hero" style={{ textAlign: "left" }}>{money(ad.rent)}/mo</td></tr>}
+        <tr><td>Status</td><td style={{ textAlign: "left" }}>{adState(ad, items)}{ad.dated && <span className="why">{ad.dated}</span>}</td></tr>
+        {(Object.keys(TOPICS) as (keyof typeof TOPICS)[]).map((topic) => {
+          const said = ad.facts.filter((fact) => fact.topic === topic);
+          return said.length || topic === "parking" ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{said.map((fact) => fact.quote).join("; ") || "Not mentioned"}</td></tr> : null;
+        })}
+        <tr><td>Source</td><td style={{ textAlign: "left" }}><Out href={ad.url}>{siteOf(ad.url)} ↗</Out></td></tr>
+      </tbody>
+    </table>)}
+    {!ads.ads.length && <div className="kyp-status-empty">{links.length ? "Rental pages for this address came up, but none could be opened and confirmed." : "No rental ad for this address could be confirmed online."}</div>}
+    {links.length > 0 && <p className="kyp-hsum" data-testid="rental-ad-links">Rental pages for this address, which may be old: {links.map((link, i) => <React.Fragment key={link.url}>{i > 0 && ", "}<Out href={link.url}>{link.site}{link.unit && `, unit ${link.unit}`} ↗</Out></React.Fragment>)}</p>}
+    <p className="kyp-hsum">Quoted from the ads{ads.checkedAt && ` on ${date(ads.checkedAt)}`}. They're the landlord's claims, so get what matters in the lease.</p>
+  </div>;
 }
 
 /** The usual bath count under the usual size, so a one-bath home is not read against two-bath rents. */
@@ -119,9 +145,10 @@ function RuleRow({ label, applies, check, no }: { label: string; applies: string
   return <tr><td>{label}{why && <span className="why">{why}</span>}</td><td style={{ textAlign: "left" }}>{applies}</td><td>{check ? <Out href={check.sourceUrl}>{answer} ↗</Out> : answer}</td></tr>;
 }
 
-export function RentalMarketSection({ facts, history, historyLoading, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
+export function RentalMarketSection({ facts, history, historyLoading, ads, adsFailed, onRetryAds, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
   facts: LocationFacts;
   history: any; historyLoading?: boolean;
+  ads?: RentalAds | null; adsFailed?: boolean; onRetryAds?: () => void;
   zip: any; nearby: any; rentsLoading?: boolean;
   /** This property is a detached house, and the bedrooms and full baths the County records. */
   house?: { beds: number | null; baths?: number | null } | null;
@@ -205,6 +232,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
                 {earlier.length > 0 && <details className="kyp-disclose" data-print-open><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
                   <ListingTable items={earlier} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
               </>}
+            <RentalAdBlock ads={ads} items={items} failed={adsFailed} onRetry={onRetryAds} />
           </div>
         </section>
 

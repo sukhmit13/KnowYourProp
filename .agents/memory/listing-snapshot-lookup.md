@@ -72,3 +72,11 @@ Opening pages (Dec 28, 2026): the prompt always said to open and read the listin
 ## Days on market need something to compare with
 
 Days on market mean nothing alone (the owner's rule). `shared/timeForSale.ts` gives the middle number of days that homes of the same kind, for sale in the same ZIP, have been listed. It comes from the sales half of the RentCast ZIP answer the site already pays for (`/api/rentcast`, kept 30 days). It counts homes RentCast has as active listings, so it is time listed so far, not time to sell. Fewer than five homes gives no figure. RentCast's *rental* days listed is a different number: never use it for a sale.
+
+## Rental ads (December 29, 2026)
+
+- The listing lookup above is written for sales. A home for rent has its own lookup: `server/rentalAds.ts`, `shared/rentalAds.ts`, `/api/rental-ads/:id`. It runs when Rental Market is opened, once per address, and is kept 1 day (7 when no ad was confirmed). Shared links and the PDF only read what is saved.
+- The AI finds pages and points to words. Code keeps a fact only when it is word for word on a page opened in that lookup, the page names this address and unit, and the words come before any list of similar homes. Contact details and lines about who may live there are dropped. Ads dated over a year ago are dropped.
+- Zillow, HotPads, Redfin, Apartments.com and its sister sites refuse automated reads: searched and linked, never opened.
+- "RentCast also shows it for rent" needs an active record listed in the last 120 days. Otherwise the report says to ask, because old ads stay online.
+- Not yet run with live keys. `npx tsx scripts/rental_ad_test.ts "<address>"` prints what was confirmed and the cost.
