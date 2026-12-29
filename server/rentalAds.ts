@@ -90,10 +90,10 @@ const canOpen = (site: string) => !NOT_OPENED.some((no) => site === no || site.e
 export const pagesToOpen = (response: any, address: string) => results(response, address).filter((r) => canOpen(r.site))
   .filter((r, i, all) => all.findIndex((x) => x.site === r.site && (unitIn(x.title) ?? unitIn(x.url)) === (unitIn(r.title) ?? unitIn(r.url))) === i).slice(0, MOST).map((r) => r.url);
 
-/** The street address in quotes finds the page about it. Loose words find the neighbors. */
+/** Checked December 29, 2026: the first two brought up the rental sites' own pages. The address in quotes brought up sale pages and brokers. */
 export function rentalSearches(address: string): string[] {
   const street = withoutAddressUnit(address).split(",")[0].replace(/\s+/g, " ").trim(), unit = addressUnit(address);
-  return [`"${street}" Chicago for rent`, `${street}${unit ? ` unit ${unit}` : ""} Chicago apartments rental listing`, `${street} Chicago rent domu renthop apartmentlist zumper`];
+  return [`${street}${unit ? ` unit ${unit}` : ""} Chicago apartments rental listing`, `${street} Chicago rent domu renthop apartmentlist zumper`, `"${street}" Chicago for rent`];
 }
 const searchFor = (queries: string[]) => `Run ${queries.length === 1 ? "this web search" : "these web searches"}, word for word, one after another. Do not answer from memory and do not open any page yet.\n${queries.join("\n")}\nThen reply with the one word: done`;
 const openThese = (address: string, urls: string[], today: string) => `Today is ${today}. Open every one of these pages with web_fetch, even if one fails:
@@ -141,10 +141,10 @@ export async function findRentalAds(address: string, send?: (messages: any[]) =>
     return { ...last, content };
   };
   const everything = () => ({ content: all });
-  // Each search is asked for by itself, and the next only when no page about this address has come up.
+  // Each search is asked for by itself, and the next only when no rental site's page about this address has come up. A broker's page is not enough: it is often an old listing or a sale.
   for (const query of rentalSearches(address)) {
     await ask(searchFor([query]));
-    if (pagesToOpen(everything(), address).length) break;
+    if (pagesToOpen(everything(), address).some((url) => RENTAL_SITES.test(siteOf(url)))) break;
   }
   // A search that failed or was never made is not "no ad".
   if (!blocks(everything(), "web_search_tool_result").some((b: any) => Array.isArray(b.content))) throw new Error("no web search was completed");
@@ -156,6 +156,7 @@ export async function findRentalAds(address: string, send?: (messages: any[]) =>
     raws = Array.isArray(parsed.ads) ? parsed.ads : [];
   }
   const pages = pagesOpened(everything()), ads = raws.map((raw: any) => checkedAd(raw, pages, address)).filter(Boolean) as RentalAd[];
+  for (const raw of raws) if (!checkedAd(raw, pages, address)) tell(`Not confirmed: ${JSON.stringify(raw)}`);
   // One ad for each unit: one that is still up first, then the one that says the most.
   const best = ads.sort((a, b) => Number(!!a.gone) - Number(!!b.gone) || b.facts.length - a.facts.length).filter((ad, i, list) => list.findIndex((x) => x.unit === ad.unit) === i).slice(0, MOST);
   console.log(`[rental ads] ${urls.length} pages found, ${pages.length} opened, ${best.length} of ${raws.length} ads confirmed, ${Math.round((Date.now() - started) / 1000)}s, about $${dollars.toFixed(3)}`);

@@ -64,10 +64,10 @@ test("this code picks the pages, searches again when none names the address, and
       : [opened(url, text), opened("https://broker.example/1234-n-sample-ave", sale), { type: "text", text: JSON.stringify({ ads: [raw, { url: "https://broker.example/1234-n-sample-ave", facts: [{ topic: "parking", quote: "two car garage" }] }] }) }];
     return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content };
   };
-  // A cheap model that finds only a neighbor is sent back to search again.
-  const found = await findRentalAds(at, send([{ url: "https://www.domu.com/chicago/1236-n-sample-ave", title: "1236 N Sample Ave" }], "1234 N Sample Ave for sale $900,000 two car garage"));
+  // A neighbor and a broker's old page are not enough to stop searching.
+  const found = await findRentalAds(at, send([{ url: "https://www.domu.com/chicago/1236-n-sample-ave", title: "1236 N Sample Ave" }, { url: "https://broker.example/1234-n-sample-ave", title: "" }], "1234 N Sample Ave for sale $900,000 two car garage"));
   assert.equal(asked.length, 3);
-  assert.match(asked[0], /"1234 N Sample Ave" Chicago for rent/);
+  assert.match(asked[0], /1234 N Sample Ave Chicago apartments rental listing/);
   assert.match(asked[2], /domu\.com[^\n]*\nhttps:\/\/broker\.example/);
   assert.doesNotMatch(asked[2], /apartments\.com/);
   assert.deepEqual(found.ads.map((ad) => ad.url), [url]);
