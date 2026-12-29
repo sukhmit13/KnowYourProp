@@ -268,23 +268,20 @@ export async function getDemographicTrends(communityAreaName: string, projectTyp
   metrics.push({ label: '% Children Under 18', year2010: '—', year2023: formatPercent(childrenPct2023), change: '—', direction: 'stable', isPositive: true });
   metrics.push({ label: '% Seniors 65+', year2010: '—', year2023: formatPercent(seniorsPct2023), change: '—', direction: 'stable', isPositive: true });
 
-  const white2023 = parseNum(record2023.white) || 0;
   const black2023 = parseNum(record2023.black_or_african_american) || 0;
   const asian2023 = parseNum(record2023.asian) || 0;
   const hispanic2023 = parseNum(record2023.hispanic_or_latino) || 0;
   const whiteNonHispanic2023 = parseNum(record2023.white_not_hispanic_or_latino) || 0;
 
-  const whitePct2023 = totalPop2023 && totalPop2023 > 0 ? (white2023 / totalPop2023) * 100 : null;
+  const whitePct2023 = totalPop2023 && totalPop2023 > 0 ? (whiteNonHispanic2023 / totalPop2023) * 100 : null;
   const blackPct2023 = totalPop2023 && totalPop2023 > 0 ? (black2023 / totalPop2023) * 100 : null;
   const asianPct2023 = totalPop2023 && totalPop2023 > 0 ? (asian2023 / totalPop2023) * 100 : null;
   const hispanicPct2023 = totalPop2023 && totalPop2023 > 0 ? (hispanic2023 / totalPop2023) * 100 : null;
-  const bipocPct2023 = totalPop2023 && totalPop2023 > 0 ? ((totalPop2023 - whiteNonHispanic2023) / totalPop2023) * 100 : null;
 
-  metrics.push({ label: '% White', year2010: '—', year2023: formatPercent(whitePct2023), change: '—', direction: 'stable', isPositive: true });
+  metrics.push({ label: '% White, Not Hispanic', year2010: '—', year2023: formatPercent(whitePct2023), change: '—', direction: 'stable', isPositive: true });
   metrics.push({ label: '% Black/African American', year2010: '—', year2023: formatPercent(blackPct2023), change: '—', direction: 'stable', isPositive: true });
   metrics.push({ label: '% Hispanic/Latino', year2010: '—', year2023: formatPercent(hispanicPct2023), change: '—', direction: 'stable', isPositive: true });
   metrics.push({ label: '% Asian', year2010: '—', year2023: formatPercent(asianPct2023), change: '—', direction: 'stable', isPositive: true });
-  metrics.push({ label: '% BIPOC', year2010: '—', year2023: formatPercent(bipocPct2023), change: '—', direction: 'stable', isPositive: true });
 
   const hardship2010 = parseNum(record2010?.hardship_index);
   if (hardship2010 !== null) {
@@ -296,10 +293,10 @@ export async function getDemographicTrends(communityAreaName: string, projectTyp
       'senior_housing': ['% Seniors 65+', '% Under 18 or Over 64', 'Per Capita Income', 'Median HH Income', 'Poverty', 'Income <$50k'],
       'childcare': ['% Children Under 18', '% Under 18 or Over 64', 'Population'],
       'affordable_housing': ['Per Capita Income', 'Median HH Income', 'Poverty', 'Income <$50k', 'Population', 'Hardship Index'],
-      'retail': ['Population', 'Per Capita Income', 'Median HH Income', '% BIPOC'],
+      'retail': ['Population', 'Per Capita Income', 'Median HH Income'],
       'restaurant': ['Population', 'Per Capita Income', 'Median HH Income'],
       'healthcare': ['% Seniors 65+', 'Population', '% Under 18 or Over 64'],
-      'multifamily': ['Population', 'Per Capita Income', 'Median HH Income', '% BIPOC'],
+      'multifamily': ['Population', 'Per Capita Income', 'Median HH Income'],
     };
     const priority = priorityMetrics[projectType.toLowerCase()];
     if (priority) {

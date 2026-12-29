@@ -43,7 +43,7 @@ import { fetchPermitHistory } from './permits';
 import { fetchAreaCrime, fetchNearbyCrime } from './crime';
 import { getNearbyRequests } from './serviceRequests';
 import { comparedWithHomes, reportedHere, surgeLine, topicLabel, type NearbyRequests } from '../shared/serviceRequests';
-import { comparedWithAreas, type AreaCrime, type NearbyCrime } from '../shared/crime';
+import { comparedWithAreas, comparedWithStations, type AreaCrime, type NearbyCrime } from '../shared/crime';
 import { getSBALoans } from './sbaLoans';
 import { getComparableSales, type CompsResult } from './comparableSales';
 import { getAirbnbStats, type AirbnbNeighborhoodStats } from './airbnbStats';
@@ -716,7 +716,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       ${([['Violent crime rate', cRank.violent], ['Property crime rate', cRank.property]] as const).map(([label, r]) => fact(label, `${r.per1000} per 1,000 residents`, `${cRank.communityArea} • Chicago ${r.cityPer1000} • ${comparedWithAreas(r)}`)).join('')}
     </div>
     <p class="body-p">All reports in ${esc(cRank.communityArea)}, 12 months ending ${crimeDay(cRank.to)}, and the same months in earlier years: ${cRank.years.map((y) => `${y.to.slice(0, 4)}: ${fmtNum(y.count)}`).join(' • ')}</p>` : '<p class="unavail">Community area crime figures could not be checked.</p>'}
-    ${cr?.cta?.stations.length ? `<p class="body-p"><b>At the nearest CTA stations:</b> ${cr.cta.stations.map((s) => `${esc(s.name)} (${s.miles} mi), ${fmtNum(s.total)} report${s.total === 1 ? '' : 's'}, ${fmtNum(s.violent)} violent${s.perMillion != null ? `, ${s.perMillion} per million riders` : ''}`).join(' • ')}${cr.cta.city ? ` • All ${cr.cta.city.stations} stations: ${cr.cta.city.perMillion} per million riders` : ''}. These are already part of the counts above.</p>` : ''}
+    ${cr?.cta?.stations.length ? `<p class="body-p"><b>At the nearest CTA stations:</b> ${cr.cta.stations.map((s) => `${esc(s.name)} (${s.miles} mi), ${fmtNum(s.total)} report${s.total === 1 ? '' : 's'}, ${fmtNum(s.violent)} violent${s.perMillion != null ? `, ${s.perMillion} per million riders${comparedWithStations(s) ? ` (${comparedWithStations(s)})` : ''}` : ''}`).join(' • ')}${cr.cta.city ? ` • All ${cr.cta.city.stations} stations: ${cr.cta.city.perMillion} per million riders` : ''}. These are already part of the counts above.</p>` : ''}
     <p class="body-p">Violent and property follow the FBI code the City gives each report. Simple assault and battery are counted as other. Source: City of Chicago crime reports.</p>
   </section>` });
 

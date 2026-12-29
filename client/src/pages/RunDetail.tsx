@@ -905,7 +905,7 @@ const MapCard = memo(function MapCard({ lat, lon, zipCode, communityArea, ward, 
 });
 
 const DEMOGRAPHIC_FAVORABILITY: Record<string, 'up' | 'down'> = {
-  'median household income': 'up', 'per capita income': 'up', 'median home value': 'up',
+  'median household income': 'up', 'per capita income': 'up', 'median pay': 'up', 'median home value': 'up',
   '% below poverty': 'down', '% unemployed': 'down', '% without hs diploma': 'down', '% housing vacancy': 'down',
 };
 const demographicChangeClass = (label: string, up: boolean | null) => {
@@ -9438,6 +9438,7 @@ export default function RunDetail() {
                   <div>
                     {(() => {
                       const sel = demoViewMode === 'zip' ? censusACSData?.zip : censusACSData?.tract;
+                      const city = censusACSData?.city?.dataYear === sel?.dataYear ? censusACSData?.city : null;
                       return (
                         <>
                           <div className="kyp-segrow">
@@ -9458,11 +9459,12 @@ export default function RunDetail() {
                                 <div className="demo-legend"><span><i className="demo-dot" style={{background:'#2f7d3f'}} />Favorable trend</span><span><i className="demo-dot" style={{background:'#d13b26'}} />Unfavorable trend</span><span><i className="demo-dot" style={{background:'#8b8a84'}} />Contextual — not rated</span></div>
                                 <table className="kyp-dtab" data-testid={demoViewMode === 'zip' ? 'table-demographics-zip' : 'table-demographics-tract'}>
                                   <thead>
-                                    <tr className="border-b bg-muted">
+                                    <tr className="border-b bg-muted whitespace-nowrap">
                                       <th className="text-left py-2 px-3 font-semibold">Metric</th>
                                       {sel.priorMetrics && <th className="text-right py-2 px-3 font-semibold">{sel.priorYear - 4}–{sel.priorYear}</th>}
                                       <th className="text-right py-2 px-3 font-semibold">{sel.dataYear - 4}–{sel.dataYear}</th>
                                       {sel.priorMetrics && <th className="text-right py-2 px-3 font-semibold">Change</th>}
+                                      {city && <th className="text-right py-2 px-3 font-semibold">Chicago</th>}
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -9470,7 +9472,7 @@ export default function RunDetail() {
                                       const prior = sel.priorMetrics?.find(p => p.label === m.label);
                                       const change = (() => {
                                         if (!prior || m.rawValue == null || prior.rawValue == null || prior.rawValue === 0) return null;
-                                        if (m.label.startsWith('%')) {
+                                        if (m.value.endsWith('%')) {
                                           const pts = m.rawValue - prior.rawValue;
                                           return { text: (pts >= 0 ? '+' : '') + pts.toFixed(1) + ' pts', up: pts >= 0 };
                                         }
@@ -9492,6 +9494,7 @@ export default function RunDetail() {
                                               })() : <span className="text-muted-foreground">—</span>}
                                             </td>
                                           )}
+                                          {city && <td className="text-right py-2 px-3 text-muted-foreground">{city.metrics.find(c => c.label === m.label)?.value ?? '—'}</td>}
                                         </tr>
                                       );
                                     })}
@@ -9499,7 +9502,7 @@ export default function RunDetail() {
                                 </table>
                               </div>
                                <div className="kyp-src">
-                                 Describes {demoViewMode === 'zip' ? `ZIP ${facts?.zipCode || 'unavailable'}` : `Census Tract ${facts?.tractGeoid || 'unavailable'}`}, not this address. Source: {sel.source}, {sel.periods}. These are five-year estimates, not year-over-year changes. Income is median household income; dollar comparisons are not inflation-adjusted. ZIP/tract boundaries may differ between releases. Children under 5 describes children in households. Last retrieved: {new Date(sel.retrievedAt).toLocaleDateString()}. {sel.refreshWarning} Favourable and unfavourable mark conventional directions, not statistically verified trends; race, tenure and commute rows are reported and not rated.
+                                 Describes {demoViewMode === 'zip' ? `ZIP ${facts?.zipCode || 'unavailable'}` : `Census Tract ${facts?.tractGeoid || 'unavailable'}`}, not this address. Source: {sel.source}, {sel.periods}. These are five-year estimates, not year-over-year changes. Income is median household income, and pay is the median for people who worked, part-time included; dollar comparisons are not inflation-adjusted. ZIP/tract boundaries may differ between releases. Children under 5 describes children in households. Last retrieved: {new Date(sel.retrievedAt).toLocaleDateString()}. {sel.refreshWarning} Favourable and unfavourable mark conventional directions, not statistically verified trends; race, tenure and commute rows are reported and not rated. Race and ethnicity groups add up to everyone once. The Diversity Index is the Census Bureau’s measure of the chance that two people picked at random are from different groups. The Census changed its race question in 2020, so part of a change since 2015–2019, mostly in Two or More Races, comes from the question.
                               </div>
                             </div>
                           ) : (

@@ -2,7 +2,7 @@ import { amountOwed } from "../shared/taxSaleStatus";
 import { CITY_MAP_FILES } from "./cityMaps";
 import { onListChange } from "./keptLists";
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
-import { getOfficialACS, rentedHomes, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
+import { CHICAGO_PLACE, getOfficialACS, raceGroups, rentedHomes, type AcsPlace, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM, childcareFromIECAM, normalizeCommunity } from "./iecamRefresh";
 import { getOfficialCCAP } from "./ccapRefresh";
 
@@ -2338,8 +2338,6 @@ export async function registerRoutes(
         if (latest) context_only.partisan_lean = { election_year: latest.year, margin: marginLabel(latest.margin), democratic_pct: latest.democraticPct, republican_pct: latest.republicanPct };
       }
     }
-    const bipocPair = pair('% BIPOC', true);
-    if (bipocPair) context_only.bipoc_share_pct = bipocPair;
     if (Object.keys(context_only).length === 0) context_only = null;
 
     if (!acs && !hmda) {
@@ -3394,11 +3392,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     const edu25 = pn(raw['B15003_001E']);
     const hsAbove = ['B15003_017E','B15003_018E','B15003_019E','B15003_020E','B15003_021E','B15003_022E','B15003_023E','B15003_024E','B15003_025E']
       .reduce((s, k) => s + (pn(raw[k]) ?? 0), 0);
-    const totalRace = pn(raw['B02001_001E']) ?? pop;
-    const white = pn(raw['B02001_002E']);
-    const black = pn(raw['B02001_003E']);
-    const asian = pn(raw['B02001_005E']);
-    const hispanic = pn(raw['B03003_003E']);
     const totalHousing = pn(raw['B25003_001E']);
     const ownerOcc = pn(raw['B25003_002E']);
     const renterOcc = pn(raw['B25003_003E']);
@@ -3412,11 +3405,6 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     const povertyRate = povertyN != null && povertyD && povertyD > 0 ? (povertyN / povertyD) * 100 : null;
     const unempRate = unemployed != null && laborForce && laborForce > 0 ? (unemployed / laborForce) * 100 : null;
     const noHSRate = edu25 && edu25 > 0 ? ((edu25 - hsAbove) / edu25) * 100 : null;
-    const whitePct = white != null && pop && pop > 0 ? (white / pop) * 100 : null;
-    const blackPct = black != null && pop && pop > 0 ? (black / pop) * 100 : null;
-    const asianPct = asian != null && pop && pop > 0 ? (asian / pop) * 100 : null;
-    const hispanicPct = hispanic != null && pop && pop > 0 ? (hispanic / pop) * 100 : null;
-    const bipocPct = white != null && pop && pop > 0 ? ((pop - white) / pop) * 100 : null;
     const ownerPct = ownerOcc != null && totalHousing && totalHousing > 0 ? (ownerOcc / totalHousing) * 100 : null;
     const renterPct = renterOcc != null && totalHousing && totalHousing > 0 ? (renterOcc / totalHousing) * 100 : null;
     const vacancyRate = vacantUnits != null && totalUnits && totalUnits > 0 ? (vacantUnits / totalUnits) * 100 : null;
@@ -3431,14 +3419,12 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     push('Median Age', age != null ? String(age) : null, age);
     push('Median Household Income', fmt$(medIncome), medIncome);
     push('Per Capita Income', fmt$(pcIncome), pcIncome);
+    const pay = pn(raw['B20002_001E']);
+    push('Median Pay per Worker', fmt$(pay), pay);
     push('% Below Poverty', fmtPct(povertyRate), povertyRate);
     push('% Unemployed (16+)', fmtPct(unempRate), unempRate);
     push('% Without HS Diploma (25+)', fmtPct(noHSRate), noHSRate);
-    push('% White', fmtPct(whitePct), whitePct);
-    push('% Black/African American', fmtPct(blackPct), blackPct);
-    push('% Hispanic/Latino', fmtPct(hispanicPct), hispanicPct);
-    push('% Asian', fmtPct(asianPct), asianPct);
-    push('% BIPOC', fmtPct(bipocPct), bipocPct);
+    for (const { label, pct } of raceGroups(raw)) push(label, fmtPct(pct), pct);
     push('% Owner-Occupied', fmtPct(ownerPct), ownerPct);
     push('% Renter-Occupied', fmtPct(renterPct), renterPct);
     for (const { label, pct } of rentedHomes(raw)) push(label, fmtPct(pct), pct);
@@ -3446,11 +3432,14 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     push('Median Home Value', fmt$(homeValue), homeValue);
     push('Median Gross Rent', fmt$(medRent), medRent);
     push('% Commute via Transit', fmtPct(transitPct), transitPct);
+    const home = pn(raw['B08301_021E']);
+    const homePct = home != null && workers ? (home / workers) * 100 : null;
+    push('% Work From Home', fmtPct(homePct), homePct);
     return metrics;
   }
 
   async function loadOfficialCensusACS(tractGeoid?: string, zipCode?: string) {
-    const load = async (kind: "zip" | "tract", id: string | undefined) => {
+    const load = async (kind: AcsPlace, id: string | undefined) => {
       if (!id) return null;
       try {
         const data = await getOfficialACS(kind, id);
@@ -3466,8 +3455,8 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
         return null;
       }
     };
-    const [tract, zip] = await Promise.all([load("tract", tractGeoid), load("zip", zipCode)]);
-    return { tract, zip };
+    const [tract, zip, city] = await Promise.all([load("tract", tractGeoid), load("zip", zipCode), load("city", CHICAGO_PLACE)]);
+    return { tract, zip, city };
   }
 
   app.get('/api/census-acs', async (req, res) => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KypSubhead } from "./AccordionSection";
-import { comparedWithAreas, type AreaCrime, type CrimeGroup, type CrimeTally, type CtaCrime, type NearbyCrime } from "@shared/crime";
+import { comparedWithAreas, comparedWithStations, type AreaCrime, type CrimeGroup, type CrimeTally, type CtaCrime, type NearbyCrime } from "@shared/crime";
 import { Long } from "./Long";
 
 const day = (value: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) =>
@@ -36,12 +36,12 @@ function AtStations({ cta }: { cta: CtaCrime }) {
     {cta.stations.length === 0 && <p className="kyp-hsum">No “L” station in Chicago within a mile.</p>}
     {cta.stations.map((s) => (
       <div className="kyp-cmp" key={`${s.name}${s.miles}`} data-testid="crime-station">
-        <div className="kyp-cmptop"><span className="kyp-cmplab">{s.name} · {s.lines.join(", ")}</span><span className="kyp-pill ctx">{s.miles} mi</span></div>
+        <div className="kyp-cmptop"><span className="kyp-cmplab">{s.name} · {s.lines.join(", ")}</span><span className="kyp-pill ctx">{comparedWithStations(s) ?? `${s.miles} mi`}</span></div>
         {s.perMillion != null && cta.city && <div className="kyp-track">
           <div className="fill" style={{ width: `${s.perMillion / most * 100}%`, background: "var(--kyp-slate)" }} />
           <div className="tick" style={{ left: `${cta.city.perMillion / most * 100}%` }}><span className="tlab">All stations</span></div>
         </div>}
-        <div className="kyp-cap"><b>{s.total.toLocaleString()} {s.total === 1 ? "report" : "reports"}</b>{s.total > 0 && ` (${s.violent} violent, ${s.property} property, ${s.total - s.violent - s.property} other; ${s.onTrains} on trains)`}
+        <div className="kyp-cap">{s.miles} mi · <b>{s.total.toLocaleString()} {s.total === 1 ? "report" : "reports"}</b>{s.total > 0 && ` (${s.violent} violent, ${s.property} property, ${s.total - s.violent - s.property} other; ${s.onTrains} on trains)`}
           {s.perMillion != null && s.riders != null ? <> · <b>{s.perMillion} per million riders</b>{cta.city && ` · all ${cta.city.stations} stations ${cta.city.perMillion}`} · {s.riders.toLocaleString()} riders</> : " · no rate, because a full year of riders isn’t published"}</div>
       </div>
     ))}

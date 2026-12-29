@@ -11,20 +11,22 @@ export const ACS_VARIABLES = [
   "NAME", "B01003_001E", "B01002_001E", "B19013_001E", "B19301_001E",
   "B17001_002E", "B17001_001E", "B23025_005E", "B23025_003E", "B15003_001E",
   ...Array.from({ length: 9 }, (_, i) => `B15003_${String(i + 17).padStart(3, "0")}E`),
-  "B02001_001E", "B02001_002E", "B02001_003E", "B02001_005E", "B03003_003E",
+  ...[1, 3, 4, 5, 6, 7, 8, 9, 12].map((i) => `B03002_${String(i).padStart(3, "0")}E`),
   "B25003_001E", "B25003_002E", "B25003_003E", "B25002_001E", "B25002_003E",
-  "B25077_001E", "B25064_001E", "B08301_001E", "B08301_010E",
+  "B25077_001E", "B25064_001E", "B08301_001E", "B08301_010E", "B08301_021E",
   "B09001_003E", "B09001_004E", "B23008_002E", "B23008_004E",
   "B23008_010E", "B23008_013E", "B23008_015E", "B23008_017E",
   "B23008_023E", "B23008_026E",
 ];
-/** Who rents what: B25032, households by owner or renter and by units in the building. Asked for apart, since the Census answers at most 50 fields at a time. */
-export const RENTED_HOME_VARIABLES = ["B25032_001E", "B25032_003E", "B25032_004E", ...Array.from({ length: 9 }, (_, i) => `B25032_${String(i + 13).padStart(3, "0")}E`)];
+/** Median pay (B20002), and who rents what: B25032, households by owner or renter and by units in the building. Asked for apart, since the Census answers at most 50 fields at a time. */
+export const RENTED_HOME_VARIABLES = ["B20002_001E", "B25032_001E", "B25032_003E", "B25032_004E", ...Array.from({ length: 9 }, (_, i) => `B25032_${String(i + 13).padStart(3, "0")}E`)];
+export type AcsPlace = "zip" | "tract" | "city";
+export const CHICAGO_PLACE = "1714000";
 export type RawACS = Record<string, string | number | null>;
 export interface OfficialACS {
   schema: 1;
   geoid: string;
-  kind: "zip" | "tract";
+  kind: AcsPlace;
   name: string;
   dataYear: number;
   priorYear: number;
@@ -98,13 +100,14 @@ export async function latestACSYear(): Promise<number> {
   })();
   return releasePending;
 }
-async function fetchFields(kind: "zip" | "tract", geoid: string, year: number, fields: string[]): Promise<RawACS> {
+async function fetchFields(kind: AcsPlace, geoid: string, year: number, fields: string[]): Promise<RawACS> {
   if (!process.env.CENSUS_API_KEY) throw new Error("CENSUS_API_KEY is not configured");
   const query = new URLSearchParams({
     get: fields.join(","), key: process.env.CENSUS_API_KEY,
-    for: kind === "zip" ? `zip code tabulation area:${geoid}` : `tract:${geoid.slice(5)}`,
+    for: kind === "zip" ? `zip code tabulation area:${geoid}` : kind === "city" ? `place:${geoid.slice(2)}` : `tract:${geoid.slice(5)}`,
   });
   if (kind === "tract") query.set("in", `state:${geoid.slice(0, 2)} county:${geoid.slice(2, 5)}`);
+  if (kind === "city") query.set("in", `state:${geoid.slice(0, 2)}`);
   // The pre-2020 ZCTA geography hierarchy requires state qualification.
   if (kind === "zip" && year < 2020 && /^60/.test(geoid)) query.set("in", "state:17");
   const rows = await publicJSON(`https://api.census.gov/data/${year}/acs/acs5?${query}`);
@@ -112,17 +115,36 @@ async function fetchFields(kind: "zip" | "tract", geoid: string, year: number, f
       !fields.every(v => rows[0].includes(v))) throw new Error("Unexpected Census geography or schema");
   const raw: RawACS = {};
   rows[0].forEach((key: string, i: number) => { raw[key] = rows[1][i]; });
-  const actualId = kind === "zip" ? raw["zip code tabulation area"] : `${raw.state}${raw.county}${raw.tract}`;
+  const actualId = kind === "zip" ? raw["zip code tabulation area"] : kind === "city" ? `${raw.state}${raw.place}` : `${raw.state}${raw.county}${raw.tract}`;
   if (actualId !== geoid) throw new Error("Census geography validation failed");
   return raw;
 }
-async function fetchRow(kind: "zip" | "tract", geoid: string, year: number): Promise<RawACS> {
+async function fetchRow(kind: AcsPlace, geoid: string, year: number): Promise<RawACS> {
   const [raw, rented] = await Promise.all([
     fetchFields(kind, geoid, year, ACS_VARIABLES),
     fetchFields(kind, geoid, year, RENTED_HOME_VARIABLES).catch(() => ({} as RawACS)),
   ]);
   if (sourceNumber(raw.B01003_001E) == null) throw new Error("Census geography validation failed");
   return { ...rented, ...raw };
+}
+/**
+ * Race and ethnicity in groups that add up to everyone once, and the Census Bureau's Diversity Index:
+ * the chance that two people picked at random are from different groups.
+ * "White alone" (B02001) is not used. It counts Hispanic residents too, and the 2020 change to the race
+ * question cut it sharply everywhere, which read as a change in who lives in a place.
+ */
+export function raceGroups(raw: RawACS): { label: string; pct: number }[] {
+  const n = (i: number) => raw[`B03002_${String(i).padStart(3, "0")}E`];
+  const everyone = sourceNumber(n(1));
+  const parts: [string, number | null][] = [
+    ["% White, Not Hispanic", sumObserved(n(3))], ["% Hispanic/Latino, Any Race", sumObserved(n(12))],
+    ["% Black/African American", sumObserved(n(4))], ["% Asian", sumObserved(n(6))],
+    ["% Two or More Races", sumObserved(n(9))], ["% Another Race", sumObserved(n(5), n(7), n(8))],
+  ];
+  if (!everyone || parts.some(([, count]) => count == null)) return [];
+  const eight = [3, 4, 5, 6, 7, 8, 9, 12].map((i) => sourceNumber(n(i))! / everyone);
+  return [...parts.map(([label, count]) => ({ label, pct: (count! / everyone) * 100 })),
+    { label: "Diversity Index", pct: (1 - eight.reduce((sum, share) => sum + share * share, 0)) * 100 }];
 }
 /** Shares of renting households by the kind of building they live in, and how many of the area's houses are rented. */
 export function rentedHomes(raw: RawACS): { label: string; pct: number }[] {
@@ -132,8 +154,8 @@ export function rentedHomes(raw: RawACS): { label: string; pct: number }[] {
   if (!renters || !allHouses || parts.some(([, n]) => n == null)) return [];
   return [...parts.map(([label, n]) => ({ label, pct: (n! / renters) * 100 })), { label: "% of Houses That Are Rented", pct: (houses! / allHouses) * 100 }];
 }
-export async function getOfficialACS(kind: "zip" | "tract", geoid: string): Promise<OfficialACS> {
-  if (!(kind === "zip" ? /^\d{5}$/ : /^\d{11}$/).test(geoid)) throw new Error("Invalid Census geography");
+export async function getOfficialACS(kind: AcsPlace, geoid: string): Promise<OfficialACS> {
+  if (!(kind === "zip" ? /^\d{5}$/ : kind === "city" ? /^\d{7}$/ : /^\d{11}$/).test(geoid)) throw new Error("Invalid Census geography");
   const key = `${kind}-${geoid}`;
   if (pending.has(key)) return pending.get(key)!;
   const work = (async () => {
@@ -146,7 +168,7 @@ export async function getOfficialACS(kind: "zip" | "tract", geoid: string): Prom
     }
     try {
       const year = await latestACSYear();
-      if (validSaved && saved.dataYear === year &&
+      if (validSaved && saved.dataYear === year && ACS_VARIABLES.every((v) => v in saved.current) &&
           Date.now() - Date.parse(saved.retrievedAt) < DAY) {
         return releaseWarning ? { ...saved, refreshWarning: releaseWarning } : saved;
       }

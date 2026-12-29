@@ -7,7 +7,7 @@ import path from "node:path";
 const originalCwd = process.cwd();
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "official-demographics-"));
 process.chdir(temporary);
-const { rentedHomes, sourceNumber, sumObserved, childcareFromACS, getOfficialACS, ACS_VARIABLES, acsPeriods } =
+const { raceGroups, rentedHomes, sourceNumber, sumObserved, childcareFromACS, getOfficialACS, ACS_VARIABLES, acsPeriods } =
   await import("./officialDemographics");
 const { parseSourceCount } = await import("./ccapRefresh");
 const { selectIECAMYear, childcareFromIECAM } = await import("./iecamRefresh");
@@ -75,6 +75,32 @@ test("renters are split by the kind of building they live in", () => {
   const raw = Object.fromEntries(Object.entries(counts).map(([i, n]) => [`B25032_${i.padStart(3, "0")}E`, n]));
   assert.deepEqual(rentedHomes(raw).map((r) => Math.round(r.pct)), [10, 45, 25, 19, 10]);
   assert.deepEqual(rentedHomes({}), [], "missing counts are left out, not shown as zero");
+});
+test("race groups count everyone once and give the Census Diversity Index", () => {
+  const counts: Record<number, number> = { 1: 200, 3: 100, 4: 30, 5: 0, 6: 10, 7: 0, 8: 0, 9: 0, 12: 60 };
+  const raw = Object.fromEntries(Object.entries(counts).map(([i, n]) => [`B03002_${i.padStart(3, "0")}E`, n]));
+  const got = raceGroups(raw);
+  assert.equal(got.slice(0, -1).reduce((sum, g) => sum + g.pct, 0), 100);
+  assert.deepEqual([got[1].pct, Math.round(got[6].pct * 10) / 10], [30, 63.5]);
+  assert.deepEqual(raceGroups({ ...raw, B03002_009E: null }), [], "a missing count is never shown as zero");
+});
+test("the citywide figures are asked for by place", async () => {
+  const originalFetch = globalThis.fetch, originalKey = process.env.CENSUS_API_KEY, asked: string[] = [];
+  process.env.CENSUS_API_KEY = "test";
+  try {
+    globalThis.fetch = (async (input: any) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/data.json") return new Response(JSON.stringify({ dataset: [{ c_dataset: ["acs", "acs5"], c_vintage: 2024 }] }));
+      asked.push(`${url.searchParams.get("for")} in ${url.searchParams.get("in")}`);
+      const fields = url.searchParams.get("get")!.split(",");
+      return new Response(JSON.stringify([[...fields, "state", "place"], [...fields.map(() => "100"), "17", "14000"]]));
+    }) as typeof fetch;
+    assert.equal((await getOfficialACS("city", "1714000")).kind, "city");
+    assert.deepEqual(Array.from(new Set(asked)), ["place:14000 in state:17"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey == null) delete process.env.CENSUS_API_KEY; else process.env.CENSUS_API_KEY = originalKey;
+  }
 });
 test("official snapshots survive a failed update without changing their original date or geography", async () => {
   const originalFetch = globalThis.fetch, originalKey = process.env.CENSUS_API_KEY;

@@ -46,10 +46,15 @@ export function stationCrime(lat: number, lon: number, reports: CtaReport[], sta
   const rate = (count: number, people: number) => Math.round(count / people * 1e7) / 10;
   const rated = stations.map((s) => ({ count: counts.get(s.id)!.total, riders: riders(s.id) })).filter((s): s is { count: number; riders: number } => s.riders != null);
   const all = rated.reduce((sum, s) => sum + s.riders, 0);
+  // Compared before rounding, so two stations that only look equal are not treated as a tie.
+  const lowerThan = (count: number, people: number) => {
+    const higher = rated.filter((s) => s.count / s.riders > count / people).length;
+    return rated.length > 1 ? Math.floor(higher / (rated.length - 1) * 100) : null;
+  };
   return {
     stations: stations.map((s) => ({ s, d: away(s, lat, lon) })).filter(({ d }) => d <= NEARBY_MILES).sort((a, b) => a.d - b.d).slice(0, SHOWN).map(({ s, d }) => {
       const c = counts.get(s.id)!, people = riders(s.id);
-      return { name: s.name, lines: s.lines, miles: Math.round(d * 100) / 100, ...c, riders: people, perMillion: people ? rate(c.total, people) : null };
+      return { name: s.name, lines: s.lines, miles: Math.round(d * 100) / 100, ...c, riders: people, perMillion: people ? rate(c.total, people) : null, lowerThanPercent: people ? lowerThan(c.total, people) : null };
     }),
     city: all ? { perMillion: rate(rated.reduce((sum, s) => sum + s.count, 0), all), stations: rated.length } : null,
     ridersTo: months.length === 12 ? months[11] : null,

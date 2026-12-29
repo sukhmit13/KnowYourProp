@@ -2,7 +2,7 @@
 export type CrimeGroup = "violent" | "property" | "other";
 export interface CrimeTally { total: number; violent: number; property: number; other: number; types: { type: string; group: CrimeGroup; count: number }[] }
 /** Reports the City marks as in a station, on its platform or on a train there. Riders are people entering, so the rate is per million of them. */
-export interface StationCrime { name: string; lines: string[]; miles: number; total: number; onTrains: number; violent: number; property: number; riders: number | null; perMillion: number | null }
+export interface StationCrime { name: string; lines: string[]; miles: number; total: number; onTrains: number; violent: number; property: number; riders: number | null; perMillion: number | null; lowerThanPercent?: number | null }
 export interface CtaCrime {
   stations: StationCrime[];
   city: { perMillion: number; stations: number } | null;
@@ -16,5 +16,8 @@ export interface AreaCrime {
   communityArea: string; from: string; to: string; population: number; populationYear: number; areas: number;
   violent: AreaRate; property: AreaRate; years: { to: string; count: number }[];
 }
+/** Share of the other stations with a higher rate. Reports saved before this was added don't have it. */
+export const comparedWithStations = (s: Pick<StationCrime, "lowerThanPercent">) =>
+  s.lowerThanPercent == null ? null : s.lowerThanPercent === 0 ? "highest of all stations" : s.lowerThanPercent === 100 ? "lowest of all stations" : `lower than ${s.lowerThanPercent}% of stations`;
 export const comparedWithAreas = (rate: Pick<AreaRate, "lowerThanPercent">) =>
   rate.lowerThanPercent === 0 ? "highest of all community areas" : `lower than ${rate.lowerThanPercent}% of community areas`;

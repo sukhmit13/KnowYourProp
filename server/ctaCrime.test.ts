@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { comparedWithStations } from "../shared/crime";
 import { stationCrime, type Ridership } from "./ctaCrime";
 
 const station = (id: string, lat: number) => ({ id, name: `Sample ${id}`, lines: ["Blue Line"], points: [{ lat, lon: -87.7 }] });
@@ -25,4 +26,12 @@ test("a station without a full year of riders keeps its count and gets no rate",
 
 test("a home with no station within a mile gets an empty list", () => {
   assert.deepEqual(stationCrime(41.8, -87.7, [], stations, ridership).stations, []);
+});
+
+test("a station is compared with the other stations by its rate, not its count", () => {
+  const got = stationCrime(41.901, -87.7, [report("CTA PLATFORM", 41.9), report("CTA STATION", 41.91), report("CTA STATION", 42.0), report("CTA STATION", 42.0)], stations, ridership);
+  assert.deepEqual(got.stations.map((s) => s.lowerThanPercent), [100, 50]);
+  assert.deepEqual(got.stations.map(comparedWithStations), ["lowest of all stations", "lower than 50% of stations"]);
+  assert.equal(comparedWithStations({ lowerThanPercent: 0 }), "highest of all stations");
+  assert.equal(comparedWithStations({}), null, "reports saved before the comparison existed");
 });

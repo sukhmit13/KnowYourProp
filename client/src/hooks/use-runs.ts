@@ -2208,11 +2208,13 @@ export interface ACSGeoData {
 export interface CensusACSData {
   tract: ACSGeoData | null;
   zip: ACSGeoData | null;
+  /** Reports saved before the city column was added don't have it. */
+  city?: ACSGeoData | null;
 }
 
 export function useCensusACS(tractGeoid: string | null | undefined, zipCode: string | null | undefined) {
   return useQuery<CensusACSData | null>({
-    queryKey: ['/api/census-acs', tractGeoid, zipCode, 'official-v1'],
+    queryKey: ['/api/census-acs', tractGeoid, zipCode, 'official-v2'],
     enabled: !!(tractGeoid || zipCode),
     queryFn: async () => {
       const params = new URLSearchParams();
