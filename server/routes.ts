@@ -100,7 +100,7 @@ import { areaElections, electionsReady } from "./elections";
 import { communityProfile, communityProfiles } from "./communityProfile";
 import { zipLanguages, zipLanguagesReady } from "./zipLanguages";
 import { areaSummary, hmdaRates, onHmdaChange, hmdaYear, hmdaYears, lenderRankings, tractCommunities } from "./hmda";
-import { ownerOnly, resolveUserFromToken } from "./auth";
+import { ownerOnly, seesOwnerTools, resolveUserFromToken } from "./auth";
 import { searchedTaxes } from "./searchedTaxes";
 import { questionnaireContext, reportAssistantSections, type AssistantSection } from "../shared/reportAssistantContext";
 import { keepWorkingLinks } from "./chatLinks";
@@ -2197,7 +2197,7 @@ export async function registerRoutes(
       if (!at?.lat || !at?.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(422).json({ message: 'This address could not be placed on the map' });
       const asked = { start: !shared && req.query.start === '1', retry: !shared && req.query.retry === '1' };
       if (kind === 'daycare-prices') return res.json(await (await import('./daycarePosted')).postedFor({ lat, lon }, asked));
-      if (kind === 'rental-ads') return res.json(await (await import('./rentalAds')).rentalAdsFor(run.address, asked));
+      if (kind === 'rental-ads') return res.json(await (await import('./rentalAds')).rentalAdsFor(run.address, { ...asked, allowed: !shared && seesOwnerTools(req.user?.email) }));
       const { newsFor, projectNewsFor } = await import('./newsReport');
       res.json(await (kind === 'news-nearby' ? newsFor : projectNewsFor)({ address: run.address, lat, lon, use: run.lastFreeformDescription || run.lastProjectType || null }, asked));
     } catch (err: any) {

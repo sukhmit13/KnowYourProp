@@ -188,15 +188,19 @@ test("a one-bath house is compared with one-bath houses, and two listings are ne
   assert.match(page({ houses: larger, showHouses: true, house: { beds: 3, baths: 1 } })("body").text(), /They usually have 2 baths\. This one has 1 full bath on record\./);
 });
 
-test("the rental ad is quoted with its source, and an unread page is only linked", () => {
-  const ads = { status: "ready" as const, checkedAt: "2026-12-29T12:00:00Z", links: [{ site: "apartments.com", url: "https://www.apartments.com/x", unit: null }],
-    ads: [{ url: "https://www.domu.com/x", unit: null, rent: 2500, gone: null, dated: "Updated Dec 20, 2026", facts: [{ topic: "pets" as const, quote: "Cats OK, no dogs" }] }] };
-  const shown = load(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads, items: [] }))), text = shown.text();
-  assert.match(text, /\$2,500\/mo/);
-  assert.match(text, /Ask if it's still available/);
-  assert.match(text, /ParkingNot mentioned/);
-  assert.equal(shown("a[href*='domu']").length, 1);
-  assert.equal(shown("[data-testid=rental-ad-links] a").length, 1);
-  assert.match(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads: { ...ads, ads: [] }, items: [] })), /none could be opened/);
-  assert.equal(renderToStaticMarkup(React.createElement(RentalAdBlock, { ads: { ...ads, status: "off" }, items: [] })), "");
+test("the rental ads show each site's rent, their words, and what they leave out", () => {
+  const ads = { status: "ready" as const, checkedAt: "2026-12-29T12:00:00Z", ads: [{ site: "Zillow" as const, url: "https://www.zillow.com/x", unit: null, rent: 2500, listed: "2026-10-01", removed: "2026-11-01", unclear: [],
+    facts: [{ topic: "pets" as const, quote: "Cats OK, no dogs" }], history: [{ date: "2026-11-01", event: "removed" as const, price: 2500 }, { date: "2026-10-01", event: "listed" as const, price: 2500 }] }] };
+  const block = (more: object) => renderToStaticMarkup(React.createElement(RentalAdBlock, { ads: { ...ads, ...more } })), shown = load(block({})), text = shown.text();
+  assert.match(text, /Last asking \$2,500\/moListed Oct 1, 2026, ad removed Nov 1, 2026/);
+  assert.match(text, /ParkingNot mentioned, so ask/);
+  assert.match(text, /Cats OK, no dogs/);
+  assert.equal(shown("a[href*='zillow']").length, 1);
+  assert.equal(shown("[data-testid=rental-ad-history] tbody tr").length, 2);
+  assert.match(block({ ads: [] }), /may still be for rent somewhere else/);
+  assert.equal(block({ status: "off" }), "");
+  const history = { fetchedAt: Date.parse("2026-12-29"), items: [{ unit: null, status: "Inactive", price: 2500, listedDate: "2026-10-01", removedDate: "2026-11-01", matchScope: "building" }] };
+  const row = (more: object) => page({ history, ...more })("[data-testid=property-rent-history-table] tbody").text();
+  assert.match(row({ ads }), /Same on Zillow.*Likely rented/);
+  assert.match(row({ sales: ["2026-11-10"] }), /Off market/);
 });

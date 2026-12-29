@@ -1,18 +1,35 @@
 /**
- * Finds the rental ad for one Chicago address and prints each search, the pages that came up (* names this address), what was confirmed and the cost. Nothing is saved.
- *   npx tsx scripts/rental_ad_test.ts "1234 N Sample Ave, Chicago, IL"
+ * Reads the rental ads for up to six Chicago addresses the way the report does, checks them against RentCast, and prints what a report would show. The ads are not saved.
+ *   npx tsx scripts/rental_ad_test.ts "1234 N Sample Ave, Chicago, IL 60600" "56 W Example St Unit 2, Chicago, IL 60601"
  */
-import { findRentalAds, spent } from "../server/rentalAds";
-import { TOPICS } from "../shared/rentalAds";
+import { lookupLocation } from "../server/gis";
+import { findRentalAds } from "../server/rentalAds";
+import { getRentcastPropertyHistory } from "../server/rentcast";
+import { ALWAYS, byUnit, checkText, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type Topic } from "../shared/rentalAds";
 
-const address = process.argv[2];
-if (!address) { console.error("Give one Chicago address."); process.exit(1); }
-const started = Date.now(), found = await findRentalAds(/chicago/i.test(address) ? address : `${address}, Chicago, IL`, undefined, console.log);
-for (const ad of found.ads) {
-  console.log(`\n${ad.unit ? `Unit ${ad.unit}` : "No unit given"}: ${ad.rent ? `$${ad.rent.toLocaleString("en-US")} a month` : "no rent confirmed"}${ad.gone ? ` (${ad.gone})` : ""}\n  ${ad.dated ?? "no date on the page"}  ${ad.url}`);
-  for (const fact of ad.facts) console.log(`  ${TOPICS[fact.topic]}: ${fact.quote}`);
+const addresses = process.argv.slice(2);
+if (!addresses.length || addresses.length > 6) { console.error("Give 1 to 6 Chicago addresses, each in quotes."); process.exit(1); }
+const usd = (n: number | null) => (n == null ? "no rent" : `$${n.toLocaleString("en-US")}`), log = console.log;
+console.log = () => {};
+for (const typed of addresses) {
+  const address = /chicago/i.test(typed) ? typed : `${typed}, Chicago, IL`, notes: string[] = [];
+  log(`\n===== ${address}`);
+  const [found, history] = await Promise.all([
+    findRentalAds(address, undefined, (line) => notes.push(line)).catch((err) => { notes.push(`Ads: ${err?.message}`); return null; }),
+    lookupLocation(address).then((at) => getRentcastPropertyHistory(address, Number(at?.lat), Number(at?.lon))).catch((err) => { notes.push(`RentCast: ${err?.message}`); return null; }),
+  ]);
+  for (const note of notes) log(`  (${note})`);
+  const ads = found?.ads ?? [], items = history?.items ?? [];
+  log(`  RENTCAST: ${history ? `${items.length} listing${items.length === 1 ? "" : "s"}` : "no answer"}`);
+  for (const item of items.slice(0, 8)) {
+    const check = priceCheck(item, ads, history!.fetchedAt);
+    log(`    ${item.unit ? `Unit ${item.unit}, ` : ""}${usd(item.price)}, listed ${item.listedDate?.slice(0, 10) ?? "?"}, removed ${item.removedDate?.slice(0, 10) ?? "no"} -> ${STATE_LABEL[rentalState(item, items, { now: history!.fetchedAt, ads })]}. ${check ? checkText(check) : "No other site covers it"}`);
+  }
+  if (!ads.length) log("  ADS: none matched this address and unit");
+  for (const group of byUnit(ads)) {
+    log(`  ADS${group[0].unit ? `, unit ${group[0].unit}` : ""}:`);
+    for (const ad of group) log(`    ${ad.site}: last asking ${usd(ad.rent)}, listed ${ad.listed ?? "?"}, removed ${ad.removed ?? "no"}  ${ad.url}`);
+    for (const topic of Object.keys(TOPICS) as Topic[]) { const text = said(group, topic); if (text || ALWAYS.includes(topic)) log(`    ${TOPICS[topic]}: ${text ?? "not mentioned"}`); }
+  }
 }
-if (!found.ads.length) console.log("\nNo ad could be read and confirmed.");
-for (const link of found.links) console.log(`Also on ${link.site}: ${link.url}`);
-console.log(`\nTook ${Math.round((Date.now() - started) / 1000)}s, about $${spent.dollars.toFixed(3)}.`);
 process.exit(0);

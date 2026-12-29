@@ -2937,7 +2937,7 @@ export default function RunDetail() {
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
-    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), parkingInListing: listingParking(listingSnapshot), parkingInRentalAd: adParking(rentalAds.data), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
+    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), parkingInListing: listingParking(listingSnapshot), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
@@ -2949,7 +2949,7 @@ export default function RunDetail() {
     "Closest places and surroundings": { closestPlaces: placesNearby.data, surroundings: surroundings.data },
     "Culture, entertainment, murals and architecture": { michelinData, jbaData, muralsData, artGalleriesData },
     "Development potential": { potential, mappedLot, companionMappedLot },
-    "Rental market and short-term rentals": { rentcastHistoryData, rentalAds: rentalAds.data?.ads, rentcastData, rentcastRadiusData, houseRentsData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
+    "Rental market and short-term rentals": { rentcastHistoryData, rentcastData, rentcastRadiusData, houseRentsData, fmrData, rentalRules, airbnbData, loopnetData, ownLoopNet },
     "Comparable sales — all loaded sales": compsData,
     "Mortgage lending and lender rankings": { hmdaData, hmdaTakeaway, mortgageRateData },
     "Typical home insurance cost in the ZIP": { homeInsuranceData },
@@ -7967,7 +7967,7 @@ export default function RunDetail() {
           <AccordionSection {...accProps("rentalMarket")}>
             <div id="print-section-rental-market">
               {facts && <RentalMarketSection
-                facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory} ads={rentalAds.data} adsFailed={rentalAds.isError} onRetryAds={retryAds}
+                facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory} sales={pinLookupData?.saleHistory?.map((sale) => sale.saleDate)} ads={rentalAds.data} adsFailed={rentalAds.isError} onRetryAds={retryAds}
                 zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
                 house={detachedHouse ? { beds: pinLookupData?.characteristicsData?.bedrooms ?? null, baths: pinLookupData?.characteristicsData?.fullBaths ?? null } : null} showHouses={wantsHouseRents} houses={houseRentsData} housesLoading={isLoadingHouseRents}
                 fmr={fmrData} fmrLoading={isLoadingFmr} hostLivesIn={isCondoUnit || !homes.count ? null : homes.count <= 4} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}

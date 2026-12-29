@@ -1,166 +1,148 @@
-import { siteOf, TOPICS, type RentalAd, type RentalAds, type RentalLink, type Topic } from "../shared/rentalAds";
-import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
+import { type AdEvent, type RentalAd, type RentalAds, type Topic, unitKey } from "../shared/rentalAds";
+import { addressUnit } from "../shared/addressUnit";
 import { pageAddress } from "./listingAddress";
-import { readListingJson } from "./listingSnapshot";
-import { dollarsFor } from "./newsReport";
-import { pageKey, usageCost } from "./newsSearch";
 import { getShared, putShared } from "./sharedCache";
 
 /**
- * The rental ad for one address. This code sets the searches and picks the pages. The AI only runs them and points to words. An ad is shown when all of these hold:
- * 1. Its page was opened in this lookup, and its link or title names this address (and this unit, when one was typed).
- * 2. Every fact is a passage found word for word on that page, above any list of other homes for rent.
- * 3. The rent is a dollar amount inside such a passage. A page that is not on a rental site needs one, because it may be a home for sale.
- * Sites that refuse automated reads are searched and linked, never opened. No photos, and no agent's or landlord's contact details.
+ * The rental ads for one address, read from Zillow and Realtor.com through Apify. No AI is involved.
+ * RentCast stays the source for rents and dates. This adds what the ad says about the home, and a second and third look at the price.
+ * 1. A row counts only when it names this address, and this unit when one was typed. Both sites send a neighboring unit when they lack the right one.
+ * 2. The ad's words are used only when the newest thing on the page is a rental, within a year. Otherwise they may describe a home for sale.
+ * 3. Never read: photos, names, contact details, and the sites' own value estimates (Zillow puts one in its price field once an ad is down).
+ * Compared with two other scrapers on eight addresses on December 29, 2026: `.agents/memory/listing-snapshot-lookup.md`.
  */
-const NOT_OPENED = ["zillow.com", "hotpads.com", "trulia.com", "redfin.com", "rent.com", "apartmentguide.com", "realtor.com", "homes.com", "loopnet.com", "crexi.com",
-  "apartments.com", "apartmentfinder.com", "forrent.com", "forrentuniversity.com", "facebook.com", "craigslist.org"];
-/** Of those and others, the ones whose pages are about renting. Zillow and Redfin mix sales and rentals at one link. */
-const RENTAL_SITES = /(^|\.)(apartments|apartmentfinder|forrent|hotpads|rent|apartmentguide|domu|renthop|apartmentlist|zumper|rentcafe|padmapper)\.com$/;
-const MODEL = () => process.env.RENTAL_AD_MODEL || "claude-haiku-5-5";
-const STORE = "rental-ads-2", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000, MOST = 4;
+const ZILLOW = "delicious_zebu~zillow-property-details-scraper", REALTOR = "kawsar~Realtor-Property-Details-Cheap";
+const SPEND_CAP = 0.05, WAIT_S = 120, DAY = 86_400_000;
+const STORE = "rental-ads-3", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
 
-const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[‐-―−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*_#|\\>`]/g, " ").replace(/\s+/g, " ").trim();
-/** People, contact details, other homes, and anything about who may live there are left out. */
-const LEFT_OUT = /@|\b\d{3}[-. )]+\d{3}[-. ]\d{4}\b|\b(?:listed|presented|marketed|managed|courtesy) (?:by|of)\b|\b(?:agent|broker|realtor|landlord name|call|text|e-?mail)\b|\b(?:section 8|voucher|famil(?:y|ies)|child(?:ren)?|kids|adults? only|christian|church|married|single (?:person|professional))\b/i;
-const OTHERS = /\b(?:similar|nearby|other|more|recommended|comparable) (?:\w+ ){0,2}(?:listings?|apartments?|homes?|houses?|rentals?|properties|units?)\b/g;
+const TALKS: Record<Topic, RegExp> = {
+  parking: /\bparking\b|\bgarage\b|\bcarport\b|\bdriveway\b/i,
+  laundry: /\blaundry\b|\bwashers?\b|\bw\/d\b/i,
+  pets: /\bpets?\b|\bcats?\b|\bdogs?\b/i,
+  utilities: /\butilit(?:y|ies)\b|\b(?:water|electric(?:ity)?|gas|heat|sewer|trash|garbage|internet|wifi)\b[^.]*\b(?:included|paid)\b|\b(?:pays?|includes?|included|responsible)\b[^.]*\b(?:water|electric(?:ity)?|gas|heat|sewer|trash|garbage|internet|wifi)\b/i,
+  heat: /\bcentral (?:air|heat)|\bforced[- ]air\b|\bradiators?\b|\bair[- ]condition|\bheating\b|\bgas heat\b|\bA\/C\b/i,
+  lease: /\b(?:year|month|yr|mo)\.? lease\b|\blease (?:term|length)|\bmonth[- ]to[- ]month\b|\bmin(?:imum)?\b[^.]*\blease\b/i,
+  available: /\bavailable (?:now|immediately|from|on|starting|beginning|january|february|march|april|may|june|july|august|september|october|november|december|\d)|\bmove[- ]in date\b/i,
+  deposit: /\bsecurity deposit\b|\blast month'?s rent\b/i,
+  fees: /\b(?:move[- ]in|application|admin(?:istrative)?|amenity) fees?\b/i,
+};
+/** People, contact details, and anything about who may live there are left out. */
+const LEFT_OUT = /@|\b\d{3}[-. )]+\d{3}[-. ]\d{4}\b|https?:|www\.|\b(?:listed|presented|marketed|managed|courtesy) (?:by|of)\b|\b(?:agent|broker|realtor|landlord name|call|text|e-?mail)\b|\b(?:section 8|voucher|famil(?:y|ies)|child(?:ren)?|kids|adults? only|christian|church|married|single (?:person|professional))\b/i;
+const LONGEST = 180;
 
-/** The part of the page about this home, before it moves on to others. */
-export function ownPart(text: string, address: string): string {
-  const page = plain(text), house = address.match(/^\s*(\d+)/)?.[1];
-  const start = house ? Math.max(0, page.indexOf(`${house} `)) : 0;
-  OTHERS.lastIndex = start + 300;
-  const next = OTHERS.exec(page);
-  return next ? page.slice(0, next.index) : page;
+/** Short passages of the ad, by topic, word for word. */
+export function adWords(text: unknown): Pick<RentalAd, "facts" | "unclear"> {
+  const facts: RentalAd["facts"] = [], unclear: Topic[] = [];
+  const lines = (typeof text === "string" ? text : "").split(/\r?\n+|(?<=[.!?])\s+|\s*[•▪;]\s*|\s+\*\s+/).map((s) => s.replace(/\s+/g, " ").replace(/^[-*\s]+/, "").trim()).filter(Boolean);
+  for (const topic of Object.keys(TALKS) as Topic[]) {
+    const about = lines.filter((line) => TALKS[topic].test(line));
+    const quotes = about.flatMap((line) => {
+      if (line.length <= LONGEST) return [line];
+      // A long sentence is cut to the parts about this topic, and says so.
+      return line.split(/,\s+/).filter((part) => TALKS[topic].test(part) && part.length <= LONGEST).map((part) => `… ${part} …`);
+    }).filter((quote) => !LEFT_OUT.test(quote)).filter((quote, i, all) => all.findIndex((q) => q.toLowerCase() === quote.toLowerCase()) === i);
+    facts.push(...quotes.slice(0, 2).map((quote) => ({ topic, quote })));
+    if (about.length && !quotes.length) unclear.push(topic);
+  }
+  return { facts, unclear };
 }
 
-interface Page { url: string; title: string; text: string }
-const unitIn = (text: string) => decodeURIComponent(text.replace(/%(?![0-9a-f]{2})/gi, " ")).match(/(?:\b(?:unit|apt)[-_ #]*|#)([0-9]{1,4}[a-z]{0,2}|[a-z]{1,2}[0-9]{0,4})\b/i)?.[1].toUpperCase() ?? null;
+const iso = (value: unknown) => { const at = Date.parse(String(value ?? "").slice(0, 10)); return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : null; };
+const rentOf = (value: unknown) => { const n = Math.round(Number(value)); return n >= 300 && n <= 50_000 ? n : null; };
+interface Seen extends AdEvent { rental: boolean }
+/** Newest first. A stable sort, so two things on one day keep the site's order. */
+const newestFirst = (events: Seen[]) => events.sort((a, b) => b.date.localeCompare(a.date));
 
-/** Keeps what the opened page really says, and nothing else. */
-export function checkedAd(raw: any, pages: Page[], address: string, now = Date.now()): RentalAd | null {
-  const page = pages.find((p) => p.text && pageKey(p.url) === pageKey(String(raw?.url ?? "")));
-  if (!page) return null;
-  const names = [page.url, page.title].map((text) => pageAddress(text, address));
-  if (!names.includes("same") || names.includes("other")) return null;
-  const own = ownPart(page.text, address);
-  const says = (value: unknown, longest = 160) => {
-    const quote = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-    return quote.length >= 2 && quote.length <= longest && own.includes(plain(quote)) ? quote : null;
+export function zillowEvents(row: any): Seen[] {
+  return newestFirst((Array.isArray(row?.price_history) ? row.price_history : []).flatMap((e: any): Seen[] => {
+    const date = iso(e?.date), name = String(e?.event ?? "");
+    if (!date) return [];
+    return [{ date, event: /removed/i.test(name) ? "removed" : /change/i.test(name) ? "changed" : "listed", price: rentOf(e.price), rental: e.postingIsRental === true }];
+  }));
+}
+/** Realtor.com's "Listing removed" does not say of what, so it goes with whatever was listed before it. */
+export function realtorEvents(row: any): Seen[] {
+  const raw = Array.isArray(row?.propertyData?.property_history) ? row.propertyData.property_history : [];
+  let rental = false;
+  const out = newestFirst(raw.flatMap((e: any): any[] => { const date = iso(e?.date); return date ? [{ date, name: String(e.event_name ?? ""), price: rentOf(e.price) }] : []; }))
+    .reverse().map((e: any): Seen => {
+      const removed = /removed/i.test(e.name);
+      if (!removed) rental = /\brent/i.test(e.name);
+      return { date: e.date, event: removed ? "removed" : /chang/i.test(e.name) ? "changed" : "listed", price: e.price, rental };
+    });
+  return out.reverse();
+}
+
+/** The address a row is about, when it is this home. A typed unit must be named by the row. */
+function sameHome(parts: unknown[], zip: unknown, address: string): { unit: string | null } | null {
+  const text = parts.filter((p) => typeof p === "string" && p).join(", "), unit = addressUnit(text), asked = addressUnit(address);
+  if (!text || pageAddress(text, address) !== "same") return null;
+  if (asked && unitKey(unit) !== unitKey(asked)) return null;
+  const wanted = address.match(/\b606\d\d\b/)?.[0];
+  return wanted && zip && String(zip).slice(0, 5) !== wanted ? null : { unit };
+}
+function build(site: RentalAd["site"], url: unknown, host: string, unit: string | null, events: Seen[], more: () => Pick<RentalAd, "facts" | "unclear">, now: number): RentalAd | null {
+  const history = events.filter((e) => e.rental).map(({ date, event, price }) => ({ date, event, price })).slice(0, 12);
+  if (!history.length || typeof url !== "string" || !url.startsWith(`https://www.${host}/`)) return null;
+  const current = events[0].rental && now - Date.parse(history[0].date) <= 365 * DAY;
+  return {
+    site, url, unit, rent: history.find((e) => e.price != null)?.price ?? null, listed: history.find((e) => e.event === "listed")?.date ?? null,
+    removed: history[0].event === "removed" ? history[0].date : null, history, ...(current ? more() : { facts: [], unclear: [] }),
   };
-  const rentQuote = says(raw.rent?.quote), amount = Number(raw.rent?.amount);
-  const amounts = Array.from((rentQuote ?? "").matchAll(/\$\s?([\d,]+)/g)).map((m) => Number(m[1].replace(/,/g, "")));
-  const rent = amount >= 300 && amount <= 50_000 && amounts.includes(amount) && !/deposit|fee|was \$|sq/i.test(rentQuote!) ? amount : null;
-  const goneQuote = says(raw.gone), gone = goneQuote && /no longer|not available|unavailable|off[- ]market|rented|leased|expired|inactive/i.test(goneQuote) ? goneQuote : null;
-  const dated = says(raw.dated, 80), posted = Date.parse((dated ?? "").match(/[A-Za-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}/)?.[0] ?? "");
-  // The same age limit as the rent tables.
-  if (now - posted > 365 * 86_400_000) return null;
-  const facts = (Array.isArray(raw.facts) ? raw.facts : []).flatMap((fact: any): RentalAd["facts"] => {
-    const quote = says(fact?.quote);
-    return quote && Object.prototype.hasOwnProperty.call(TOPICS, fact.topic) && !LEFT_OUT.test(quote) ? [{ topic: fact.topic as Topic, quote }] : [];
-  }).filter((fact: any, i: number, all: any[]) => all.findIndex((f) => f.topic === fact.topic && plain(f.quote) === plain(fact.quote)) === i);
-  if (rent == null && (!facts.length || !RENTAL_SITES.test(siteOf(page.url)))) return null;
-  return { url: page.url, unit: unitIn(page.title) ?? unitIn(page.url), rent, gone, dated: dated && !LEFT_OUT.test(dated) ? dated : null, facts };
 }
 
-const blocks = (response: any, type: string) => (response.content ?? []).filter((b: any) => b.type === type);
-export function pagesOpened(response: any): Page[] {
-  return blocks(response, "web_fetch_tool_result").filter((b: any) => b.content?.type === "web_fetch_result" && b.content.content?.source?.type === "text")
-    .map((b: any) => ({ url: b.content.url, title: String(b.content.content.title ?? b.content.title ?? ""), text: String(b.content.content.source.data ?? "") }));
+const list = (value: unknown) => (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === "string" && !!v.trim() && v.length <= 60).join(", ");
+export function zillowAd(row: any, address: string, now = Date.now()): RentalAd | null {
+  const home = sameHome([row?.address?.streetAddress, row?.address?.city, row?.address?.state], row?.address?.zipcode ?? row?.postal_code, address);
+  if (!home || (row.page_type && row.page_type !== "property")) return null;
+  return build("Zillow", row.original_url, "zillow.com", home.unit, zillowEvents(row), () => {
+    const words = adWords(row.description), box = row.reso_facts ?? {}, silent = (topic: Topic) => !words.facts.some((f) => f.topic === topic) && !words.unclear.includes(topic);
+    const parking = list(box.parkingFeatures), laundry = list(box.laundryFeatures);
+    if (parking && silent("parking")) words.facts.push({ topic: "parking", quote: `Zillow lists: ${parking}`, field: true });
+    if (laundry && silent("laundry")) words.facts.push({ topic: "laundry", quote: `Zillow lists: ${laundry}`, field: true });
+    // Zillow's yes on pets sat beside "Pets: No" in one of the test ads.
+    if (box.hasPetsAllowed === true && silent("pets")) words.facts.push({ topic: "pets", quote: "Zillow marks pets allowed, but the ad's words don't say", field: true });
+    return words;
+  }, now);
 }
-/** Search results whose link or title names this address, the rental sites first. */
-function results(response: any, address: string) {
-  const found = blocks(response, "web_search_tool_result").flatMap((b: any) => Array.isArray(b.content) ? b.content : [])
-    .map((r: any) => ({ url: String(r.url ?? ""), title: String(r.title ?? ""), site: siteOf(String(r.url ?? "")) }))
-    .filter((r: any) => { const names = [r.url, r.title].map((text) => pageAddress(text, address)); return names.includes("same") && !names.includes("other"); }) as { url: string; title: string; site: string }[];
-  return found.filter((r, i) => found.findIndex((x) => pageKey(x.url) === pageKey(r.url)) === i)
-    .sort((a, b) => Number(RENTAL_SITES.test(b.site)) - Number(RENTAL_SITES.test(a.site)));
+export function realtorAd(row: any, address: string, now = Date.now()): RentalAd | null {
+  const home = sameHome([row?.address, row?.city, row?.state], row?.postalCode, address);
+  if (!home) return null;
+  return build("Realtor.com", row.href, "realtor.com", home.unit, realtorEvents(row), () => {
+    // On a page it calls sold or for sale, the text is from the sale.
+    if (!/rent|off_market/i.test(String(row.status))) return { facts: [], unclear: [] };
+    const words = adWords(row.propertyData?.description?.text), pets = row.propertyData?.pet_policy;
+    const kinds = [pets?.cats === true && "cats", pets?.dogs === true && "dogs"].filter(Boolean).join(" and ");
+    if (kinds && !words.facts.some((f) => f.topic === "pets") && !words.unclear.includes("pets")) words.facts.push({ topic: "pets", quote: `Realtor.com marks ${kinds} allowed`, field: true });
+    return words;
+  }, now);
 }
-/** One link for each rental site whose page names this address. */
-export function rentalLinks(response: any, address: string): RentalLink[] {
-  const out: RentalLink[] = [];
-  for (const { url, title, site } of results(response, address)) {
-    const unit = unitIn(title) ?? unitIn(url);
-    if (RENTAL_SITES.test(site) && !out.some((l) => l.site === site && l.unit === unit)) out.push({ site, url, unit });
+
+async function scrape(actor: string, input: object): Promise<any[]> {
+  const token = process.env.APIFY_API_TOKEN;
+  if (!token) throw new Error("APIFY_API_TOKEN is not set");
+  // The token goes in a header: an address with a token in it can end up in a log.
+  const res = await fetch(`https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?maxTotalChargeUsd=${SPEND_CAP}&timeout=${WAIT_S}`, {
+    method: "POST", body: JSON.stringify(input), signal: AbortSignal.timeout((WAIT_S + 20) * 1000), headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  });
+  const rows: any = res.ok ? await res.json() : null;
+  if (!Array.isArray(rows)) throw new Error(`Apify answered ${res.status}`);
+  return rows;
+}
+
+type Saved = Pick<RentalAds, "ads" | "checkedAt">;
+export async function findRentalAds(address: string, ask = scrape, tell: (line: string) => void = () => {}): Promise<Saved> {
+  const started = Date.now();
+  const [zillow, realtor] = await Promise.allSettled([ask(ZILLOW, { addresses: [address], include_zestimate_history: false }), ask(REALTOR, { searchQueries: [address], maxItems: 1 })]);
+  for (const [site, got] of [["Zillow", zillow], ["Realtor.com", realtor]] as const) {
+    if (got.status === "rejected") { console.warn(`[rental ads] ${site}: ${got.reason?.message}`); tell(`${site} failed: ${got.reason?.message}`); }
+    else tell(`${site} sent ${got.value.length} row${got.value.length === 1 ? "" : "s"}: ${got.value.map((r) => [r.address?.streetAddress ?? r.address, r.home_status ?? r.status].filter((v) => typeof v === "string").join(", ") || "no address").join(" | ")}`);
   }
-  return out.slice(0, 6);
-}
-const canOpen = (site: string) => !NOT_OPENED.some((no) => site === no || site.endsWith(`.${no}`));
-/** The pages worth opening: one for each site and unit. */
-export const pagesToOpen = (response: any, address: string) => results(response, address).filter((r) => canOpen(r.site))
-  .filter((r, i, all) => all.findIndex((x) => x.site === r.site && (unitIn(x.title) ?? unitIn(x.url)) === (unitIn(r.title) ?? unitIn(r.url))) === i).slice(0, MOST).map((r) => r.url);
-
-/** Checked December 29, 2026: the first two brought up the rental sites' own pages. The address in quotes brought up sale pages and brokers. */
-export function rentalSearches(address: string): string[] {
-  const street = withoutAddressUnit(address).split(",")[0].replace(/\s+/g, " ").trim(), unit = addressUnit(address);
-  return [`${street}${unit ? ` unit ${unit}` : ""} Chicago apartments rental listing`, `${street} Chicago rent domu renthop apartmentlist zumper`, `"${street}" Chicago for rent`];
-}
-const searchFor = (queries: string[]) => `Run ${queries.length === 1 ? "this web search" : "these web searches"}, word for word, one after another. Do not answer from memory and do not open any page yet.\n${queries.join("\n")}\nThen reply with the one word: done`;
-const openThese = (address: string, urls: string[], today: string) => `Today is ${today}. Open every one of these pages with web_fetch, even if one fails:
-${urls.join("\n")}
-
-They should be about renting this address: ${address}. From each page that opened, copy what it says about this home, not about similar or nearby homes. Copy every quote character for character and keep it short. No names, phone numbers or emails.
-
-Reply with one JSON object and nothing else. Leave out what a page does not say:
-{"ads":[{"url":"the page you opened","rent":{"amount":2500,"quote":"$2,500 / month"},"gone":"the words saying it is no longer available, or null","dated":"the words saying when it was posted or updated, or null","facts":[{"topic":"${Object.keys(TOPICS).join("|")}","quote":"..."}]}]}
-One entry for each page that opened. If none did: {"ads":[]}`;
-
-type Saved = Pick<RentalAds, "ads" | "links" | "checkedAt">;
-export const spent = { dollars: 0 };
-export async function findRentalAds(address: string, send?: (messages: any[]) => Promise<any>, tell: (line: string) => void = () => {}): Promise<Saved> {
-  if (!send) {
-    if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
-    const client = new (await import("@anthropic-ai/sdk")).default({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
-    send = (messages) => client.messages.stream({
-      model: MODEL(), max_tokens: 6_000, messages,
-      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", city: "Chicago", region: "Illinois", country: "US", timezone: "America/Chicago" } },
-        { type: "web_fetch_20250910", name: "web_fetch", max_uses: MOST + 1, max_content_tokens: 10_000, blocked_domains: NOT_OPENED }] as any,
-      ...({ output_config: { effort: "low" } } as object),
-    }).finalMessage();
-  }
-  const started = Date.now(), messages: any[] = [], all: any[] = [];
-  let dollars = 0;
-  const ask = async (question: string) => {
-    const content: any[] = [];
-    let last: any;
-    messages.push({ role: "user", content: question });
-    for (let turn = 0; turn < 3; turn++) {
-      last = await send!(messages);
-      const cost = dollarsFor(MODEL(), usageCost(last.usage, 0));
-      dollars += cost; spent.dollars += cost;
-      messages.push({ role: "assistant", content: last.content });
-      content.push(...last.content);
-      if (last.stop_reason !== "pause_turn") break;
-    }
-    all.push(...content);
-    for (const b of content) {
-      if (b.type === "server_tool_use") tell(`${b.name === "web_search" ? "Searched" : "Opened"}: ${b.input?.query ?? b.input?.url ?? ""}`);
-      if (b.type === "web_search_tool_result") tell(Array.isArray(b.content) ? b.content.map((r: any) => `  ${pageAddress(`${r.url} ${r.title}`, address) === "same" ? "*" : " "} ${r.url}`).join("\n") : `  search failed: ${b.content?.error_code}`);
-      if (b.type === "web_fetch_tool_result" && b.content?.type !== "web_fetch_result") tell(`  could not be opened: ${b.content?.error_code}`);
-    }
-    return { ...last, content };
-  };
-  const everything = () => ({ content: all });
-  // Each search is asked for by itself, and the next only when no rental site's page about this address has come up. A broker's page is not enough: it is often an old listing or a sale.
-  for (const query of rentalSearches(address)) {
-    await ask(searchFor([query]));
-    if (pagesToOpen(everything(), address).some((url) => RENTAL_SITES.test(siteOf(url)))) break;
-  }
-  // A search that failed or was never made is not "no ad".
-  if (!blocks(everything(), "web_search_tool_result").some((b: any) => Array.isArray(b.content))) throw new Error("no web search was completed");
-  const urls = pagesToOpen(everything(), address);
-  let raws: any[] = [];
-  if (urls.length) {
-    const parsed = readListingJson(await ask(openThese(address, urls, new Date().toISOString().slice(0, 10))));
-    if (!blocks(everything(), "web_fetch_tool_result").length) throw new Error("no page was opened");
-    raws = Array.isArray(parsed.ads) ? parsed.ads : [];
-  }
-  const pages = pagesOpened(everything()), ads = raws.map((raw: any) => checkedAd(raw, pages, address)).filter(Boolean) as RentalAd[];
-  for (const raw of raws) if (!checkedAd(raw, pages, address)) tell(`Not confirmed: ${JSON.stringify(raw)}`);
-  // One ad for each unit: one that is still up first, then the one that says the most.
-  const best = ads.sort((a, b) => Number(!!a.gone) - Number(!!b.gone) || b.facts.length - a.facts.length).filter((ad, i, list) => list.findIndex((x) => x.unit === ad.unit) === i).slice(0, MOST);
-  console.log(`[rental ads] ${urls.length} pages found, ${pages.length} opened, ${best.length} of ${raws.length} ads confirmed, ${Math.round((Date.now() - started) / 1000)}s, about $${dollars.toFixed(3)}`);
-  return { ads: best, links: rentalLinks(everything(), address), checkedAt: new Date().toISOString() };
+  // Zillow holds nearly all the details. Without it, a short answer would be kept and read as the whole ad.
+  if (zillow.status === "rejected") throw new Error("Zillow could not be read");
+  const ads = [...zillow.value.map((row) => zillowAd(row, address)), ...(realtor.status === "fulfilled" ? realtor.value.map((row) => realtorAd(row, address)) : [])].filter((ad): ad is RentalAd => !!ad);
+  console.log(`[rental ads] ${ads.map((ad) => ad.site).join(" & ") || "none"} matched, ${Math.round((Date.now() - started) / 1000)}s`);
+  return { ads, checkedAt: new Date().toISOString() };
 }
 
 const keyOf = (address: string) => address.trim().toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
@@ -169,7 +151,7 @@ export interface Store { get(key: string): Promise<Saved | null>; put(key: strin
 export const liveStore: Store = {
   async get(key) {
     const saved = (await getShared<Saved>(STORE, key, NONE_DAYS))?.body ?? null;
-    return saved && (!saved.ads.length || Date.now() - Date.parse(saved.checkedAt!) < FOUND_DAYS * 86_400_000) ? saved : null;
+    return saved && (!saved.ads.length || Date.now() - Date.parse(saved.checkedAt!) < FOUND_DAYS * DAY) ? saved : null;
   },
   put: (key, saved) => putShared(STORE, key, saved),
   find: (address) => findRentalAds(address),
@@ -177,11 +159,11 @@ export const liveStore: Store = {
 
 /**
  * Without `start` it only reads what is saved, which costs nothing. One lookup serves every report on the address.
- * Off unless RENTAL_ADS=on: three live tests on December 29, 2026 missed ads that were online, so no report may say none was found.
+ * Only the owner's own account sees it (`allowed`) until a lawyer clears showing these sites' facts in a paid report. RENTAL_ADS=on opens it to everyone.
  */
-export async function rentalAdsFor(address: string, { start, retry = false }: { start: boolean; retry?: boolean }, store: Store = liveStore, on = process.env.RENTAL_ADS === "on"): Promise<RentalAds> {
-  const key = keyOf(address), none = { ads: [], links: [], checkedAt: null };
-  if (!on) return { ...none, status: "off" };
+export async function rentalAdsFor(address: string, { start, retry = false, allowed = false }: { start: boolean; retry?: boolean; allowed?: boolean }, store: Store = liveStore): Promise<RentalAds> {
+  const key = keyOf(address), none = { ads: [], checkedAt: null };
+  if (!allowed && process.env.RENTAL_ADS !== "on") return { ...none, status: "off" };
   if (running.has(key)) return { ...none, status: "working" };
   const saved = await store.get(key);
   if (saved) return { ...saved, status: "ready" };

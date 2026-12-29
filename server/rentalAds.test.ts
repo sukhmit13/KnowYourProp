@@ -1,98 +1,114 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkedAd, findRentalAds, ownPart, rentalAdsFor, rentalLinks, type Store } from "./rentalAds";
-import { adParking, adState, type RentalAd } from "../shared/rentalAds";
+import { adWords, findRentalAds, realtorAd, rentalAdsFor, zillowAd, type Store } from "./rentalAds";
+import { adParking, checkText, priceCheck, rentalState, said } from "../shared/rentalAds";
 
-const at = "1234 N Sample Ave, Chicago, IL 60647", url = "https://www.domu.com/chicago/1234-n-sample-ave-chicago-il-60647";
-const filler = "A bright home with big windows and oak floors in every room, close to the park and the train. ".repeat(5);
-const text = `1234 N Sample Ave\n$2,500 / month\nUpdated Dec 20, 2026\nGarage parking included\nCats OK, no dogs\nIn-unit laundry\nCall 312-555-0100 about parking\nPerfect for a family with street parking\n${filler}\nSimilar apartments\n1300 N Sample Ave $9,900 / month Two car garage`;
-const pages = [{ url, title: "1234 N Sample Ave, 60647", text }], now = Date.parse("2026-12-29");
-const raw = { url, rent: { amount: 2500, quote: "$2,500 / month" }, gone: null, dated: "Updated Dec 20, 2026", facts: [
-  { topic: "parking", quote: "Garage parking included" }, { topic: "pets", quote: "Cats OK, no dogs" },
-  { topic: "parking", quote: "Two car garage" }, { topic: "laundry", quote: "Laundry in the basement" },
-  { topic: "parking", quote: "Call 312-555-0100 about parking" }, { topic: "parking", quote: "Perfect for a family with street parking" }] };
+const at = "1234 N Sample Ave Unit 2, Chicago, IL 60647", now = Date.parse("2026-12-29");
+const zillow = (more: any = {}) => ({
+  page_type: "property", original_url: "https://www.zillow.com/homedetails/1_zpid/", address: { streetAddress: "1234 N Sample Ave APT 2", city: "Chicago", state: "IL", zipcode: "60647" },
+  home_status: "OTHER", listing_price: 980100, attribution_info: { agentName: "PAT PERSON" },
+  description: "Bright home. Heat Included: No\nParking: Street\nPets: No\nCall 312-555-0100 about laundry. Tenant pays all utilities.",
+  reso_facts: { parkingFeatures: ["Detached", "Garage"], laundryFeatures: ["In Unit"], hasPetsAllowed: true, furnished: false },
+  price_history: [
+    { date: "2026-12-02", event: "Listing removed", price: 6300, postingIsRental: true }, { date: "2026-11-30", event: "Listed for rent", price: 6300, postingIsRental: true },
+    { date: "2026-11-11", event: "Listed for rent", price: 7199, postingIsRental: true }, { date: "2023-06-26", event: "Sold", price: 799000 }], ...more });
+const realtor = (more: any = {}) => ({
+  href: "https://www.realtor.com/realestateandhomes-detail/x", status: "off_market", address: "1234 N Sample Ave Apt 2", city: "Chicago", state: "IL", postalCode: "60647", listPrice: 6300,
+  propertyData: { pet_policy: { cats: true, dogs: true }, advertisers: [{ name: "PAT PERSON" }], property_history: [
+    { date: "2026-12-05", event_name: "Listing removed", price: 6300 }, { date: "2026-11-25", event_name: "Listed for rent", price: 6300 },
+    { date: "2024-03-01", event_name: "Listing removed", price: 850000 }, { date: "2024-01-01", event_name: "Listed", price: 850000 }] }, ...more });
 
-test("only words on this home's part of the page are kept", () => {
-  const ad = checkedAd(raw, pages, at, now)!;
-  assert.equal(ad.rent, 2500);
-  // Dropped: another home's garage, words not on the page, a phone number, and who should live there.
-  assert.deepEqual(ad.facts.map((f) => f.quote), ["Garage parking included", "Cats OK, no dogs"]);
-  assert.doesNotMatch(ownPart(text, at), /9,900/);
-  assert.equal(checkedAd({ ...raw, rent: { amount: 9900, quote: "$9,900 / month" } }, pages, at, now)!.rent, null);
-  assert.equal(checkedAd({ ...raw, rent: { amount: 2600, quote: "$2,500 / month" } }, pages, at, now)!.rent, null);
+test("the ad's own words win over the site's boxes, and Zillow's value estimate is never a rent", () => {
+  const ad = zillowAd(zillow(), at, now)!;
+  assert.equal(ad.rent, 6300);
+  assert.equal(ad.removed, "2026-12-02");
+  assert.equal(said([ad], "parking"), "Parking: Street");
+  assert.equal(said([ad], "pets"), "Pets: No");
+  assert.equal(said([ad], "utilities"), "Heat Included: No; Tenant pays all utilities.");
+  // The only line on laundry holds a phone number: not shown, and not called missing.
+  assert.equal(said([ad], "laundry"), "Mentioned, so read the ad");
+  assert.doesNotMatch(JSON.stringify(ad), /PERSON|555|980100|799000/);
+  const silent = zillowAd(zillow({ description: "Bright home." }), at, now)!;
+  assert.equal(said([silent], "parking"), "Zillow lists: Detached, Garage");
+  assert.match(said([silent], "pets")!, /words don't say/);
+  assert.equal(said([silent], "utilities"), null);
 });
 
-test("a page that was not opened, names another home or unit, or is over a year old is not shown", () => {
-  assert.equal(checkedAd({ ...raw, url: "https://www.renthop.com/listings/1234-n-sample-ave" }, pages, at, now), null);
-  assert.equal(checkedAd(raw, [{ ...pages[0], url, title: "1300 N Sample Ave" }], at, now), null);
-  assert.equal(checkedAd(raw, [{ ...pages[0], title: "1234 N Sample Ave #3" }], "1234 N Sample Ave Unit 2, Chicago, IL", now), null);
-  assert.equal(checkedAd(raw, pages, at, Date.parse("2028-01-05")), null);
+test("another unit, another home and a page with no unit are turned away", () => {
+  const as = (streetAddress: string, zipcode = "60647") => zillowAd(zillow({ address: { streetAddress, city: "Chicago", state: "IL", zipcode } }), at, now);
+  assert.equal(as("1234 N Sample Ave APT 1"), null);
+  assert.equal(as("1234 N Sample Ave"), null);
+  assert.equal(as("1236 N Sample Ave APT 2"), null);
+  assert.equal(as("1234 N Sample Ave # 2", "60622"), null);
+  assert.ok(as("1234 N Sample Ave # 2"));
+  assert.equal(realtorAd(realtor({ address: "1234 N Sample Ave Apt 1" }), at, now), null);
 });
 
-test("rental sites are linked only when the page names this address", () => {
-  const response = { content: [{ type: "web_search_tool_result", content: [
-    { url: "https://www.apartments.com/1234-n-sample-ave-chicago-il-unit-2/abc", title: "$2,500 / Month" },
-    { url: "https://www.apartments.com/1236-n-sample-ave-chicago-il/xyz", title: "$2,000 / Month" },
-    { url: "https://www.zillow.com/homedetails/1234-N-Sample-Ave/1_zpid/", title: "1234 N Sample Ave" }] }] };
-  assert.deepEqual(rentalLinks(response, at).map((l) => [l.site, l.unit]), [["apartments.com", "2"]]);
+test("words from a sale or an old ad are not used, but the rent history stays", () => {
+  const sold = zillowAd(zillow({ price_history: [{ date: "2026-12-20", event: "Listed for sale", price: 900000 }, ...zillow().price_history] }), at, now)!;
+  assert.deepEqual([sold.facts, sold.history.length], [[], 3]);
+  assert.deepEqual(zillowAd(zillow(), at, Date.parse("2028-01-05"))!.facts, []);
+  assert.equal(zillowAd(zillow({ price_history: [] }), at, now), null);
+  const ad = realtorAd(realtor(), at, now)!;
+  assert.deepEqual(ad.history.map((e) => e.price), [6300, 6300]);
+  assert.match(said([ad], "pets")!, /cats and dogs/);
+  assert.deepEqual(realtorAd(realtor({ status: "sold" }), at, now)!.facts, []);
 });
 
-test("the ad is called for rent only when a recent RentCast record agrees", () => {
-  const ad: RentalAd = { url, unit: null, rent: 2500, gone: null, dated: null, facts: [] };
-  const item = { unit: null, status: "Active", price: 2500, listedDate: "2026-12-01" };
-  assert.match(adState(ad, [item], now), /also shows it for rent\./);
-  assert.match(adState(ad, [{ ...item, price: 2700 }], now), /at \$2,700/);
-  assert.match(adState(ad, [{ ...item, listedDate: "2025-12-01" }], now), /Ask if/);
-  assert.match(adState(ad, [{ ...item, unit: "1" }, { ...item, unit: "2" }], now), /Ask if/);
-  assert.match(adState({ ...ad, gone: "No longer available" }, [item], now), /no longer available/);
+test("a long sentence is cut to its own part, and marked", () => {
+  const { facts } = adWords(`${"Big windows, oak floors, ".repeat(9)}one garage space, a new roof and more.`);
+  assert.deepEqual(facts, [{ topic: "parking", quote: "… one garage space …" }]);
 });
 
-test("parking comes from the ad, and silence is not a no", () => {
-  const ad = checkedAd(raw, pages, at, now)!, found = { status: "ready" as const, ads: [ad], links: [], checkedAt: null };
-  assert.equal(adParking(found)!.text, "Garage parking included");
-  assert.equal(adParking({ ...found, ads: [{ ...ad, facts: [] }] })!.text, "Not mentioned");
+test("likely rented needs 30 days down, no new ad and no sale", () => {
+  const item = { unit: null, status: "Inactive", price: 6300, listedDate: "2026-10-01", removedDate: "2026-11-01" }, on = (day: string, more: any[] = [], extra = {}) => rentalState(item, [item, ...more], { now: Date.parse(day), ...extra });
+  assert.equal(on("2026-12-29"), "rented");
+  assert.equal(on("2026-11-20"), "recent");
+  assert.equal(on("2026-12-29", [{ ...item, listedDate: "2026-11-01", removedDate: "2026-12-05" }]), "again");
+  assert.equal(on("2026-12-29", [{ ...item, listedDate: "2026-12-20", removedDate: null, status: "Active" }]), "rented");
+  assert.equal(on("2026-12-29", [], { sales: ["2026-12-10"] }), "off");
+  assert.equal(on("2026-12-29", [{ ...item, unit: "3" }]), "off");
+  assert.equal(rentalState({ ...item, removedDate: null }, [item], { now }), "off");
+  assert.equal(rentalState({ ...item, status: "Active", removedDate: null }, [], { now }), "up");
+  assert.equal(rentalState({ ...item, status: "Active", listedDate: "2024-01-01" }, [], { now }), "stale");
+  const ads = [zillowAd(zillow({ address: { streetAddress: "1234 N Sample Ave", city: "Chicago", state: "IL", zipcode: "60647" } }), "1234 N Sample Ave, Chicago, IL 60647", now)!];
+  assert.equal(on("2026-12-29", [], { ads }), "again");
+});
+
+test("RentCast's rent is checked against the other sites over the same weeks", () => {
+  const ads = [zillowAd(zillow(), at, now)!, realtorAd(realtor(), at, now)!], item = { unit: "2", price: 6300, listedDate: "2026-11-25", removedDate: "2026-12-05" };
+  assert.equal(checkText(priceCheck(item, ads, now)!), "Same on Zillow & Realtor.com");
+  assert.equal(checkText(priceCheck({ ...item, price: 6000 }, ads, now)!), "Zillow: $6,300. Realtor.com: $6,300");
+  // The next ad started the day this one ended, which is not a disagreement.
+  assert.equal(priceCheck({ ...item, price: 7500, listedDate: "2026-11-15", removedDate: "2026-11-25" }, ads, now), null);
+  assert.equal(priceCheck({ ...item, unit: "3" }, ads, now), null);
+  assert.equal(priceCheck({ ...item, listedDate: "2020-01-01", removedDate: "2020-02-01" }, ads, now), null);
+});
+
+test("parking for Street & Parking names its source, and silence is not a no", () => {
+  const ad = zillowAd(zillow(), at, now)!, found = { status: "ready" as const, ads: [ad], checkedAt: null };
+  assert.equal(adParking(found)!.text, "Parking: Street");
+  assert.match(adParking(found)!.note, /Zillow, listed November 2026/);
+  assert.equal(adParking({ ...found, ads: [{ ...ad, facts: ad.facts.filter((f) => f.topic !== "parking") }] })!.text, "Not mentioned");
   assert.equal(adParking({ ...found, ads: [] }), null);
 });
 
-test("this code picks the pages, searches again when none names the address, and needs a rent off a rental site", async () => {
-  const search = (results: any) => ({ type: "web_search_tool_result", content: results }), asked: string[] = [];
-  const opened = (u: string, body: string) => ({ type: "web_fetch_tool_result", content: { type: "web_fetch_result", url: u, content: { title: pages[0].title, source: { type: "text", data: body } } } });
-  const send = (first: any, sale = "") => async (messages: any[]) => {
-    const question = messages[messages.length - 1].content; asked.push(question);
-    const content = /Run this web search/.test(question)
-      ? [search(asked.length === 1 ? first : [{ url, title: pages[0].title }, { url: "https://broker.example/1234-n-sample-ave", title: "" }, { url: "https://www.apartments.com/1234-n-sample-ave/x", title: "" }]), { type: "text", text: "done" }]
-      : [opened(url, text), opened("https://broker.example/1234-n-sample-ave", sale), { type: "text", text: JSON.stringify({ ads: [raw, { url: "https://broker.example/1234-n-sample-ave", facts: [{ topic: "parking", quote: "two car garage" }] }] }) }];
-    return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content };
-  };
-  // A neighbor and a broker's old page are not enough to stop searching.
-  const found = await findRentalAds(at, send([{ url: "https://www.domu.com/chicago/1236-n-sample-ave", title: "1236 N Sample Ave" }, { url: "https://broker.example/1234-n-sample-ave", title: "" }], "1234 N Sample Ave for sale $900,000 two car garage"));
-  assert.equal(asked.length, 3);
-  assert.match(asked[0], /1234 N Sample Ave Chicago apartments rental listing/);
-  assert.match(asked[2], /domu\.com[^\n]*\nhttps:\/\/broker\.example/);
-  assert.doesNotMatch(asked[2], /apartments\.com/);
-  assert.deepEqual(found.ads.map((ad) => ad.url), [url]);
-  assert.deepEqual(found.links.map((l) => l.site), ["domu.com", "apartments.com"]);
+test("Zillow failing is a failure, and Realtor.com failing is not", async () => {
+  const ask = (bad: RegExp) => async (actor: string) => { if (bad.test(actor)) throw new Error("Apify answered 502"); return [/zillow/.test(actor) ? zillow() : realtor()]; };
+  await assert.rejects(findRentalAds(at, ask(/zillow/)), /Zillow could not be read/);
+  assert.deepEqual((await findRentalAds(at, ask(/Realtor/))).ads.map((ad) => ad.site), ["Zillow"]);
+  assert.deepEqual((await findRentalAds(at, ask(/none/))).ads.map((ad) => ad.site), ["Zillow", "Realtor.com"]);
 });
 
-test("a failed search, or pages never opened, is not 'no ad'", async () => {
-  const reply = (content: any[]) => async () => ({ stop_reason: "end_turn", usage: {}, content });
-  await assert.rejects(findRentalAds(at, reply([{ type: "web_search_tool_result", content: { error_code: "unavailable" } }])), /no web search/);
-  await assert.rejects(findRentalAds(at, reply([{ type: "text", text: "done" }])), /no web search/);
-  await assert.rejects(findRentalAds(at, reply([{ type: "web_search_tool_result", content: [{ url, title: "" }] }, { type: "text", text: '{"ads":[]}' }])), /no page was opened/);
-});
-
-test("nothing is searched until it is switched on", async () => {
-  const store: Store = { get: async () => assert.fail("read"), put: async () => {}, find: async () => assert.fail("searched") };
-  assert.equal((await rentalAdsFor(at, { start: true, retry: true }, store)).status, "off");
-});
-
-test("a link only reads what is saved, and one search serves everyone", async () => {
+test("only the owner's account starts or sees it, and one lookup serves everyone", async () => {
+  const closed: Store = { get: async () => assert.fail("read"), put: async () => {}, find: async () => assert.fail("searched") };
+  assert.equal((await rentalAdsFor(at, { start: true, retry: true }, closed)).status, "off");
   let looked = 0, saved: any = null;
-  const store: Store = { get: async () => saved, put: async (_k, s) => { saved = s; }, find: async () => { looked++; await new Promise((r) => setTimeout(r, 5)); return { ads: [], links: [], checkedAt: "2026-12-29" }; } };
-  assert.equal((await rentalAdsFor(at, { start: false }, store, true)).status, "off");
-  const both = await Promise.all([rentalAdsFor(at, { start: true }, store, true), rentalAdsFor(at, { start: true }, store, true)]);
+  const store: Store = { get: async () => saved, put: async (_k, s) => { saved = s; }, find: async () => { looked++; await new Promise((r) => setTimeout(r, 5)); return { ads: [], checkedAt: "2026-12-29" }; } };
+  assert.equal((await rentalAdsFor(at, { start: false, allowed: true }, store)).status, "off");
+  const both = await Promise.all([1, 2].map(() => rentalAdsFor(at, { start: true, allowed: true }, store)));
   assert.deepEqual(both.map((b) => b.status), ["working", "working"]);
   await new Promise((r) => setTimeout(r, 30));
-  assert.equal((await rentalAdsFor(at, { start: true }, store, true)).status, "ready");
+  assert.equal((await rentalAdsFor(at, { start: true, allowed: true }, store)).status, "ready");
   assert.equal(looked, 1);
 });

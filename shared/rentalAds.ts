@@ -1,53 +1,100 @@
-/** What a rental ad for this address says, in the ad's own words. The landlord's side, never checked against the home. */
+/** Rental ads for this address, from Zillow and Realtor.com. The landlord's side, never checked against the home. */
 export const TOPICS = { parking: "Parking", laundry: "Laundry", pets: "Pets", utilities: "Utilities", heat: "Heat & Air", lease: "Lease", available: "Move-In", deposit: "Deposit", fees: "Fees" } as const;
 export type Topic = keyof typeof TOPICS;
+/** What renters ask first. These rows always show, even when the ad is silent. */
+export const ALWAYS: Topic[] = ["parking", "laundry", "pets", "utilities"];
 
+export interface AdEvent { date: string; event: "listed" | "changed" | "removed"; price: number | null }
 export interface RentalAd {
+  site: "Zillow" | "Realtor.com";
   url: string;
-  /** "2F", or null when the ad does not give one. */
+  /** "2F", or null when the site does not give one. */
   unit: string | null;
+  /** The last asking rent on this site. */
   rent: number | null;
-  /** The ad's own words that it is no longer available. */
-  gone: string | null;
-  /** The ad's own words for when it was posted or updated. */
-  dated: string | null;
-  facts: { topic: Topic; quote: string }[];
+  listed: string | null;
+  /** The day the newest ad came down, or null while it is up. */
+  removed: string | null;
+  /** `field` marks a box the site filled in, not a sentence from the ad. */
+  facts: { topic: Topic; quote: string; field?: boolean }[];
+  /** Topics the ad brings up in words that are not shown, so the report never calls them unmentioned. */
+  unclear: Topic[];
+  /** Newest first. */
+  history: AdEvent[];
 }
-/** A page about this address that came up in the search and is linked, not read. */
-export interface RentalLink { site: string; url: string; unit: string | null }
-export interface RentalAds {
-  status: "off" | "working" | "failed" | "ready";
-  ads: RentalAd[];
-  links: RentalLink[];
-  checkedAt: string | null;
-}
+export interface RentalAds { status: "off" | "working" | "failed" | "ready"; ads: RentalAd[]; checkedAt: string | null }
 
-export const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const unitKey = (unit: unknown) => String(unit ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const DAY = 86_400_000;
+const day = (value: unknown) => { const at = Date.parse(String(value ?? "").slice(0, 10)); return Number.isFinite(at) ? at : null; };
+export const unitKey = (unit: unknown) => String(unit ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const GONE_DAYS = 30;
 const RECENT_DAYS = 120;
 
-/** Whether the home still looks for rent. RentCast can keep an ad "Active" for years, so an old one does not count. */
-export function adState(ad: RentalAd, items: any[] | null | undefined, now = Date.now()): string {
-  if (ad.gone) return "The ad says it's no longer available.";
-  // An ad with no unit number cannot be tied to a unit's record in a building with several.
-  const units = new Set((items ?? []).map((item) => unitKey(item.unit)));
-  const record = (items ?? []).find((item) => (unitKey(item.unit) === unitKey(ad.unit) || (!ad.unit && units.size === 1))
-    && String(item.status).toLowerCase() === "active" && now - Date.parse(item.listedDate ?? "") <= RECENT_DAYS * 86_400_000);
-  if (!record) return "Ask if it's still available.";
-  const same = ad.rent == null || Number(record.price) === ad.rent;
-  return `RentCast also shows it for rent${same ? "" : `, at $${Number(record.price).toLocaleString("en-US")}`}.`;
+export type RentalState = "up" | "stale" | "again" | "recent" | "rented" | "off";
+export const STATE_LABEL: Record<RentalState, string> = { up: "Listed for rent", stale: "Active", again: "Listed again", recent: "Recently removed", rented: "Likely rented", off: "Off market" };
+
+/**
+ * What happened to one RentCast listing. No public record says a home was rented. An ad that came down, stayed down for 30 days and was not
+ * followed by another is the nearest sign. A sale around that time explains it another way, so then nothing is said.
+ * `now` is the day RentCast was asked, not today: an old answer cannot show that an ad stayed down.
+ */
+export function rentalState(item: any, items: any[], { now = Date.now(), sales = [], ads = [] }: { now?: number; sales?: Array<string | null | undefined>; ads?: RentalAd[] } = {}): RentalState {
+  const listed = day(item.listedDate), removed = day(item.removedDate);
+  // RentCast can keep an ad active for years.
+  if (String(item.status ?? "").toLowerCase() === "active") return listed != null && now - listed <= RECENT_DAYS * DAY ? "up" : "stale";
+  if (removed == null || removed > now) return "off";
+  const unit = unitKey(item.unit), others = items.filter((x) => x !== item);
+  // An ad with no unit number, in a building with several, could be any of them.
+  if (!unit && items.some((x) => unitKey(x.unit))) return "off";
+  const until = removed + GONE_DAYS * DAY;
+  const again = others.some((x) => {
+    if (unitKey(x.unit) && unitKey(x.unit) !== unit) return false;
+    const from = day(x.listedDate), to = String(x.status ?? "").toLowerCase() === "active" ? Infinity : day(x.removedDate) ?? from;
+    return from != null && from <= until && to! > removed && from !== listed;
+  }) || ads.filter((ad) => unitKey(ad.unit) === unit).some((ad) => ad.history.some((e) => e.event === "listed" && day(e.date)! > removed && day(e.date)! <= until));
+  if (again) return "again";
+  if (sales.some((sale) => { const at = day(sale); return at != null && at >= removed - 30 * DAY && at <= removed + 90 * DAY; })) return "off";
+  return now - removed < GONE_DAYS * DAY ? "recent" : "rented";
 }
+
+export interface PriceCheck { same: string[]; differ: { site: string; prices: number[] }[] }
+/** RentCast's rent beside what the other sites showed over the same weeks. Null when none covers them. */
+export function priceCheck(item: any, ads: RentalAd[] | null | undefined, now = Date.now()): PriceCheck | null {
+  const from = day(item.listedDate), to = day(item.removedDate) ?? now, out: PriceCheck = { same: [], differ: [] };
+  if (from == null) return null;
+  for (const ad of ads ?? []) {
+    if (unitKey(ad.unit) !== unitKey(item.unit)) continue;
+    const priced = ad.history.filter((e) => e.price != null);
+    // The sites date the same ad a few days apart, so a match may sit just outside. A different price counts only from inside, or it could be the ad before or after.
+    if (priced.some((e) => e.price === Math.round(Number(item.price)) && day(e.date)! >= from - 14 * DAY && day(e.date)! <= to + 14 * DAY)) { out.same.push(ad.site); continue; }
+    const prices = priced.filter((e) => day(e.date)! >= from && day(e.date)! < to && !(e.event === "removed" && day(e.date) === from)).map((e) => e.price!).filter((p, i, all) => all.indexOf(p) === i);
+    if (prices.length) out.differ.push({ site: ad.site, prices });
+  }
+  return out.same.length || out.differ.length ? out : null;
+}
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+export const checkText = (check: PriceCheck) => [check.same.length ? `Same on ${check.same.join(" & ")}` : null, ...check.differ.map((d) => `${d.site}: ${d.prices.map(usd).join(", ")}`)].filter(Boolean).join(". ");
+
+/** What the ads for one home say on one topic. The ad's own words win over the site's boxes, which contradicted them in live tests. */
+export function said(ads: RentalAd[], topic: Topic): string | null {
+  const all = ads.flatMap((ad) => ad.facts.filter((f) => f.topic === topic)), words = all.filter((f) => !f.field), use = words.length ? words : all;
+  const quotes = use.map((f) => f.quote).filter((q, i, list) => list.findIndex((x) => x.toLowerCase() === q.toLowerCase()) === i);
+  if (quotes.length) return quotes.slice(0, 3).join("; ");
+  return ads.some((ad) => ad.unclear.includes(topic)) ? "Mentioned, so read the ad" : null;
+}
+export function byUnit(ads: RentalAd[]): RentalAd[][] {
+  const keys = ads.map((ad) => unitKey(ad.unit));
+  return keys.filter((k, i) => keys.indexOf(k) === i).map((k) => ads.filter((ad) => unitKey(ad.unit) === k));
+}
+const told = (ads: RentalAd[]) => ads.filter((ad) => ad.facts.length || ad.unclear.length);
 
 /** What the ads say about parking, for Street & Parking. Null when no ad was read. */
 export function adParking(found: RentalAds | null | undefined): { text: string; note: string } | null {
-  const ads = found?.ads ?? [];
-  if (!ads.length) return null;
-  const lines = ads.flatMap((ad) => {
-    const said = ad.facts.filter((fact) => fact.topic === "parking").map((fact) => fact.quote);
-    return said.length ? [`${ads.length > 1 && ad.unit ? `Unit ${ad.unit}: ` : ""}${said.join("; ")}`] : [];
-  });
-  const text = lines.filter((line, i) => lines.indexOf(line) === i).join(". ");
-  const sites = ads.map((ad) => siteOf(ad.url)).filter((site, i, all) => all.indexOf(site) === i).join(" and ");
-  return text ? { text, note: `From the rental ad on ${sites}. It's the landlord's claim, so get any parking in the lease.` }
-    : { text: "Not mentioned", note: `From the rental ad on ${sites}. That doesn't mean there is none, so ask.` };
+  const read = told(found?.ads ?? []);
+  if (!read.length) return null;
+  const units = byUnit(read), lines = units.flatMap((ads) => { const text = said(ads, "parking"); return text ? [`${units.length > 1 && ads[0].unit ? `Unit ${ads[0].unit}: ` : ""}${text}`] : []; });
+  const sites = read.map((ad) => ad.site as string).filter((s, i, all) => all.indexOf(s) === i).join(" and ");
+  const newest = read.map((ad) => ad.listed).filter(Boolean).sort().pop(), when = newest ? `, listed ${new Date(`${newest}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric" })}` : "";
+  return lines.length ? { text: lines.join(". "), note: `From the rental ad on ${sites}${when}. It's the landlord's claim, so get any parking in the lease.` }
+    : { text: "Not mentioned", note: `From the rental ad on ${sites}${when}. That doesn't mean there is none, so ask.` };
 }

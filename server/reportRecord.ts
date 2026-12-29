@@ -56,7 +56,6 @@ const SECTIONS: Record<string, string> = {
   "/api/childcare-enhanced-zip": "Childcare demand by ZIP",
   "/api/day-care/nearby": "Licensed day cares nearby",
   "/api/daycare-prices": "Prices nearby daycare centers post on their own websites",
-  "/api/rental-ads": "Rental ad for this address",
   "/api/grocery": "Grocery access",
   "/api/google-places": "Nearby businesses on Google Maps",
   "/api/open-status": "Open or closed status of licensed businesses on Google Maps",

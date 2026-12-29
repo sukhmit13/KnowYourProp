@@ -1,7 +1,7 @@
 import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
-import { adState, siteOf, TOPICS, type RentalAds } from "@shared/rentalAds";
+import { ALWAYS, byUnit, checkText, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
@@ -35,16 +35,18 @@ export function lastByUnit(items: any[]): any[] {
   return Array.from(newest.values()).sort((a, b) => Number(!a.unit) - Number(!b.unit) || String(a.unit).localeCompare(String(b.unit), "en-US", { numeric: true }));
 }
 
-function ListingTable({ items, unitRequested, testId }: { items: any[]; unitRequested?: string | null; testId: string }) {
+const STATE_TONE = { up: "Ask if it's still available", again: "Another ad followed", rented: "Down 30 days, no new ad", recent: null, stale: null, off: null } as const;
+
+function ListingTable({ items, all, ads, asOf, sales, unitRequested, testId }: { items: any[]; all: any[]; ads: RentalAd[]; asOf?: number; sales?: Array<string | null | undefined>; unitRequested?: string | null; testId: string }) {
   return <div className="kyp-tscroll"><table className="kyp-dtab" data-testid={testId}>
     <thead><tr><th>Unit</th><th>Layout</th><th>Asking rent</th><th>Status</th><th>Listed</th><th>Removed</th></tr></thead>
     <tbody>{items.map((item, i) => {
-      const active = String(item.status ?? "").toLowerCase() === "active";
+      const state = rentalState(item, all, { now: asOf, sales, ads }), check = priceCheck(item, ads, asOf);
       return <tr key={`${item.unit}-${item.listedDate}-${item.price}-${i}`}>
         <td>{item.unit ? `Unit ${item.unit}` : "Unit not given"}{unitRequested && item.unit && <span className="why">{item.matchScope === "unit" ? "This unit" : "Same building"}</span>}</td>
         <td>{[item.bedrooms != null ? (item.bedrooms === 0 ? "Studio" : `${item.bedrooms} bd`) : null, item.bathrooms != null ? `${item.bathrooms} ba` : null, item.squareFootage ? `${item.squareFootage.toLocaleString("en-US")} sf` : null].filter(Boolean).join(" · ") || "—"}</td>
-        <td className="hero">{money(item.price)}/mo</td>
-        <td>{active ? "Active" : "Off market"}</td>
+        <td className="hero">{money(item.price)}/mo{check && <span className="why">{checkText(check)}</span>}</td>
+        <td>{STATE_LABEL[state]}{STATE_TONE[state] && <span className="why">{STATE_TONE[state]}</span>}</td>
         <td>{date(item.listedDate)}</td>
         <td>{date(item.removedDate)}{item.daysOnMarket != null && <span className="why">{count(item.daysOnMarket, "day")} listed</span>}</td>
       </tr>;
@@ -52,28 +54,35 @@ function ListingTable({ items, unitRequested, testId }: { items: any[]; unitRequ
   </table></div>;
 }
 
-/** The ad for this home, in its own words. */
-export function RentalAdBlock({ ads, items, failed, onRetry }: { ads?: RentalAds | null; items: any[]; failed?: boolean; onRetry?: () => void }) {
-  if (failed || ads?.status === "failed") return <div className="kyp-status-empty unknown">The rental ad search didn't finish.{onRetry && <> <button type="button" className="kyp-hlmore" onClick={onRetry}>Try again</button></>}</div>;
-  if (ads?.status === "working") return <div className="kyp-status-empty unknown">Looking for a rental ad at this address.</div>;
+const EVENT = { listed: "Listed", changed: "Price changed", removed: "Ad removed" } as const;
+const isoDay = (value: string) => date(value);
+/** What the ads for this home say, and each site's own dates and prices. */
+export function RentalAdBlock({ ads, failed, onRetry }: { ads?: RentalAds | null; failed?: boolean; onRetry?: () => void }) {
+  if (failed || ads?.status === "failed") return <div className="kyp-status-empty unknown">The rental ads couldn't be read.{onRetry && <> <button type="button" className="kyp-hlmore" onClick={onRetry}>Try again</button></>}</div>;
+  if (ads?.status === "working") return <div className="kyp-status-empty unknown">Reading the rental ads for this address.</div>;
   if (!ads || ads.status !== "ready") return null;
-  const links = ads.links.filter((link) => !ads.ads.some((ad) => siteOf(ad.url) === link.site && ad.unit === link.unit));
-  return <div data-testid="rental-ads">
-    {ads.ads.map((ad) => <table className="kyp-dtab" key={ad.url} data-testid="rental-ad" style={{ marginBottom: 14 }}>
-      <thead><tr><th style={{ width: "32%" }}>{ad.unit ? `Unit ${ad.unit} ad` : "Rental ad"}</th><th style={{ textAlign: "left" }}>What it says</th></tr></thead>
-      <tbody>
-        {ad.rent != null && <tr><td>Rent</td><td className="hero" style={{ textAlign: "left" }}>{money(ad.rent)}/mo</td></tr>}
-        <tr><td>Status</td><td style={{ textAlign: "left" }}>{adState(ad, items)}{ad.dated && <span className="why">{ad.dated}</span>}</td></tr>
-        {(Object.keys(TOPICS) as (keyof typeof TOPICS)[]).map((topic) => {
-          const said = ad.facts.filter((fact) => fact.topic === topic);
-          return said.length || topic === "parking" ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{said.map((fact) => fact.quote).join("; ") || "Not mentioned"}</td></tr> : null;
-        })}
-        <tr><td>Source</td><td style={{ textAlign: "left" }}><Out href={ad.url}>{siteOf(ad.url)} ↗</Out></td></tr>
-      </tbody>
-    </table>)}
-    {!ads.ads.length && <div className="kyp-status-empty">{links.length ? "Rental pages for this address came up, but none could be opened and confirmed." : "No rental ad for this address could be confirmed online."}</div>}
-    {links.length > 0 && <p className="kyp-hsum" data-testid="rental-ad-links">Rental pages for this address, which may be old: {links.map((link, i) => <React.Fragment key={link.url}>{i > 0 && ", "}<Out href={link.url}>{link.site}{link.unit && `, unit ${link.unit}`} ↗</Out></React.Fragment>)}</p>}
-    <p className="kyp-hsum">Quoted from the ads{ads.checkedAt && ` on ${date(ads.checkedAt)}`}. They're the landlord's claims, so get what matters in the lease.</p>
+  if (!ads.ads.length) return <div className="kyp-status-empty">No rental ad for this address was found on Zillow or Realtor.com. It may still be for rent somewhere else.</div>;
+  return <div data-testid="rental-ads" style={{ marginTop: 14 }}>
+    {byUnit(ads.ads).map((group) => {
+      const read = group.some((ad) => ad.facts.length || ad.unclear.length), name = group[0].unit ? `Unit ${group[0].unit}` : "This home";
+      return <React.Fragment key={group[0].unit ?? "home"}>
+        <table className="kyp-dtab" data-testid="rental-ad" style={{ marginBottom: 14 }}>
+          <thead><tr><th style={{ width: "32%" }}>{name}</th><th style={{ textAlign: "left" }}>What the ad says</th></tr></thead>
+          <tbody>
+            {group.map((ad) => <tr key={ad.site}><td><Out href={ad.url}>{ad.site} ↗</Out></td><td style={{ textAlign: "left" }}>{ad.rent != null ? `Last asking ${money(ad.rent)}/mo` : "No rent given"}<span className="why">{[ad.listed && `Listed ${isoDay(ad.listed)}`, ad.removed ? `ad removed ${isoDay(ad.removed)}` : "no removal shown"].filter(Boolean).join(", ")}</span></td></tr>)}
+            {read ? (Object.keys(TOPICS) as (keyof typeof TOPICS)[]).map((topic) => {
+              const text = said(group, topic);
+              return text || ALWAYS.includes(topic) ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{text ?? "Not mentioned, so ask"}</td></tr> : null;
+            }) : <tr><td>Details</td><td style={{ textAlign: "left" }}>No parking, laundry, pet or utility details from the past year</td></tr>}
+          </tbody>
+        </table>
+        <details className="kyp-disclose" data-print-open><summary><span className="lbl">Prices and dates on each site</span><span className="chv" aria-hidden="true">▾</span></summary>
+          <table className="kyp-dtab" data-testid="rental-ad-history"><thead><tr><th>Site</th><th>What happened</th><th>Date</th><th>Asking rent</th></tr></thead>
+            <tbody>{group.flatMap((ad) => ad.history.map((e, i) => <tr key={`${ad.site}${i}`}><td>{ad.site}</td><td>{EVENT[e.event]}</td><td>{isoDay(e.date)}</td><td>{e.price != null ? `${money(e.price)}/mo` : "—"}</td></tr>))}</tbody></table>
+        </details>
+      </React.Fragment>;
+    })}
+    <p className="kyp-hsum">Read from Zillow and Realtor.com{ads.checkedAt && ` on ${date(ads.checkedAt)}`}. They're the landlord's claims, so get what matters in the lease.</p>
   </div>;
 }
 
@@ -145,9 +154,11 @@ function RuleRow({ label, applies, check, no }: { label: string; applies: string
   return <tr><td>{label}{why && <span className="why">{why}</span>}</td><td style={{ textAlign: "left" }}>{applies}</td><td>{check ? <Out href={check.sourceUrl}>{answer} ↗</Out> : answer}</td></tr>;
 }
 
-export function RentalMarketSection({ facts, history, historyLoading, ads, adsFailed, onRetryAds, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
+export function RentalMarketSection({ facts, history, historyLoading, sales, ads, adsFailed, onRetryAds, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
   facts: LocationFacts;
   history: any; historyLoading?: boolean;
+  /** Sale dates from the County: a sale can explain why a rental ad came down. */
+  sales?: Array<string | null | undefined>;
   ads?: RentalAds | null; adsFailed?: boolean; onRetryAds?: () => void;
   zip: any; nearby: any; rentsLoading?: boolean;
   /** This property is a detached house, and the bedrooms and full baths the County records. */
@@ -171,6 +182,7 @@ export function RentalMarketSection({ facts, history, historyLoading, ads, adsFa
   const items: any[] = history?.items ?? [];
   const latest = items[0];
   const lastRents = lastByUnit(items), earlier = items.filter((item) => !lastRents.includes(item));
+  const told = { all: items, ads: ads?.ads ?? [], asOf: history?.fetchedAt, sales };
   const numbered = lastRents.filter((item) => item.unit), rents = numbered.map((item) => Number(item.price));
   // Someone who typed a unit wants that unit; a whole building shows every unit's last rent.
   const severalUnits = numbered.length > 1 && latest?.matchScope !== "unit";
@@ -222,17 +234,18 @@ export function RentalMarketSection({ facts, history, historyLoading, ads, adsFa
 
       <div id="print-section-rentcast-market">
         <section id="section-rentcast" data-testid="rental-history">
-          <KypSubhead subsection={sub.history}><span className="lbl">Rental history here</span><span className="ct">{items.length ? "last listed rent for each unit found" : "listings at this address"}</span><span className="rule" /></KypSubhead>
+          <KypSubhead subsection={sub.history}><span className="lbl" style={{ whiteSpace: "nowrap" }}>Rental history here</span><span className="ct">{items.length ? "last listed rent for each unit found" : "listings at this address"}</span><span className="rule" /></KypSubhead>
           <div>
             {historyLoading ? <div className="kyp-status-empty unknown">Checking past rental listings here.</div>
               : !history ? <div className="kyp-status-empty unknown">Rental history could not be checked.</div>
               : !items.length ? <div className="kyp-status-empty" data-testid="property-rent-history-empty">No rental listings found at this address.</div>
               : <>
-                <ListingTable items={lastRents} unitRequested={history.unitRequested} testId="property-rent-history-table" />
+                <ListingTable items={lastRents} {...told} unitRequested={history.unitRequested} testId="property-rent-history-table" />
                 {earlier.length > 0 && <details className="kyp-disclose" data-print-open><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
-                  <ListingTable items={earlier} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
+                  <ListingTable items={earlier} {...told} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
+                <p className="kyp-hsum">These are asking rents. No public record says a home was rented, so "likely rented" means the ad came down and no new one followed within 30 days.</p>
               </>}
-            <RentalAdBlock ads={ads} items={items} failed={adsFailed} onRetry={onRetryAds} />
+            <RentalAdBlock ads={ads} failed={adsFailed} onRetry={onRetryAds} />
           </div>
         </section>
 
