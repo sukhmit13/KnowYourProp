@@ -7861,7 +7861,7 @@ export default function RunDetail() {
                 <section id="ptax-comps" className="kyp-tax-part">
                   <KypSubhead subsection={propertyTaxSubsections.appealComps}>
                     <span className="lbl">Appeal Comps</span>
-                    <span className="ct">Similar homes within a quarter mile</span>
+                    <span className="ct">Up to 10 similar homes nearby</span>
                   </KypSubhead>
                   <div><AppealCompsPanel found={appealComps} loading={isLoadingAppealComps} bill={appealBill} /></div>
                 </section>

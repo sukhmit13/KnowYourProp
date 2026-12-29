@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appealLines, openPastYears, paidMore } from "../shared/appealComps";
-import { blockOf, findAppealComps, oneBuilding, type Read } from "./appealComps";
+import { appealLines, nearestFacts, openPastYears, paidMore } from "../shared/appealComps";
+import { blockOf, findAppealComps, oneBuilding, wholeLot, type Read } from "./appealComps";
 
 const card = (pin: string, sqft = 1000, more = {}) => ({ pin, year: "2026.0", card: "1", char_bldg_sf: String(sqft), char_yrblt: "1920", pin_num_cards: "1", ...more });
 const PIN = "10000000000000", near = Array.from({ length: 10 }, (_, i) => `2000000000000${i}`);
@@ -74,7 +74,7 @@ test("no case, no comps and no further lookups", async () => {
   assert.ok(!seen.some((q) => /wvhk/.test(q)));
 });
 
-test("condos and lots with two buildings are not compared", async () => {
+test("condos, shared buildings and lots with three buildings are not compared", async () => {
   assert.equal((await findAppealComps(PIN, county(15_000, [], "299"), async () => 0)).skipped, "condo");
   assert.equal((await findAppealComps(PIN, county(15_000, [], "299"), async () => 0)).township, "Jefferson", "a condo owner still learns when to file");
   assert.equal((await findAppealComps(PIN, county(15_000, [], "517"), async () => 0)).skipped, "class");
@@ -91,4 +91,22 @@ test("the same block is both sides of the street between the cross streets", asy
   assert.equal(on("1210 S EXAMPLE AVE"), false);
   assert.equal(on("1210 N SAMPLE AVE"), false);
   assert.equal((await blockOf(undefined))("1210 N EXAMPLE AVE"), false);
+});
+
+test("a lot with two buildings is compared by both added together, and is never called a strong case", async () => {
+  const two = [card(PIN, 700), card(PIN, 300, { card: "2", char_yrblt: "1950", pin_num_cards: "2" })];
+  assert.deepEqual(wholeLot(two), { sqft: 1000, yearBuilt: 1920, buildings: 2 });
+  assert.equal(wholeLot([...two, card(PIN, 200, { card: "3" })]), "two-buildings");
+  assert.equal(wholeLot([two[0], { ...two[1], tieback_proration_rate: "0.5" }]), "two-buildings");
+  const base = county(15_000), get: Read = async (d, p) => d === "x54s-btds"
+    ? p.$where.startsWith("pin='") ? two : near.flatMap((n, i) => i ? [card(n)] : [card(n, 600), card(n, 400, { card: "2" })]) : base(d, p);
+  const found = await findAppealComps(PIN, get, async () => 0, false), facts = nearestFacts(found)!;
+  assert.equal(found.buildings, 2);
+  assert.equal(facts.headline, "All 10 Assessed Lower");
+  assert.equal(facts.won, 1);
+  assert.match(appealLines(found)[0], /not a strong case/);
+  assert.ok(appealLines(found).some((l) => /two buildings/.test(l)));
+  // A lot with one building never uses a two-building lot as a match.
+  const single: Read = async (d, p) => d === "x54s-btds" && p.$where.startsWith("pin='") ? [card(PIN)] : get(d, p);
+  assert.equal(nearestFacts(await findAppealComps(PIN, single, async () => 0, false))!.of, 9);
 });

@@ -21,8 +21,8 @@ export interface AppealComp {
   won: { year: number; at: "Board of Review" | "Assessor"; before: number; after: number } | null;
   sale: { date: string; price: number } | null;
 }
-/** One of the nearest similar homes, whether or not it helps an appeal, so the count beside it can be checked. */
-export interface NearestHome { pin: string; address: string | null; miles: number; sqft: number; yearBuilt: number | null; perSqft: number; lower: boolean }
+/** One of the nearest similar homes, whether or not it helps an appeal. The pin is taken off before it leaves the server. */
+export interface NearestHome { pin?: string; miles: number; sqft: number; yearBuilt: number | null; perSqft: number; lower: boolean; won?: boolean }
 export type AppealAnswer = "case" | "work" | "none" | "few";
 /** The same comparison for an earlier tax year, with every home's final value for that year. */
 export interface PastYear {
@@ -42,9 +42,11 @@ export interface AppealComps {
   taxYear: number | null;
   stage: "Board of Review" | "Assessor, after appeals" | "Assessor, as mailed" | null;
   subject: { sqft: number; yearBuilt: number | null; perSqft: number; marketValue: number } | null;
+  /** Two when this lot holds two buildings. Its size is then both added together, and so is every match's. */
+  buildings?: number;
   /** Homes compared, and the middle one of each group. */
   similar: { homes: number; perSqft: number | null; sameAge: number; sameAgePerSqft: number | null; lower: number } | null;
-  /** The nearest homes of similar size and age, up to ten. Missing when there were too few to compare. */
+  /** The nearest homes of similar size and age, up to ten. The search widens only when it finds fewer. */
   nearest?: NearestHome[] | null;
   /** Renovation and new-construction permits in the past ten years. Null when they could not be checked. */
   permitWork: number | null;
@@ -77,7 +79,9 @@ export const COMPARED_CLASS = /^2(0[2-9]|1[0-2]|34|78|95)$/;
 /** About two Chicago blocks, and never outside the Assessor neighborhood. The Board of Review asks for the same block, or one or two away. */
 export const RADIUS = 0.25;
 export const COMPS_GUIDE = "https://www.cookcountyboardofreview.com/how-present-case-based-lack-uniformity";
-export const ENOUGH_HOMES = 8, SIZE = 0.15, AGE = 15, GAP = 1.1, LOWER = 0.95, BIG_WORK = 100_000, LEAST_COMPS = 3, NEAREST = 10;
+export const ENOUGH_HOMES = 8, SIZE = 0.15, AGE = 15, GAP = 1.1, LOWER = 0.95, BIG_WORK = 100_000, LEAST_COMPS = 3, NEAREST = 10, LEAST_NEAREST = 3;
+/** Tried in order, stopping at the first that finds ten. Class, Assessor neighborhood and size never loosen. */
+export const SEARCHES = [{ miles: RADIUS, years: AGE }, { miles: RADIUS, years: 40 }, { miles: 0.5, years: 40 }];
 /** The county assesses homes at a tenth of market value. */
 export const MARKET = 10;
 
@@ -100,22 +104,29 @@ export function groupsAround(subject: Neighbor, homes: Neighbor[]) {
  * The nearest similar homes, nearest first. None is dropped for being valued higher.
  * "Lower" is judged on the whole dollars the reader sees, so a home shown at the same figure never counts.
  */
-export const nearestHomes = (subject: Neighbor, sameAge: Neighbor[]): NearestHome[] | null => sameAge.length < ENOUGH_HOMES ? null
-  : [...sameAge].sort((a, b) => a.miles - b.miles || a.pin.localeCompare(b.pin)).slice(0, NEAREST).map((h) => ({
-    pin: h.pin, address: null, miles: Math.round(h.miles * 100) / 100, sqft: h.sqft, yearBuilt: h.yearBuilt, perSqft: perSqft(h),
-    lower: Math.round(perSqft(h)) < Math.round(perSqft(subject)),
-  }));
-
-/** "8 of the 10 nearest similar homes are assessed lower per sq ft." Counted from the list itself, never typed in. */
-export function nearestCount(found: Pick<AppealComps, "nearest">): string | null {
-  const homes = found.nearest ?? [], lower = homes.filter((h) => h.lower).length;
-  if (homes.length < ENOUGH_HOMES) return null;
-  return `${lower === homes.length ? `All ${homes.length} of the` : lower ? `${lower} of the ${homes.length}` : `None of the ${homes.length}`} nearest similar homes ${lower === 1 ? "is" : "are"} assessed lower per sq ft than this one.`;
+export function nearestHomes(subject: Neighbor, homes: Neighbor[]): NearestHome[] {
+  const alike = SEARCHES.map((s) => homes.filter((h) => h.miles <= s.miles && similarSize(subject.sqft, h)
+    && !!subject.yearBuilt && !!h.yearBuilt && Math.abs(h.yearBuilt - subject.yearBuilt) <= s.years));
+  return [...(alike.find((found) => found.length >= NEAREST) ?? alike[alike.length - 1])]
+    .sort((a, b) => a.miles - b.miles || a.pin.localeCompare(b.pin)).slice(0, NEAREST).map((h) => ({
+      pin: h.pin, miles: Math.round(h.miles * 100) / 100, sqft: h.sqft, yearBuilt: h.yearBuilt, perSqft: perSqft(h),
+      lower: Math.round(perSqft(h)) < Math.round(perSqft(subject)),
+    }));
 }
 
-/** An appeal is suggested only when the records support one and most of the nearest homes agree. */
-export const worthFiling = (found: Pick<AppealComps, "nearest" | "answer">) =>
-  found.answer === "case" && (found.nearest ?? []).filter((h) => h.lower).length * 2 > (found.nearest ?? []).length;
+/** The count, the gap and how far the search went, all worked out from the same list. Null with too few homes to say anything. */
+export function nearestFacts(found: Pick<AppealComps, "nearest" | "subject">) {
+  const homes = found.nearest ?? [], lower = homes.filter((h) => h.lower).length, median = middle(homes.map((h) => h.perSqft));
+  if (homes.length < LEAST_NEAREST || !found.subject || !median) return null;
+  const of = homes.length, own = found.subject.perSqft;
+  return {
+    of, lower, median, gap: Math.round((own / median - 1) * 100), won: homes.filter((h) => h.lower && h.won).length,
+    within: homes.every((h) => h.miles <= RADIUS) ? "a quarter mile" : "half a mile",
+    /** Most of the homes are lower, so the reader is told an appeal is theirs to weigh. */
+    mostLower: lower * 2 > of,
+    headline: `${lower === of ? `All ${of}` : lower ? `${lower} of ${of}` : `None of ${of}`} Assessed Lower`,
+  };
+}
 
 /** High against both groups, with homes to show for it, and no big project that would explain it. */
 export function appealAnswer(subject: Neighbor, similar: Neighbor[], sameAge: Neighbor[], permitWork: number | null): AppealAnswer {
@@ -144,22 +155,21 @@ const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 export const appealLines = (found: AppealComps): string[] => [...compLines(found), ...ptabLines(found.ptab)];
 function compLines(found: AppealComps): string[] {
   if (found.skipped || !found.subject || !found.similar) return ["Nearby homes were not compared for this property. Do not suggest an appeal."];
-  const { subject, similar } = found;
-  const head = {
-    case: "The county values this building at least 10% above similar homes nearby. The records support an appeal.",
-    work: `The county value is high for the area, but City permits show ${money(found.permitWork ?? 0)} of work in the past ten years that may explain it. Do not suggest an appeal.`,
-    none: "The county value is not high enough next to similar homes nearby to support an appeal. Do not suggest one.",
-    few: "Too few similar homes nearby to compare. Do not suggest an appeal.",
-  }[found.answer!];
-  const lines = [head, `County building value per sq ft: ${money(subject.perSqft)} here; the median of ${similar.homes} similar homes within a quarter mile is ${similar.perSqft == null ? "unknown" : money(similar.perSqft)}; the median of ${similar.sameAge} of similar age is ${similar.sameAgePerSqft == null ? "unknown" : money(similar.sameAgePerSqft)}. Tax year ${found.taxYear}.`];
-  const count = nearestCount(found);
-  if (count) lines.push(`${count} Use this count exactly as written or leave it out.`);
-  if (found.answer === "case") lines.push(paidMore(found)
+  const { subject, similar } = found, facts = nearestFacts(found);
+  // The tested rule covers lots with one building, so two are never called a strong case.
+  const two = found.buildings === 2, strong = found.answer === "case" && !!facts?.mostLower && !two;
+  const head = strong ? "The county values this building at least 10% above similar homes nearby. The records support an appeal."
+    : found.answer === "work" ? `The county value is high for the area, but City permits show ${money(found.permitWork ?? 0)} of work in the past ten years that may explain it. Do not suggest an appeal.`
+    : facts?.mostLower ? "Most similar homes nearby are assessed lower, but this is not a strong case. Give the count and the gap, and say an appeal is the owner's call."
+    : facts ? "Most similar homes nearby are not assessed lower. Do not suggest an appeal."
+    : "Too few similar homes nearby to compare. Do not suggest an appeal.";
+  const lines = [head, `County building value per sq ft: ${money(subject.perSqft)} here. Tax year ${found.taxYear}.`];
+  if (facts) lines.push(`Of the ${facts.of} nearest similar homes, all within ${facts.within}, ${facts.lower} ${facts.lower === 1 ? "is" : "are"} assessed lower per sq ft. Their median is ${money(facts.median)}. Use these figures exactly or leave them out.${facts.won ? ` ${facts.won} of the lower ones won a reduction in the past three years.` : ""}`);
+  if (two) lines.push("This lot has two buildings. Sizes are the total for each lot. Most lots have one building, so close matches are harder to find. Say so with any mention of an appeal.");
+  if (strong) lines.push(paidMore(found)
     ? `The latest sale was ${money(found.purchase!.price)} on ${found.purchase!.date}, above the County's ${money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case. Say so with any mention of an appeal.`
     : `Appeal forms ask for the price of a recent purchase. Paying more than the County's ${money(subject.marketValue)} weakens the case for the new owner. Tell a buyer this with any mention of an appeal.`);
-  const KINDS: [CompKind, string][] = [["lower", "Similar home the County values lower"], ["won", "Similar home that won an appeal"], ["sold", "Home as big or bigger that sold for less than this one's County value"]];
-  if (found.answer === "case") for (const [kind, name] of KINDS) for (const c of compsOfKind(found, kind)) lines.push(`${name}: ${c.address ?? `PIN ${c.pin}`}, ${c.sameBlock ? "same block" : `${c.miles} mi`}, ${c.sqft.toLocaleString("en-US")} sq ft, ${money(c.perSqft)} per sq ft${kind === "won" && c.won ? `, ${c.won.at} cut it from ${money(c.won.before)} to ${money(c.won.after)} for ${c.won.year}` : ""}${kind === "sold" && c.sale ? `, sold ${c.sale.date} for ${money(c.sale.price)}` : ""}`);
-  if (found.answer === "case" && found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
+  if (strong && found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
   const open = openPastYears(found);
   if (open.length) lines.push(`Past years, for an owner only and never for a buyer: nearby homes also support asking the Assessor for a Certificate of Error for ${open.map((y) => `${y.year} (${money(y.perSqft)} per sq ft here, ${money(y.middlePerSqft!)} for the median home of similar age)`).join(", ")}. ${found.ptab ? "No appeal is on record for those years." : "No County appeal is on record for those years."} Which years are still open must be checked on the Assessor's page. Never say it will be approved.`);
   return lines;
