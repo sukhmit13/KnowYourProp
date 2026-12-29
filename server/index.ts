@@ -1,4 +1,5 @@
 import "./playwrightEnv"; // must come first — see that file
+import "./costMeter"; // before anything that calls a paid service; does nothing on the live site
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";

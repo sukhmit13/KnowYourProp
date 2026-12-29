@@ -39,6 +39,8 @@ export const SHORT_STAY_EXCEPTIONS: Array<{ name: string; when: string }> = [
   { name: "Licensed by June 22, 2016", when: "The home already had a City license that day as a vacation rental its owner didn't live in." },
   { name: "The City approves an adjustment", when: "Only if the rule puts an extraordinary burden on the applicant because of unique or unusual circumstances, and the neighbors wouldn't be harmed. The applicant has to prove it, show that neighbors support it and pay a $360 fee. The City also asks the alderperson, and decides within 60 days. Buying a home as an investment isn't one of the reasons the code lists." },
 ];
+/** Section 5-12-080(d) returns the deposit; 5-12-020 leaves out owner-occupied buildings with six or fewer homes. */
+export const DEPOSIT_RULE_URL = "https://www.chicago.gov/content/dam/city/depts/doh/RLTO/RLTO%20Summary_2023_EN_FINAL.pdf";
 /** Every amendment passed since May 22, 2024 was gone through by title on this day, and those that could touch a rule were read. */
 const FULL_CHECK = "2026-12-28";
 
@@ -59,6 +61,8 @@ export const SITE_RULES: SiteRule[] = [
   { id: "grandfathered", name: "How long a use can stop before it loses its right to stay", sections: ["17-15-0106", "17-15-0302", "17-15-0303", "17-15-0304", "17-13-1003"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-52186", checked: FULL_CHECK },
   { id: "aro", name: "Affordable Requirements Ordinance", sections: ["2-44-080", "2-44-085"], source: matter("DC9684FE-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "adu", name: "Coach houses and garden units", sections: ["17-7-0570", "17-7-0574", "17-9-0201-F"], source: matter("DC280955-64F2-F011-8406-001DD8080B41"), checked: FULL_CHECK },
+  // The City's code as published through September 29, 2026 was read for this one.
+  { id: "security-deposit", name: "When a security deposit is returned", sections: ["5-12-020", "5-12-080"], source: DEPOSIT_RULE_URL, checked: "2026-09-29" },
   { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-010", "4-14-050", "4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: FULL_CHECK },
   { id: "block-606", name: "Predominance of the Block (606) District", sections: ["17-7-0590", "17-7-0591", "17-7-0593"], source: matter("63478CF8-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "pilsen", name: "Pilsen Multi-Unit Preservation District", sections: ["17-7-0580"], source: matter("FADA7C04-E20D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },

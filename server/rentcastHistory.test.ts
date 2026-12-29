@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterPropertyRentHistory } from "./rentcast";
+import { filterPropertyRentHistory, rentalsOnAndOff } from "./rentcast";
 
 test("filterPropertyRentHistory returns full available history, expands multi-cycle history entries, and excludes neighbors", () => {
   const now = Date.parse("2026-12-13T00:00:00Z");
@@ -109,4 +109,12 @@ test("filterPropertyRentHistory matches sibling street numbers on the same PIN w
   assert.equal(res.items.length, 1);
   assert.equal(res.items[0].price, 3200);
   assert.equal(res.items[0].unit, "1");
+});
+
+test("listings that came down are asked for by name, because RentCast leaves them out otherwise", async () => {
+  const asked: string[] = [];
+  const ask = async (url: string) => { const status = new URL(url).searchParams.get("status")!; asked.push(status); return new Response(JSON.stringify([{ id: status, status }])); };
+  assert.deepEqual((await rentalsOnAndOff(41.9, -87.7, ask as any)).map((row) => row.status), ["Active", "Inactive"]);
+  assert.deepEqual(asked.sort(), ["Active", "Inactive"]);
+  await assert.rejects(rentalsOnAndOff(41.9, -87.7, (async () => new Response("", { status: 500 })) as any), /status 500/);
 });

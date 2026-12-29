@@ -1,5 +1,5 @@
 /** Rental ads for this address, from Zillow and Realtor.com. The landlord's side, never checked against the home. */
-export const TOPICS = { parking: "Parking", laundry: "Laundry", pets: "Pets", utilities: "Utilities", heat: "Heat & Air", lease: "Lease", available: "Move-In", deposit: "Deposit", fees: "Fees" } as const;
+export const TOPICS = { parking: "Parking", laundry: "Laundry", pets: "Pets", utilities: "Utilities", heat: "Heat & Air", lease: "Lease", available: "Move-In", deposit: "Security Deposit", prepaid: "Prepaid Rent", fees: "Fees" } as const;
 export type Topic = keyof typeof TOPICS;
 /** What renters ask first. These rows always show, even when the ad is silent. */
 export const ALWAYS: Topic[] = ["parking", "laundry", "pets", "utilities"];
@@ -79,8 +79,16 @@ export const checkText = (check: PriceCheck) => [check.same.length ? `Same on ${
 export function said(ads: RentalAd[], topic: Topic): string | null {
   const all = ads.flatMap((ad) => ad.facts.filter((f) => f.topic === topic)), words = all.filter((f) => !f.field), use = words.length ? words : all;
   const quotes = use.map((f) => f.quote).filter((q, i, list) => list.findIndex((x) => x.toLowerCase() === q.toLowerCase()) === i);
-  if (quotes.length) return quotes.slice(0, 3).join("; ");
+  if (quotes.length) return quotes.slice(0, 3).map((q) => q.replace(/\.$/, "")).join("; ");
   return ads.some((ad) => ad.unclear.includes(topic)) ? "Mentioned, so read the ad" : null;
+}
+/** A security deposit beside the rent, since it is usually about one month's. Null unless the ad gives one plain amount. */
+export function depositInMonths(ads: RentalAd[]): string | null {
+  const quotes = ads.flatMap((ad) => ad.facts.filter((f) => f.topic === "deposit").map((f) => f.quote)), rent = ads.find((ad) => ad.rent)?.rent;
+  const amounts = quotes.flatMap((q) => (q.match(/\$\s?\d[\d,]*/g) ?? []).map((a) => Number(a.replace(/\D/g, "")))).filter((n, i, all) => all.indexOf(n) === i);
+  if (!rent || amounts.length !== 1 || amounts[0] < rent / 4) return null;
+  const months = Math.round((amounts[0] / rent) * 10) / 10;
+  return `About ${months} month${months === 1 ? "" : "s"} of rent. One month is usual.`;
 }
 export function byUnit(ads: RentalAd[]): RentalAd[][] {
   const keys = ads.map((ad) => unitKey(ad.unit));

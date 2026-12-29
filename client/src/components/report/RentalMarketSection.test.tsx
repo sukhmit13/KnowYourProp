@@ -3,7 +3,7 @@ import test from "node:test";
 import { load } from "cheerio";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-import { hudRent, lastByUnit, RentalAdBlock, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
+import { buildingComps, hudRent, lastByUnit, RentalAdBlock, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
 import { daysListed, middleOf } from "@shared/leaseMarket";
 import { aduFor } from "@shared/lotRules";
 import { DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
@@ -197,10 +197,21 @@ test("the rental ads show each site's rent, their words, and what they leave out
   assert.match(text, /Cats OK, no dogs/);
   assert.equal(shown("a[href*='zillow']").length, 1);
   assert.equal(shown("[data-testid=rental-ad-history] tbody tr").length, 2);
+  assert.doesNotMatch(text, /security deposit/i);
+  assert.match(block({ ads: [{ ...ads.ads[0], facts: [{ topic: "fees" as const, quote: "$350 move in fee" }] }] }), /security deposit gets returned/);
   assert.match(block({ ads: [] }), /may still be for rent somewhere else/);
   assert.equal(block({ status: "off" }), "");
   const history = { fetchedAt: Date.parse("2026-12-29"), items: [{ unit: null, status: "Inactive", price: 2500, listedDate: "2026-10-01", removedDate: "2026-11-01", matchScope: "building" }] };
   const row = (more: object) => page({ history, ...more })("[data-testid=property-rent-history-table] tbody").text();
   assert.match(row({ ads }), /Same on Zillow.*Likely rented/);
   assert.match(row({ sales: ["2026-11-10"] }), /Off market/);
+});
+
+test("other units in the building lead the comps, the same size first, and old rents stay out", () => {
+  const item = (unit: string | null, bedrooms: number, listedDate: string, matchScope = "building") => ({ unit, bedrooms, listedDate, matchScope, price: 2000, status: "Inactive", formattedAddress: `12 N Sample St, Unit ${unit}, Chicago, IL 60601` });
+  const items = [item("2", 2, "2026-06-01", "unit"), item("1", 3, "2026-09-01"), item("3", 2, "2026-01-01"), item("4", 2, "2022-01-01"), item(null, 2, "2026-01-01")];
+  assert.deepEqual(buildingComps(items, Date.parse("2026-12-29")).map((i) => i.unit), ["3", "1"]);
+  const $ = page({ history: { fetchedAt: Date.parse("2026-12-29"), unitRequested: "2", items } });
+  assert.equal($("[data-testid=building-rent-comps] tbody tr").length, 2);
+  assert.equal(page({ history: { fetchedAt: Date.now(), items: [] } })("[data-testid=building-rent-comps]").length, 0);
 });

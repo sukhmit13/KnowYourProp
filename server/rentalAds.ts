@@ -13,7 +13,7 @@ import { getShared, putShared } from "./sharedCache";
  */
 const ZILLOW = "delicious_zebu~zillow-property-details-scraper", REALTOR = "kawsar~Realtor-Property-Details-Cheap";
 const SPEND_CAP = 0.05, WAIT_S = 120, DAY = 86_400_000;
-const STORE = "rental-ads-3", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
+const STORE = "rental-ads-4", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
 
 const TALKS: Record<Topic, RegExp> = {
   parking: /\bparking\b|\bgarage\b|\bcarport\b|\bdriveway\b/i,
@@ -23,7 +23,8 @@ const TALKS: Record<Topic, RegExp> = {
   heat: /\bcentral (?:air|heat)|\bforced[- ]air\b|\bradiators?\b|\bair[- ]condition|\bheating\b|\bgas heat\b|\bA\/C\b/i,
   lease: /\b(?:year|month|yr|mo)\.? lease\b|\blease (?:term|length)|\bmonth[- ]to[- ]month\b|\bmin(?:imum)?\b[^.]*\blease\b/i,
   available: /\bavailable (?:now|immediately|from|on|starting|beginning|january|february|march|april|may|june|july|august|september|october|november|december|\d)|\bmove[- ]in date\b/i,
-  deposit: /\bsecurity deposit\b|\blast month'?s rent\b/i,
+  deposit: /\bsecurity deposit\b|\bdeposit (?:required|of|is|due)\b|\brefundable deposit\b/i,
+  prepaid: /\blast month[\u2019']?s? rent\b|\bfirst (?:and|&) last\b|\bfirst month[\u2019']?s? rent\b|\bprepaid rent\b/i,
   fees: /\b(?:move[- ]in|application|admin(?:istrative)?|amenity) fees?\b/i,
 };
 /** People, contact details, and anything about who may live there are left out. */

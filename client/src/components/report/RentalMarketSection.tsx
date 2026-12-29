@@ -1,7 +1,7 @@
-import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
+import { DEPOSIT_RULE_URL, SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
-import { ALWAYS, byUnit, checkText, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
+import { ALWAYS, byUnit, checkText, depositInMonths, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
@@ -33,6 +33,13 @@ export function lastByUnit(items: any[]): any[] {
   }
   // A listing with no unit number goes last: it cannot be tied to any one unit.
   return Array.from(newest.values()).sort((a, b) => Number(!a.unit) - Number(!b.unit) || String(a.unit).localeCompare(String(b.unit), "en-US", { numeric: true }));
+}
+
+/** The other units' newest rents from the past two years: the closest comps there are. Units of the size asked about first, then newest first. */
+export function buildingComps(items: any[], now: number): any[] {
+  const own = items.find((item) => item.matchScope === "unit"), size = own?.bedrooms ?? null;
+  return lastByUnit(items).filter((item) => item.unit && item.formattedAddress && item.matchScope !== "unit" && now - Date.parse(listedOn(item) ?? "") <= 730 * 86_400_000)
+    .sort((a, b) => Number(b.bedrooms === size) - Number(a.bedrooms === size) || (a.bedrooms ?? 99) - (b.bedrooms ?? 99) || Date.parse(listedOn(b)) - Date.parse(listedOn(a)));
 }
 
 const STATE_TONE = { up: "Ask if it's still available", again: "Another ad followed", rented: "Down 30 days, no new ad", recent: null, stale: null, off: null } as const;
@@ -72,7 +79,7 @@ export function RentalAdBlock({ ads, failed, onRetry }: { ads?: RentalAds | null
             {group.map((ad) => <tr key={ad.site}><td><Out href={ad.url}>{ad.site} ↗</Out></td><td style={{ textAlign: "left" }}>{ad.rent != null ? `Last asking ${money(ad.rent)}/mo` : "No rent given"}<span className="why">{[ad.listed && `Listed ${isoDay(ad.listed)}`, ad.removed ? `ad removed ${isoDay(ad.removed)}` : "no removal shown"].filter(Boolean).join(", ")}</span></td></tr>)}
             {read ? (Object.keys(TOPICS) as (keyof typeof TOPICS)[]).map((topic) => {
               const text = said(group, topic);
-              return text || ALWAYS.includes(topic) ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{text ?? "Not mentioned, so ask"}</td></tr> : null;
+              return text || ALWAYS.includes(topic) ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{text ?? "Not mentioned, so ask"}{topic === "deposit" && depositInMonths(group) && <span className="why">{depositInMonths(group)}</span>}</td></tr> : null;
             }) : <tr><td>Details</td><td style={{ textAlign: "left" }}>No parking, laundry, pet or utility details from the past year</td></tr>}
           </tbody>
         </table>
@@ -82,6 +89,9 @@ export function RentalAdBlock({ ads, failed, onRetry }: { ads?: RentalAds | null
         </details>
       </React.Fragment>;
     })}
+    {ads.ads.some((ad) => ad.facts.some((f) => f.topic === "deposit" || f.topic === "fees" || f.topic === "prepaid")) && <p className="kyp-hsum" data-testid="deposit-note">
+      A security deposit gets returned, less unpaid rent and damage. A move-in fee usually doesn't. The City gives most landlords 45 days after move-out to return a deposit, but not in owner-occupied buildings with six or fewer homes. <Out href={DEPOSIT_RULE_URL}>City summary ↗</Out>
+    </p>}
     <p className="kyp-hsum">Read from Zillow and Realtor.com{ads.checkedAt && ` on ${date(ads.checkedAt)}`}. They're the landlord's claims, so get what matters in the lease.</p>
   </div>;
 }
@@ -182,6 +192,7 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
   const items: any[] = history?.items ?? [];
   const latest = items[0];
   const lastRents = lastByUnit(items), earlier = items.filter((item) => !lastRents.includes(item));
+  const inBuilding = buildingComps(items, history?.fetchedAt ?? Date.now());
   const told = { all: items, ads: ads?.ads ?? [], asOf: history?.fetchedAt, sales };
   const numbered = lastRents.filter((item) => item.unit), rents = numbered.map((item) => Number(item.price));
   // Someone who typed a unit wants that unit; a whole building shows every unit's last rent.
@@ -250,8 +261,15 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
         </section>
 
         <section data-testid="rental-asking-rents">
-          <KypSubhead subsection={sub.rents}><span className="lbl">{mixed ? "Asking rents nearby" : "Apartment rents nearby"}</span><span className="ct">{mixed ? "all home types, median per month" : "apartments & condos, median per month"}</span><span className="rule" /></KypSubhead>
+          <KypSubhead subsection={sub.rents}><span className="lbl" style={{ whiteSpace: "nowrap" }}>{mixed ? "Asking rents nearby" : "Apartment rents nearby"}</span><span className="ct">{mixed ? "all home types, median per month" : "apartments & condos, median per month"}</span><span className="rule" /></KypSubhead>
           <div>
+            {inBuilding.length > 0 && <div className="kyp-tscroll" style={{ marginBottom: 14 }}><table className="kyp-dtab" data-testid="building-rent-comps">
+              <thead><tr><th>In This Building</th><th>Asking rent</th><th>Layout</th></tr></thead>
+              <tbody>{inBuilding.map((item) => <tr key={item.unit}>
+                <td><Out href={mapsSearch(item.formattedAddress)}>Unit {item.unit}</Out><a className="kyp-findad" href={listingSearch(item.formattedAddress, "for rent")} target="_blank" rel="noopener noreferrer">Find the listing ↗</a></td>
+                <td className="hero">{money(item.price)}/mo<span className="why">Listed {date(listedOn(item), { month: "short", year: "numeric" })}</span></td>
+                <td>{[item.bedrooms != null ? (item.bedrooms === 0 ? "Studio" : `${item.bedrooms} bd`) : null, item.bathrooms != null ? `${item.bathrooms} ba` : null, item.squareFootage ? `${item.squareFootage.toLocaleString("en-US")} sf` : null].filter(Boolean).join(" · ") || "—"}</td>
+              </tr>)}</tbody></table></div>}
             {rentsLoading && !rows.length ? <div className="kyp-status-empty unknown">Asking rents are loading.</div>
               : !rows.length ? <div className={`kyp-status-empty ${gap ? "unknown" : ""}`}>{gap ?? (zip || nearby ? "Too few listings to give a median rent." : "RentCast has no current rental listings here.")}</div>
               : <><div className="kyp-tscroll"><table className="kyp-dtab" data-testid="rental-rents-table">

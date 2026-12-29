@@ -609,6 +609,15 @@ export function filterPropertyRentHistory(
   return { unitRequested: subject.unit, items };
 }
 
+/**
+ * Listings that are up and ones that came down, close enough to hold this address.
+ * RentCast answers with active listings only unless asked for the others, so it is asked twice. Before December 29, 2026 it was asked once, and past rentals were missed.
+ */
+export async function rentalsOnAndOff(lat: number, lng: number, ask = askRentcast): Promise<any[]> {
+  const [up, down] = await Promise.all(['Active', 'Inactive'].map((status) => allActiveRentals(lat, lng, 0.05, ask, '', status)));
+  return [...up, ...down];
+}
+
 export async function getRentcastPropertyHistory(
   address: string,
   lat: number,
@@ -618,7 +627,7 @@ export async function getRentcastPropertyHistory(
   const subject = parseStreetAndUnit(address);
   if (!subject) return null;
   const cleanPin = pin ? pin.replace(/[^0-9]/g, '') : '';
-  const key = `history_v3_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}_${cleanPin || 'NOPIN'}`.replace(/\s+/g, '_');
+  const key = `history_v4_${subject.num}_${subject.dir}_${subject.street}_${subject.unit || 'BLDG'}_${cleanPin || 'NOPIN'}`.replace(/\s+/g, '_');
   return answered(await withRentalCacheLock(`property_history:${key}`, client =>
     loadRentcastPropertyHistory(address, lat, lng, key, client, cleanPin || undefined),
   ));
@@ -651,15 +660,10 @@ async function loadRentcastPropertyHistory(
     // before filtering the single 0.03-mile RentCast response — zero extra RentCast calls.
     const alternateAddresses = pin ? (await getAssociatedAddresses(address, [pin])).slice(1) : [];
 
-    // Omit status filter so RentCast returns both Active and Inactive historical rental listings
-    const url = `${BASE_URL}/listings/rental/long-term?latitude=${lat}&longitude=${lng}&radius=0.03&limit=100`;
     console.log(`[RENTCAST HISTORY] Fetching property rental history near ${lat},${lng} for "${address}"${alternateAddresses.length ? ` (+${alternateAddresses.length} sibling PIN addresses)` : ''}`);
     // The page asks before and after the parcel is known. Both read the same listings, so RentCast is paid once.
-    const { listings: rawListings, fetchedAt } = await remember('rentcast-near-property', [lat.toFixed(5), lng.toFixed(5)], 1, async () => {
-      const res = await askRentcast(url);
-      if (!res.ok && res.status !== 404) throw new Error(res.status === 429 ? 'Rate limit' : `status ${res.status}`);
-      return { listings: res.status === 404 ? [] : await res.json() as any[], fetchedAt: Date.now() };
-    });
+    const { listings: rawListings, fetchedAt } = await remember('rentcast-near-property-2', [lat.toFixed(5), lng.toFixed(5)], 1,
+      async () => ({ listings: await rentalsOnAndOff(lat, lng), fetchedAt: Date.now() }));
     const { unitRequested, items } = filterPropertyRentHistory(
       address,
       Array.isArray(rawListings) ? rawListings : [],

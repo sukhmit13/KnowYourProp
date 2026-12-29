@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adWords, findRentalAds, realtorAd, rentalAdsFor, zillowAd, type Store } from "./rentalAds";
-import { adParking, checkText, priceCheck, rentalState, said } from "../shared/rentalAds";
+import { adParking, checkText, depositInMonths, priceCheck, rentalState, said } from "../shared/rentalAds";
 
 const at = "1234 N Sample Ave Unit 2, Chicago, IL 60647", now = Date.parse("2026-12-29");
 const zillow = (more: any = {}) => ({
@@ -24,7 +24,7 @@ test("the ad's own words win over the site's boxes, and Zillow's value estimate 
   assert.equal(ad.removed, "2026-12-02");
   assert.equal(said([ad], "parking"), "Parking: Street");
   assert.equal(said([ad], "pets"), "Pets: No");
-  assert.equal(said([ad], "utilities"), "Heat Included: No; Tenant pays all utilities.");
+  assert.equal(said([ad], "utilities"), "Heat Included: No; Tenant pays all utilities");
   // The only line on laundry holds a phone number: not shown, and not called missing.
   assert.equal(said([ad], "laundry"), "Mentioned, so read the ad");
   assert.doesNotMatch(JSON.stringify(ad), /PERSON|555|980100|799000/);
@@ -53,6 +53,16 @@ test("words from a sale or an old ad are not used, but the rent history stays", 
   assert.deepEqual(ad.history.map((e) => e.price), [6300, 6300]);
   assert.match(said([ad], "pets")!, /cats and dogs/);
   assert.deepEqual(realtorAd(realtor({ status: "sold" }), at, now)!.facts, []);
+});
+
+test("a deposit, prepaid rent and a move-in fee are kept apart", () => {
+  const ad = (description: string) => zillowAd(zillow({ description }), at, now)!;
+  const fee = ad("Move in fee ($350/person). Last month's rent is due at signing.");
+  assert.deepEqual(fee.facts.filter((f) => /deposit|prepaid|fees/.test(f.topic)).map((f) => f.topic), ["prepaid", "fees"]);
+  assert.equal(depositInMonths([fee]), null);
+  assert.equal(depositInMonths([ad("Security deposit of $6,300.")]), "About 1 month of rent. One month is usual.");
+  assert.match(depositInMonths([ad("Security deposit $9,450 due at signing.")])!, /1\.5 months/);
+  assert.equal(depositInMonths([ad("Security deposit required.")]), null);
 });
 
 test("a long sentence is cut to its own part, and marked", () => {
