@@ -72,17 +72,18 @@ export async function blockOf(address: string | undefined, facts = (a: string) =
 }
 
 const titled = (text: string) => text.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
-const empty = (skipped: AppealComps["skipped"]): AppealComps =>
+const nothing = (skipped: AppealComps["skipped"]): AppealComps =>
   ({ skipped, answer: null, taxYear: null, stage: null, subject: null, similar: null, permitWork: null, cutShare: null, comps: [] });
 
 export async function findAppealComps(pin: string, get: Read = read, permits = permitWorkOn): Promise<AppealComps> {
   const thisYear = new Date().getFullYear();
   const [places, ownCards, ownValues] = await Promise.all([
-    get(PARCELS, { $select: "pin,year,class,lat,lon,nbhd_code,township_code", $where: `pin='${pin}'`, $order: "year DESC" }),
+    get(PARCELS, { $select: "pin,year,class,lat,lon,nbhd_code,township_code,township_name", $where: `pin='${pin}'`, $order: "year DESC" }),
     get(HOMES, { $select: CARD_FIELDS, $where: `pin='${pin}' AND year>=${thisYear - 2}` }),
     get(VALUES, { $select: VALUE_FIELDS, $where: `pin='${pin}' AND year>=${thisYear - 2}`, $order: "year DESC" }),
   ]);
-  const place = places[0], code = classCode(place?.class);
+  const place = places[0], code = classCode(place?.class), township = String(place?.township_name ?? "").trim() || null;
+  const empty = (skipped: AppealComps["skipped"]): AppealComps => ({ ...nothing(skipped), township });
   if (/^299|^399/.test(code)) return empty("condo");
   if (!place?.lat || !COMPARED_CLASS.test(code)) return empty("class");
   const card = oneBuilding(ownCards);
@@ -167,4 +168,4 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
 
 /** Saved for everyone for two weeks. An answer without the permit check is not kept. */
 export const getAppealComps = (pin: string): Promise<AppealComps> =>
-  remember("appeal-comps", pin, DEFAULT_DAYS, () => findAppealComps(pin), (found) => !!found.skipped || found.permitWork != null);
+  remember("appeal-comps-2", pin, DEFAULT_DAYS, () => findAppealComps(pin), (found) => !!found.skipped || found.permitWork != null);

@@ -66,6 +66,7 @@ export const SITE_RULES: SiteRule[] = [
   { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-010", "4-14-050", "4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: FULL_CHECK },
   { id: "block-606", name: "Predominance of the Block (606) District", sections: ["17-7-0590", "17-7-0591", "17-7-0593"], source: matter("63478CF8-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "pilsen", name: "Pilsen Multi-Unit Preservation District", sections: ["17-7-0580"], source: matter("FADA7C04-E20D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
+  { id: "hearing-default", name: "Reopening a building case decided without the owner", sections: ["2-14-078", "2-14-108"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/overview", checked: "2026-09-29" },
   { id: "demolition-fee", name: "Demolition fee and tenants' right to buy", sections: ["2-44-135", "5-11"], source: matter("C3F5E354-5F44-EF11-8409-001DD8306DF0"), checked: FULL_CHECK },
   { id: "milwaukee", name: "Milwaukee Avenue Special Character Overlay", sections: ["17-7-1500", "17-7-1506"], source: matter("2DB03E0C-6C80-F111-AB0E-001DD80216AA"), checked: FULL_CHECK },
   { id: "tod-streets", name: "Transit-Oriented Development (TOD) streets", sections: ["17-3-0600", "17-3-0602", "17-3-0603", "17-3-0604"], source: matter("275AD0C6-BE53-F111-BEC6-001DD8033B18"), checked: FULL_CHECK },

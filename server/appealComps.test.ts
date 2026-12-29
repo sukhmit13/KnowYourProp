@@ -5,7 +5,7 @@ import { blockOf, findAppealComps, oneBuilding, type Read } from "./appealComps"
 
 const card = (pin: string, sqft = 1000, more = {}) => ({ pin, year: "2026.0", card: "1", char_bldg_sf: String(sqft), char_yrblt: "1920", pin_num_cards: "1", ...more });
 const PIN = "10000000000000", near = Array.from({ length: 10 }, (_, i) => `2000000000000${i}`);
-const parcel = (pin: string, lat = 41.9) => ({ pin, year: "2026", class: "205", lat: String(lat), lon: "-87.7", nbhd_code: "71010", township_code: "71" });
+const parcel = (pin: string, lat = 41.9) => ({ pin, year: "2026", class: "205", lat: String(lat), lon: "-87.7", nbhd_code: "71010", township_code: "71", township_name: "Jefferson" });
 const value = (pin: string, bldg: number) => ({ pin, year: "2026", class: "205", mailed_bldg: String(bldg + 500), mailed_tot: String(bldg + 5500), certified_bldg: String(bldg), certified_tot: String(bldg + 5000) });
 
 /** Stands in for the county: made-up homes, one far outside the quarter mile. */
@@ -25,6 +25,7 @@ test("a high value next to ten similar homes gives a case, nearest first, with a
   const seen: string[] = [];
   const found = await findAppealComps(PIN, county(15_000, seen), async () => 0);
   assert.equal(found.answer, "case");
+  assert.equal(found.township, "Jefferson");
   assert.equal(found.similar!.homes, 10);
   assert.equal(found.stage, "Assessor, after appeals");
   assert.equal(found.subject!.marketValue, 200_000);
@@ -49,6 +50,7 @@ test("no case, no comps and no further lookups", async () => {
 
 test("condos and lots with two buildings are not compared", async () => {
   assert.equal((await findAppealComps(PIN, county(15_000, [], "299"), async () => 0)).skipped, "condo");
+  assert.equal((await findAppealComps(PIN, county(15_000, [], "299"), async () => 0)).township, "Jefferson", "a condo owner still learns when to file");
   assert.equal((await findAppealComps(PIN, county(15_000, [], "517"), async () => 0)).skipped, "class");
   assert.equal(oneBuilding([card(PIN), card(PIN, 500, { card: "2" })]), "two-buildings");
   assert.equal(oneBuilding([card(PIN, 1000, { tieback_proration_rate: "0.5" })]), "two-buildings");

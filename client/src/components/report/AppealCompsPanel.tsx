@@ -1,6 +1,6 @@
 import { MapLink } from "./MapLink";
 import { useState } from "react";
-import { COMPS_GUIDE, paidMore, type AppealComp, type AppealComps } from "@shared/appealComps";
+import { APPEAL_CALENDARS, COMPS_GUIDE, paidMore, type AppealComp, type AppealComps } from "@shared/appealComps";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -26,12 +26,22 @@ export interface AppealBill {
   frozen: boolean;
 }
 
+/** Every property has a filing window, whatever the comps say. */
+const WhenToFile = ({ township }: { township?: string | null }) => (
+  <p className="kyp-tax-muted" data-testid="appeal-when">
+    <b>When to file:</b> the County takes appeals one township at a time, first at the Assessor and then at the Board of Review.
+    {township ? ` This property is in ${township} Township.` : ""} Dates change every year. See the{" "}
+    <a href={APPEAL_CALENDARS.assessor} target="_blank" rel="noopener noreferrer">Assessor's dates</a> and the{" "}
+    <a href={APPEAL_CALENDARS.board} target="_blank" rel="noopener noreferrer">Board's dates</a>.
+  </p>
+);
+
 /** Whether nearby homes support a property tax appeal, and which ones. */
 export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps | undefined; loading: boolean; bill?: AppealBill | null }) {
   const [all, setAll] = useState(false);
   if (loading) return <div className="kyp-tax-state">Comparing with similar homes nearby…</div>;
   if (!found) return <div className="kyp-tax-state" data-testid="appeal-comps-unavailable">Nearby County values could not be checked. Reload to try again.</div>;
-  if (found.skipped || !found.subject || !found.similar || !found.answer) return <div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div>;
+  if (found.skipped || !found.subject || !found.similar || !found.answer) return <><div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div><WhenToFile township={found.township} /></>;
   const { subject, similar, answer, comps } = found;
   const above = (middle: number | null) => middle ? Math.round((subject.perSqft / middle - 1) * 100) : null;
   const gap = above(similar.sameAgePerSqft ?? similar.perSqft);
@@ -86,6 +96,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
           {comps.length > 5 && <button type="button" className="kyp-comps-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${comps.length}`}</button>}
         </>
       )}
+      <WhenToFile township={found.township} />
       <p className="kyp-tax-muted">
         Compared within a quarter mile: same Assessor neighborhood and class{found.propertyClass ? ` (${found.propertyClass[0]}-${found.propertyClass.slice(1)})` : ""}, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.
         {" "}Tax year {found.taxYear} values, {found.stage}. Sources: <Source id="uzyt-m557">values</Source>, <Source id="x54s-btds">size and age</Source>, <Source id="7pny-nedm">Board</Source> and <Source id="y282-6ig3">Assessor</Source> appeals, <Source id="wvhk-k5uv">sales</Source>.

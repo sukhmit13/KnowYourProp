@@ -96,6 +96,15 @@ export function BuildingViolations({ data, rows, isLoading, checkingMore, subsec
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
+/** What the City's words mean, for the outcomes on this list only. Municipal Code 2-14-078 and 2-14-108. */
+const OUTCOMES: [RegExp, string][] = [
+  [/^default$/i, "the owner didn't appear and the case was decided without them. They can ask to reopen it within 21 days for good cause, or at any time if they were never properly notified"],
+  [/^continuance$/i, "the hearing was moved to a later date"],
+  [/^liable$/i, "the hearing officer found the violation proven"],
+  [/^not liable$/i, "the hearing officer found it not proven"],
+  [/^non-suit$/i, "the case ended without a decision. The City can do this once repairs are shown, and it can file again"],
+];
+
 export function CityHearings({ hearings, scofflaw, isLoading, subsection, recordedAs }: {
   hearings: any[] | null | undefined; scofflaw: any; isLoading: boolean; subsection?: number;
   /** County document numbers of the filings that carry each case's number. */
@@ -123,6 +132,15 @@ export function CityHearings({ hearings, scofflaw, isLoading, subsection, record
               </div>
             </div>
           )}</Long>}
+        {!!hearings?.length && <p className="kyp-caveat" data-testid="hearing-meanings">
+          {OUTCOMES.filter(([word]) => hearings.some((c: any) => String(c.disposition ?? "").split(" and ").some((d: string) => word.test(d.trim())))).map(([word, means]) => {
+            const name = String(word.source).slice(1, -1);
+            return <span key={name}><b>{name[0].toUpperCase() + name.slice(1)}:</b> {means}. </span>;
+          })}
+          Building cases in Cook County Circuit Court aren't in the City's hearing records. Sources: <a href="https://data.cityofchicago.org/d/awqx-tuwv" target="_blank" rel="noopener noreferrer">City hearings</a>, the City's{" "}
+          <a href="https://www.chicago.gov/city/en/depts/ah/supp_info/glossary_of_terms.html" target="_blank" rel="noopener noreferrer">hearing terms</a> and{" "}
+          <a href="https://codelibrary.amlegal.com/codes/chicago/latest/overview" target="_blank" rel="noopener noreferrer">Municipal Code</a> 2-14.
+        </p>}
         {!scofflaw ? <NotChecked>The City's Building Code Scofflaw List could not be checked.</NotChecked>
           : <p className="kyp-caveat" id="dob-scofflaw" data-testid="scofflaw">
             <b>Building Code Scofflaw List:</b>{" "}

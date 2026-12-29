@@ -37,8 +37,16 @@ export interface AppealComps {
   propertyClass?: string | null;
   /** This home's own latest sale since the earliest date an appeal form asks about. */
   purchase?: { date: string; price: number } | null;
+  /** The County township whose dates decide when an appeal can be filed. */
+  township?: string | null;
   comps: AppealComp[];
 }
+
+/** Appeal dates change every year and are posted township by township, so readers are sent to the live calendars. */
+export const APPEAL_CALENDARS = {
+  assessor: "https://www.cookcountyassessoril.gov/assessment-calendar-and-deadlines",
+  board: "https://www.cookcountyboardofreview.com/dates/dates-and-deadlines",
+};
 
 /** Class 2 homes the rule was tested on: houses and buildings of two to six units. */
 export const COMPARED_CLASS = /^2(0[2-9]|1[0-2]|34|78|95)$/;
