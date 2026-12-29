@@ -1,6 +1,6 @@
 import {
-  appealAnswer, COMPARED_CLASS, groupsAround, LOWER, MARKET, middle, perSqft, RADIUS, SIZE, similarAge, similarSize,
-  type AppealComp, type AppealComps, type CompKind, type Neighbor,
+  appealAnswer, COMPARED_CLASS, PAST_YEARS, groupsAround, LOWER, MARKET, middle, perSqft, RADIUS, SIZE, similarAge, similarSize,
+  type AppealComp, type AppealComps, type CompKind, type Neighbor, type PastYear,
 } from "../shared/appealComps";
 import { classCode } from "../shared/assessorClasses";
 import { getBlockFacts } from "./blockFacts";
@@ -71,6 +71,42 @@ export async function blockOf(address: string | undefined, facts = (a: string) =
   };
 }
 
+/** The same homes and the same test for earlier years. A year is left out when the building was a different size or class then. */
+export async function pastYears(get: Read, subject: Neighbor, code: string, taxYear: number, ownCards: any[], homes: Neighbor[], permitWork: number | null): Promise<PastYear[] | null> {
+  const from = taxYear - PAST_YEARS, years = Array.from({ length: PAST_YEARS }, (_, i) => taxYear - 1 - i), pins = homes.map((h) => h.pin);
+  try {
+    const [ownValues, values, ownBoard, ownAssessor, board, assessor] = await Promise.all([
+      get(VALUES, { $select: VALUE_FIELDS, $where: `pin='${subject.pin}' AND year>=${from} AND year<${taxYear}` }),
+      forPins(get, VALUES, pins, VALUE_FIELDS, `year>=${from} AND year<${taxYear}`),
+      get(BOARD, { $select: "tax_year", $where: `pin='${subject.pin}' AND tax_year>=${from}` }),
+      get(ASSESSOR, { $select: "year", $where: `pin='${subject.pin}' AND year>=${from}` }),
+      forPins(get, BOARD, pins, "pin,tax_year", `tax_year>=${from} AND result='Decrease'`),
+      forPins(get, ASSESSOR, pins, "pin,year,mailed_tot,certified_tot", `year>=${from} AND change='change'`),
+    ]);
+    const inYear = (rows: any[], year: number, field = "year") => rows.filter((r) => Number(r[field]) === year);
+    return years.flatMap((year) => {
+      const own = inYear(ownValues, year)[0], then = oneBuilding(inYear(ownCards, year));
+      const value = own && classCode(own.class) === code ? valueAt(own, "board") : null;
+      if (!value?.building || typeof then === "string" || then.sqft !== subject.sqft) return [];
+      const rows = byPin(inYear(values, year));
+      const around = homes.flatMap((h) => {
+        const row = rows[h.pin]?.[0], found = row && classCode(row.class) === code ? valueAt(row, "board") : null;
+        return found?.building ? [{ ...h, ...found }] : [];
+      });
+      const now = { ...subject, ...value }, { similar, sameAge } = groupsAround(now, around);
+      const won = new Set([
+        ...inYear(board, year, "tax_year").map((r) => r.pin),
+        ...inYear(assessor, year).filter((r) => num(r.certified_tot) && num(r.certified_tot) < num(r.mailed_tot)).map((r) => r.pin),
+      ]);
+      return [{
+        year, answer: appealAnswer(now, similar, sameAge, permitWork), perSqft: perSqft(now), middlePerSqft: middle(sameAge.map(perSqft)),
+        neighborsWon: sameAge.filter((h) => won.has(h.pin)).length,
+        reviewed: inYear(ownBoard, year, "tax_year").length ? "Board of Review" as const : inYear(ownAssessor, year).length ? "Assessor" as const : null,
+      }];
+    });
+  } catch { return null; }
+}
+
 const titled = (text: string) => text.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const nothing = (skipped: AppealComps["skipped"]): AppealComps =>
   ({ skipped, answer: null, taxYear: null, stage: null, subject: null, similar: null, permitWork: null, cutShare: null, comps: [] });
@@ -79,7 +115,7 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   const thisYear = new Date().getFullYear();
   const [places, ownCards, ownValues] = await Promise.all([
     get(PARCELS, { $select: "pin,year,class,lat,lon,nbhd_code,township_code,township_name", $where: `pin='${pin}'`, $order: "year DESC" }),
-    get(HOMES, { $select: CARD_FIELDS, $where: `pin='${pin}' AND year>=${thisYear - 2}` }),
+    get(HOMES, { $select: CARD_FIELDS, $where: `pin='${pin}' AND year>=${thisYear - 2 - PAST_YEARS}` }),
     get(VALUES, { $select: VALUE_FIELDS, $where: `pin='${pin}' AND year>=${thisYear - 2}`, $order: "year DESC" }),
   ]);
   const place = places[0], code = classCode(place?.class), township = String(place?.township_name ?? "").trim() || null;
@@ -115,10 +151,11 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   const { similar, sameAge } = groupsAround(subject, homes);
   const permitWork = await work;
   const answer = appealAnswer(subject, similar, sameAge, permitWork);
+  const past = answer === "few" ? [] : await pastYears(get, subject, code, taxYear, ownCards, similar, permitWork);
   const ownPer = perSqft(subject), marketValue = subject.total * MARKET, ageMiddle = middle(sameAge.map(perSqft));
   const lower = sameAge.filter((h) => perSqft(h) < ownPer * LOWER);
   const result: AppealComps = {
-    ...empty(null), propertyClass: code, answer, taxYear, permitWork,
+    ...empty(null), propertyClass: code, past, answer, taxYear, permitWork,
     stage: { board: "Board of Review", certified: "Assessor, after appeals", mailed: "Assessor, as mailed" }[stage] as AppealComps["stage"],
     subject: { sqft: card.sqft, yearBuilt: card.yearBuilt, perSqft: ownPer, marketValue },
     similar: { homes: similar.length, perSqft: middle(similar.map(perSqft)), sameAge: sameAge.length, sameAgePerSqft: ageMiddle, lower: lower.length },
@@ -139,12 +176,15 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   const bought = ownSales.find((s) => num(s.sale_price) >= 50_000);
   result.purchase = bought ? { date: String(bought.sale_date).slice(0, 10), price: num(bought.sale_price) } : null;
   const sold = byPin(sales.filter((s) => num(s.sale_price) >= 50_000)), boardWins = byPin(board), assessorWins = byPin(assessor);
+  const lastSale = (p: string) => (sold[p] ?? []).sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date)))[0];
+  const similarSold = similar.flatMap((h) => { const sale = lastSale(h.pin); return sale ? [num(sale.sale_price)] : []; });
+  result.sold = { homes: similarSold.length, above: similarSold.filter((price) => price > marketValue).length };
   const comps: AppealComp[] = homes.flatMap((h) => {
     const wins = [
       ...(boardWins[h.pin] ?? []).map((w) => ({ year: Number(w.tax_year), at: "Board of Review" as const, before: num(w.assessor_totalvalue) * MARKET, after: num(w.bor_totalvalue) * MARKET })),
       ...(assessorWins[h.pin] ?? []).map((w) => ({ year: Number(w.year), at: "Assessor" as const, before: num(w.mailed_tot) * MARKET, after: num(w.certified_tot) * MARKET })),
     ].filter((w) => w.after > 0 && w.after < w.before).sort((a, b) => b.year - a.year);
-    const last = (sold[h.pin] ?? []).sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date)))[0];
+    const last = lastSale(h.pin);
     const isLower = similarSize(card.sqft, h) && similarAge(card.yearBuilt, h) && perSqft(h) < ownPer * LOWER;
     const soldForLess = !!last && h.sqft >= card.sqft && num(last.sale_price) < marketValue * LOWER;
     const kinds: CompKind[] = [...(isLower ? ["lower" as const] : []), ...(isLower && wins.length ? ["won" as const] : []), ...(soldForLess ? ["sold" as const] : [])];
@@ -166,6 +206,6 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
   return result;
 }
 
-/** Saved for everyone for two weeks. An answer without the permit check is not kept. */
+/** Saved for everyone for two weeks. An answer without the permit check or the past years is not kept. */
 export const getAppealComps = (pin: string): Promise<AppealComps> =>
-  remember("appeal-comps-2", pin, DEFAULT_DAYS, () => findAppealComps(pin), (found) => !!found.skipped || found.permitWork != null);
+  remember("appeal-comps-3", pin, DEFAULT_DAYS, () => findAppealComps(pin), (found) => !!found.skipped || (found.permitWork != null && found.past != null));

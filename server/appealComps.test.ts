@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appealLines, paidMore } from "../shared/appealComps";
+import { appealLines, openPastYears, paidMore } from "../shared/appealComps";
 import { blockOf, findAppealComps, oneBuilding, type Read } from "./appealComps";
 
 const card = (pin: string, sqft = 1000, more = {}) => ({ pin, year: "2026.0", card: "1", char_bldg_sf: String(sqft), char_yrblt: "1920", pin_num_cards: "1", ...more });
@@ -31,6 +31,7 @@ test("a high value next to ten similar homes gives a case, nearest first, with a
   assert.equal(found.subject!.marketValue, 200_000);
   assert.equal(found.propertyClass, "205");
   assert.deepEqual(found.purchase, { date: "2024-05-01", price: 250_000 });
+  assert.deepEqual(found.sold, { homes: 1, above: 0 });
   assert.ok(paidMore(found));
   assert.ok(appealLines(found).some((line) => /weakens the case/.test(line)));
   assert.ok(Math.abs(found.cutShare! - 0.25) < 1e-9);
@@ -40,12 +41,37 @@ test("a high value next to ten similar homes gives a case, nearest first, with a
   assert.ok(!seen.some((q) => /appellant|attorney|agent|buyer|seller|mail_|owner/i.test(q)), "no names are asked for");
 });
 
+/** Past years around the same made-up homes: high in all four, appealed in 2024, a different size before 2023. */
+const history = (broken = false): Read => async (dataset, params) => {
+  const alone = params.$where.startsWith("pin='"), before = /year<2026/.test(params.$where);
+  if (broken && before) throw new Error("County is down");
+  if (dataset === "x54s-btds" && alone) return [2026, 2025, 2024, 2023].map((y) => card(PIN, 1000, { year: `${y}.0` })).concat(card(PIN, 800, { year: "2022.0" }));
+  if (dataset === "uzyt-m557" && before) return [2025, 2024, 2023, 2022].flatMap((y) => (alone ? [PIN] : near).map((p) => ({ ...value(p, 0), year: String(y), board_bldg: String(alone ? (y === 2023 ? 9_000 : 14_000) : 9_000), board_tot: "20000" })));
+  if (dataset === "7pny-nedm" && alone) return [{ tax_year: "2024" }];
+  if (dataset === "7pny-nedm" && params.$select === "pin,tax_year") return [{ pin: near[2], tax_year: "2025" }, { pin: near[3], tax_year: "2025" }];
+  return county(10_000)(dataset, params);
+};
+
+test("each past year is held against the same year's values, and a year already appealed is marked", async () => {
+  const found = await findAppealComps(PIN, history(), async () => 0);
+  assert.equal(found.answer, "none", "this year alone would show nothing");
+  assert.deepEqual(found.past!.map((y) => [y.year, y.answer, y.reviewed, y.neighborsWon]), [[2025, "case", null, 2], [2024, "case", "Board of Review", 0], [2023, "none", null, 0]]);
+  assert.deepEqual(openPastYears(found).map((y) => y.year), [2025]);
+  const line = appealLines(found).find((l) => /Certificate of Error/.test(l))!;
+  assert.match(line, /2025 \(\$140 per sq ft here, \$90/);
+  assert.doesNotMatch(line, /2024|2023/);
+});
+
+test("past years that could not be read are said to be unknown, not clear", async () => {
+  assert.equal((await findAppealComps(PIN, history(true), async () => 0)).past, null);
+});
+
 test("no case, no comps and no further lookups", async () => {
   const seen: string[] = [];
   const found = await findAppealComps(PIN, county(10_000, seen), async () => 0);
   assert.equal(found.answer, "none");
   assert.deepEqual(found.comps, []);
-  assert.ok(!seen.some((q) => /7pny|wvhk/.test(q)));
+  assert.ok(!seen.some((q) => /wvhk/.test(q)));
 });
 
 test("condos and lots with two buildings are not compared", async () => {

@@ -1,6 +1,6 @@
 import { MapLink } from "./MapLink";
 import { useState } from "react";
-import { APPEAL_CALENDARS, COMPS_GUIDE, paidMore, type AppealComp, type AppealComps } from "@shared/appealComps";
+import { APPEAL_CALENDARS, COMPS_GUIDE, paidMore, type AppealComp, type AppealComps, type PastYear } from "@shared/appealComps";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -37,6 +37,29 @@ const WhenToFile = ({ township }: { township?: string | null }) => (
     <a href={APPEAL_CALENDARS.pastYears} target="_blank" rel="noopener noreferrer">Certificate of Error</a>, with proof of what was wrong.
   </p>
 );
+
+const pastAnswer = (y: PastYear) =>
+  y.answer === "case" ? (y.reviewed ? `Yes, but the ${y.reviewed} already ruled on it` : "Yes")
+    : y.answer === "work" ? "High, but recent work may explain it" : y.answer === "few" ? "Too few similar homes" : "No";
+
+/** Each year is held against the same homes' values for that same year. */
+const PastYears = ({ past }: { past: AppealComps["past"] }) => past === null
+  ? <p className="kyp-tax-muted" data-testid="appeal-past-unavailable">Past years could not be checked. Reload to try again.</p>
+  : !past?.length ? null : (
+    <div data-testid="appeal-past">
+      <div className="overflow-x-auto">
+        <table className="kyp-dtab kyp-tax-table">
+          <thead><tr><th>Past year</th><th>Here, per sq ft</th><th>Similar homes</th><th>Neighbors who won</th><th>Do they support it?</th></tr></thead>
+          <tbody>{past.map((y) => (
+            <tr key={y.year}><td><b>{y.year}</b></td><td>{money(y.perSqft)}</td><td>{y.middlePerSqft == null ? "—" : money(y.middlePerSqft)}</td><td>{y.neighborsWon}</td><td>{pastAnswer(y)}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="kyp-tax-muted">
+        For the owner: each year is compared with similar homes' final values for that same year. The <a href={APPEAL_CALENDARS.pastYears} target="_blank" rel="noopener noreferrer">Assessor's page</a> says which years are still open. A year that was already appealed usually needs new evidence.
+      </p>
+    </div>
+  );
 
 /** Whether nearby homes support a property tax appeal, and which ones. */
 export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps | undefined; loading: boolean; bill?: AppealBill | null }) {
@@ -76,6 +99,9 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         Yearly tax at stake is the {bill!.year} bill before exemptions, if this building were valued like the middle home of its age. An appeal may save less, or nothing.
         {bill!.frozen && " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value."}
       </p>}
+      {answer === "case" && !!found.sold?.homes && <p className="kyp-tax-muted" data-testid="appeal-sold">
+        Nearby sales: {found.sold.homes} similar-size {found.sold.homes === 1 ? "home" : "homes"} sold in the past two years, {found.sold.above} for more than the County's {money(subject.marketValue)} here.
+      </p>}
       {answer === "case" && comps.length > 0 && (
         <>
           <div className="overflow-x-auto">
@@ -98,6 +124,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
           {comps.length > 5 && <button type="button" className="kyp-comps-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${comps.length}`}</button>}
         </>
       )}
+      <PastYears past={found.past} />
       <WhenToFile township={found.township} />
       <p className="kyp-tax-muted">
         Compared within a quarter mile: same Assessor neighborhood and class{found.propertyClass ? ` (${found.propertyClass[0]}-${found.propertyClass.slice(1)})` : ""}, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.

@@ -20,6 +20,17 @@ export interface AppealComp {
   sale: { date: string; price: number } | null;
 }
 export type AppealAnswer = "case" | "work" | "none" | "few";
+/** The same comparison for an earlier tax year, with every home's final value for that year. */
+export interface PastYear {
+  year: number;
+  answer: AppealAnswer;
+  perSqft: number;
+  middlePerSqft: number | null;
+  /** Neighbors of similar size and age that won a reduction for that year. */
+  neighborsWon: number;
+  /** Who already reviewed this property's value for that year. The same argument is unlikely to work twice. */
+  reviewed: "Board of Review" | "Assessor" | null;
+}
 export interface AppealComps {
   /** Why this property cannot be compared this way. Everything else is then empty. */
   skipped: "condo" | "class" | "two-buildings" | "no-size" | "no-value" | null;
@@ -37,9 +48,13 @@ export interface AppealComps {
   propertyClass?: string | null;
   /** This home's own latest sale since the earliest date an appeal form asks about. */
   purchase?: { date: string; price: number } | null;
+  /** Similar-size homes that sold in the past two years, and how many went for more than this home's County value. */
+  sold?: { homes: number; above: number } | null;
   /** The County township whose dates decide when an appeal can be filed. */
   township?: string | null;
   comps: AppealComp[];
+  /** Recent years a Certificate of Error may still cover, newest first. Null when they could not be checked. */
+  past?: PastYear[] | null;
 }
 
 /** Appeal dates change every year and are posted township by township, so readers are sent to the live calendars. */
@@ -82,6 +97,14 @@ export function appealAnswer(subject: Neighbor, similar: Neighbor[], sameAge: Ne
   return permitWork != null && permitWork >= BIG_WORK ? "work" : "case";
 }
 
+/** How many years back the Assessor's page listed when last checked: 2025 to 2022, during tax year 2026. */
+export const PAST_YEARS = 4;
+/** Past years where the records support a request and nobody has ruled on the value yet. */
+export const openPastYears = (found: AppealComps) => (found.past ?? []).filter((y) => y.answer === "case" && !y.reviewed);
+
+/** Up to two of each kind of comp, nearest first, so no kind crowds out another. */
+export const compsOfKind = (found: AppealComps, kind: CompKind, most = 2) => found.comps.filter((c) => c.kinds.includes(kind)).slice(0, most);
+
 /** Homes bought for more than the County's value still win, but less often. */
 export const paidMore = (found: AppealComps) => !!found.purchase && !!found.subject && found.purchase.price > found.subject.marketValue;
 
@@ -100,6 +123,10 @@ export function appealLines(found: AppealComps): string[] {
   if (found.answer === "case") lines.push(paidMore(found)
     ? `The latest sale was ${money(found.purchase!.price)} on ${found.purchase!.date}, above the County's ${money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case. Say so with any mention of an appeal.`
     : `Appeal forms ask for the price of a recent purchase. Paying more than the County's ${money(subject.marketValue)} weakens the case for the new owner. Tell a buyer this with any mention of an appeal.`);
-  if (found.answer === "case") for (const c of found.comps.slice(0, 5)) lines.push(`Comp: ${c.address ?? `PIN ${c.pin}`}, ${c.sameBlock ? "same block" : `${c.miles} mi`}, ${c.sqft.toLocaleString("en-US")} sq ft, ${money(c.perSqft)} per sq ft${c.won ? `, won a reduction at the ${c.won.at} for ${c.won.year}` : ""}${c.sale ? `, sold ${c.sale.date} for ${money(c.sale.price)}` : ""}`);
+  const KINDS: [CompKind, string][] = [["lower", "Similar home the County values lower"], ["won", "Similar home that won an appeal"], ["sold", "Home as big or bigger that sold for less than this one's County value"]];
+  if (found.answer === "case") for (const [kind, name] of KINDS) for (const c of compsOfKind(found, kind)) lines.push(`${name}: ${c.address ?? `PIN ${c.pin}`}, ${c.sameBlock ? "same block" : `${c.miles} mi`}, ${c.sqft.toLocaleString("en-US")} sq ft, ${money(c.perSqft)} per sq ft${kind === "won" && c.won ? `, ${c.won.at} cut it from ${money(c.won.before)} to ${money(c.won.after)} for ${c.won.year}` : ""}${kind === "sold" && c.sale ? `, sold ${c.sale.date} for ${money(c.sale.price)}` : ""}`);
+  if (found.answer === "case" && found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
+  const open = openPastYears(found);
+  if (open.length) lines.push(`Past years, for an owner only and never for a buyer: nearby homes also support asking the Assessor for a Certificate of Error for ${open.map((y) => `${y.year} (${money(y.perSqft)} per sq ft here, ${money(y.middlePerSqft!)} for the middle home of similar age)`).join(", ")}. No appeal is on record for those years. Which years are still open must be checked on the Assessor's page. Never say it will be approved.`);
   return lines;
 }

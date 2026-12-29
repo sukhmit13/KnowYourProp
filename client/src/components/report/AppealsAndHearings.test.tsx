@@ -18,6 +18,15 @@ test("filing dates come from the live calendars, for a condo too, and never as a
   assert.doesNotMatch(text(<AppealCompsPanel found={{ ...found, township: undefined }} loading={false} />), /This property is in|20\d\d/);
 });
 
+test("past years show the ruling already made, and an outage is not shown as nothing found", () => {
+  const year = (y: number, more = {}) => ({ year: y, answer: "case", perSqft: 140, middlePerSqft: 90, neighborsWon: 2, reviewed: null, ...more });
+  const found: any = { skipped: null, answer: "none", taxYear: 2026, stage: "Assessor, after appeals", permitWork: 0, comps: [], subject: { sqft: 1000, yearBuilt: 1920, perSqft: 100, marketValue: 150000 }, similar: { homes: 10, perSqft: 100, sameAge: 10, sameAgePerSqft: 100, lower: 0 }, past: [year(2025), year(2024, { reviewed: "Board of Review" })] };
+  const shown = text(<AppealCompsPanel found={found} loading={false} />);
+  assert.match(shown, /2025\$140\$902Yes2024/);
+  assert.match(shown, /the Board of Review already ruled on it/);
+  assert.match(text(<AppealCompsPanel found={{ ...found, past: null }} loading={false} />), /Past years could not be checked/);
+});
+
 test("only the outcomes on the list are explained", () => {
   const one = (disposition: string | null) => ({ id: "1", disposition, violations: ["X"], fine: null, violationDate: "2026-01-01", hearingDate: "2026-02-01" });
   const scofflaw = { latestList: "2026-01-01", lists: [], caseNumber: null };
