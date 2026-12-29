@@ -704,6 +704,20 @@ export function findNearestTransit(lat: number, lon: number, maxResults: number 
   };
 }
 
+export interface RailStation { id: string; name: string; lines: string[]; points: { lat: number; lon: number }[] }
+/** Every CTA "L" station once, with all its platforms and stops. */
+export function ctaRailStations(): RailStation[] {
+  const stations = new Map<string, RailStation>();
+  for (const stop of ctaStops) {
+    if (stop.routeType !== 1 || !stop.parentStationId) continue;
+    const station = stations.get(stop.parentStationId) ?? { id: stop.parentStationId, name: stop.stopName, lines: [], points: [] };
+    station.points.push({ lat: stop.lat, lon: stop.lon });
+    for (const line of stop.routes) if (!station.lines.includes(line)) station.lines.push(line);
+    stations.set(station.id, station);
+  }
+  return Array.from(stations.values());
+}
+
 export function isTransitInitialized(): boolean {
   return isInitialized;
 }

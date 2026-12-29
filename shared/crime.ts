@@ -1,7 +1,16 @@
 /** What the crime endpoints answer. See server/crime.ts for how each figure is made. */
 export type CrimeGroup = "violent" | "property" | "other";
 export interface CrimeTally { total: number; violent: number; property: number; other: number; types: { type: string; group: CrimeGroup; count: number }[] }
-export interface NearbyCrime { from: string; to: string; quarterMile: CrimeTally; block: (CrimeTally & { name: string }) | null }
+/** Reports the City marks as in a station, on its platform or on a train there. Riders are people entering, so the rate is per million of them. */
+export interface StationCrime { name: string; lines: string[]; miles: number; total: number; onTrains: number; violent: number; property: number; riders: number | null; perMillion: number | null }
+export interface CtaCrime {
+  stations: StationCrime[];
+  city: { perMillion: number; stations: number } | null;
+  ridersTo: string | null;
+  /** Already part of the quarter-mile count. */
+  busStops: number;
+}
+export interface NearbyCrime { from: string; to: string; quarterMile: CrimeTally; block: (CrimeTally & { name: string }) | null; cta?: CtaCrime | null }
 export interface AreaRate { count: number; per1000: number; cityPer1000: number; lowerThanPercent: number; sinceLastYear: number | null; since2019: number | null }
 export interface AreaCrime {
   communityArea: string; from: string; to: string; population: number; populationYear: number; areas: number;

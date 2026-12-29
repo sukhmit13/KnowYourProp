@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KypSubhead } from "./AccordionSection";
-import { comparedWithAreas, type AreaCrime, type CrimeGroup, type CrimeTally, type NearbyCrime } from "@shared/crime";
+import { comparedWithAreas, type AreaCrime, type CrimeGroup, type CrimeTally, type CtaCrime, type NearbyCrime } from "@shared/crime";
 import { Long } from "./Long";
 
 const day = (value: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) =>
@@ -25,6 +25,27 @@ function Breakdown({ tally, where }: { tally: CrimeTally; where: string }) {
         <span className="htrack"><i className={COLOR[group]} style={{ width: `${(count / most) * 100}%` }}><b className="hbar-count">{count}</b></i></span>
       </div>
     )}</Long>
+  </>;
+}
+
+const month = (value: string) => new Date(`${value}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+function AtStations({ cta }: { cta: CtaCrime }) {
+  // Room to the right, so the label for all stations is never cut off.
+  const most = 1.2 * Math.max(...cta.stations.map((s) => s.perMillion ?? 0), cta.city?.perMillion ?? 0, 1);
+  return <>
+    {cta.stations.length === 0 && <p className="kyp-hsum">No “L” station in Chicago within a mile.</p>}
+    {cta.stations.map((s) => (
+      <div className="kyp-cmp" key={`${s.name}${s.miles}`} data-testid="crime-station">
+        <div className="kyp-cmptop"><span className="kyp-cmplab">{s.name} · {s.lines.join(", ")}</span><span className="kyp-pill ctx">{s.miles} mi</span></div>
+        {s.perMillion != null && cta.city && <div className="kyp-track">
+          <div className="fill" style={{ width: `${s.perMillion / most * 100}%`, background: "var(--kyp-slate)" }} />
+          <div className="tick" style={{ left: `${cta.city.perMillion / most * 100}%` }}><span className="tlab">All stations</span></div>
+        </div>}
+        <div className="kyp-cap"><b>{s.total.toLocaleString()} {s.total === 1 ? "report" : "reports"}</b>{s.total > 0 && ` (${s.violent} violent, ${s.property} property, ${s.total - s.violent - s.property} other; ${s.onTrains} on trains)`}
+          {s.perMillion != null && s.riders != null ? <> · <b>{s.perMillion} per million riders</b>{cta.city && ` · all ${cta.city.stations} stations ${cta.city.perMillion}`} · {s.riders.toLocaleString()} riders</> : " · no rate, because a full year of riders isn’t published"}</div>
+      </div>
+    ))}
+    <p className="kyp-hsum">At bus stops within a quarter mile: <b>{cta.busStops.toLocaleString()} {cta.busStops === 1 ? "report" : "reports"}</b>.</p>
   </>;
 }
 
@@ -83,9 +104,13 @@ export function CrimeSection({ nearby, area, communityArea, loadingNearby, loadi
           </div>
         </> : <p className="kyp-hsum">{loadingArea ? "Loading community area figures…" : "Community area figures could not be checked."}</p>}
       </div>
+      {nearby && <div id="crime-cta" data-testid="crime-cta">
+        <KypSubhead subsection={3}><span className="lbl">At nearby CTA stops</span><span className="rule" /></KypSubhead>
+        {nearby.cta ? <AtStations cta={nearby.cta} /> : <p className="kyp-hsum">Reports at CTA stops could not be checked.</p>}
+      </div>}
       <div className="kyp-src">
         Violent and property follow the FBI code the City gives each report; simple assault and battery are in neither, so they count as other. Reports can be preliminary and may change. The City shows the block, not the house number, and leaves out the latest seven days.
-        {area && <> Rates divide by residents, so areas with many visitors, such as the Loop, run high. They compare {area.areas} community areas.</>} Sources: City of Chicago, <a href="https://data.cityofchicago.org/Public-Safety/Crimes-One-year-prior-to-present/x2n5-8w5q" target="_blank" rel="noopener noreferrer">crimes, last year</a> and <a href="https://data.cityofchicago.org/Public-Safety/Crimes-2001-to-Present/ijzp-q8t2" target="_blank" rel="noopener noreferrer">crimes since 2001</a>{area && <>; population, U.S. Census Bureau, American Community Survey, {area.populationYear - 4}–{area.populationYear}</>}.
+        {area && <> Rates divide by residents, so areas with many visitors, such as the Loop, run high. They compare {area.areas} community areas.</>}{nearby?.cta && <> CTA reports are already part of the counts above, not extra. A station gets the reports the City marks as station, platform or train and places within 250 meters of it. A train report may have happened elsewhere on the ride.{nearby.cta.ridersTo && ` Riders are people entering in the 12 months to ${month(nearby.cta.ridersTo)}.`}</>} Sources: City of Chicago, <a href="https://data.cityofchicago.org/Public-Safety/Crimes-One-year-prior-to-present/x2n5-8w5q" target="_blank" rel="noopener noreferrer">crimes, last year</a> and <a href="https://data.cityofchicago.org/Public-Safety/Crimes-2001-to-Present/ijzp-q8t2" target="_blank" rel="noopener noreferrer">crimes since 2001</a>{area && <>; population, U.S. Census Bureau, American Community Survey, {area.populationYear - 4}–{area.populationYear}</>}.
       </div>
     </div></div>
   );

@@ -3,21 +3,12 @@ import path from "path";
 import type { AreaCrime, AreaRate, CrimeGroup, CrimeTally, NearbyCrime } from "../shared/crime";
 import { COMMUNITY_AREA_NAMES } from "../shared/communityAreaNames";
 import { communityProfiles } from "./communityProfile";
+import { ask, HISTORY, LAST_YEAR } from "./crimeFile";
+import { crimeGroup, VIOLENT } from "./crimeGroup";
+import { BUS_STOP, fetchStationCrime } from "./ctaCrime";
 import { countyStreet, sameCountyStreet } from "./countyStreet";
 import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptLists";
 import { remember } from "./sharedCache";
-
-/**
- * Crimes reported to Chicago police.
- *
- * Violent and property follow the FBI code the City puts on every report, never the City's own type name:
- * "Battery" and "Assault" cover both the aggravated kind (violent) and the simple kind (neither).
- */
-const VIOLENT: Record<string, string> = {
-  "01A": "Homicide", "02": "Criminal sexual assault", "03": "Robbery", "04A": "Aggravated assault", "04B": "Aggravated battery",
-};
-const PROPERTY = new Set(["05", "06", "07", "09"]);
-export const crimeGroup = (code: string): CrimeGroup => VIOLENT[code] ? "violent" : PROPERTY.has(code) ? "property" : "other";
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 export function crimeLabel(code: string, type: string): string {
@@ -27,20 +18,9 @@ export function crimeLabel(code: string, type: string): string {
   return sentence(type || "Type not given");
 }
 
-const CITY = "https://data.cityofchicago.org/resource";
-/** Reports of the last year, block by block. The other file goes back to 2001 and carries the community area. */
-const LAST_YEAR = "x2n5-8w5q", HISTORY = "ijzp-q8t2";
-async function ask(file: string, query: Record<string, string>, ms = 30_000): Promise<any[]> {
-  const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [`$${k}`, v]));
-  const res = await fetch(`${CITY}/${file}.json?${params}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(ms) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} from the City's crime file`);
-  const rows = await res.json();
-  if (!Array.isArray(rows)) throw new Error("The City's crime file sent something unexpected");
-  return rows;
-}
-
 // ── Around one address ───────────────────────────────────────────────
-export interface CrimeReport { block?: string; fbi_cd?: string; _primary_decsription?: string }
+export { crimeGroup };
+export interface CrimeReport { block?: string; fbi_cd?: string; _primary_decsription?: string; _location_description?: string }
 export function tallyCrime(rows: CrimeReport[]): CrimeTally {
   const types = new Map<string, { type: string; group: CrimeGroup; count: number }>();
   const tally = { total: rows.length, violent: 0, property: 0, other: 0 };
@@ -69,17 +49,22 @@ export function blockName(address: string): string | null {
 
 const MOST = 20_000;
 export async function fetchNearbyCrime(lat: number, lon: number, address?: string | null): Promise<NearbyCrime> {
-  const [rows, dates] = await Promise.all([
-    ask(LAST_YEAR, { select: "block,fbi_cd,_primary_decsription", where: `within_circle(location, ${lat}, ${lon}, 402.336)`, limit: String(MOST) }),
+  const [rows, dates, stations] = await Promise.all([
+    ask(LAST_YEAR, { select: "block,fbi_cd,_primary_decsription,_location_description", where: `within_circle(location, ${lat}, ${lon}, 402.336)`, limit: String(MOST) }),
     remember("crime-dates", "last-year", 1, async () => {
       const [d] = await ask(LAST_YEAR, { select: "min(date_of_occurrence) as first,max(date_of_occurrence) as last" });
       if (!d?.first || !d?.last) throw new Error("The City's crime file gave no dates");
       return { from: String(d.first).slice(0, 10), to: String(d.last).slice(0, 10) };
     }),
+    // The counts around the address stand on their own if the stations can't be checked.
+    fetchStationCrime(lat, lon).catch((err) => { console.error("[crime] at CTA stations:", err?.message); return null; }),
   ]);
   if (rows.length >= MOST) throw new Error("More reports than one request returns");
   const name = address ? blockName(address) : null;
-  return { ...dates, quarterMile: tallyCrime(rows), block: name ? { name, ...tallyCrime(rows.filter((r) => onBlock(String(r.block ?? ""), address!))) } : null };
+  return {
+    ...dates, quarterMile: tallyCrime(rows), block: name ? { name, ...tallyCrime(rows.filter((r) => onBlock(String(r.block ?? ""), address!))) } : null,
+    cta: stations && { ...stations, busStops: rows.filter((r) => r._location_description === BUS_STOP).length },
+  };
 }
 
 // ── Community areas ──────────────────────────────────────────────────
