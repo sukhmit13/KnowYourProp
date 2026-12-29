@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, type Neighbor } from "./appealComps";
+import { appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, nearestCount, nearestHomes, worthFiling, type Neighbor } from "./appealComps";
 
 const home = (building: number, sqft = 1000, yearBuilt = 1920): Neighbor => ({ pin: String(building), miles: 0.1, sqft, yearBuilt, building, total: building + 5000 });
 const many = (building: number, n = 10, sqft = 1000, built = 1920) => Array.from({ length: n }, () => home(building, sqft, built));
@@ -44,4 +44,25 @@ test("without a case, the report is told not to suggest an appeal", () => {
   for (const answer of ["none", "few", "work"] as const) assert.match(appealLines({ ...base, answer })[0], /Do not suggest/);
   assert.match(appealLines({ ...base, answer: null, skipped: "condo", subject: null, similar: null })[0], /Do not suggest/);
   assert.match(appealLines({ ...base, answer: "case" })[0], /support an appeal/);
+});
+
+test("the nearest-home count keeps every nearby home, higher or lower, and matches its list", () => {
+  const at = (building: number, miles: number): Neighbor => ({ ...home(building), pin: `p${miles}`, miles });
+  const own = home(15_000), near = [...Array.from({ length: 8 }, (_, i) => at(10_000, 0.02 + i / 100)), at(16_000, 0.01), at(15_000, 0.015), at(9_000, 0.2)];
+  const nearest = nearestHomes(own, near)!;
+  assert.equal(nearest.length, 10);
+  assert.equal(nearest[0].lower, false); // The nearest home is valued higher and stays in.
+  assert.equal(nearest[1].lower, false); // The same figure is not lower.
+  assert.equal(nearestCount({ nearest }), "8 of the 10 nearest similar homes are assessed lower per sq ft than this one.");
+  assert.equal(nearestHomes(own, near.slice(0, 7)), null);
+  assert.equal(nearestCount({ nearest: null }), null);
+  assert.equal(nearestCount({ nearest: nearest.map((h) => ({ ...h, lower: true })) }), "All 10 of the nearest similar homes are assessed lower per sq ft than this one.");
+});
+
+test("an appeal is only called worth filing when the records and most of the nearest homes agree", () => {
+  const nearest = (lower: number) => nearestHomes(home(15_000), many(10_000))!.map((h, i) => ({ ...h, lower: i < lower }));
+  assert.equal(worthFiling({ answer: "case", nearest: nearest(8) }), true);
+  assert.equal(worthFiling({ answer: "case", nearest: nearest(5) }), false);
+  assert.equal(worthFiling({ answer: "none", nearest: nearest(8) }), false);
+  assert.equal(worthFiling({ answer: "work", nearest: nearest(8) }), false);
 });

@@ -1,5 +1,5 @@
 import {
-  appealAnswer, COMPARED_CLASS, PAST_YEARS, groupsAround, LOWER, MARKET, middle, perSqft, RADIUS, SIZE, similarAge, similarSize,
+  appealAnswer, COMPARED_CLASS, PAST_YEARS, groupsAround, LOWER, MARKET, middle, nearestHomes, perSqft, RADIUS, SIZE, similarAge, similarSize,
   type AppealComp, type AppealComps, type CompKind, type Neighbor, type PastYear,
 } from "../shared/appealComps";
 import { classCode } from "../shared/assessorClasses";
@@ -162,9 +162,17 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
     similar: { homes: similar.length, perSqft: middle(similar.map(perSqft)), sameAge: sameAge.length, sameAgePerSqft: ageMiddle, lower: lower.length },
     cutShare: answer === "case" && ageMiddle ? ((ownPer - ageMiddle) * subject.sqft) / marketValue : null,
   };
-  if (answer !== "case") return result;
+  const nearest = nearestHomes(subject, sameAge);
+  result.nearest = nearest;
+  const nameNearest = (filed: Record<string, string>) => { for (const h of nearest ?? []) h.address = filed[h.pin] ? titled(filed[h.pin]) : null; };
+  const addresses = async (pins: string[]) => {
+    const names = pins.length ? await forPins(get, ADDRESSES, pins, "pin,year,prop_address_full", `year>=${thisYear - 3}`).catch(() => []) : [];
+    const filed: Record<string, string> = {};
+    for (const row of names.sort((a, b) => Number(b.year) - Number(a.year))) if (row.prop_address_full) filed[row.pin] ??= String(row.prop_address_full);
+    return filed;
+  };
+  if (answer !== "case") { nameNearest(await addresses((nearest ?? []).map((h) => h.pin))); return result; }
 
-  // The addresses are looked up only when there is a case to show.
   const since = new Date(Date.now() - SALE_MONTHS * 30.44 * 86_400_000).toISOString().slice(0, 10);
   const pins = homes.map((h) => h.pin);
   const [sales, board, assessor, ownSales] = await Promise.all([
@@ -195,9 +203,8 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
     }] : [];
   });
   // The addresses say which of them share the block. Without them the list is by distance alone.
-  const names = await forPins(get, ADDRESSES, [pin, ...comps.map((c) => c.pin)], "pin,year,prop_address_full", `year>=${thisYear - 3}`).catch(() => []);
-  const filed: Record<string, string> = {};
-  for (const row of names.sort((a, b) => Number(b.year) - Number(a.year))) if (row.prop_address_full) filed[row.pin] ??= String(row.prop_address_full);
+  const filed = await addresses([pin, ...comps.map((c) => c.pin), ...(nearest ?? []).map((h) => h.pin)].filter((p, i, all) => all.indexOf(p) === i));
+  nameNearest(filed);
   const onBlock = await blockOf(filed[pin]);
   for (const comp of comps) { comp.address = filed[comp.pin] ? titled(filed[comp.pin]) : null; comp.sameBlock = !!filed[comp.pin] && onBlock(filed[comp.pin]); }
   comps.sort((a, b) => Number(b.sameBlock) - Number(a.sameBlock) || a.miles - b.miles);
@@ -210,7 +217,7 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
 /** Saved for everyone for two weeks. An answer without the permit check or the past years is not kept. */
 export async function getAppealComps(pin: string): Promise<AppealComps> {
   const [found, ptab] = await Promise.all([
-    remember("appeal-comps-3", pin, DEFAULT_DAYS, () => findAppealComps(pin), (c) => !!c.skipped || (c.permitWork != null && c.past != null)),
+    remember("appeal-comps-4", pin, DEFAULT_DAYS, () => findAppealComps(pin), (c) => !!c.skipped || (c.permitWork != null && c.past != null)),
     getPtabCases(pin),
   ]);
   return { ...found, ptab };

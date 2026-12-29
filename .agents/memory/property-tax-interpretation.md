@@ -32,3 +32,6 @@ When property-tax amounts are zero, establish a supported exemption explanation 
 **Why:** The user said, “if the property taxes are zero we need to establish a non-profit check or any other check that results in property tax exemption.”
 
 **How to apply:** Prefer exact-PIN, same-tax-year county exemption records over owner-name inference. Nonprofit federal status does not itself establish a parcel exemption; preserve historical exemption years separately from newer commercial assessments and buyer liability. Cook County’s exempt-parcel register starts with TY2022, can be provisional, and does not publish the legal exemption basis. Neither missing matches nor historical EX status prove the current owner’s tax treatment.
+## Appeal count ("8 of the 10 nearest similar homes are assessed lower per sq ft")
+
+The number is counted by `nearestCount` in `shared/appealComps.ts` from the same list the reader can open. It covers the ten nearest homes of the same County class, Assessor neighborhood, size (15%) and age (15 years), and keeps homes valued higher. Never type or have AI write the number. "An appeal may be worth filing" shows only when the full check also finds a case. Do not add a button for an appeal packet until there is a packet to buy.
