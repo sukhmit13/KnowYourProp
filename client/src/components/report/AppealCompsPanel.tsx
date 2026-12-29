@@ -10,6 +10,9 @@ const SKIPPED: Record<NonNullable<AppealComps["skipped"]>, string> = {
   "no-size": "Not compared. The county has no building size on record.",
   "no-value": "Not compared. The county has no building value on record.",
 };
+/** Each figure stretches, so a row never ends in an empty box. */
+const FILL = { flex: "1 1 230px" };
+
 export interface AppealBill {
   year: string;
   /** The bill before any exemption came off. */
@@ -37,7 +40,7 @@ const pastAnswer = (y: PastYear, ptab: AppealComps["ptab"]) =>
 const PastYears = ({ past, ptab }: Pick<AppealComps, "past" | "ptab">) => past === null
   ? <p className="kyp-tax-muted" data-testid="appeal-past-unavailable">Past years could not be checked. Reload to try again.</p>
   : !past?.length ? null : (
-    <div data-testid="appeal-past">
+    <div data-testid="appeal-past" style={{ marginTop: 18 }}>
       <div className="overflow-x-auto">
         <table className="kyp-dtab kyp-tax-table">
           <thead><tr><th>Past year</th><th>Supported?</th><th>Here, per sq ft</th><th>Similar homes</th><th>Neighbors who won</th></tr></thead>
@@ -83,13 +86,13 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
           ? <p className="vp mt-1" data-testid="appeal-purchase">The last sale was {money(found.purchase!.price)}, above the County's {money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case.</p>
           : <p className="vp mt-1" data-testid="appeal-purchase">Appeal forms ask what a recent buyer paid. Paying more than the County's {money(subject.marketValue)} weakens the case.</p>)}
       </div>
-      {facts && <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts">
-        <div className="hi"><span className="k">{found.buildings === 2 ? "Both buildings, per sq ft" : "This building, per sq ft"}</span><span className="v">{money(subject.perSqft)}</span></div>
-        <div><span className="k">Median of the {facts.of} homes</span><span className="v">{money(facts.median)}</span></div>
-        {saving > 0 && <div style={{ gridColumn: "1 / -1" }}><span className="k">Yearly tax at stake</span><span className="v" data-testid="appeal-saving">About {money(saving)}</span></div>}
+      {facts && <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts" style={{ display: "flex", flexWrap: "wrap" }}>
+        <div className="hi" style={FILL}><span className="k">{found.buildings === 2 ? "Both buildings, per sq ft" : "This building, per sq ft"}</span><span className="v">{money(subject.perSqft)}</span></div>
+        <div style={FILL}><span className="k">Median of the {facts.of} homes</span><span className="v">{money(facts.median)}</span></div>
+        {saving > 0 && <div style={FILL}><span className="k">Yearly tax at stake</span><span className="v" data-testid="appeal-saving">About {money(saving)}</span></div>}
       </div>}
       {saving > 0 && <p className="kyp-tax-muted">
-        Yearly tax at stake is the {bill!.year} bill before exemptions, if this building were valued like the median of those homes. An appeal may save less, or nothing.
+        Yearly tax at stake is the {bill!.year} bill before exemptions, if {found.buildings === 2 ? "this property" : "this building"} were valued like the median of those homes. An appeal may save less, or nothing.
         {bill!.frozen && " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value."}
       </p>}
       {found.answer === "case" && !!found.sold?.homes && <p className="kyp-tax-muted" data-testid="appeal-sold">
