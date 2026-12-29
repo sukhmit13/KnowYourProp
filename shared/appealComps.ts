@@ -1,5 +1,5 @@
 import { ptabLines, type PtabCase } from "./ptabAppeals";
-import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, wonShare } from "./appealOutcomes";
+import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, pastCuts, wonShare } from "./appealOutcomes";
 
 /**
  * Does the county value this home higher than similar homes nearby, and which nearby homes show it?
@@ -178,7 +178,8 @@ function compLines(found: AppealComps): string[] {
   const lines = [head, `County building value per sq ft: ${money(subject.perSqft)} here. Tax year ${found.taxYear}.`];
   if (facts) lines.push(`Of the ${facts.of} nearest similar homes, all within ${facts.within}, ${facts.lower} ${facts.lower === 1 ? "is" : "are"} assessed lower per sq ft. Their median is ${money(facts.median)}. Use these figures exactly or leave them out.${facts.won ? ` ${facts.won} of the lower ones won a reduction in the past three years.` : ""}`);
   const past = facts && pastAppeals(facts.lower, facts.of, found.buildings);
-  if (past) lines.push(`Past results: in tax years ${PAST_APPEAL_YEARS}, of Chicago appeals ${two ? "for lots with two buildings " : ""}where ${lowerRange(past)} of the ten nearest similar homes were assessed lower, ${wonShare(past.assessor)}% won a cut at the Assessor and ${wonShare(past.board)}% at the Board of Review. The typical cut at the Board was ${past.board.typicalCut}% of the assessed value. An owner turned down by the Assessor can still file at the Board of Review; about half of the Chicago owners who did that won.`);
+  const cuts = facts && pastCuts(facts.gap, facts.of, found.buildings);
+  if (past) lines.push(`Past results: in tax years ${PAST_APPEAL_YEARS}, of Chicago appeals ${two ? "for lots with two buildings " : ""}where ${lowerRange(past)} of the ten nearest similar homes were assessed lower, ${wonShare(past.assessor)}% won a cut at the Assessor and ${wonShare(past.board)}% at the Board of Review. ${cuts ? `Eight in ten winners at the Board with a gap like this one got ${cuts.low}% to ${cuts.high}% off the assessed value. Give both ends, never only the high one.` : ""} An owner turned down by the Assessor can still file at the Board of Review; about half of the Chicago owners who did that won.`);
   if (two) lines.push("This lot has two buildings. Sizes are the total for each lot. Most lots have one building, so close matches are harder to find. Say so with any mention of an appeal.");
   if (advice && (found.permitWork ?? 0) >= BIG_WORK) lines.push(`City permits show ${money(found.permitWork!)} of work in the past ten years, which may explain a higher value. Say so with any mention of an appeal.`);
   if (advice === "recommend" || advice === "try") lines.push(paidMore(found)

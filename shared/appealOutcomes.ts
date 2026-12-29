@@ -40,3 +40,29 @@ export function pastAppeals(lower: number, of: number, buildings = 1): PastAppea
 }
 export const wonShare = (o: Office) => Math.round((o.cut / o.appeals) * 100);
 export const lowerRange = (r: PastAppeals) => r.from === r.to ? "none" : `${r.from} ${r.to - r.from === 1 ? "or" : "to"} ${r.to}`;
+
+/**
+ * How much winners at the Board got off the assessed value, by how far above the median of the ten homes they were (percent).
+ * Low and high are the 10th and 90th percentiles, so eight in ten wins fall between them. The gap decides the size of a cut
+ * far more than the count of lower homes does.
+ */
+export interface CutRange { gap: number; wins: number; low: number; high: number }
+const CUTS: Record<"one" | "two", CutRange[]> = {
+  one: [
+    { gap: -Infinity, wins: 56095, low: 3, high: 11 },
+    { gap: 10, wins: 12656, low: 5, high: 15 },
+    { gap: 25, wins: 3359, low: 6, high: 22 },
+    { gap: 50, wins: 1136, low: 10, high: 35 },
+    { gap: 100, wins: 518, low: 11, high: 47 },
+  ],
+  two: [
+    { gap: -Infinity, wins: 297, low: 3, high: 15 },
+    { gap: 10, wins: 523, low: 4, high: 16 },
+    { gap: 25, wins: 692, low: 5, high: 20 },
+    { gap: 50, wins: 470, low: 7, high: 27 },
+    { gap: 100, wins: 96, low: 11, high: 42 },
+  ],
+};
+export function pastCuts(gap: number, of: number, buildings = 1): CutRange | null {
+  return of !== 10 ? null : [...CUTS[buildings === 2 ? "two" : "one"]].reverse().find((r) => gap >= r.gap) ?? null;
+}

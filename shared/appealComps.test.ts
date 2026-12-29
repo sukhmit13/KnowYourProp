@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pastAppeals, wonShare } from "./appealOutcomes";
+import { pastAppeals, pastCuts, wonShare } from "./appealOutcomes";
 import { appealAdvice, appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, nearestFacts, nearestHomes, type Neighbor } from "./appealComps";
 
 const home = (building: number, sqft = 1000, yearBuilt = 1920): Neighbor => ({ pin: String(building), miles: 0.1, sqft, yearBuilt, building, total: building + 5000 });
@@ -81,4 +81,14 @@ test("past results need ten homes and enough appeals, and rise with each lower h
   const shares = [0, 1, 3, 6, 9].map((n) => pastAppeals(n, 10)!);
   for (const office of ["assessor", "board"] as const) assert.deepEqual(shares.map((r) => wonShare(r[office])), shares.map((r) => wonShare(r[office])).sort((a, b) => a - b));
   for (const buildings of [1, 2]) for (let n = 0; n <= 10; n++) { const r = pastAppeals(n, 10, buildings); if (r) assert.ok(r.from <= n && n <= r.to && r.board.cut <= r.board.appeals); }
+});
+
+test("the savings range follows the gap and needs ten homes", () => {
+  assert.equal(pastCuts(50, 9), null);
+  for (const buildings of [1, 2]) {
+    const ranges = [-20, 10, 25, 50, 100].map((gap) => pastCuts(gap, 10, buildings)!);
+    assert.equal(new Set(ranges).size, 5);
+    ranges.forEach((r, i) => assert.ok(r.low > 0 && r.low < r.high && (!i || r.high > ranges[i - 1].high)));
+    assert.equal(pastCuts(9, 10, buildings), ranges[0]);
+  }
 });

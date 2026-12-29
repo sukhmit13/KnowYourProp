@@ -1,5 +1,5 @@
 import { ADVICE, APPEAL_CALENDARS, appealAdvice, atPtab, BIG_WORK, COMPS_GUIDE, nearestFacts, paidMore, type AppealComps, type PastYear } from "@shared/appealComps";
-import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, wonShare } from "@shared/appealOutcomes";
+import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, pastCuts, wonShare } from "@shared/appealOutcomes";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -14,6 +14,7 @@ const SKIPPED: Record<NonNullable<AppealComps["skipped"]>, string> = {
 const BOARD_APPEALS = "https://datacatalog.cookcountyil.gov/d/7pny-nedm";
 const ASSESSOR_APPEALS = "https://datacatalog.cookcountyil.gov/d/y282-6ig3";
 /** Each figure stretches, so a row never ends in an empty box. */
+const FROZEN = " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value.";
 const FILL = { flex: "1 1 230px" };
 
 export interface AppealBill {
@@ -67,10 +68,11 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
   const here = found.buildings === 2 ? "This property is" : "This building is";
   const cutShare = facts?.lower && facts.gap > 0 ? ((subject.perSqft - facts.median) * subject.sqft) / subject.marketValue : 0;
   const past = facts && pastAppeals(facts.lower, facts.of, found.buildings);
-  // What a typical winner's cut would be worth here. The other figure assumes the value drops all the way to the median, and shows only when it is larger.
-  const typical = past && bill ? Math.round((bill.full * past.board.typicalCut) / 1000) * 10 : 0;
-  const toMedian = cutShare > 0 && bill ? Math.round((bill.full * cutShare) / 10) * 10 : 0;
-  const saving = toMedian > typical ? toMedian : 0;
+  // What past winners with a gap like this one got, worth on this property's own bill.
+  const cuts = past && facts && pastCuts(facts.gap, facts.of, found.buildings);
+  const worth = (percent: number) => money(Math.round((bill!.full * percent) / 1000) * 10);
+  // With fewer than ten homes there are no past wins to go by, so show what the median itself would mean.
+  const saving = !cuts && cutShare > 0 && bill ? Math.round((bill.full * cutShare) / 10) * 10 : 0;
   const tone = advice === "recommend" ? "ok" : "";
   return (
     <div data-testid="appeal-comps">
@@ -101,7 +103,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts" style={{ display: "flex", flexWrap: "wrap" }}>
           <div style={FILL}><span className="k">Won at the Assessor (1st step)</span><span className="v">{wonShare(past.assessor)}%</span></div>
           <div style={FILL}><span className="k">Won at the Board (2nd step)</span><span className="v">{wonShare(past.board)}%</span></div>
-          <div style={FILL}><span className="k">Typical win at the Board</span><span className="v" data-testid="appeal-typical">{typical ? `About ${money(typical)} a year` : `${past.board.typicalCut}% off the value`}</span></div>
+          <div style={FILL}><span className="k">{bill ? "Yearly savings if approved" : "Cut in value if approved"}</span><span className="v" data-testid="appeal-range">{cuts && (bill ? `${worth(cuts.low)} to ${worth(cuts.high)}` : `${cuts.low}% to ${cuts.high}%`)}</span></div>
         </div>
         <div className="kyp-tax-muted" data-testid="appeal-steps">
           <b>What winning means:</b> the County lowers the assessed value, which lowers the tax bill. You can appeal every year, one step at a time.
@@ -111,11 +113,12 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
             <li><b>Property Tax Appeal Board (PTAB):</b> a State board lowers it after you disagree with the Board of Review's decision. The percentages here don't cover this step.</li>
           </ol>
         </div>
-        <p className="kyp-tax-muted">Based on {PAST_APPEAL_YEARS} Chicago appeals in County records{found.buildings === 2 ? " for lots with two buildings" : ""} where {lowerRange(past)} of the 10 nearest similar homes were assessed lower: {past.assessor.appeals.toLocaleString()} at the <a href={ASSESSOR_APPEALS} target="_blank" rel="noopener noreferrer">Assessor</a> and {past.board.appeals.toLocaleString()} at the <a href={BOARD_APPEALS} target="_blank" rel="noopener noreferrer">Board</a>. {typical ? `The typical win took ${past.board.typicalCut}% off the value, shown here against the ${bill!.year} bill before exemptions. ` : ""}These are past results, not a promise for this home. Records don't show what proof each owner sent.</p>
+        <p className="kyp-tax-muted">Based on {PAST_APPEAL_YEARS} Chicago appeals in County records{found.buildings === 2 ? " for lots with two buildings" : ""} where {lowerRange(past)} of the 10 nearest similar homes were assessed lower: {past.assessor.appeals.toLocaleString()} at the <a href={ASSESSOR_APPEALS} target="_blank" rel="noopener noreferrer">Assessor</a> and {past.board.appeals.toLocaleString()} at the <a href={BOARD_APPEALS} target="_blank" rel="noopener noreferrer">Board</a>. These are past results, not a promise for this home. Records don't show what proof each owner sent.</p>
+        {cuts && <p className="kyp-tax-muted" data-testid="appeal-range-note">Eight in ten winners at the Board with a gap like this one got {cuts.low}% to {cuts.high}% off the assessed value.{bill && ` The savings are that share of the ${bill.year} bill before exemptions.`} Two in ten got less or more. An appeal can also save nothing.{bill?.frozen && FROZEN}</p>}
       </div>}
       {saving > 0 && <p className="kyp-tax-muted">
-        "If taxed like those homes" is the {bill!.year} bill before exemptions, if {found.buildings === 2 ? "this property" : "this building"} were valued like the median of those homes. {typical ? "A typical win is smaller, and an appeal" : "An appeal"} may save nothing.
-        {bill!.frozen && " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value."}
+        "If taxed like those homes" is the {bill!.year} bill before exemptions, if {found.buildings === 2 ? "this property" : "this building"} were valued like the median of those homes. An appeal may save less, or nothing.
+        {bill!.frozen && FROZEN}
       </p>}
       {!!found.sold?.homes && <p className="kyp-tax-muted" data-testid="appeal-sold">
         Nearby sales: {found.sold.homes} similar-size {found.sold.homes === 1 ? "home" : "homes"} sold in the past two years, {found.sold.above} for more than the County's {money(subject.marketValue)} here.
