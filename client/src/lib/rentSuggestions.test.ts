@@ -29,6 +29,10 @@ test("an old listing is shown, not used", () => {
   const [a] = rentSuggestions({ homes: 1, isCondo: false, history: [{ unit: null, price: 1700, bedrooms: 2, listedDate: "2021-05-01" }], nearby, now });
   assert.equal(a.start?.kind, "nearby"); assert.equal(a.suggestions[0].monthly, 1700);
 });
+test("this address's own rent is used for a year, then only shown", () => {
+  const start = (listedDate: string) => rentSuggestions({ homes: 1, isCondo: false, history: [{ unit: null, price: 1700, bedrooms: 2, listedDate }], nearby, now })[0].start?.kind;
+  assert.equal(start("2026-02-01"), "past"); assert.equal(start("2025-10-01"), "nearby");
+});
 test("another unit's rent never stands for this condo", () => {
   assert.equal(rentSuggestions({ homes: 1, isCondo: true, history: [{ unit: "9", matchScope: "building", price: 1700, bedrooms: 2, listedDate: "2026-05-01" }], now })[0].suggestions.length, 0);
 });

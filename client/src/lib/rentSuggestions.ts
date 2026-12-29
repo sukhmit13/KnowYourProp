@@ -5,8 +5,8 @@ export interface RentSuggestion { kind: "roll" | "past" | "nearby" | "hud"; mont
 export interface HomeRent { name: string; beds: number | null; suggestions: RentSuggestion[]; start: RentSuggestion | null }
 interface PastListing { unit?: string | null; matchScope?: "unit" | "building"; price?: number | null; bedrooms?: number | null; listedDate?: string | null; removedDate?: string | null }
 
-/** A listing older than this is offered as a suggestion but never filled in. */
-export const PAST_RENT_MONTHS = 24;
+/** A listing older than a year, like any other asking rent on the site, is offered as a suggestion but never filled in. */
+export const PAST_RENT_MONTHS = 12;
 const monthOf = (date: string) => new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase().replace(/^(unit|apt|#)\s*/, "") === (b ?? "").trim().toLowerCase().replace(/^(unit|apt|#)\s*/, "");
 
