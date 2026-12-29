@@ -116,6 +116,20 @@ test("Airbnb income is labeled an estimate and is left out where short-term rent
   }
 });
 
+test("where the host has to live there, the lead Airbnb figures are for a room", () => {
+  const home = { label: "Entire home", count: 20, priced: 20, medianListedPrice: 200, reviewed: 12, medianNights: 146, medianIncome: 30000 };
+  const airbnb = { neighbourhood: "North Center", dataDate: "2026-09-19", entireHome: home, privateRoom: { ...home, label: "Private room", count: 9, medianIncome: 14000, medianNights: 73 } };
+  const rules = { building: check("no"), precinct: check("no") };
+  assert.match(page({ airbnb, rules, hostLivesIn: true })("[data-testid=airbnb-estimates]").text(), /\$14,000\/yrEstimated income, private room.*20%.*Rooms in the estimateOf 9/);
+  assert.match(page({ airbnb, rules })("[data-testid=airbnb-estimates]").text(), /\$30,000\/yrEstimated income, entire home/);
+  assert.equal(page({ airbnb: { ...airbnb, privateRoom: null }, rules, hostLivesIn: true })("[data-testid=airbnb-estimates]").length, 0);
+  assert.match(page({})("[data-testid=short-term-options]").text(), /245 days.*front home while you live in the coach houseNo/);
+  const why = (hostLivesIn: any) => page({ rules, hostLivesIn })("[data-testid=short-term-rules] tbody tr").first().text();
+  assert.match(why(true), /citywideYes$/);
+  assert.match(why(false), /citywideNo$/);
+  assert.match(why(null), /Depends on how many homes/);
+});
+
 test("lot conditions compare known sizes only, and an empty lot has no homes to count", () => {
   const small = developmentPotential({ subject: { landSf: 2400, buildingSf: 4000, propertyClass: "211" }, maxFar: 1.2, lotAreaPerHome: 2500 });
   assert.deepEqual(lotConditions(small, 2, true).map((r) => r.answer), ["Yes", "Yes", "Yes"]);

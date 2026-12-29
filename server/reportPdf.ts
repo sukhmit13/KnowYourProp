@@ -10,7 +10,7 @@
 import { SALE_TYPES, salePriceTable } from '../shared/salePrices';
 import { getTransactionTrends, type TransactionTrendsResult } from './transactionTrends';
 import { persistentTransactionTrendsCache } from './transactionTrendsCache';
-import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
+import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
 import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
@@ -648,12 +648,14 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <div class="grid3">
       ${fact('Active listings', fmtNum(A.totalListings), `${fmtNum(A.hostCount)} hosts`)}
       ${A.entireHome ? fact('Entire home median rate', A.entireHome.medianListedPrice != null ? fmtMoney(A.entireHome.medianListedPrice) + '/night' : '—', A.entireHome.count != null ? `${A.entireHome.count} listings` : undefined) : ''}
+      ${A.privateRoom ? fact('Private room median rate', A.privateRoom.medianListedPrice != null ? fmtMoney(A.privateRoom.medianListedPrice) + '/night' : '—', `${A.privateRoom.count} listings`) : ''}
       ${fact('Most guest reviews', A.peakMonths?.length ? A.peakMonths.join(', ') : '—')}
     </div>
     <p class="fn">Airbnb data as of ${esc(A.dataDate ?? '—')} (Inside Airbnb).</p>` : '<p class="unavail">Short-term rental data unavailable for this community area.</p>'}
-    <table class="dt"><thead><tr><th>Building</th><th>Who can list it for stays under 30 nights</th></tr></thead><tbody>${SHORT_STAY_LIMITS.map((row) => `<tr><td>${esc(row.building)}</td><td class="wrap">${esc(row.limit)}</td></tr>`).join('')}</tbody></table>
+    <table class="dt"><thead><tr><th>Building</th><th>Who can list it for stays under 30 nights, citywide</th></tr></thead><tbody>${SHORT_STAY_LIMITS.map((row) => `<tr><td>${esc(row.building)}</td><td class="wrap">${esc(row.limit)}</td></tr>`).join('')}</tbody></table>
+    <table class="dt"><thead><tr><th>What to list</th><th>Allowed with 1 to 4 homes?</th></tr></thead><tbody>${SHORT_STAY_OPTIONS.map((row) => `<tr><td>${esc(row.name)}</td><td class="wrap">${esc(row.answer)}</td></tr>`).join('')}</tbody></table>
     <table class="dt"><thead><tr><th>Exception</th><th>When it applies, 1 to 4 homes</th></tr></thead><tbody>${SHORT_STAY_EXCEPTIONS.map((row) => `<tr><td>${esc(row.name)}</td><td class="wrap">${esc(row.when)}</td></tr>`).join('')}</tbody></table>
-    <p class="fn">Source: City of Chicago <a href="${SHORT_STAY_RULES_URL}">rules</a> and <a href="${SHORT_STAY_ADJUSTMENT_URL}">application</a>, Municipal Code 4-14-060 and 4-14-100.</p>
+    <p class="fn">Source: City of Chicago <a href="${SHORT_STAY_RULES_URL}">rules</a> and <a href="${SHORT_STAY_ADJUSTMENT_URL}">application</a>, Municipal Code 4-14-010 to 4-14-100.</p>
   </section>` });
 
   // --- Financing & lending ---

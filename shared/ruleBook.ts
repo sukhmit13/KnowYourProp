@@ -24,6 +24,14 @@ export const SHORT_STAY_LIMITS: Array<{ building: string; limit: string }> = [
   { building: "2 to 4 homes", limit: "Only the host's own home, and only one home in the building." },
   { building: "5 or more homes", limit: "The host can live elsewhere. No more than six homes or a quarter of the building, whichever is fewer." },
 ];
+/** What a host can list where the live-there rule applies: 4-14-010 (definitions), 4-14-050(b), (e), (h), (j), (k) and 4-14-060(a), (d), (e). */
+export const SHORT_STAY_OPTIONS: Array<{ name: string; answer: string }> = [
+  { name: "Rooms in the home you live in", answer: "Yes, one or more rooms, all year. Up to six bedrooms in the home, and two adults to a bedroom." },
+  { name: "The whole home while you're away", answer: "Yes. You have to live there day to day at least 245 days of the calendar year, which leaves up to about 120 away." },
+  { name: "A coach house or added unit", answer: "No. The City bars any coach house established after May 1, 2021, and any unit added inside the building under its additional-unit rules." },
+  { name: "The front home while you live in the coach house", answer: "No. The home you list has to be the one you live in." },
+  { name: "Rooms to separate guests on the same nights", answer: "No. The City allows one booking at a time for the home, and at least two nights each." },
+];
 export const SHORT_STAY_ADJUSTMENT_URL = "https://www.chicago.gov/content/dam/city/depts/bacp/Small%20Business%20Center/caapplicationv202604.pdf";
 /** The only ways around the live-there rule for a house or a building with 2 to 4 homes (4-14-060(d), (e) and 4-14-100). */
 export const SHORT_STAY_EXCEPTIONS: Array<{ name: string; when: string }> = [
@@ -51,7 +59,7 @@ export const SITE_RULES: SiteRule[] = [
   { id: "grandfathered", name: "How long a use can stop before it loses its right to stay", sections: ["17-15-0106", "17-15-0302", "17-15-0303", "17-15-0304", "17-13-1003"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicagozoning_il/0-0-0-52186", checked: FULL_CHECK },
   { id: "aro", name: "Affordable Requirements Ordinance", sections: ["2-44-080", "2-44-085"], source: matter("DC9684FE-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "adu", name: "Coach houses and garden units", sections: ["17-7-0570", "17-7-0574", "17-9-0201-F"], source: matter("DC280955-64F2-F011-8406-001DD8080B41"), checked: FULL_CHECK },
-  { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: FULL_CHECK },
+  { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-010", "4-14-050", "4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: FULL_CHECK },
   { id: "block-606", name: "Predominance of the Block (606) District", sections: ["17-7-0590", "17-7-0591", "17-7-0593"], source: matter("63478CF8-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "pilsen", name: "Pilsen Multi-Unit Preservation District", sections: ["17-7-0580"], source: matter("FADA7C04-E20D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "demolition-fee", name: "Demolition fee and tenants' right to buy", sections: ["2-44-135", "5-11"], source: matter("C3F5E354-5F44-EF11-8409-001DD8306DF0"), checked: FULL_CHECK },

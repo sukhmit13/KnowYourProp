@@ -2170,6 +2170,12 @@ function PropertyColumn({ runId, address, label, initialProjectType, onRemove, o
                         <span className="font-medium">${Math.round(airbnbMarketData.entireHome.medianListedPrice).toLocaleString()}/night</span>
                       </div>
                     )}
+                    {airbnbMarketData.privateRoom?.medianListedPrice != null && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Private room, median asking:</span>
+                        <span className="font-medium">${Math.round(airbnbMarketData.privateRoom.medianListedPrice).toLocaleString()}/night</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No Airbnb data for this area</p>
