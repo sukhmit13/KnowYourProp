@@ -5,7 +5,7 @@
 import { lookupLocation } from "../server/gis";
 import { findRentalAds } from "../server/rentalAds";
 import { getRentcastPropertyHistory } from "../server/rentcast";
-import { ALWAYS, byUnit, checkText, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type Topic } from "../shared/rentalAds";
+import { ALWAYS, byUnit, checkText, monthlyCost, moveInCost, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type Topic } from "../shared/rentalAds";
 
 const addresses = process.argv.slice(2);
 if (!addresses.length || addresses.length > 6) { console.error("Give 1 to 6 Chicago addresses, each in quotes."); process.exit(1); }
@@ -29,6 +29,8 @@ for (const typed of addresses) {
   for (const group of byUnit(ads)) {
     log(`  ADS${group[0].unit ? `, unit ${group[0].unit}` : ""}:`);
     for (const ad of group) log(`    ${ad.site}: last asking ${usd(ad.rent)}, listed ${ad.listed ?? "?"}, removed ${ad.removed ?? "no"}  ${ad.url}`);
+    log(`    Monthly Cost: ${monthlyCost(group) ?? "nothing past the rent is stated"}`);
+    log(`    Cost to Move In: ${moveInCost(group) ?? "not stated"}`);
     for (const topic of Object.keys(TOPICS) as Topic[]) { const text = said(group, topic); if (text || ALWAYS.includes(topic)) log(`    ${TOPICS[topic]}: ${text ?? "not mentioned"}`); }
   }
 }

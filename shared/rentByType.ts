@@ -1,5 +1,8 @@
 import { addressUnit, withoutAddressUnit } from "./addressUnit";
 
+/** Said wherever listed rents are shown. */
+export const RENT_LIMIT = "These are asking rents. Listings show when a home goes on and off the market, not what the lease was signed for. No public or official record gives signed rents, so the real rent may be different.";
+
 /** Asking rents kept apart by the kind of home. A house with its own yard is not a bigger apartment. */
 export interface TypedRental { price: number; bedrooms: number | null; bathrooms?: number | null; squareFeet: number | null; propertyType?: string | null; address?: string; distanceMiles?: number; neighborhood?: string | null; listedDate?: string | null; active?: boolean }
 export interface RentRow { bedrooms: number; medianRent: number; medianSqft: number | null; totalListings: number;

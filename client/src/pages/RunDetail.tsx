@@ -47,7 +47,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
-import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
+import { RENT_LIMIT, apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { HousePricesBySize, SalePricesByYear } from '@/components/report/SalePricesByYear';
 import { useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
@@ -3067,7 +3067,7 @@ export default function RunDetail() {
       if (fmrData.rents.twoBed) rentLines.push(`  2BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.twoBed.toLocaleString()}/mo`);
       if (fmrData.rents.threeBed) rentLines.push(`  3BR HUD Fair Market Rent FY${fmrData.fiscalYear}: $${fmrData.rents.threeBed.toLocaleString()}/mo`);
     }
-    if (rentLines.length > 0) { lines.push(`\nRENTAL MARKET:`); rentLines.forEach(r => lines.push(r)); }
+    if (rentLines.length > 0) { lines.push(`\nRENTAL MARKET (${RENT_LIMIT}):`); rentLines.forEach(r => lines.push(r)); }
 
     // Comparable sales
     if (compsData?.comparables?.length > 0) {

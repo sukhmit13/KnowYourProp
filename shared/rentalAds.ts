@@ -1,8 +1,8 @@
 /** Rental ads for this address, from Zillow and Realtor.com. The landlord's side, never checked against the home. */
-export const TOPICS = { parking: "Parking", laundry: "Laundry", pets: "Pets", utilities: "Utilities", heat: "Heat & Air", lease: "Lease", available: "Move-In", deposit: "Security Deposit", prepaid: "Prepaid Rent", fees: "Fees" } as const;
+export const TOPICS = { parking: "Parking", laundry: "Laundry", pets: "Pets", heatbill: "Heating Bill", utilities: "Utilities", heat: "Heat & Air", features: "Home Features", amenities: "Building Amenities", lease: "Lease", available: "Move-In Date", requirements: "Requirements", deposit: "Security Deposit", prepaid: "Prepaid Rent", fees: "Fees" } as const;
 export type Topic = keyof typeof TOPICS;
 /** What renters ask first. These rows always show, even when the ad is silent. */
-export const ALWAYS: Topic[] = ["parking", "laundry", "pets", "utilities"];
+export const ALWAYS: Topic[] = ["parking", "laundry", "pets", "heatbill", "utilities"];
 
 export interface AdEvent { date: string; event: "listed" | "changed" | "removed"; price: number | null }
 export interface RentalAd {
@@ -82,6 +82,53 @@ export function said(ads: RentalAd[], topic: Topic): string | null {
   if (quotes.length) return quotes.slice(0, 3).map((q) => q.replace(/\.$/, "")).join("; ");
   return ads.some((ad) => ad.unclear.includes(topic)) ? "Mentioned, so read the ad" : null;
 }
+const quoted = (ads: RentalAd[], topics: Topic[]) => ads.flatMap((ad) => ad.facts.filter((f) => !f.field && topics.includes(f.topic)).map((f) => ({ topic: f.topic, text: f.quote })))
+  .filter((f, i, all) => all.findIndex((x) => x.text === f.text) === i);
+const amountsIn = (text: string) => (text.match(/\$\s?\d[\d,]*/g) ?? []).map((a) => Number(a.replace(/\D/g, "")));
+const only = (amounts: number[]) => { const kinds = amounts.filter((n, i, all) => all.indexOf(n) === i); return kinds.length === 1 ? kinds[0] : null; };
+const rentIn = (ads: RentalAd[]) => ads.find((ad) => ad.rent)?.rent ?? null;
+const MONTHLY = /(?:\/|\bper |\ba |\beach )\s?(?:[a-z]+\s?(?:\/|per )\s?)?(?:month|mo)\b|\bmonthly\b/i;
+const BILLS = ["heat", "gas", "electric", "water", "sewer", "trash", "garbage", "internet", "cable"];
+
+/** The rent with the monthly charges the ad states beside it. Charges that depend on the renter, such as a pet, are never added in. */
+export function monthlyCost(ads: RentalAd[]): string | null {
+  const rent = rentIn(ads);
+  if (!rent) return null;
+  const extra = (["parking", "pets", "utilities", "fees"] as Topic[]).flatMap((topic) => {
+    const amount = only(quoted(ads, [topic]).filter((f) => MONTHLY.test(f.text)).flatMap((f) => amountsIn(f.text)));
+    const each = topic === "pets" ? " for each pet" : topic === "parking" ? " for parking" : topic === "utilities" ? " for utilities" : " in fees";
+    return amount && amount < rent ? [`${usd(amount)} a month${each}`] : [];
+  });
+  const tenant = quoted(ads, ["utilities", "heatbill"]).filter((f) => !/\bnot\b|n['’]t\b/i.test(f.text)).flatMap((f) => {
+    // Only the tenant's half of a sentence that also says what the owner pays.
+    const part = f.text.match(/\b(?:tenants?|renters?|residents?)\b[^.;]*?\b(?:pays?|responsible|covers?)\b[^.;]*/i)?.[0].split(/\b(?:landlord|owner|management)\b/i)[0].toLowerCase() ?? "";
+    return /\ball utilities\b/.test(part) ? ["all utilities"] : BILLS.filter((bill) => new RegExp(`\\b${bill}`).test(part));
+  }).filter((bill, i, all) => all.indexOf(bill) === i);
+  if (!extra.length && !tenant.length) return null;
+  const bills = tenant.includes("all utilities") ? ["all utilities"] : tenant;
+  return [`${usd(rent)} rent${extra.length ? `, plus ${extra.join(" and ")}` : ""}`, bills.length ? `You also pay for ${bills.join(", ").replace(/, ([^,]*)$/, " and $1")}` : null].filter(Boolean).join(". ");
+}
+
+/** What the ad says is due before moving in. Null when it names nothing past the first month. */
+export function moveInCost(ads: RentalAd[]): string | null {
+  const rent = rentIn(ads), parts: string[] = [], open: string[] = [];
+  if (!rent) return null;
+  let total = rent;
+  if (quoted(ads, ["prepaid"]).some((f) => /\blast\b/i.test(f.text))) { parts.push(`last month ${usd(rent)}`); total += rent; }
+  const deposit = quoted(ads, ["deposit"]).filter((f) => !/\bno (?:security )?deposit\b|\bin lieu of\b|\bwaived\b/i.test(f.text));
+  const held = only(deposit.flatMap((f) => amountsIn(f.text)));
+  if (held) { parts.push(`deposit ${usd(held)}`); total += held; } else if (deposit.length) open.push("a deposit, amount not clear");
+  for (const [name, pattern] of [["move-in fee", /\bmove[- ]in fees?\b/i], ["application fee", /\bapplication fees?\b/i]] as const) {
+    const said = quoted(ads, ["fees"]).filter((f) => pattern.test(f.text) && !/\bno (?:move|application)/i.test(f.text)), amount = only(said.flatMap((f) => amountsIn(f.text)));
+    if (!said.length) continue;
+    if (!amount) open.push(`${/^a/.test(name) ? "an" : "a"} ${name}, amount not clear`);
+    else if (said.some((f) => /(?:\/|\bper |\beach )\s?(?:person|adult|applicant|occupant|tenant)/i.test(f.text))) open.push(`${usd(amount)} ${name} for each person`);
+    else { parts.push(`${name} ${usd(amount)}`); total += amount; }
+  }
+  if (!parts.length && !open.length) return null;
+  return `${parts.length ? `${usd(total)}: first month ${usd(rent)}, ${parts.join(", ")}` : `First month ${usd(rent)}`}${open.length ? `, plus ${open.join(" and ")}` : ""}`;
+}
+
 /** A security deposit beside the rent, since it is usually about one month's. Null unless the ad gives one plain amount. */
 export function depositInMonths(ads: RentalAd[]): string | null {
   const quotes = ads.flatMap((ad) => ad.facts.filter((f) => f.topic === "deposit").map((f) => f.quote)), rent = ads.find((ad) => ad.rent)?.rent;

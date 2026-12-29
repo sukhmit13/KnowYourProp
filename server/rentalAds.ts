@@ -13,16 +13,20 @@ import { getShared, putShared } from "./sharedCache";
  */
 const ZILLOW = "delicious_zebu~zillow-property-details-scraper", REALTOR = "kawsar~Realtor-Property-Details-Cheap";
 const SPEND_CAP = 0.05, WAIT_S = 120, DAY = 86_400_000;
-const STORE = "rental-ads-4", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
+const STORE = "rental-ads-5", FOUND_DAYS = 1, NONE_DAYS = 7, RETRY_MS = 30 * 60_000;
 
 const TALKS: Record<Topic, RegExp> = {
   parking: /\bparking\b|\bgarage\b|\bcarport\b|\bdriveway\b/i,
   laundry: /\blaundry\b|\bwashers?\b|\bw\/d\b/i,
   pets: /\bpets?\b|\bcats?\b|\bdogs?\b/i,
-  utilities: /\butilit(?:y|ies)\b|\b(?:water|electric(?:ity)?|gas|heat|sewer|trash|garbage|internet|wifi)\b[^.]*\b(?:included|paid)\b|\b(?:pays?|includes?|included|responsible)\b[^.]*\b(?:water|electric(?:ity)?|gas|heat|sewer|trash|garbage|internet|wifi)\b/i,
+  utilities: /\butilit(?:y|ies)\b|\b(?:water|electric(?:ity)?|gas|sewer|trash|garbage|internet|wifi)\b[^.]*\b(?:included|paid)\b|\b(?:pays?|includes?|included|responsible)\b[^.]*\b(?:water|electric(?:ity)?|gas|sewer|trash|garbage|internet|wifi)\b/i,
+  heatbill: /\bheat(?:ing)?(?: bill| costs?)?\b[^.]*\b(?:included|paid|pays?|responsible)\b|\b(?:pays?|includes?|included|responsible)\b[^.]*\bheat(?:ing)?\b|\ball utilities\b/i,
   heat: /\bcentral (?:air|heat)|\bforced[- ]air\b|\bradiators?\b|\bair[- ]condition|\bheating\b|\bgas heat\b|\bA\/C\b/i,
   lease: /\b(?:year|month|yr|mo)\.? lease\b|\blease (?:term|length)|\bmonth[- ]to[- ]month\b|\bmin(?:imum)?\b[^.]*\blease\b/i,
   available: /\bavailable (?:now|immediately|from|on|starting|beginning|january|february|march|april|may|june|july|august|september|october|november|december|\d)|\bmove[- ]in date\b/i,
+  requirements: /\bcredit (?:score|check|report)s?\b|\b(?:minimum|gross|monthly|household|verifiable|proof of) income\b|\bincome (?:requirement|verification|of|must)\b|\b\d(?:\.\d)?\s?x (?:the )?(?:monthly )?rent\b/i,
+  features: /\b(?:first|second|third|fourth|top|ground|garden|\d+(?:st|nd|rd|th))[- ]floor\b|\bwalk-?up\b|\belevator\b|\bdishwasher\b|\bbalcony\b|(?<!\broof[- ])(?<!\brooftop )\bdeck\b|\bpatio\b|\b(?:back|front|shared|private)?\s?yard\b|(?<!\bbike )\bstorage\b|\b(?:un)?furnished\b/i,
+  amenities: /\bgym\b|\bfitness (?:center|room|area)\b|\broof(?:top)?[- ]?(?:deck|top)\b|\brooftop\b|\bdoorman\b|\bdoor staff\b|\bconcierge\b|\bswimming pool\b|\b(?:indoor|outdoor|heated) pool\b|\bbike (?:room|storage)\b|\bpackage (?:room|lockers?)\b|\bdog run\b|\b(?:party|media|community|business) (?:room|center)\b|\bco-?working\b|\bsauna\b/i,
   deposit: /\bsecurity deposit\b|\bdeposit (?:required|of|is|due)\b|\brefundable deposit\b/i,
   prepaid: /\blast month[\u2019']?s? rent\b|\bfirst (?:and|&) last\b|\bfirst month[\u2019']?s? rent\b|\bprepaid rent\b/i,
   fees: /\b(?:move[- ]in|application|admin(?:istrative)?|amenity) fees?\b/i,
@@ -42,7 +46,7 @@ export function adWords(text: unknown): Pick<RentalAd, "facts" | "unclear"> {
       // A long sentence is cut to the parts about this topic, and says so.
       return line.split(/,\s+/).filter((part) => TALKS[topic].test(part) && part.length <= LONGEST).map((part) => `… ${part} …`);
     }).filter((quote) => !LEFT_OUT.test(quote)).filter((quote, i, all) => all.findIndex((q) => q.toLowerCase() === quote.toLowerCase()) === i);
-    facts.push(...quotes.slice(0, 2).map((quote) => ({ topic, quote })));
+    facts.push(...quotes.slice(0, topic === "features" || topic === "amenities" ? 3 : 2).map((quote) => ({ topic, quote })));
     if (about.length && !quotes.length) unclear.push(topic);
   }
   return { facts, unclear };

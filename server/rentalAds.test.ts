@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adWords, findRentalAds, realtorAd, rentalAdsFor, zillowAd, type Store } from "./rentalAds";
-import { adParking, checkText, depositInMonths, priceCheck, rentalState, said } from "../shared/rentalAds";
+import { adParking, checkText, depositInMonths, monthlyCost, moveInCost, priceCheck, rentalState, said } from "../shared/rentalAds";
 
 const at = "1234 N Sample Ave Unit 2, Chicago, IL 60647", now = Date.parse("2026-12-29");
 const zillow = (more: any = {}) => ({
@@ -24,7 +24,8 @@ test("the ad's own words win over the site's boxes, and Zillow's value estimate 
   assert.equal(ad.removed, "2026-12-02");
   assert.equal(said([ad], "parking"), "Parking: Street");
   assert.equal(said([ad], "pets"), "Pets: No");
-  assert.equal(said([ad], "utilities"), "Heat Included: No; Tenant pays all utilities");
+  assert.equal(said([ad], "utilities"), "Tenant pays all utilities");
+  assert.equal(said([ad], "heatbill"), "Heat Included: No; Tenant pays all utilities");
   // The only line on laundry holds a phone number: not shown, and not called missing.
   assert.equal(said([ad], "laundry"), "Mentioned, so read the ad");
   assert.doesNotMatch(JSON.stringify(ad), /PERSON|555|980100|799000/);
@@ -63,6 +64,31 @@ test("a deposit, prepaid rent and a move-in fee are kept apart", () => {
   assert.equal(depositInMonths([ad("Security deposit of $6,300.")]), "About 1 month of rent. One month is usual.");
   assert.match(depositInMonths([ad("Security deposit $9,450 due at signing.")])!, /1\.5 months/);
   assert.equal(depositInMonths([ad("Security deposit required.")]), null);
+});
+
+test("monthly and move-in costs add only what the ad states", () => {
+  const ad = (description: string) => [zillowAd(zillow({ description }), at, now)!];
+  const one = ad("$350 non refundable move in fee. Move in fee ($350/person). $25/pet/month 2 pet max. Landlord pays for water, garbage, lawn & snow maintenance. Tenant pays for gas, electric, cable and internet.");
+  assert.equal(monthlyCost(one), "$6,300 rent, plus $25 a month for each pet. You also pay for gas, electric, internet and cable");
+  assert.equal(moveInCost(one), "First month $6,300, plus $350 move-in fee for each person");
+  assert.equal(said(one, "heatbill"), null);
+  assert.equal(moveInCost(ad("Last month's rent is due at signing. Security deposit of $6,300. Application fee $50.")), "$18,950: first month $6,300, last month $6,300, deposit $6,300, application fee $50");
+  assert.equal(moveInCost(ad("Security deposit required.")), "First month $6,300, plus a deposit, amount not clear");
+  assert.equal(moveInCost(ad("No security deposit. Bright home.")), null);
+  assert.equal(monthlyCost(ad("Tenant pays electric, owner pays heat and water.")), "$6,300 rent. You also pay for electric");
+  assert.equal(monthlyCost(ad("Tenant does not pay for heat.")), null);
+  assert.equal(monthlyCost(ad("Bright home.")), null);
+});
+
+test("requirements and features are quoted, and hardwood floors are not a floor", () => {
+  const { facts } = adWords("Minimum credit score 650. Third floor walk-up with a back deck. Hardwood floors throughout. Income must be 3x the rent. Great for families with a dishwasher.");
+  assert.deepEqual(facts.map((f) => [f.topic, f.quote]), [["requirements", "Minimum credit score 650."], ["requirements", "Income must be 3x the rent."], ["features", "Third floor walk-up with a back deck."]]);
+});
+
+test("building amenities are kept apart from the home, and a clubhouse for the family is left out", () => {
+  const { facts, unclear } = adWords("Building has a gym, roof deck and 24-hour doorman. In-unit dishwasher. Perfect for kids at the indoor pool.");
+  assert.deepEqual(facts.map((f) => [f.topic, f.quote]), [["features", "In-unit dishwasher."], ["amenities", "Building has a gym, roof deck and 24-hour doorman."]]);
+  assert.deepEqual(unclear, []);
 });
 
 test("a long sentence is cut to its own part, and marked", () => {

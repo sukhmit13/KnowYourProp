@@ -1,14 +1,14 @@
 import { DEPOSIT_RULE_URL, SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
-import { ALWAYS, byUnit, checkText, depositInMonths, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
+import { ALWAYS, byUnit, checkText, depositInMonths, monthlyCost, moveInCost, priceCheck, rentalState, said, STATE_LABEL, TOPICS, type RentalAd, type RentalAds } from "@shared/rentalAds";
 import type { LocationFacts } from "@shared/schema";
 import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { FairMarketRentData } from "@/hooks/use-runs";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
 import { Out } from "./ZoningBlocks";
-import { apartmentRents, bathLabel, byBath, bathGap, rentWhere, sameBaths, usualBaths, type RentGroup, type RentRow, type TooFew } from "@shared/rentByType";
+import { RENT_LIMIT, apartmentRents, bathLabel, byBath, bathGap, rentWhere, sameBaths, usualBaths, type RentGroup, type RentRow, type TooFew } from "@shared/rentByType";
 import { CommercialLeases, readableLeases } from "./CommercialLeases";
 
 const money = (value: unknown) => {
@@ -77,6 +77,8 @@ export function RentalAdBlock({ ads, failed, onRetry }: { ads?: RentalAds | null
           <thead><tr><th style={{ width: "32%" }}>{name}</th><th style={{ textAlign: "left" }}>What the ad says</th></tr></thead>
           <tbody>
             {group.map((ad) => <tr key={ad.site}><td><Out href={ad.url}>{ad.site} ↗</Out></td><td style={{ textAlign: "left" }}>{ad.rent != null ? `Last asking ${money(ad.rent)}/mo` : "No rent given"}<span className="why">{[ad.listed && `Listed ${isoDay(ad.listed)}`, ad.removed ? `ad removed ${isoDay(ad.removed)}` : "no removal shown"].filter(Boolean).join(", ")}</span></td></tr>)}
+            {read && monthlyCost(group) && <tr data-testid="ad-monthly"><td>Monthly Cost</td><td style={{ textAlign: "left" }}>{monthlyCost(group)}</td></tr>}
+            {read && moveInCost(group) && <tr data-testid="ad-move-in"><td>Cost to Move In</td><td style={{ textAlign: "left" }}>{moveInCost(group)}</td></tr>}
             {read ? (Object.keys(TOPICS) as (keyof typeof TOPICS)[]).map((topic) => {
               const text = said(group, topic);
               return text || ALWAYS.includes(topic) ? <tr key={topic}><td>{TOPICS[topic]}</td><td style={{ textAlign: "left" }}>{text ?? "Not mentioned, so ask"}{topic === "deposit" && depositInMonths(group) && <span className="why">{depositInMonths(group)}</span>}</td></tr> : null;
@@ -243,18 +245,20 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
         </div>
       </div>
 
+      <p className="kyp-hsum" data-testid="rent-limit">{RENT_LIMIT}</p>
+
       <div id="print-section-rentcast-market">
         <section id="section-rentcast" data-testid="rental-history">
           <KypSubhead subsection={sub.history}><span className="lbl" style={{ whiteSpace: "nowrap" }}>Rental history here</span><span className="ct">{items.length ? "last listed rent for each unit found" : "listings at this address"}</span><span className="rule" /></KypSubhead>
           <div>
             {historyLoading ? <div className="kyp-status-empty unknown">Checking past rental listings here.</div>
               : !history ? <div className="kyp-status-empty unknown">Rental history could not be checked.</div>
-              : !items.length ? <div className="kyp-status-empty" data-testid="property-rent-history-empty">No rental listings found at this address.</div>
+              : !items.length ? <div className="kyp-status-empty" data-testid="property-rent-history-empty">RentCast has no rental listings at this address.</div>
               : <>
                 <ListingTable items={lastRents} {...told} unitRequested={history.unitRequested} testId="property-rent-history-table" />
                 {earlier.length > 0 && <details className="kyp-disclose" data-print-open><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
                   <ListingTable items={earlier} {...told} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
-                <p className="kyp-hsum">These are asking rents. No public record says a home was rented, so "likely rented" means the ad came down and no new one followed within 30 days.</p>
+                <p className="kyp-hsum">"Likely rented" means the ad came down and no new one followed within 30 days. It isn't confirmed by a lease.</p>
               </>}
             <RentalAdBlock ads={ads} failed={adsFailed} onRetry={onRetryAds} />
           </div>
@@ -365,7 +369,7 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
 
       <p className="kyp-src flow">
         Rental listings: <Out href="https://www.rentcast.io">RentCast</Out>
-        {nearby?.fetchedAt && <>, within 0.75 mi as of {date(nearby.fetchedAt)}</>}{zip?.fetchedAt && <>, ZIP {zipCode} as of {date(zip.fetchedAt)}</>}. Asking rents, not signed leases.{!mixed && " Ads first posted more than a year ago are left out."}{houses?.fetchedAt && <> House rents as of {date(houses.fetchedAt)}, counting only addresses the <Out href="https://datacatalog.cookcountyil.gov/d/pabr-t5kh">Cook County Assessor</Out> records as a detached house with one home. Townhouses are in neither table.</>}{stale && " The latest refresh failed, so these are the last figures retrieved."}{" "}
+        {nearby?.fetchedAt && <>, within 0.75 mi as of {date(nearby.fetchedAt)}</>}{zip?.fetchedAt && <>, ZIP {zipCode} as of {date(zip.fetchedAt)}</>}.{!mixed && " Ads first posted more than a year ago are left out."}{houses?.fetchedAt && <> House rents as of {date(houses.fetchedAt)}, counting only addresses the <Out href="https://datacatalog.cookcountyil.gov/d/pabr-t5kh">Cook County Assessor</Out> records as a detached house with one home. Townhouses are in neither table.</>}{stale && " The latest refresh failed, so these are the last figures retrieved."}{" "}
         {fmr && <>HUD rents: <Out href="https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html">Small Area Fair Market Rents, FY{fmr.fiscalYear}</Out>; they include utilities.{lateHud && ` HUD's FY${fmr.currentFiscalYear} rents took effect October 1, ${fmr.currentFiscalYear! - 1} and are not in its public data feed yet.`} </>}
         {rules && <>City lists: <Out href={rules.building.sourceUrl}>prohibited buildings</Out> and <Out href={rules.precinct.sourceUrl}>restricted precincts</Out>. </>}Who can list a home: <Out href={SHORT_STAY_RULES_URL}>City of Chicago</Out>, Municipal Code 4-14-010 to 4-14-100, and its <Out href={SHORT_STAY_ADJUSTMENT_URL}>adjustment application</Out>. 
         {airbnb && <>Airbnb: <Out href={airbnb.sourceUrl ?? "https://insideairbnb.com/chicago/"}>Inside Airbnb</Out>, collected {date(airbnb.dataDate)}{airbnb.checkedAt && `, the newest release as of ${date(airbnb.checkedAt)}`}. Rates are what hosts ask. {estimates && <>Nights and income are <Out href="https://insideairbnb.com/data-assumptions/">its estimates</Out> from guest reviews: half of guests leave one, a stay is 3 nights or the listing's minimum if longer, and occupancy tops out at 70%. </>}</>}
