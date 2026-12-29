@@ -1,6 +1,6 @@
 import { MapLink } from "./MapLink";
 import { useState } from "react";
-import { APPEAL_CALENDARS, COMPS_GUIDE, paidMore, type AppealComp, type AppealComps, type PastYear } from "@shared/appealComps";
+import { APPEAL_CALENDARS, atPtab, COMPS_GUIDE, paidMore, type AppealComp, type AppealComps, type PastYear } from "@shared/appealComps";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -38,20 +38,20 @@ const WhenToFile = ({ township }: { township?: string | null }) => (
   </p>
 );
 
-const pastAnswer = (y: PastYear) =>
-  y.answer === "case" ? (y.reviewed ? `Yes, but the ${y.reviewed} already ruled on it` : "Yes")
+const pastAnswer = (y: PastYear, ptab: AppealComps["ptab"]) =>
+  y.answer === "case" ? (atPtab({ ptab }, y.year) ? `Yes, but the State ${atPtab({ ptab }, y.year)!.closed ? "already closed a case on" : "has an open case on"} it` : y.reviewed ? `Yes, but the ${y.reviewed} already ruled on it` : "Yes")
     : y.answer === "work" ? "High, but recent work may explain it" : y.answer === "few" ? "Too few similar homes" : "No";
 
 /** Each year is held against the same homes' values for that same year. */
-const PastYears = ({ past }: { past: AppealComps["past"] }) => past === null
+const PastYears = ({ past, ptab }: Pick<AppealComps, "past" | "ptab">) => past === null
   ? <p className="kyp-tax-muted" data-testid="appeal-past-unavailable">Past years could not be checked. Reload to try again.</p>
   : !past?.length ? null : (
     <div data-testid="appeal-past">
       <div className="overflow-x-auto">
         <table className="kyp-dtab kyp-tax-table">
-          <thead><tr><th>Past year</th><th>Here, per sq ft</th><th>Similar homes</th><th>Neighbors who won</th><th>Do they support it?</th></tr></thead>
+          <thead><tr><th>Past year</th><th>Supported?</th><th>Here, per sq ft</th><th>Similar homes</th><th>Neighbors who won</th></tr></thead>
           <tbody>{past.map((y) => (
-            <tr key={y.year}><td><b>{y.year}</b></td><td>{money(y.perSqft)}</td><td>{y.middlePerSqft == null ? "—" : money(y.middlePerSqft)}</td><td>{y.neighborsWon}</td><td>{pastAnswer(y)}</td></tr>
+            <tr key={y.year}><td><b>{y.year}</b></td><td>{pastAnswer(y, ptab)}</td><td>{money(y.perSqft)}</td><td>{y.middlePerSqft == null ? "—" : money(y.middlePerSqft)}</td><td>{y.neighborsWon}</td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -124,7 +124,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
           {comps.length > 5 && <button type="button" className="kyp-comps-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${comps.length}`}</button>}
         </>
       )}
-      <PastYears past={found.past} />
+      <PastYears past={found.past} ptab={found.ptab} />
       <WhenToFile township={found.township} />
       <p className="kyp-tax-muted">
         Compared within a quarter mile: same Assessor neighborhood and class{found.propertyClass ? ` (${found.propertyClass[0]}-${found.propertyClass.slice(1)})` : ""}, within 15% of the size, and within 15 years of the age. Same block comes first, as the <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers.

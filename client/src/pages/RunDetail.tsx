@@ -4,6 +4,7 @@ import { countyUnits, listingUnits, propertyUnits, filedResidence, filedUnits } 
 import { permitsAt } from "@shared/permitUnits";
 import { AppealCompsPanel } from "@/components/report/AppealCompsPanel";
 import { AssessorAppeals } from "@/components/report/AssessorAppeals";
+import { PtabAppeals } from "@/components/report/PtabAppeals";
 import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessorReducedYears } from "@shared/assessorAppeals";
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
@@ -7850,7 +7851,8 @@ export default function RunDetail() {
                     </>
                   )}
                   <AssessorAppeals appeals={assessorAppeals} />
-                  <p className="kyp-tax-muted">An owner can appeal to the Assessor first and then to the Board of Review. Sources: <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review decisions</a> and <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals</a>, Cook County open data. The Assessor lists whoever filed, which can be an attorney or the taxpayer.</p>
+                  <PtabAppeals cases={appealComps?.ptab} loading={isLoadingAppealComps} />
+                  <p className="kyp-tax-muted">An owner can appeal to the Assessor first, then to the Board of Review, then to the State. Sources: <a href="https://datacatalog.cookcountyil.gov/d/7pny-nedm" target="_blank" rel="noopener noreferrer">Board of Review decisions</a> and <a href={ASSESSOR_APPEALS_URL} target="_blank" rel="noopener noreferrer">Assessor appeals</a>, Cook County open data. The Assessor lists whoever filed, which can be an attorney or the taxpayer.</p>
                   </div>
                 </section>
               )}

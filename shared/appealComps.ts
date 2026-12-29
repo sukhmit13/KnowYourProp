@@ -1,3 +1,5 @@
+import { ptabLines, type PtabCase } from "./ptabAppeals";
+
 /**
  * Does the county value this home higher than similar homes nearby, and which nearby homes show it?
  *
@@ -55,6 +57,8 @@ export interface AppealComps {
   comps: AppealComp[];
   /** Recent years a Certificate of Error may still cover, newest first. Null when they could not be checked. */
   past?: PastYear[] | null;
+  /** Cases at the State's Property Tax Appeal Board. Null when they could not be checked. */
+  ptab?: PtabCase[] | null;
 }
 
 /** Appeal dates change every year and are posted township by township, so readers are sent to the live calendars. */
@@ -99,8 +103,10 @@ export function appealAnswer(subject: Neighbor, similar: Neighbor[], sameAge: Ne
 
 /** How many years back the Assessor's page listed when last checked: 2025 to 2022, during tax year 2026. */
 export const PAST_YEARS = 4;
+/** The Assessor generally turns down a Certificate of Error for a year that is or was at the State. */
+export const atPtab = (found: Pick<AppealComps, "ptab">, year: number) => (found.ptab ?? []).find((c) => c.taxYear === year);
 /** Past years where the records support a request and nobody has ruled on the value yet. */
-export const openPastYears = (found: AppealComps) => (found.past ?? []).filter((y) => y.answer === "case" && !y.reviewed);
+export const openPastYears = (found: AppealComps) => (found.past ?? []).filter((y) => y.answer === "case" && !y.reviewed && !atPtab(found, y.year));
 
 /** Up to two of each kind of comp, nearest first, so no kind crowds out another. */
 export const compsOfKind = (found: AppealComps, kind: CompKind, most = 2) => found.comps.filter((c) => c.kinds.includes(kind)).slice(0, most);
@@ -110,7 +116,8 @@ export const paidMore = (found: AppealComps) => !!found.purchase && !!found.subj
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 /** What the check found, in plain lines for the Insight Report and the chat. */
-export function appealLines(found: AppealComps): string[] {
+export const appealLines = (found: AppealComps): string[] => [...compLines(found), ...ptabLines(found.ptab)];
+function compLines(found: AppealComps): string[] {
   if (found.skipped || !found.subject || !found.similar) return ["Nearby homes were not compared for this property. Do not suggest an appeal."];
   const { subject, similar } = found;
   const head = {
@@ -127,6 +134,6 @@ export function appealLines(found: AppealComps): string[] {
   if (found.answer === "case") for (const [kind, name] of KINDS) for (const c of compsOfKind(found, kind)) lines.push(`${name}: ${c.address ?? `PIN ${c.pin}`}, ${c.sameBlock ? "same block" : `${c.miles} mi`}, ${c.sqft.toLocaleString("en-US")} sq ft, ${money(c.perSqft)} per sq ft${kind === "won" && c.won ? `, ${c.won.at} cut it from ${money(c.won.before)} to ${money(c.won.after)} for ${c.won.year}` : ""}${kind === "sold" && c.sale ? `, sold ${c.sale.date} for ${money(c.sale.price)}` : ""}`);
   if (found.answer === "case" && found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
   const open = openPastYears(found);
-  if (open.length) lines.push(`Past years, for an owner only and never for a buyer: nearby homes also support asking the Assessor for a Certificate of Error for ${open.map((y) => `${y.year} (${money(y.perSqft)} per sq ft here, ${money(y.middlePerSqft!)} for the middle home of similar age)`).join(", ")}. No appeal is on record for those years. Which years are still open must be checked on the Assessor's page. Never say it will be approved.`);
+  if (open.length) lines.push(`Past years, for an owner only and never for a buyer: nearby homes also support asking the Assessor for a Certificate of Error for ${open.map((y) => `${y.year} (${money(y.perSqft)} per sq ft here, ${money(y.middlePerSqft!)} for the middle home of similar age)`).join(", ")}. ${found.ptab ? "No appeal is on record for those years." : "No County appeal is on record for those years."} Which years are still open must be checked on the Assessor's page. Never say it will be approved.`);
   return lines;
 }

@@ -6,6 +6,7 @@ import { classCode } from "../shared/assessorClasses";
 import { getBlockFacts } from "./blockFacts";
 import { countyStreet } from "./countyStreet";
 import { countyRows, MARKET_SALE, quoted } from "./countySales";
+import { getPtabCases } from "./ptab";
 import { DEFAULT_DAYS, remember } from "./sharedCache";
 
 const PARCELS = "pabr-t5kh", HOMES = "x54s-btds", VALUES = "uzyt-m557", BOARD = "7pny-nedm", ASSESSOR = "y282-6ig3", SALES = "wvhk-k5uv", ADDRESSES = "3723-97qp";
@@ -207,5 +208,10 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
 }
 
 /** Saved for everyone for two weeks. An answer without the permit check or the past years is not kept. */
-export const getAppealComps = (pin: string): Promise<AppealComps> =>
-  remember("appeal-comps-3", pin, DEFAULT_DAYS, () => findAppealComps(pin), (found) => !!found.skipped || (found.permitWork != null && found.past != null));
+export async function getAppealComps(pin: string): Promise<AppealComps> {
+  const [found, ptab] = await Promise.all([
+    remember("appeal-comps-3", pin, DEFAULT_DAYS, () => findAppealComps(pin), (c) => !!c.skipped || (c.permitWork != null && c.past != null)),
+    getPtabCases(pin),
+  ]);
+  return { ...found, ptab };
+}
