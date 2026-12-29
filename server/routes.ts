@@ -2,7 +2,7 @@ import { amountOwed } from "../shared/taxSaleStatus";
 import { CITY_MAP_FILES } from "./cityMaps";
 import { onListChange } from "./keptLists";
 import { manualPropertyPatchSchema } from "./manualPropertyPatch";
-import { getOfficialACS, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
+import { getOfficialACS, rentedHomes, childcareFromACS, sourceNumber, sumObserved, acsPeriods, verifiedZIPCohort, warmOfficialZIPs } from "./officialDemographics";
 import { refreshIECAM, childcareFromIECAM, normalizeCommunity } from "./iecamRefresh";
 import { getOfficialCCAP } from "./ccapRefresh";
 
@@ -2256,6 +2256,9 @@ export async function registerRoutes(
       below_poverty_pct: pair('% Below Poverty', true),
       owner_occupied_pct: pair('% Owner-Occupied', true),
       renter_occupied_pct: pair('% Renter-Occupied', true),
+      renters_in_a_house_pct: pair('% of Renters in a House', true),
+      renters_in_2_to_4_units_pct: pair('% of Renters in 2 to 4 Units', true),
+      houses_that_are_rented_pct: pair('% of Houses That Are Rented', true),
       housing_vacancy_pct: pair('% Housing Vacancy', true),
       median_home_value: pair('Median Home Value'),
       median_gross_rent: pair('Median Gross Rent'),
@@ -3438,6 +3441,7 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     push('% BIPOC', fmtPct(bipocPct), bipocPct);
     push('% Owner-Occupied', fmtPct(ownerPct), ownerPct);
     push('% Renter-Occupied', fmtPct(renterPct), renterPct);
+    for (const { label, pct } of rentedHomes(raw)) push(label, fmtPct(pct), pct);
     push('% Housing Vacancy', fmtPct(vacancyRate), vacancyRate);
     push('Median Home Value', fmt$(homeValue), homeValue);
     push('Median Gross Rent', fmt$(medRent), medRent);

@@ -23,6 +23,32 @@ export function priceChange(years: SaleYear[], type: SaleType, yearsBack: number
   return { from: then.year, pct: ((b - a) / a) * 100 };
 }
 
+/** Bigger houses can sell in one year and smaller ones in the next, which moves the median of all houses without any price changing. */
+export const HOUSE_SIZES = [
+  { key: "s", label: "Under 1,200 sq ft", from: 1, to: 1200 },
+  { key: "m", label: "1,200 to 1,799", from: 1200, to: 1800 },
+  { key: "l", label: "1,800 to 2,499", from: 1800, to: 2500 },
+  { key: "xl", label: "2,500 and up", from: 2500, to: Infinity },
+] as const;
+export interface HouseSizes { years: number[]; rows: { key: string; byYear: { sales: number; median: number | null }[] }[] }
+
+/** One row for each size, newest year last, then the change since the year before and two years before. */
+export function houseSizeTable(sizes: HouseSizes | null | undefined, sqft?: number | null): { label: string; mine: boolean; cells: { price: string; sales: number }[]; changes: string[] }[] {
+  if (!sizes?.rows.some((row) => row.byYear.some((y) => y.median))) return [];
+  return HOUSE_SIZES.map(({ key, label, from, to }) => {
+    const years = sizes.rows.find((row) => row.key === key)?.byYear ?? [];
+    const now = years[years.length - 1];
+    return {
+      label, mine: !!sqft && sqft >= from && sqft < to,
+      cells: years.map((y) => ({ price: y.median ? priceText(y.median) : "Too few sales", sales: y.sales })),
+      changes: [1, 2].map((back) => {
+        const then = years[years.length - 1 - back];
+        return now?.median && then?.median && now.sales >= FEWEST_FOR_CHANGE && then.sales >= FEWEST_FOR_CHANGE ? changeText(((now.median - then.median) / then.median) * 100) : "Too few sales";
+      }),
+    };
+  });
+}
+
 export const changeText = (pct: number) => Math.abs(pct) < 0.05 ? "No change" : `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct).toFixed(1)}%`;
 
 /** The same table for the page and the PDF: the change over one and two years, then every year, newest first. */

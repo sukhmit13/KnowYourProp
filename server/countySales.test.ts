@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { salesFrom, type SaleRow } from "./countySales";
-import { classifyClass, getTransactionTrends, yearlySales } from "./transactionTrends";
+import { classifyClass, getTransactionTrends, pricesBySize, yearlySales } from "./transactionTrends";
 import { getComparableSales } from "./comparableSales";
 
 const row = (pin: string, cls: string, price: number, over: Partial<SaleRow> = {}): SaleRow =>
@@ -61,6 +61,7 @@ test("only parcels inside the ZIP count, though the neighborhood runs past it", 
     "pabr-t5kh": [{ pin: "in", nbhd_code: "77030", township_code: "77" }],
     "3r7i-mrz4": (w) => (w.includes("max(year)") ? [{ y: "2026" }] : []),
     "wvhk-k5uv": (w) => (w.includes("max(sale_date)") ? [{ day: "2026-11-30T00:00:00.000" }] : [row("in", "211", 500000), row("out", "211", 600000)]),
+    "x54s-btds": [],
   });
   try {
     const r = await getTransactionTrends("60612");
@@ -70,6 +71,15 @@ test("only parcels inside the ZIP count, though the neighborhood runs past it", 
     await getTransactionTrends("60612");
     assert.equal(c.asked.length, asked, "kept for the next person");
   } finally { c.restore(); }
+});
+
+test("house prices are grouped by size, so bigger houses selling does not read as rising prices", () => {
+  const rows = [1, 2, 3, 4, 5].flatMap((n) => [row(`small${n}`, "205", 600000 + n), row(`big${n}`, "278", 1200000 + n)]).concat(row("flat", "211", 1));
+  const sizes = new Map(rows.map((r) => [r.pin, r.pin.startsWith("small") ? 1400 : 3000]));
+  const { years, rows: bySize } = pricesBySize(rows, extras, sizes, 2025);
+  assert.deepEqual(years, [2023, 2024, 2025]);
+  assert.deepEqual(bySize.find((r) => r.key === "m")!.byYear, [{ sales: 0, median: null }, { sales: 5, median: 600003 }, { sales: 0, median: null }]);
+  assert.equal(bySize.find((r) => r.key === "xl")!.byYear[1].median, 1200003);
 });
 
 test("a county that does not answer is an error, never zero sales", async () => {
@@ -87,7 +97,7 @@ test("an old saved answer is replaced, and an expired one is shown as old while 
     const old = { zip: "60698", years: [{ year: 2022, unit2to4: 5 }] } as any;
     await assert.rejects(getTransactionTrends("60698", { read: async () => ({ result: old, fetchedAt: Date.now() }), write: async () => {} }));
     const years = yearlySales([], extras, 2025);
-    const stale = await getTransactionTrends("60697", { read: async () => ({ result: { zip: "60697", years }, fetchedAt: Date.now() - 15 * 86_400_000 }), write: async () => {} });
+    const stale = await getTransactionTrends("60697", { read: async () => ({ result: { zip: "60697", years, houseSizes: { years: [], rows: [] } }, fetchedAt: Date.now() - 15 * 86_400_000 }), write: async () => {} });
     assert.equal(stale.isStale, true);
   } finally { c.restore(); }
 });

@@ -18,6 +18,8 @@ export const ACS_VARIABLES = [
   "B23008_010E", "B23008_013E", "B23008_015E", "B23008_017E",
   "B23008_023E", "B23008_026E",
 ];
+/** Who rents what: B25032, households by owner or renter and by units in the building. Asked for apart, since the Census answers at most 50 fields at a time. */
+export const RENTED_HOME_VARIABLES = ["B25032_001E", "B25032_003E", "B25032_004E", ...Array.from({ length: 9 }, (_, i) => `B25032_${String(i + 13).padStart(3, "0")}E`)];
 export type RawACS = Record<string, string | number | null>;
 export interface OfficialACS {
   schema: 1;
@@ -96,10 +98,10 @@ export async function latestACSYear(): Promise<number> {
   })();
   return releasePending;
 }
-async function fetchRow(kind: "zip" | "tract", geoid: string, year: number): Promise<RawACS> {
+async function fetchFields(kind: "zip" | "tract", geoid: string, year: number, fields: string[]): Promise<RawACS> {
   if (!process.env.CENSUS_API_KEY) throw new Error("CENSUS_API_KEY is not configured");
   const query = new URLSearchParams({
-    get: ACS_VARIABLES.join(","), key: process.env.CENSUS_API_KEY,
+    get: fields.join(","), key: process.env.CENSUS_API_KEY,
     for: kind === "zip" ? `zip code tabulation area:${geoid}` : `tract:${geoid.slice(5)}`,
   });
   if (kind === "tract") query.set("in", `state:${geoid.slice(0, 2)} county:${geoid.slice(2, 5)}`);
@@ -107,12 +109,28 @@ async function fetchRow(kind: "zip" | "tract", geoid: string, year: number): Pro
   if (kind === "zip" && year < 2020 && /^60/.test(geoid)) query.set("in", "state:17");
   const rows = await publicJSON(`https://api.census.gov/data/${year}/acs/acs5?${query}`);
   if (!Array.isArray(rows) || rows.length !== 2 || !Array.isArray(rows[0]) ||
-      !ACS_VARIABLES.every(v => rows[0].includes(v))) throw new Error("Unexpected Census geography or schema");
+      !fields.every(v => rows[0].includes(v))) throw new Error("Unexpected Census geography or schema");
   const raw: RawACS = {};
   rows[0].forEach((key: string, i: number) => { raw[key] = rows[1][i]; });
   const actualId = kind === "zip" ? raw["zip code tabulation area"] : `${raw.state}${raw.county}${raw.tract}`;
-  if (actualId !== geoid || sourceNumber(raw.B01003_001E) == null) throw new Error("Census geography validation failed");
+  if (actualId !== geoid) throw new Error("Census geography validation failed");
   return raw;
+}
+async function fetchRow(kind: "zip" | "tract", geoid: string, year: number): Promise<RawACS> {
+  const [raw, rented] = await Promise.all([
+    fetchFields(kind, geoid, year, ACS_VARIABLES),
+    fetchFields(kind, geoid, year, RENTED_HOME_VARIABLES).catch(() => ({} as RawACS)),
+  ]);
+  if (sourceNumber(raw.B01003_001E) == null) throw new Error("Census geography validation failed");
+  return { ...rented, ...raw };
+}
+/** Shares of renting households by the kind of building they live in, and how many of the area's houses are rented. */
+export function rentedHomes(raw: RawACS): { label: string; pct: number }[] {
+  const sum = (...n: number[]) => sumObserved(...n.map((i) => raw[`B25032_${String(i).padStart(3, "0")}E`]));
+  const renters = sum(13), houses = sum(14, 15), allHouses = sum(3, 4, 14, 15);
+  const parts: [string, number | null][] = [["% of Renters in a House", houses], ["% of Renters in 2 to 4 Units", sum(16, 17)], ["% of Renters in 5 to 19 Units", sum(18, 19)], ["% of Renters in 20 or More Units", sum(20, 21)]];
+  if (!renters || !allHouses || parts.some(([, n]) => n == null)) return [];
+  return [...parts.map(([label, n]) => ({ label, pct: (n! / renters) * 100 })), { label: "% of Houses That Are Rented", pct: (houses! / allHouses) * 100 }];
 }
 export async function getOfficialACS(kind: "zip" | "tract", geoid: string): Promise<OfficialACS> {
   if (!(kind === "zip" ? /^\d{5}$/ : /^\d{11}$/).test(geoid)) throw new Error("Invalid Census geography");

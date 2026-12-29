@@ -7,8 +7,8 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
-import { SALE_TYPES, salePriceTable } from '../shared/salePrices';
-import { getTransactionTrends, type TransactionTrendsResult } from './transactionTrends';
+import { SALE_TYPES, houseSizeTable, salePriceTable } from '../shared/salePrices';
+import { classifyClass, getTransactionTrends, type TransactionTrendsResult } from './transactionTrends';
 import { persistentTransactionTrendsCache } from './transactionTrendsCache';
 import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_OPTIONS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
 import { ratingNote, ratingText } from '../shared/schoolRating';
@@ -308,7 +308,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     d.tractGeoid ? soft(api(`/api/lodes?tractGeoid=${encodeURIComponent(d.tractGeoid)}`, undefined, { tractGeoid: d.tractGeoid }), 'lodes') : null,
     d.communityArea ? soft(api(`/api/elections/${encodeURIComponent(d.communityArea)}`, undefined), 'elections') : null,
     hasGeo ? soft(api(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`, undefined, at), 'traffic') : null,
-    d.zipCode ? soft(record.use('/api/transaction-trends', { zip: d.zipCode, rules: 2 }, () => getTransactionTrends(d.zipCode!, persistentTransactionTrendsCache)), 'area sale prices') : null,
+    d.zipCode ? soft(record.use('/api/transaction-trends', { zip: d.zipCode, rules: 3 }, () => getTransactionTrends(d.zipCode!, persistentTransactionTrendsCache)), 'area sale prices') : null,
   ]);
   await parcelReady;
   const [transit, schools, childcare, demographics, airbnb] = await firstWave;
@@ -664,6 +664,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const Ht = d.hmda?.[Hy]?.tract ?? null;
   const S = d.sba;
   const priceRows = salePriceTable(d.saleTrends?.years ?? []);
+  const sizeYears = d.saleTrends?.houseSizes?.years ?? [];
+  const sizeRows = houseSizeTable(d.saleTrends?.houseSizes, classifyClass(d.tax?.propertyClass ?? '') === 'singleFamily' ? d.tax?.buildingSquareFeet : null);
   sections.push({ title: 'Financing & Lending', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Financing &amp; Lending</h2>
@@ -679,6 +681,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h3 class="sub-h">Area Transaction Trends${d.zipCode ? ` — ZIP ${esc(d.zipCode)}` : ''}</h3>
     ${priceRows.length ? `
     <table class="dt"><thead><tr><th>Median sale price</th>${SALE_TYPES.map((t) => `<th>${esc(t.label)}</th>`).join('')}</tr></thead><tbody>${priceRows.map((r) => `<tr><td>${r.change ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td>${r.cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    ${sizeRows.length ? `<table class="dt"><thead><tr><th>Houses by size</th>${sizeYears.map((y) => `<th>${y}</th>`).join('')}<th>Since ${sizeYears[1]}</th><th>Since ${sizeYears[0]}</th></tr></thead><tbody>${sizeRows.map((r) => `<tr><td>${r.mine ? `<b>${esc(r.label)}</b>, this house's size` : esc(r.label)}</td>${r.cells.map((c) => `<td>${esc(c.price)} (${c.sales})</td>`).join('')}${r.changes.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="fn">Median price, with the number of sales beside it. Sizes are today's, so a house enlarged since it sold counts at its new size.</p>` : ''}
     <table class="dt"><thead><tr><th>Sales</th>${SALE_TYPES.map((t) => `<th>${esc(t.label)}</th>`).join('')}</tr></thead><tbody>${[...d.saleTrends!.years].reverse().map((y) => `<tr><td>${y.year}</td>${SALE_TYPES.map((t) => `<td>${fmtNum(y[t.key])}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <p class="fn">Describes the ZIP, not this address. Different buildings sell each year, so a median can move without any one home changing in value. A median needs five sales, and a change needs 20 in both years. Source: Cook County Assessor parcel sales.</p>` : '<p class="unavail">Area sale prices could not be checked.</p>'}
     <h3 class="sub-h">SBA Commercial Lending${d.zipCode ? ` — ZIP ${esc(d.zipCode)}` : ''}</h3>

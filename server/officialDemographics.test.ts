@@ -7,7 +7,7 @@ import path from "node:path";
 const originalCwd = process.cwd();
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "official-demographics-"));
 process.chdir(temporary);
-const { sourceNumber, sumObserved, childcareFromACS, getOfficialACS, ACS_VARIABLES, acsPeriods } =
+const { rentedHomes, sourceNumber, sumObserved, childcareFromACS, getOfficialACS, ACS_VARIABLES, acsPeriods } =
   await import("./officialDemographics");
 const { parseSourceCount } = await import("./ccapRefresh");
 const { selectIECAMYear, childcareFromIECAM } = await import("./iecamRefresh");
@@ -70,6 +70,12 @@ test("community-area workforce is source-derived and unsupported older cohort st
   assert.equal(result.parentsInLaborForcePct6to17, null);
   assert.equal(result.laborForceDelta, null);
 });
+test("renters are split by the kind of building they live in", () => {
+  const counts: Record<number, number> = { 3: 80, 4: 10, 13: 100, 14: 6, 15: 4, 16: 20, 17: 25, 18: 15, 19: 10, 20: 10, 21: 9 };
+  const raw = Object.fromEntries(Object.entries(counts).map(([i, n]) => [`B25032_${i.padStart(3, "0")}E`, n]));
+  assert.deepEqual(rentedHomes(raw).map((r) => Math.round(r.pct)), [10, 45, 25, 19, 10]);
+  assert.deepEqual(rentedHomes({}), [], "missing counts are left out, not shown as zero");
+});
 test("official snapshots survive a failed update without changing their original date or geography", async () => {
   const originalFetch = globalThis.fetch, originalKey = process.env.CENSUS_API_KEY;
   process.env.CENSUS_API_KEY = "test"; // Nothing leaves the test: every request below is answered here.
@@ -79,7 +85,8 @@ test("official snapshots survive a failed update without changing their original
       if (url.pathname === "/data.json") return new Response(JSON.stringify({
         dataset: [{ c_dataset: ["acs", "acs5"], c_vintage: 2024 }],
       }));
-      const fields = [...ACS_VARIABLES, "zip code tabulation area"];
+      const fields = [...url.searchParams.get("get")!.split(","), "zip code tabulation area"];
+      assert.ok(fields.length <= 51, "the Census answers at most 50 fields at a time");
       const values = fields.map(f => f === "NAME" ? "Test ZCTA" : f === "zip code tabulation area" ? "00000" : "100");
       return new Response(JSON.stringify([fields, values]));
     }) as typeof fetch;

@@ -3555,7 +3555,7 @@ export function useTransactionTrends(zip: string | undefined | null) {
     queryKey: ['/api/transaction-trends', zip],
     enabled: !!zip && /^\d{5}$/.test(zip),
     queryFn: async () => {
-      const res = await fetch(`/api/transaction-trends?zip=${zip}&rules=2`, { credentials: 'include' });
+      const res = await fetch(`/api/transaction-trends?zip=${zip}&rules=3`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch transaction trends');
       return await res.json();
     },

@@ -1,5 +1,6 @@
 import { condoExtras, countyRows, MARKET_SALE, median, quoted, salesFrom, type SaleRow } from './countySales';
 import { classMeaning } from '../shared/assessorClasses';
+import { HOUSE_SIZES, type HouseSizes } from '../shared/salePrices';
 
 const CACHE_TTL = 14 * 24 * 60 * 60 * 1000;
 /** Before COVID, so the trend shows both sides of it. */
@@ -37,6 +38,8 @@ export interface YearSnapshot extends Counts {
 export interface TransactionTrendsResult {
   zip: string;
   years: YearSnapshot[];
+  /** House prices by size. Missing when the county did not give the sizes, and then asked for again. */
+  houseSizes?: HouseSizes;
   isStale?: boolean;
   lastUpdated?: string;
 }
@@ -72,6 +75,34 @@ export function yearlySales(rows: SaleRow[], extras: Set<string>, lastYear: numb
   }));
 }
 
+/** Houses sold on their own, by size, for the last three years. Sizes are today's, so a house that grew since its sale counts at its new size. */
+export function pricesBySize(rows: SaleRow[], extras: Set<string>, sizes: Map<string, number>, lastYear: number): HouseSizes {
+  const years = [lastYear - 2, lastYear - 1, lastYear];
+  const sold = salesFrom(rows, extras).filter((sale) => sale.only && classifyClass(sale.only.class) === 'singleFamily');
+  return { years, rows: HOUSE_SIZES.map(({ key, from, to }) => ({
+    key, byYear: years.map((year) => {
+      const prices = sold.filter((sale) => { const size = sizes.get(sale.only!.pin) ?? 0; return Number(sale.date.slice(0, 4)) === year && size >= from && size < to; }).map((sale) => sale.price);
+      return { sales: prices.length, median: prices.length >= FEWEST_FOR_MEDIAN ? median(prices) : null };
+    }),
+  })) };
+}
+
+async function houseSizesOf(rows: SaleRow[], lastYear: number): Promise<Map<string, number>> {
+  const pins = Array.from(new Set(rows.filter((row) => classifyClass(row.class) === 'singleFamily' && Number(row.sale_date.slice(0, 4)) > lastYear - 3).map((row) => row.pin)));
+  const chunks = Array.from({ length: Math.ceil(pins.length / 200) }, (_, i) => pins.slice(i * 200, i * 200 + 200));
+  const cards = (await Promise.all(chunks.map((chunk) => countyRows<{ pin: string; year: string; char_bldg_sf?: string }>('x54s-btds', {
+    $select: 'pin,year,char_bldg_sf', $where: `pin in (${quoted(chunk)}) AND year >= ${lastYear - 1}`,
+  }, 50_000)))).flat();
+  const newest = new Map<string, { year: string; size: number }>();
+  for (const card of cards) {
+    const had = newest.get(card.pin), size = Number(card.char_bldg_sf) || 0;
+    // A house and a coach house on one lot are two records, sold together.
+    if (!had || card.year > had.year) newest.set(card.pin, { year: card.year, size });
+    else if (card.year === had.year) had.size += size;
+  }
+  return new Map(Array.from(newest, ([pin, { size }]) => [pin, size]));
+}
+
 async function fetchZipTrends(zip: string): Promise<TransactionTrendsResult> {
   const today = new Date().toISOString().slice(0, 10);
   const [parcels, [newest]] = await Promise.all([
@@ -95,7 +126,12 @@ async function fetchZipTrends(zip: string): Promise<TransactionTrendsResult> {
   const inZip = new Set(parcels.map((p) => p.pin));
   const garages = new Set<string>();
   extras.forEach((list) => list.forEach((pin) => garages.add(pin)));
-  return { zip, years: yearlySales(sales.filter((row) => inZip.has(row.pin)), garages, lastYear) };
+  const here = sales.filter((row) => inZip.has(row.pin));
+  const sizes = await houseSizesOf(here, lastYear).catch((error) => {
+    console.error(`[TransactionTrends] ZIP ${zip} house sizes failed:`, error);
+    return null;
+  });
+  return { zip, years: yearlySales(here, garages, lastYear), ...(sizes && { houseSizes: pricesBySize(here, garages, sizes, lastYear) }) };
 }
 
 function refreshZip(zip: string, cache?: TransactionTrendsCache): Promise<TransactionTrendsResult> {
@@ -127,7 +163,7 @@ function refreshZip(zip: string, cache?: TransactionTrendsCache): Promise<Transa
 
 export async function getTransactionTrends(zip: string, cache?: TransactionTrendsCache): Promise<TransactionTrendsResult> {
   const cached = zipResultCache.get(zip);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) return cached.result;
+  if (cached?.result.houseSizes && Date.now() - cached.fetchedAt < CACHE_TTL) return cached.result;
   const inflight = zipInflight.get(zip);
   if (inflight) return inflight;
 
@@ -151,6 +187,7 @@ export async function getTransactionTrends(zip: string, cache?: TransactionTrend
       const valid = persisted.result?.zip === zip
         && Array.isArray(persisted.result.years)
         && persisted.result.years[0]?.year === FIRST_YEAR
+        && !!persisted.result.houseSizes
         && persisted.result.years.every((year) => typeof year.unit2to6 === 'number');
       if (!valid) {
         console.error(`[TransactionTrends] ZIP ${zip} shared cache has an invalid response; fetching again`);
