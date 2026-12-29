@@ -41,3 +41,6 @@ When property-tax amounts are zero, establish a supported exemption explanation 
 - Past results come only from `shared/appealOutcomes.ts`, counted from every matching 2024 and 2025 Chicago appeal. Show both offices, the years, the number of appeals and the typical cut. Say "past wins", never "your chance". When a tax year closes, rebuild with `scripts/appeal_outcomes.py`.
 - A lot with two buildings is compared by both added together, may match other two-building lots, and carries a caveat.
 - Do not add a button for an appeal packet until there is a packet to buy.
+- The Board's appeal data writes classes with five digits for 2022 and 2023 ("21100" for 2-11). Counting by class there needs the first three digits. A plain class filter makes those years look empty.
+- "Typical win" is the median cut among winners times the bill before exemptions. Show it beside "If taxed like those homes", which assumes the value falls all the way to the median and overstates what most owners get.
+- Say what winning at the Assessor, the Board of Review and PTAB means wherever past wins are shown. The past wins do not cover PTAB or Certificates of Error.

@@ -6,6 +6,10 @@
  */
 export interface Office { appeals: number; cut: number; typicalCut: number }
 export interface PastAppeals { from: number; to: number; assessor: Office; board: Office }
+/**
+ * "About half" of owners turned down by the Assessor who then filed at the Board won there: 55% of 55,372 for 2024
+ * and 43% of 28,714 for 2025, following each parcel from one office to the other. Recheck it with the table below.
+ */
 export const PAST_APPEAL_YEARS = "2024 and 2025";
 
 const OUTCOMES: Record<"one" | "two", PastAppeals[]> = {
