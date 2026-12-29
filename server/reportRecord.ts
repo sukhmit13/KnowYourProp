@@ -24,6 +24,7 @@ const SECTIONS: Record<string, string> = {
   "/api/places-nearby": "Closest places",
   "/api/surroundings": "Surroundings",
   "/api/vacant-buildings": "Vacant buildings nearby",
+  "/api/getting-around": "Rides without a transfer, Divvy, street direction and permit parking",
   "/api/service-requests": "311 reports nearby: water, sewers, rats and dumping",
   "/api/zoning-history": "Zoning and land-use history",
   "/api/zoning": "Zoning rules",

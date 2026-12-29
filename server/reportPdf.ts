@@ -42,6 +42,8 @@ import { getDemographicTrends, type DemographicTrends } from './demographics';
 import { fetchPermitHistory } from './permits';
 import { fetchAreaCrime, fetchNearbyCrime } from './crime';
 import { getNearbyRequests } from './serviceRequests';
+import { getGettingAround } from './gettingAround';
+import { blockText, garageOnRecord, lengthText, often, parkingText, PARKING_GAP, runText, type GettingAround } from '../shared/gettingAround';
 import { comparedWithHomes, reportedHere, surgeLine, topicLabel, type NearbyRequests } from '../shared/serviceRequests';
 import { comparedWithAreas, comparedWithStations, type AreaCrime, type NearbyCrime } from '../shared/crime';
 import { getSBALoans } from './sbaLoans';
@@ -108,6 +110,7 @@ interface GatheredData {
   violations: any | null;
   crime: NearbyCrime | null;
   requests: NearbyRequests | null;
+  around: GettingAround | null;
   crimeRank: AreaCrime | null;
   hmda: any | null;
   saleTrends?: TransactionTrendsResult | null;
@@ -193,7 +196,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     zipCode: null, pin: null, tax: null, insightHtml: null, insightGeneratedAt: null,
     listing: null, transit: null, schools: null, childcare: null, posted: null, incentives: null,
     demographics: null, languages: null,
-    pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null, requests: null,
+    pinDetail: null, permits: null, violations: null, crime: null, crimeRank: null, requests: null, around: null,
     hmda: null, sba: null, comps: null, airbnb: null, grocery: null, tod: null,
     nmtc: null, sbif: null, mmrp: null, lodes: null, elections: null, vehicle: null,
     seniors: null, amenities: null, licenses: null, traffic: null, developments: null,
@@ -283,12 +286,13 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // --- Everything else (free/local/public sources only) ---
   const hasGeo = d.lat != null && d.lon != null;
   let permitsCombined: Promise<any> | null = null;
-  const [permits, violations, crime, crimeRank, requests, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, saleTrends] = await Promise.all([
+  const [permits, violations, crime, crimeRank, requests, around, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, saleTrends] = await Promise.all([
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
     hasGeo ? soft((async () => record.find<NearbyCrime>('/api/crime-stats', atLng) ?? fetchNearbyCrime(d.lat!, d.lon!, run.address))(), 'crime') : null,
     d.communityArea ? soft(record.use('/api/crime-tract-ranking', { communityArea: d.communityArea }, async () => fetchAreaCrime(d.communityArea!)), 'crime ranking') : null,
     hasGeo && d.communityArea ? soft(record.use<NearbyRequests>('/api/service-requests', { lat: d.lat, lon: d.lon, address: run.address }, () => getNearbyRequests(d.lat!, d.lon!, run.address)), '311 reports') : null,
+    hasGeo && d.communityArea ? soft(record.use<GettingAround>('/api/getting-around', { lat: d.lat, lon: d.lon, address: run.address }, () => getGettingAround(run.address, d.lat!, d.lon!)), 'getting around') : null,
     (d.tractGeoid || d.communityArea)
       ? soft(api(`/api/hmda-stats?${d.tractGeoid ? `tract=${encodeURIComponent(d.tractGeoid)}&` : ''}${d.communityArea ? `communityArea=${encodeURIComponent(d.communityArea)}` : ''}`, undefined, { tract: d.tractGeoid, communityArea: d.communityArea }), 'hmda')
       : null,
@@ -318,7 +322,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   if (d.lat != null && d.lon != null) d.posted = await soft(postedNear(nearbyChildcare(d.lat, d.lon, 1).locations, { start: false }), 'daycare prices');
   d.demographics = demographics;
   d.airbnb = airbnb;
-  d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank; d.requests = requests;
+  d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank; d.requests = requests; d.around = around;
   d.hmda = hmda; d.saleTrends = saleTrends; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
   // Same request the web report makes, with the same project details, so both always agree.
   if (hasGeo) {
@@ -760,6 +764,19 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <thead><tr><th>Stop / Station</th><th>Lines / Routes</th><th>Distance</th></tr></thead>
       <tbody>${rows.slice(0, 5).map((s: any) => `<tr><td>${esc(s.stopName)}</td><td>${esc((s.routes ?? []).join(', ') || '—')}</td><td>${s.distance != null ? s.distance.toFixed(2) + ' mi' : '—'}</td></tr>`).join('')}</tbody>
     </table>` : '';
+  const ga = d.around, garage = garageOnRecord(d.pinDetail?.characteristicsData);
+  const aroundHtml = ga ? `
+    <h3 class="sub-h">Street &amp; Parking</h3>
+    <table class="dt"><tbody>
+      ${garage ? `<tr><td>Garage, County record</td><td>${esc(garage)}</td></tr>` : ''}
+      <tr><td>Street parking</td><td>${ga.parking ? esc(`${parkingText(ga.parking)} ${PARKING_GAP}`) : 'Could not be checked'}</td></tr>
+      ${ga.street ? `<tr><td>Street</td><td>${esc([blockText(ga.street), `The block is ${lengthText(ga.street.blockFt)} long.`, runText(ga.street)].filter(Boolean).join(' '))}</td></tr>` : ''}
+      <tr><td>Divvy</td><td>${ga.divvy ? esc(ga.divvy.half ? `Stations within ¼ mile: ${ga.divvy.quarter}. Within ½ mile: ${ga.divvy.half}. Closest: ${ga.divvy.nearest[0].name}, ${ga.divvy.nearest[0].miles.toFixed(2)} mi.` : 'No station within ½ mile.') : 'Could not be checked'}</td></tr>
+    </tbody></table>
+    ${ga.rides?.routes.length ? `<h3 class="sub-h">Rides Without a Transfer</h3>
+    <table class="dt"><thead><tr><th>Route</th><th>From</th><th>Minutes on board, midday</th></tr></thead>
+      <tbody>${ga.rides.routes.map((r) => `<tr><td>${esc(r.route)}<br>${esc(often(r))}</td><td>${esc(r.stop)}, ${r.miles.toFixed(2)} mi</td><td>${esc(r.to.map((t) => `${t.place} ${t.midday}`).join(', '))}</td></tr>`).join('')}</tbody></table>
+    <p class="fn">Scheduled weekday times. The walk and the wait are extra. Sources: CTA and Metra schedules; City of Chicago Divvy, street and permit parking lists.</p>` : ''}` : '';
   sections.push({ title: 'Location & Transit', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Location &amp; Transit</h2>
@@ -767,6 +784,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${transitTable(tr.ctaRail, 'CTA Rail')}
     ${transitTable(tr.metra, 'Metra')}
     ${transitTable(tr.ctaBus, 'CTA Bus')}` : '<p class="unavail">Transit data unavailable for this location.</p>'}
+    ${aroundHtml}
     <h3 class="sub-h">Vehicles at Home${d.communityArea ? ` — ${esc(d.communityArea)}` : ''}</h3>
     ${d.vehicle ? `<p class="body-p">${d.vehicle.pctNoVehicle}% of ${fmtNum(d.vehicle.totalHouseholds)} households have no vehicle (citywide ${d.vehicle.cityPctNoVehicle}%), ${d.vehicle.pctOneVehicle}% have one and ${d.vehicle.pctTwoPlus}% have two or more. ACS ${d.vehicle.dataYear - 4}–${d.vehicle.dataYear}.</p>` : '<p class="unavail">Vehicle ownership data unavailable.</p>'}
     ${d.demographics ? `

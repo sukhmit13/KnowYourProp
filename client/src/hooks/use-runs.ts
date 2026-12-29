@@ -1879,6 +1879,7 @@ interface PinLookupResult {
     garageSize?: string;
     garageConstruction?: string;
     garageAttached?: boolean;
+    noGarage?: boolean;
     basement?: string;
     basementFinish?: string;
     atticType?: string;
@@ -2535,6 +2536,21 @@ export function useServiceRequests(address: string | null | undefined, lat: numb
     queryFn: async () => {
       const res = await fetch(`/api/service-requests?${new URLSearchParams({ lat: String(lat), lon: String(lon), address: address! })}`, { credentials: 'include' });
       if (!res.ok) throw new Error('311 reports could not be checked');
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Rides without a transfer, Divvy, the street itself and permit parking. */
+export function useGettingAround(address: string | null | undefined, lat: number | null | undefined, lon: number | null | undefined, city?: string | null) {
+  return useQuery<import("@shared/gettingAround").GettingAround>({
+    queryKey: ['/api/getting-around', address, lat, lon, CACHE_VERSION],
+    enabled: !!address && lat != null && lon != null && (!city || /^chicago$/i.test(city)),
+    queryFn: async () => {
+      const res = await fetch(`/api/getting-around?${new URLSearchParams({ lat: String(lat), lon: String(lon), address: address! })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Rides, parking and the street could not be checked');
       return res.json();
     },
     staleTime: 1000 * 60 * 60,

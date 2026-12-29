@@ -50,6 +50,8 @@ function residential(cards: Row[], buildings: CountyBuilding[]): Row {
     bedrooms: total('char_beds'), rooms: total('char_rooms'), fullBaths: total('char_fbath'), halfBaths: total('char_hbath'), fireplaces: total('char_frpl'),
     buildingType: text(main.char_type_resd), constructionQuality: text(main.char_cnst_qlty), use: text(main.char_use),
     garageSize: main.char_gar1_size === '0 cars' ? undefined : text(main.char_gar1_size), garageConstruction: text(main.char_gar1_cnst),
+    // Said out loud, so an empty field is never read as "no garage".
+    noGarage: main.char_gar1_size === '0 cars' && cards.every((card) => !text(card.char_gar1_size) || card.char_gar1_size === '0 cars') ? true : undefined,
     garageAttached: main.char_gar1_att === 'Yes' ? true : undefined,
     basement: text(main.char_bsmt), basementFinish: main.char_bsmt_fin === 'Unfinished' ? undefined : text(main.char_bsmt_fin),
     atticType: text(main.char_attic_type), atticFinish: text(main.char_attic_fnsh),

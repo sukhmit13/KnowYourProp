@@ -68,6 +68,8 @@ import { getDemographicTrends, warmDemographicsCache, getCachedDemographics } fr
 import { fetchPermitHistory } from "./permits";
 import { fetchAreaCrime, fetchNearbyCrime } from "./crime";
 import { getNearbyRequests } from "./serviceRequests";
+import { getGettingAround } from "./gettingAround";
+import { garageOnRecord, gettingAroundLines, type GettingAround } from "../shared/gettingAround";
 import { basementWaterFinding, requestLines, type NearbyRequests } from "../shared/serviceRequests";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
 import { getChildcareEnhancedRanks } from "./childcareEnhancedRanks";
@@ -724,6 +726,10 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     record.use<NearbyRequests>('/api/service-requests', { lat: geo!.lat, lon: geo!.lon, address: run.address }, () => getNearbyRequests(Number(geo!.lat), Number(geo!.lon), run.address)),
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
   ]).catch((e) => { console.error('[EVIDENCE] block failed: serviceRequests', e); return null; });
+  const aroundRequest: Promise<GettingAround | null> = !inChicago || geo?.lat == null || geo?.lon == null ? Promise.resolve(null) : Promise.race([
+    record.use<GettingAround>('/api/getting-around', { lat: Number(geo.lat), lon: Number(geo.lon), address: run.address }, () => getGettingAround(run.address, Number(geo.lat), Number(geo.lon))),
+    new Promise<null>((done) => setTimeout(done, 20_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: getting around', e); return null; });
   const environmentRequest: Promise<EnvironmentHistory | null> = geo?.lat == null || geo?.lon == null ? Promise.resolve(null) : Promise.race([
     Promise.resolve(record.find('/api/environment-history', { primaryAddress: run.address }) ?? getEnvironmentHistory(run.address, pin ? [pin] : [], Number(geo.lat), Number(geo.lon))),
     new Promise<null>((done) => setTimeout(done, 25_000, null).unref()),
@@ -760,6 +766,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const requests = await cityRequests;
   if (requests) extraLines.push(...requestLines(requests));
   else if (inChicago) extraLines.push('\nCITY 311 REPORTS: could not be checked. Do not state or imply anything about flooding, rats or dumping nearby.');
+  const around = await aroundRequest;
+  if (around) extraLines.push(...gettingAroundLines(around, garageOnRecord(countyFacts)));
   const basementWater = requests && basementWaterFinding(requests, { basement: structure.basement, source: "Places, Culture & Surroundings" });
   const hereNow = scope.condoUnitPurchase ? null : licenses?.currentUse;
   const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))
@@ -4495,6 +4503,13 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
       console.error('[service-requests]', error?.message);
       res.status(502).json({ message: '311 reports could not be checked right now' });
     }
+  });
+
+  /** Rides without a transfer, Divvy, the street itself and permit parking. */
+  app.get('/api/getting-around', async (req, res) => {
+    const lat = Number(req.query.lat), lon = Number(req.query.lon);
+    if (!req.query.lat || !req.query.lon || !Number.isFinite(lat) || !Number.isFinite(lon) || typeof req.query.address !== 'string') return res.status(400).json({ message: 'address, lat and lon are required' });
+    res.json(await getGettingAround(req.query.address, lat, lon));
   });
 
   /** Tanks, cleanup letters, past uses and environmental tickets at every address of the parcel, and what is next door. */

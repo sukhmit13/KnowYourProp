@@ -49,7 +49,7 @@ import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { HousePricesBySize, SalePricesByYear } from '@/components/report/SalePricesByYear';
-import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -125,6 +125,8 @@ import { ChildcarePricesTable } from "@/components/ChildcarePricesTable";
 import { PostedPrices } from "@/components/PostedPrice";
 import { MapLink } from "@/components/report/MapLink";
 import { StationRiders } from "@/components/report/StationRiders";
+import { DivvyStations, GettingAroundSources, RideTimes, StreetParking } from "@/components/report/GettingAround";
+import { garageOnRecord } from "@shared/gettingAround";
 import { mapsSearch } from "@shared/mapLink";
 import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
 import { licenseHistoryLine } from "@shared/licenseHistory";
@@ -2020,13 +2022,18 @@ export default function RunDetail() {
 
   // These labels derive from live transit hooks, so they must be initialized
   // after every transit loading/data value above has been declared.
+  const inCity = facts?.lat != null && (!facts?.city || /^chicago$/i.test(facts.city));
+  const around = useGettingAround(run?.address, facts?.lat, facts?.lon, facts?.city);
   const transitSubsections = buildSubsectionNumbers([
     ['glance', !!transitData],
+    ['street', !!transitData && inCity],
+    ['rides', !!transitData && inCity],
     ['ctaRail', !!transitData?.ctaRail?.length],
     ['ctaRidership', !!transitData?.ctaRail?.length && !isLoadingRidership],
     ['metra', !!transitData?.metra?.length],
     ['ctaBus', !!transitData?.ctaBus?.length],
     ['ctaBusRidership', !!transitData?.ctaBus?.length && !isLoadingBusRidership],
+    ['divvy', !!transitData && inCity],
     ['traffic', facts?.lat != null],
   ]);
 
@@ -2920,7 +2927,7 @@ export default function RunDetail() {
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
-    "Transit access and ridership": { transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
+    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
@@ -8467,6 +8474,16 @@ export default function RunDetail() {
                         </div>
                       );
                     })()}
+                    {inCity && <>
+                      <div data-testid="transit-street">
+                        <KypSubhead className="fam-indigo" subsection={transitSubsections.street}><span className="lbl">Street & Parking</span><span className="rule"/></KypSubhead>
+                        <StreetParking asked={around} garage={garageOnRecord(pinLookupData?.characteristicsData)} />
+                      </div>
+                      <div data-testid="transit-rides">
+                        <KypSubhead className="fam-indigo" subsection={transitSubsections.rides}><span className="lbl">Rides Without a Transfer</span><span className="rule"/></KypSubhead>
+                        <RideTimes asked={around} />
+                      </div>
+                    </>}
                     {/* CTA Rail */}
                     {transitData.ctaRail.length > 0 && (
                       <div>
@@ -9002,6 +9019,12 @@ export default function RunDetail() {
                       </div>
                     )}
 
+                    {inCity && (
+                      <div data-testid="transit-divvy">
+                        <KypSubhead className="fam-indigo" subsection={transitSubsections.divvy}><span className="lbl">Divvy Stations</span><span className="ct">0.5 mi</span><span className="rule"/></KypSubhead>
+                        <DivvyStations asked={around} />
+                      </div>
+                    )}
                     {/* Street Traffic Count */}
                     {facts?.lat != null && (
                       <div>
@@ -9069,6 +9092,7 @@ export default function RunDetail() {
 
                     <div className="kyp-src">
                       Sources: stops and routes from the <a href="https://www.transitchicago.com/developers/gtfs/" target="_blank" rel="noopener noreferrer" className="underline">CTA</a> and <a href="https://metra.com/developers" target="_blank" rel="noopener noreferrer" className="underline">Metra</a> schedule files, refreshed monthly. Distances are straight-line, and walk times are estimates at 20 minutes a mile.
+                      <GettingAroundSources data={around.data} />
                       {ctaRidershipData?.systemStats?.latestMonth && <> L ridership: <a href="https://data.cityofchicago.org/d/t2rn-p8d7" target="_blank" rel="noopener noreferrer" className="underline">CTA station entries</a> through {monthName(ctaRidershipData.systemStats.latestMonth)}.</>}
                       {ctaBusRidershipData?.systemStats?.latestMonth && <> Bus ridership: <a href="https://data.cityofchicago.org/d/bynn-gwxy" target="_blank" rel="noopener noreferrer" className="underline">CTA route totals</a> through {monthName(ctaBusRidershipData.systemStats.latestMonth)}, for the whole route rather than one stop.</>}
                       {(ctaRidershipData || ctaBusRidershipData) && <> The change shown compares average weekdays in the latest 12 months with the same months two years earlier, and with 2019, the last full year before COVID.</>}

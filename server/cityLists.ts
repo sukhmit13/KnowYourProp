@@ -25,6 +25,7 @@ import { IHDA_LIST } from "./ihda";
 import { MAIN_STREETS } from "./mainStreets";
 import { NEIGHBORHOOD_BUSINESSES } from "./newBusinesses";
 import { L_TRACKS } from "./lTracks";
+import { TRANSIT_RIDES } from "./transitRides";
 import { RAIL_TRACKS } from "./railTracks";
 import { NEARBY_PLACES } from "./placesNearby";
 import { CPS_SCHOOLS } from "./schoolsNearby";
@@ -352,6 +353,7 @@ export const CITY_LISTS: KeptList[] = [
   NEIGHBORHOOD_BUSINESSES,
   NEARBY_PLACES,
   L_TRACKS,
+  TRANSIT_RIDES,
   RAIL_TRACKS,
   AREA_INDEX,
   CRIME_BY_AREA,

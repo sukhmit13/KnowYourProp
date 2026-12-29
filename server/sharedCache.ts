@@ -29,7 +29,7 @@ const PROPERTY = [
   "/api/nmtc/check", "/api/hubzone/check", "/api/qct/check", "/api/location-incentives/check", "/api/mmrp/check",
   "/api/cha-opportunity/check", "/api/crime-stats", "/api/schools-nearby", "/api/traffic-count", "/api/comparable-sales",
   "/api/business-license-history", "/api/new-construction-nearby", "/api/sidewalk-cafe",
-  "/api/short-term-rental-rules", "/api/lot-area", "/api/environment-history",
+  "/api/short-term-rental-rules", "/api/lot-area", "/api/environment-history", "/api/getting-around",
 ];
 export const SHARED_PATHS: ReadonlySet<string> = new Set([...AREA, ...PROPERTY]);
 
@@ -39,6 +39,7 @@ const COMPLETE: Record<string, (body: any) => boolean> = {
   "/api/pins/resolve": (b) => !!b.pin && !b.error,
   "/api/business-license-history": (b) => Array.isArray(b.businesses) && !b.missedAddresses?.length,
   "/api/environment-history": (b) => Array.isArray(b.missed) && !b.missed.length,
+  "/api/getting-around": (b) => Array.isArray(b.missed) && !b.missed.length,
   "/api/permits-violations-combined": (b) => !!b.hearings && !!b.scofflaw
     && [b.permits, b.violations].every((p) => !!p && !p.apiError && !p.parseError && !p.missedAddresses?.length),
 };
