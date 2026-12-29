@@ -28,6 +28,8 @@ const DAY = 86_400_000;
 const day = (value: unknown) => { const at = Date.parse(String(value ?? "").slice(0, 10)); return Number.isFinite(at) ? at : null; };
 export const unitKey = (unit: unknown) => String(unit ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const GONE_DAYS = 30;
+/** An ad up for less than this may have been pulled by the owner, so its removal says nothing. */
+const UP_DAYS = 7;
 const RECENT_DAYS = 120;
 
 export type RentalState = "up" | "stale" | "again" | "recent" | "rented" | "off";
@@ -56,7 +58,8 @@ export function rentalState(item: any, items: any[], { now = Date.now(), sales =
   }) || ads.filter((ad) => unitKey(ad.unit) === unit).some((ad) => ad.history.some((e) => e.event === "listed" && day(e.date)! > removed && day(e.date)! <= until));
   if (again) return "again";
   if (sales.some((sale) => { const at = day(sale); return at != null && at >= removed - 30 * DAY && at <= removed + 90 * DAY; })) return "off";
-  return now - removed < GONE_DAYS * DAY ? "recent" : "rented";
+  if (now - removed < GONE_DAYS * DAY) return "recent";
+  return removed - listed < UP_DAYS * DAY ? "off" : "rented";
 }
 
 export interface PriceCheck { same: string[]; differ: { site: string; prices: number[] }[] }

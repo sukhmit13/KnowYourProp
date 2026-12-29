@@ -115,6 +115,8 @@ test("likely rented needs 30 days down, no new ad and no sale", () => {
   const item = { unit: null, status: "Inactive", price: 6300, listedDate: "2026-10-01", removedDate: "2026-11-01" }, on = (day: string, more: any[] = [], extra = {}) => rentalState(item, [item, ...more], { now: Date.parse(day), ...extra });
   assert.equal(on("2026-12-29"), "rented");
   assert.equal(on("2026-11-20"), "recent");
+  // Up for two days: the owner may simply have pulled it.
+  assert.equal(rentalState({ ...item, listedDate: "2026-10-30" }, [item], { now }), "off");
   assert.equal(on("2026-12-29", [{ ...item, listedDate: "2026-11-01", removedDate: "2026-12-05" }]), "again");
   assert.equal(on("2026-12-29", [{ ...item, listedDate: "2026-12-20", removedDate: null, status: "Active" }]), "rented");
   assert.equal(on("2026-12-29", [], { sales: ["2026-12-10"] }), "off");

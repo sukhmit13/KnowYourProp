@@ -260,7 +260,7 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
                 <ListingTable items={lastRents} {...told} unitRequested={history.unitRequested} testId="property-rent-history-table" />
                 {earlier.length > 0 && <details className="kyp-disclose" data-print-open><summary><span className="lbl">Earlier listings ({earlier.length})</span><span className="chv" aria-hidden="true">▾</span></summary>
                   <ListingTable items={earlier} {...told} unitRequested={history.unitRequested} testId="property-rent-history-earlier" /></details>}
-                <p className="kyp-hsum">"Likely rented" means the ad came down and no new one followed within 30 days. It isn't confirmed by a lease.</p>
+                <p className="kyp-hsum">"Likely rented" means the ad was up at least a week, came down, and no new one followed within 30 days. It isn't confirmed by a lease.</p>
               </>}
             {newer && <p className="kyp-hsum" data-testid="newer-ad"><Out href={newer.url}>{newer.site} ↗</Out> has a newer ad that RentCast doesn't: {money(newer.rent)}/mo, listed {date(newer.listed)}{newer.removed && `, removed ${date(newer.removed)}`}.</p>}
             <RentalAdBlock ads={ads} failed={adsFailed} onRetry={onRetryAds} />
