@@ -15,7 +15,7 @@ import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
 import { postedNear } from './daycarePosted';
-import { rentalAdsFor, liveStore } from './rentalAds';
+import { rentalAdsFor } from './rentalAds';
 import { adParking, type RentalAds } from '../shared/rentalAds';
 import { industryRows } from "@shared/tractJobs";
 import { countyUnits } from '@shared/propertyUnits';
@@ -324,7 +324,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.transit = transit as any;
   d.schools = schools;
   d.childcare = childcare;
-  d.rentalAds = await soft(rentalAdsFor(run.address, { start: false }, liveStore(async () => [])), 'rental ad');
+  d.rentalAds = await soft(rentalAdsFor(run.address, { start: false }), 'rental ad');
   if (d.lat != null && d.lon != null) d.posted = await soft(postedNear(nearbyChildcare(d.lat, d.lon, 1).locations, { start: false }), 'daycare prices');
   d.demographics = demographics;
   d.airbnb = airbnb;

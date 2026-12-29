@@ -54,13 +54,31 @@ test("parking comes from the ad, and silence is not a no", () => {
   assert.equal(adParking({ ...found, ads: [] }), null);
 });
 
-test("a whole lookup confirms the ad, and a failed search is never 'no ad'", async () => {
-  const reply = (search: any) => async () => ({ stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [
-    { type: "web_search_tool_result", content: search },
-    { type: "web_fetch_tool_result", content: { type: "web_fetch_result", url, content: { title: pages[0].title, source: { type: "text", data: text } } } },
-    { type: "text", text: JSON.stringify({ ads: [raw] }) }] });
-  assert.equal((await findRentalAds(at, [], reply([{ url, title: pages[0].title }]))).ads.length, 1);
-  await assert.rejects(findRentalAds(at, [], reply({ type: "web_search_tool_result_error", error_code: "unavailable" })));
+test("this code picks the pages, searches again when none names the address, and needs a rent off a rental site", async () => {
+  const search = (results: any) => ({ type: "web_search_tool_result", content: results }), asked: string[] = [];
+  const opened = (u: string, body: string) => ({ type: "web_fetch_tool_result", content: { type: "web_fetch_result", url: u, content: { title: pages[0].title, source: { type: "text", data: body } } } });
+  const send = (first: any, sale = "") => async (messages: any[]) => {
+    const question = messages[messages.length - 1].content; asked.push(question);
+    const content = /Run this web search/.test(question)
+      ? [search(asked.length === 1 ? first : [{ url, title: pages[0].title }, { url: "https://broker.example/1234-n-sample-ave", title: "" }, { url: "https://www.apartments.com/1234-n-sample-ave/x", title: "" }]), { type: "text", text: "done" }]
+      : [opened(url, text), opened("https://broker.example/1234-n-sample-ave", sale), { type: "text", text: JSON.stringify({ ads: [raw, { url: "https://broker.example/1234-n-sample-ave", facts: [{ topic: "parking", quote: "two car garage" }] }] }) }];
+    return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content };
+  };
+  // A cheap model that finds only a neighbor is sent back to search again.
+  const found = await findRentalAds(at, send([{ url: "https://www.domu.com/chicago/1236-n-sample-ave", title: "1236 N Sample Ave" }], "1234 N Sample Ave for sale $900,000 two car garage"));
+  assert.equal(asked.length, 3);
+  assert.match(asked[0], /"1234 N Sample Ave" Chicago for rent/);
+  assert.match(asked[2], /domu\.com[^\n]*\nhttps:\/\/broker\.example/);
+  assert.doesNotMatch(asked[2], /apartments\.com/);
+  assert.deepEqual(found.ads.map((ad) => ad.url), [url]);
+  assert.deepEqual(found.links.map((l) => l.site), ["domu.com", "apartments.com"]);
+});
+
+test("a failed search, or pages never opened, is not 'no ad'", async () => {
+  const reply = (content: any[]) => async () => ({ stop_reason: "end_turn", usage: {}, content });
+  await assert.rejects(findRentalAds(at, reply([{ type: "web_search_tool_result", content: { error_code: "unavailable" } }])), /no web search/);
+  await assert.rejects(findRentalAds(at, reply([{ type: "text", text: "done" }])), /no web search/);
+  await assert.rejects(findRentalAds(at, reply([{ type: "web_search_tool_result", content: [{ url, title: "" }] }, { type: "text", text: '{"ads":[]}' }])), /no page was opened/);
 });
 
 test("a link only reads what is saved, and one search serves everyone", async () => {

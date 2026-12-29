@@ -2197,11 +2197,7 @@ export async function registerRoutes(
       if (!at?.lat || !at?.lon || !Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(422).json({ message: 'This address could not be placed on the map' });
       const asked = { start: !shared && req.query.start === '1', retry: !shared && req.query.retry === '1' };
       if (kind === 'daycare-prices') return res.json(await (await import('./daycarePosted')).postedFor({ lat, lon }, asked));
-      if (kind === 'rental-ads') {
-        const { rentalAdsFor, liveStore } = await import('./rentalAds');
-        const known = async () => (await (await import('./rentcast')).getRentcastPropertyHistory(run.address, lat, lon))?.items ?? [];
-        return res.json(await rentalAdsFor(run.address, asked, liveStore(known)));
-      }
+      if (kind === 'rental-ads') return res.json(await (await import('./rentalAds')).rentalAdsFor(run.address, asked));
       const { newsFor, projectNewsFor } = await import('./newsReport');
       res.json(await (kind === 'news-nearby' ? newsFor : projectNewsFor)({ address: run.address, lat, lon, use: run.lastFreeformDescription || run.lastProjectType || null }, asked));
     } catch (err: any) {
