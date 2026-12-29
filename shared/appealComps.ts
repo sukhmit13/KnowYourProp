@@ -1,4 +1,5 @@
 import { ptabLines, type PtabCase } from "./ptabAppeals";
+import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, wonShare } from "./appealOutcomes";
 
 /**
  * Does the county value this home higher than similar homes nearby, and which nearby homes show it?
@@ -122,11 +123,27 @@ export function nearestFacts(found: Pick<AppealComps, "nearest" | "subject">) {
   return {
     of, lower, median, gap: Math.round((own / median - 1) * 100), won: homes.filter((h) => h.lower && h.won).length,
     within: homes.every((h) => h.miles <= RADIUS) ? "a quarter mile" : "half a mile",
-    /** Most of the homes are lower, so the reader is told an appeal is theirs to weigh. */
-    mostLower: lower * 2 > of,
     headline: `${lower === of ? `All ${of}` : lower ? `${lower} of ${of}` : `None of ${of}`} Assessed Lower`,
   };
 }
+
+/**
+ * What we tell the reader. The steps follow shared/appealOutcomes.ts: the more of the ten nearest homes are lower,
+ * the more often values were cut, in every Chicago township.
+ */
+export type Advice = "recommend" | "try" | "other-proof";
+export function appealAdvice(found: Pick<AppealComps, "nearest" | "subject" | "permitWork" | "purchase">): Advice | null {
+  const facts = nearestFacts(found);
+  if (!facts) return null;
+  if (!facts.lower) return "other-proof";
+  const doubt = (found.permitWork ?? 0) >= BIG_WORK || paidMore(found);
+  return facts.of >= ENOUGH_HOMES && facts.lower / facts.of >= 0.6 && !doubt ? "recommend" : "try";
+}
+export const ADVICE: Record<Advice, string> = {
+  recommend: "We recommend filing an appeal.",
+  try: "An appeal is worth a shot.",
+  "other-proof": "These homes don't help an appeal. You would need other proof, such as a wrong size on record.",
+};
 
 /** High against both groups, with homes to show for it, and no big project that would explain it. */
 export function appealAnswer(subject: Neighbor, similar: Neighbor[], sameAge: Neighbor[], permitWork: number | null): AppealAnswer {
@@ -148,7 +165,7 @@ export const openPastYears = (found: AppealComps) => (found.past ?? []).filter((
 export const compsOfKind = (found: AppealComps, kind: CompKind, most = 2) => found.comps.filter((c) => c.kinds.includes(kind)).slice(0, most);
 
 /** Homes bought for more than the County's value still win, but less often. */
-export const paidMore = (found: AppealComps) => !!found.purchase && !!found.subject && found.purchase.price > found.subject.marketValue;
+export const paidMore = (found: Pick<AppealComps, "purchase" | "subject">) => !!found.purchase && !!found.subject && found.purchase.price > found.subject.marketValue;
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 /** What the check found, in plain lines for the Insight Report and the chat. */
@@ -156,20 +173,18 @@ export const appealLines = (found: AppealComps): string[] => [...compLines(found
 function compLines(found: AppealComps): string[] {
   if (found.skipped || !found.subject || !found.similar) return ["Nearby homes were not compared for this property. Do not suggest an appeal."];
   const { subject, similar } = found, facts = nearestFacts(found);
-  // The tested rule covers lots with one building, so two are never called a strong case.
-  const two = found.buildings === 2, strong = found.answer === "case" && !!facts?.mostLower && !two;
-  const head = strong ? "The county values this building at least 10% above similar homes nearby. The records support an appeal."
-    : found.answer === "work" ? `The county value is high for the area, but City permits show ${money(found.permitWork ?? 0)} of work in the past ten years that may explain it. Do not suggest an appeal.`
-    : facts?.mostLower ? "Most similar homes nearby are assessed lower, but this is not a strong case. Give the count and the gap, and say an appeal is the owner's call."
-    : facts ? "Most similar homes nearby are not assessed lower. Do not suggest an appeal."
-    : "Too few similar homes nearby to compare. Do not suggest an appeal.";
+  const two = found.buildings === 2, advice = appealAdvice(found);
+  const head = advice ? `${ADVICE[advice]} Filing is free. Use this advice as written, for an owner. The only shares you may give are the past results below, always as past results and never as this owner's chance.` : "Too few similar homes nearby to compare. Do not suggest an appeal.";
   const lines = [head, `County building value per sq ft: ${money(subject.perSqft)} here. Tax year ${found.taxYear}.`];
   if (facts) lines.push(`Of the ${facts.of} nearest similar homes, all within ${facts.within}, ${facts.lower} ${facts.lower === 1 ? "is" : "are"} assessed lower per sq ft. Their median is ${money(facts.median)}. Use these figures exactly or leave them out.${facts.won ? ` ${facts.won} of the lower ones won a reduction in the past three years.` : ""}`);
+  const past = facts && pastAppeals(facts.lower, facts.of, found.buildings);
+  if (past) lines.push(`Past results: in tax years ${PAST_APPEAL_YEARS}, of Chicago appeals ${two ? "for lots with two buildings " : ""}where ${lowerRange(past)} of the ten nearest similar homes were assessed lower, ${wonShare(past.assessor)}% won a cut at the Assessor and ${wonShare(past.board)}% at the Board of Review. The typical cut at the Board was ${past.board.typicalCut}% of the assessed value.`);
   if (two) lines.push("This lot has two buildings. Sizes are the total for each lot. Most lots have one building, so close matches are harder to find. Say so with any mention of an appeal.");
-  if (strong) lines.push(paidMore(found)
+  if (advice && (found.permitWork ?? 0) >= BIG_WORK) lines.push(`City permits show ${money(found.permitWork!)} of work in the past ten years, which may explain a higher value. Say so with any mention of an appeal.`);
+  if (advice === "recommend" || advice === "try") lines.push(paidMore(found)
     ? `The latest sale was ${money(found.purchase!.price)} on ${found.purchase!.date}, above the County's ${money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case. Say so with any mention of an appeal.`
     : `Appeal forms ask for the price of a recent purchase. Paying more than the County's ${money(subject.marketValue)} weakens the case for the new owner. Tell a buyer this with any mention of an appeal.`);
-  if (strong && found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
+  if (found.sold?.homes) lines.push(`Both sides: ${found.sold.homes} similar-size ${found.sold.homes === 1 ? "home" : "homes"} nearby sold in the past two years, ${found.sold.above} for more than this home's County value. Give both numbers with any mention of sale prices.`);
   const open = openPastYears(found);
   if (open.length) lines.push(`Past years, for an owner only and never for a buyer: nearby homes also support asking the Assessor for a Certificate of Error for ${open.map((y) => `${y.year} (${money(y.perSqft)} per sq ft here, ${money(y.middlePerSqft!)} for the median home of similar age)`).join(", ")}. ${found.ptab ? "No appeal is on record for those years." : "No County appeal is on record for those years."} Which years are still open must be checked on the Assessor's page. Never say it will be approved.`);
   return lines;

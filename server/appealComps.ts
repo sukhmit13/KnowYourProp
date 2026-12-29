@@ -188,7 +188,7 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
     ...nearAssessor.filter((w) => num(w.certified_tot) && num(w.certified_tot) < num(w.mailed_tot)).map((w) => String(w.pin)),
   ]);
   result.nearest = nearest.map((h) => ({ ...h, won: cut.has(h.pin!) }));
-  if (answer !== "case") return result;
+  if (full ? answer !== "case" : !near.length) return result;
 
   const since = new Date(Date.now() - SALE_MONTHS * 30.44 * 86_400_000).toISOString().slice(0, 10);
   const pins = (full ? homes : similar).map((h) => h.pin);
@@ -236,7 +236,7 @@ export async function findAppealComps(pin: string, get: Read = read, permits = p
 /** Saved for everyone for two weeks. An answer without the permit check or the past years is not kept. */
 export async function getAppealComps(pin: string): Promise<AppealComps> {
   const [found, ptab] = await Promise.all([
-    remember("appeal-comps-5", pin, DEFAULT_DAYS, () => findAppealComps(pin, read, permitWorkOn, false), (c) => !!c.skipped || (c.permitWork != null && c.past != null)),
+    remember("appeal-comps-6", pin, DEFAULT_DAYS, () => findAppealComps(pin, read, permitWorkOn, false), (c) => !!c.skipped || (c.permitWork != null && c.past != null)),
     getPtabCases(pin),
   ]);
   // Which homes were counted stays on the server. The page and the report need only the figures.

@@ -1,4 +1,5 @@
-import { APPEAL_CALENDARS, atPtab, BIG_WORK, COMPS_GUIDE, nearestFacts, paidMore, type AppealComps, type PastYear } from "@shared/appealComps";
+import { ADVICE, APPEAL_CALENDARS, appealAdvice, atPtab, BIG_WORK, COMPS_GUIDE, nearestFacts, paidMore, type AppealComps, type PastYear } from "@shared/appealComps";
+import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, wonShare } from "@shared/appealOutcomes";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const Source = ({ id, children }: { id: string; children: React.ReactNode }) =>
@@ -10,6 +11,8 @@ const SKIPPED: Record<NonNullable<AppealComps["skipped"]>, string> = {
   "no-size": "Not compared. The county has no building size on record.",
   "no-value": "Not compared. The county has no building value on record.",
 };
+const BOARD_APPEALS = "https://datacatalog.cookcountyil.gov/d/7pny-nedm";
+const ASSESSOR_APPEALS = "https://datacatalog.cookcountyil.gov/d/y282-6ig3";
 /** Each figure stretches, so a row never ends in an empty box. */
 const FILL = { flex: "1 1 230px" };
 
@@ -60,11 +63,12 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
   if (loading) return <div className="kyp-tax-state">Comparing with similar homes nearby…</div>;
   if (!found) return <div className="kyp-tax-state" data-testid="appeal-comps-unavailable">Nearby County values could not be checked. Reload to try again.</div>;
   if (found.skipped || !found.subject || !found.similar || !found.answer) return <><div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div><WhenToFile township={found.township} /></>;
-  const { subject } = found, facts = nearestFacts(found), work = (found.permitWork ?? 0) >= BIG_WORK;
+  const { subject } = found, facts = nearestFacts(found), advice = appealAdvice(found), work = (found.permitWork ?? 0) >= BIG_WORK;
   const here = found.buildings === 2 ? "This property is" : "This building is";
-  const cutShare = facts?.mostLower && !work ? ((subject.perSqft - facts.median) * subject.sqft) / subject.marketValue : 0;
+  const cutShare = facts?.lower && facts.gap > 0 ? ((subject.perSqft - facts.median) * subject.sqft) / subject.marketValue : 0;
   const saving = cutShare > 0 && bill ? Math.round((bill.full * cutShare) / 10) * 10 : 0;
-  const tone = !facts?.mostLower ? "" : work ? "watch" : found.answer === "case" && found.buildings !== 2 ? "ok" : "";
+  const past = facts && pastAppeals(facts.lower, facts.of, found.buildings);
+  const tone = advice === "recommend" ? "ok" : "";
   return (
     <div data-testid="appeal-comps">
       <div className={`kyp-verdict ${tone}`} style={{ marginBottom: 14 }}>
@@ -77,12 +81,11 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
           {facts.won > 0 && ` ${facts.won} of the lower ones won a reduction in the past three years.`}
         </p>}
         {!facts && <p className="vp">Fewer than three homes of the same type and size are within half a mile.</p>}
-        {facts && !facts.mostLower && <p className="vp mt-1">These homes don't support an appeal.</p>}
+        {advice && <p className="vp mt-1" data-testid="appeal-advice"><b>{ADVICE[advice]}</b> Filing is free.</p>}
         {found.buildings === 2 && <p className="vp mt-1" data-testid="appeal-two-buildings"><b>This lot has two buildings.</b> Homes are matched by total square footage. Nearly all Chicago home lots have one building, so close matches are harder to find and an appeal can be more challenging.</p>}
-        {facts?.mostLower && work && <p className="vp mt-1">City permits show {money(found.permitWork!)} of renovation or new construction in the past ten years, which may explain the higher value.</p>}
-        {facts?.mostLower && <p className="vp mt-1" data-testid="appeal-choice"><b>It's up to you whether an appeal is worth a shot.</b></p>}
-        {facts?.mostLower && found.permitWork == null && <p className="vp mt-1">City permits could not be checked. Major recent work could explain the higher value.</p>}
-        {facts?.mostLower && (paidMore(found)
+        {!!facts?.lower && work && <p className="vp mt-1">City permits show {money(found.permitWork!)} of renovation or new construction in the past ten years, which may explain the higher value.</p>}
+        {!!facts?.lower && found.permitWork == null && <p className="vp mt-1">City permits could not be checked. Major recent work could explain the higher value.</p>}
+        {!!facts?.lower && (paidMore(found)
           ? <p className="vp mt-1" data-testid="appeal-purchase">The last sale was {money(found.purchase!.price)}, above the County's {money(subject.marketValue)}. Appeal forms ask for that price, and it weakens the case.</p>
           : <p className="vp mt-1" data-testid="appeal-purchase">Appeal forms ask what a recent buyer paid. Paying more than the County's {money(subject.marketValue)} weakens the case.</p>)}
       </div>
@@ -91,11 +94,19 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         <div style={FILL}><span className="k">Median of the {facts.of} homes</span><span className="v">{money(facts.median)}</span></div>
         {saving > 0 && <div style={FILL}><span className="k">Yearly tax at stake</span><span className="v" data-testid="appeal-saving">About {money(saving)}</span></div>}
       </div>}
+      {past && <div data-testid="appeal-past-results">
+        <div className="kyp-recgrid inline kyp-tax-facts kyp-comps-facts" style={{ display: "flex", flexWrap: "wrap" }}>
+          <div style={FILL}><span className="k">Past wins, Assessor</span><span className="v">{wonShare(past.assessor)}%</span></div>
+          <div style={FILL}><span className="k">Past wins, Board of Review</span><span className="v">{wonShare(past.board)}%</span></div>
+          <div style={FILL}><span className="k">Typical cut at the Board</span><span className="v">{past.board.typicalCut}%</span></div>
+        </div>
+        <p className="kyp-tax-muted">Past wins are {PAST_APPEAL_YEARS} Chicago appeals{found.buildings === 2 ? " for lots with two buildings" : ""} where {lowerRange(past)} of the 10 nearest similar homes were assessed lower: {past.assessor.appeals.toLocaleString()} at the <a href={ASSESSOR_APPEALS} target="_blank" rel="noopener noreferrer">Assessor</a> and {past.board.appeals.toLocaleString()} at the <a href={BOARD_APPEALS} target="_blank" rel="noopener noreferrer">Board</a>. They show what happened, not what will happen here. Records don't show what proof each owner sent.</p>
+      </div>}
       {saving > 0 && <p className="kyp-tax-muted">
         Yearly tax at stake is the {bill!.year} bill before exemptions, if {found.buildings === 2 ? "this property" : "this building"} were valued like the median of those homes. An appeal may save less, or nothing.
         {bill!.frozen && " The senior freeze already holds this owner's bill down, so a new owner would gain more from a lower value."}
       </p>}
-      {found.answer === "case" && !!found.sold?.homes && <p className="kyp-tax-muted" data-testid="appeal-sold">
+      {!!found.sold?.homes && <p className="kyp-tax-muted" data-testid="appeal-sold">
         Nearby sales: {found.sold.homes} similar-size {found.sold.homes === 1 ? "home" : "homes"} sold in the past two years, {found.sold.above} for more than the County's {money(subject.marketValue)} here.
       </p>}
       <PastYears past={found.past} ptab={found.ptab} />

@@ -93,7 +93,7 @@ test("the same block is both sides of the street between the cross streets", asy
   assert.equal((await blockOf(undefined))("1210 N EXAMPLE AVE"), false);
 });
 
-test("a lot with two buildings is compared by both added together, and is never called a strong case", async () => {
+test("a lot with two buildings is compared by both added together, and says so", async () => {
   const two = [card(PIN, 700), card(PIN, 300, { card: "2", char_yrblt: "1950", pin_num_cards: "2" })];
   assert.deepEqual(wholeLot(two), { sqft: 1000, yearBuilt: 1920, buildings: 2 });
   assert.equal(wholeLot([...two, card(PIN, 200, { card: "3" })]), "two-buildings");
@@ -104,7 +104,7 @@ test("a lot with two buildings is compared by both added together, and is never 
   assert.equal(found.buildings, 2);
   assert.equal(facts.headline, "All 10 Assessed Lower");
   assert.equal(facts.won, 1);
-  assert.match(appealLines(found)[0], /not a strong case/);
+  assert.match(appealLines(found)[0], /^An appeal is worth a shot/);
   assert.ok(appealLines(found).some((l) => /two buildings/.test(l)));
   // A lot with one building never uses a two-building lot as a match.
   const single: Read = async (d, p) => d === "x54s-btds" && p.$where.startsWith("pin='") ? [card(PIN)] : get(d, p);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, nearestFacts, nearestHomes, type Neighbor } from "./appealComps";
+import { pastAppeals, wonShare } from "./appealOutcomes";
+import { appealAdvice, appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, nearestFacts, nearestHomes, type Neighbor } from "./appealComps";
 
 const home = (building: number, sqft = 1000, yearBuilt = 1920): Neighbor => ({ pin: String(building), miles: 0.1, sqft, yearBuilt, building, total: building + 5000 });
 const many = (building: number, n = 10, sqft = 1000, built = 1920) => Array.from({ length: n }, () => home(building, sqft, built));
@@ -38,13 +39,6 @@ test("only houses and two-to-six-unit buildings are compared", () => {
   for (const code of ["200", "299", "315", "517", "201", "241"]) assert.ok(!COMPARED_CLASS.test(code), code);
 });
 
-test("without a case, the report is told not to suggest an appeal", () => {
-  const base = { skipped: null, taxYear: 2026, stage: "Assessor, after appeals" as const, subject: { sqft: 1000, yearBuilt: 1920, perSqft: 100, marketValue: 150_000 },
-    similar: { homes: 10, perSqft: 100, sameAge: 9, sameAgePerSqft: 100, lower: 2 }, permitWork: 0, cutShare: null, comps: [] };
-  for (const answer of ["none", "few", "work"] as const) assert.match(appealLines({ ...base, answer })[0], /Do not suggest/);
-  assert.match(appealLines({ ...base, answer: null, skipped: "condo", subject: null, similar: null })[0], /Do not suggest/);
-});
-
 const own = home(15_000), subject = { sqft: 1000, yearBuilt: 1920, perSqft: 150, marketValue: 200_000 };
 const at = (building: number, miles: number, yearBuilt = 1920): Neighbor => ({ ...home(building, 1000, yearBuilt), pin: `p${miles}`, miles });
 
@@ -66,10 +60,25 @@ test("the search widens only when it finds fewer than ten, and never past half a
   assert.equal(nearestFacts({ nearest: wide.slice(0, 2), subject }), null);
 });
 
-test("most homes lower without a strong case is the owner's call, and is never called strong", () => {
-  const nearest = nearestHomes(own, many(10_000));
-  const base = { skipped: null, taxYear: 2026, stage: "Assessor, after appeals" as const, subject, similar: { homes: 10, perSqft: 100, sameAge: 7, sameAgePerSqft: 100, lower: 7 }, permitWork: 0, cutShare: null, comps: [], nearest };
-  assert.match(appealLines({ ...base, answer: "few" })[0], /not a strong case.*owner's call/);
-  assert.match(appealLines({ ...base, answer: "case" })[0], /support an appeal/);
-  assert.match(appealLines({ ...base, answer: "work" })[0], /Do not suggest/);
+test("six of ten is a recommendation, one is worth a shot, none needs other proof", () => {
+  const nearest = (lower: number, of = 10) => nearestHomes(own, many(10_000)).slice(0, of).map((h, i) => ({ ...h, lower: i < lower }));
+  const advice = (lower: number, more = {}, of = 10) => appealAdvice({ nearest: nearest(lower, of), subject, permitWork: 0, purchase: null, ...more });
+  assert.deepEqual([10, 6, 5, 1, 0].map((n) => advice(n)), ["recommend", "recommend", "try", "try", "other-proof"]);
+  assert.equal(advice(5, {}, 5), "try"); // Too few homes to recommend on.
+  assert.equal(advice(2, {}, 2), null);
+  // Big recent work, or a price above the County's value, is a reason to hold back.
+  assert.equal(advice(10, { permitWork: 100_000 }), "try");
+  assert.equal(advice(10, { purchase: { date: "2025-01-01", price: 300_000 } }), "try");
+  const base = { skipped: null, answer: "none" as const, taxYear: 2026, stage: "Assessor, after appeals" as const, subject, similar: { homes: 10, perSqft: 100, sameAge: 7, sameAgePerSqft: 100, lower: 7 }, permitWork: 0, cutShare: null, comps: [] };
+  assert.match(appealLines({ ...base, nearest: nearest(8) })[0], /^We recommend filing an appeal.*never as this owner's chance/);
+  assert.match(appealLines({ ...base, nearest: [] })[0], /Do not suggest/);
+  assert.match(appealLines({ ...base, skipped: "condo", subject: null, similar: null })[0], /Do not suggest/);
+});
+
+test("past results need ten homes and enough appeals, and rise with each lower home", () => {
+  assert.equal(pastAppeals(6, 9), null);
+  assert.equal(pastAppeals(1, 10, 2), null); // Too few two-building lots to give a share.
+  const shares = [0, 1, 3, 6, 9].map((n) => pastAppeals(n, 10)!);
+  for (const office of ["assessor", "board"] as const) assert.deepEqual(shares.map((r) => wonShare(r[office])), shares.map((r) => wonShare(r[office])).sort((a, b) => a - b));
+  for (const buildings of [1, 2]) for (let n = 0; n <= 10; n++) { const r = pastAppeals(n, 10, buildings); if (r) assert.ok(r.from <= n && n <= r.to && r.board.cut <= r.board.appeals); }
 });

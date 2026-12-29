@@ -37,6 +37,7 @@ When property-tax amounts are zero, establish a supported exemption explanation 
 - The figures come from `nearestFacts` in `shared/appealComps.ts`, worked out from the list the server found. Never type one or have AI write one. Homes assessed higher stay in the count.
 - Same County class, Assessor neighborhood and size (15%), always. The search starts at a quarter mile and 15 years of age, and widens to 40 years, then half a mile, only when it has fewer than ten.
 - The page shows counts, not which homes they are. The server takes the PINs off. The named comps belong in an appeal packet (`findAppealComps` with `full`).
-- When most homes are lower, the reader is told it's up to them. When most are not, no appeal is suggested.
-- A lot with two buildings is compared by both added together, may match other two-building lots, carries a caveat, and is never called a strong case.
+- `appealAdvice` picks the wording: 60% or more lower (of at least eight) is "We recommend filing an appeal", one or more is "An appeal is worth a shot", none needs other proof. Big recent work or a purchase above the County's value holds it to "worth a shot".
+- Past results come only from `shared/appealOutcomes.ts`, counted from every matching 2024 and 2025 Chicago appeal. Show both offices, the years, the number of appeals and the typical cut. Say "past wins", never "your chance". When a tax year closes, rebuild with `scripts/appeal_outcomes.py`.
+- A lot with two buildings is compared by both added together, may match other two-building lots, and carries a caveat.
 - Do not add a button for an appeal packet until there is a packet to buy.
