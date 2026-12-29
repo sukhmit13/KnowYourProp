@@ -5,7 +5,7 @@ import { COMMUNITY_AREA_NAMES } from "../shared/communityAreaNames";
 import { communityProfiles } from "./communityProfile";
 import { ask, HISTORY, LAST_YEAR } from "./crimeFile";
 import { crimeGroup, VIOLENT } from "./crimeGroup";
-import { BUS_STOP, fetchStationCrime } from "./ctaCrime";
+import { BUS_STOP, fetchBusCrime, fetchStationCrime } from "./ctaCrime";
 import { countyStreet, sameCountyStreet } from "./countyStreet";
 import { DATA_DIR, onListChange, type KeptList, type ListFile } from "./keptLists";
 import { remember } from "./sharedCache";
@@ -49,7 +49,7 @@ export function blockName(address: string): string | null {
 
 const MOST = 20_000;
 export async function fetchNearbyCrime(lat: number, lon: number, address?: string | null): Promise<NearbyCrime> {
-  const [rows, dates, stations] = await Promise.all([
+  const [rows, dates, stations, bus] = await Promise.all([
     ask(LAST_YEAR, { select: "block,fbi_cd,_primary_decsription,_location_description", where: `within_circle(location, ${lat}, ${lon}, 402.336)`, limit: String(MOST) }),
     remember("crime-dates", "last-year", 1, async () => {
       const [d] = await ask(LAST_YEAR, { select: "min(date_of_occurrence) as first,max(date_of_occurrence) as last" });
@@ -58,12 +58,13 @@ export async function fetchNearbyCrime(lat: number, lon: number, address?: strin
     }),
     // The counts around the address stand on their own if the stations can't be checked.
     fetchStationCrime(lat, lon).catch((err) => { console.error("[crime] at CTA stations:", err?.message); return null; }),
+    fetchBusCrime(lat, lon).catch((err) => { console.error("[crime] on CTA buses:", err?.message); return null; }),
   ]);
   if (rows.length >= MOST) throw new Error("More reports than one request returns");
   const name = address ? blockName(address) : null;
   return {
     ...dates, quarterMile: tallyCrime(rows), block: name ? { name, ...tallyCrime(rows.filter((r) => onBlock(String(r.block ?? ""), address!))) } : null,
-    cta: stations && { ...stations, busStops: rows.filter((r) => r._location_description === BUS_STOP).length },
+    cta: stations && { ...stations, busStops: rows.filter((r) => r._location_description === BUS_STOP).length, bus },
   };
 }
 

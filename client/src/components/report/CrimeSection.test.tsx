@@ -22,3 +22,11 @@ test("station reports show beside riders and the city's rate, and say they aren'
 test("a report saved before this was added says the stops weren't checked, never that there were none", () => {
   assert.match(html({ ...nearby, cta: undefined }), /Reports at CTA stops could not be checked/);
 });
+
+test("buses show beside bus stops, with the comparison and its limit", () => {
+  const text = html({ ...nearby, cta: { ...nearby.cta!, bus: { atStops: { total: 1, violent: 0, property: 1 }, onBuses: { total: 0, violent: 0, property: 0 }, blocks: [{ block: "500 block of N Sample Ave", atStops: 1, onBuses: 0 }], compared: { stops: 10000, morePercent: 40, typical: 1 } } } });
+  assert.match(text, /At bus stops: 1 report \(0 violent, 1 property, 0 other\) · On buses: 0 reports/);
+  assert.match(text, /40% of Chicago’s 10,000 bus stops have more within a quarter mile, and half have 1 or fewer\./);
+  assert.match(text, /Recorded on: 500 block of N Sample Ave \(1 at a stop\)/);
+  assert.match(text, /counts, not rates/);
+});

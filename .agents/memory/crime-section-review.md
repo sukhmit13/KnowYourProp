@@ -14,3 +14,5 @@ description: How the crime figures are made, and the mistakes they replaced (reb
 - Saved reports with the old figures (`crimesByType`, `cityMedianCount`) and old AI headlines (no `sourceVersion: 3`) are looked up again.
 
 What was wrong before: only the ten commonest types were asked for, so homicides, robberies and sexual assaults often vanished; everything not on the violent list was called property, narcotics and weapons included; simple battery counted as violent; the ranking used last calendar year; failures showed as zero.
+
+- **Transit (December 29, 2026):** stations, platforms and trains, plus "CTA BUS STOP" and "CTA BUS" within a quarter mile. The City gives a block, never a stop or a route. Only 72% of bus stop reports have one clearly closest corner, so reports are listed by block and never pinned to a stop. The comparison counts the same quarter mile around every Chicago bus stop. Counts only: no current riders by bus stop. There is no separate Metra label.

@@ -9,7 +9,12 @@ export interface CtaCrime {
   ridersTo: string | null;
   /** Already part of the quarter-mile count. */
   busStops: number;
+  /** Reports saved before this was added don't have it. */
+  bus?: BusCrime | null;
 }
+export interface BusCount { total: number; violent: number; property: number }
+/** Within a quarter mile. The City names the block, never the stop or the route, so the blocks are listed as given. The comparison counts the same way around every CTA bus stop in Chicago. */
+export interface BusCrime { atStops: BusCount; onBuses: BusCount; blocks: { block: string; atStops: number; onBuses: number }[]; compared: { stops: number; morePercent: number; typical: number } | null }
 export interface NearbyCrime { from: string; to: string; quarterMile: CrimeTally; block: (CrimeTally & { name: string }) | null; cta?: CtaCrime | null }
 export interface AreaRate { count: number; per1000: number; cityPer1000: number; lowerThanPercent: number; sinceLastYear: number | null; since2019: number | null }
 export interface AreaCrime {
@@ -19,5 +24,7 @@ export interface AreaCrime {
 /** Share of the other stations with a higher rate. Reports saved before this was added don't have it. */
 export const comparedWithStations = (s: Pick<StationCrime, "lowerThanPercent">) =>
   s.lowerThanPercent == null ? null : s.lowerThanPercent === 0 ? "highest of all stations" : s.lowerThanPercent === 100 ? "lowest of all stations" : `lower than ${s.lowerThanPercent}% of stations`;
+export const comparedWithBusStops = (b: BusCrime) =>
+  b.compared && `${b.compared.morePercent < 1 ? "Fewer than 1" : b.compared.morePercent}% of Chicago’s ${b.compared.stops.toLocaleString("en-US")} bus stops have more within a quarter mile, and half have ${b.compared.typical ? `${b.compared.typical} or fewer` : "none"}`;
 export const comparedWithAreas = (rate: Pick<AreaRate, "lowerThanPercent">) =>
   rate.lowerThanPercent === 0 ? "highest of all community areas" : `lower than ${rate.lowerThanPercent}% of community areas`;

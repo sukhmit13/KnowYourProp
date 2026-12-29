@@ -718,6 +718,13 @@ export function ctaRailStations(): RailStation[] {
   return Array.from(stations.values());
 }
 
+/** Every CTA bus stop. The same list object comes back until the stops are refreshed. */
+let busStops: { from: Stop[]; stops: { lat: number; lon: number }[] } | null = null;
+export function ctaBusStops(): { lat: number; lon: number }[] {
+  if (busStops?.from !== ctaStops) busStops = { from: ctaStops, stops: ctaStops.filter((s) => s.routeType === 3).map(({ lat, lon }) => ({ lat, lon })) };
+  return busStops.stops;
+}
+
 export function isTransitInitialized(): boolean {
   return isInitialized;
 }

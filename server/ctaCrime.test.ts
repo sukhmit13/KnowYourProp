@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { comparedWithStations } from "../shared/crime";
-import { stationCrime, type Ridership } from "./ctaCrime";
+import { comparedWithBusStops, comparedWithStations } from "../shared/crime";
+import { aroundEachStop, busCrime, plainBlock, stationCrime, type Ridership } from "./ctaCrime";
 
 const station = (id: string, lat: number) => ({ id, name: `Sample ${id}`, lines: ["Blue Line"], points: [{ lat, lon: -87.7 }] });
 const stations = [station("a", 41.9), station("b", 41.91), station("far", 42.0)];
@@ -34,4 +34,19 @@ test("a station is compared with the other stations by its rate, not its count",
   assert.deepEqual(got.stations.map(comparedWithStations), ["lowest of all stations", "lower than 50% of stations"]);
   assert.equal(comparedWithStations({ lowerThanPercent: 0 }), "highest of all stations");
   assert.equal(comparedWithStations({}), null, "reports saved before the comparison existed");
+});
+
+test("bus reports within a quarter mile split into stops and buses, compared with every stop", () => {
+  const reports = [report("CTA BUS STOP", 41.9, "03"), report("CTA BUS", 41.902), report("CTA BUS", 41.9, "08B"), report("CTA BUS STOP", 41.95), report("CTA PLATFORM", 41.9), report("CTA BUS STOP", 0)];
+  const every = aroundEachStop(reports, [{ lat: 41.9, lon: -87.7 }, { lat: 41.95, lon: -87.7 }, { lat: 41.8, lon: -87.7 }, { lat: 41.7, lon: -87.7 }]);
+  assert.deepEqual(every, [0, 0, 1, 3]);
+  const got = busCrime(41.9, -87.7, reports, every);
+  assert.deepEqual([got.atStops, got.onBuses], [{ total: 1, violent: 1, property: 0 }, { total: 2, violent: 0, property: 1 }]);
+  assert.deepEqual(got.compared, { stops: 4, morePercent: 0, typical: 0 });
+  assert.equal(busCrime(41.95, -87.7, reports, every).compared!.morePercent, 25);
+  assert.equal(comparedWithBusStops(busCrime(41.9, -87.7, reports, [])), null);
+});
+
+test("a block reads the way people say it", () => {
+  assert.deepEqual([plainBlock("005XX N SAMPLE AVE"), plainBlock("000XX W SAMPLE ST"), plainBlock("")], ["500 block of N Sample Ave", "0 block of W Sample St", null]);
 });
