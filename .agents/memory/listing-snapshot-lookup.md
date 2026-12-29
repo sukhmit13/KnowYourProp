@@ -80,3 +80,4 @@ Days on market mean nothing alone (the owner's rule). `shared/timeForSale.ts` gi
 - Zillow, HotPads, Redfin, Apartments.com and its sister sites refuse automated reads: searched and linked, never opened.
 - "RentCast also shows it for rent" needs an active record listed in the last 120 days. Otherwise the report says to ask, because old ads stay online.
 - `npx tsx scripts/rental_ad_test.ts "<address>"` prints what was confirmed and the cost.
+- Off unless `RENTAL_ADS=on`. Three live tests on December 29, 2026 missed ads that were online on three rental sites: the web search never returned those pages, whatever the wording. The last run cost $0.109. `scripts/rental_page_test.ts` checks whether such pages can be opened directly.

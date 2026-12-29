@@ -175,9 +175,13 @@ export const liveStore: Store = {
   find: (address) => findRentalAds(address),
 };
 
-/** Without `start` it only reads what is saved, which costs nothing. One lookup serves every report on the address. */
-export async function rentalAdsFor(address: string, { start, retry = false }: { start: boolean; retry?: boolean }, store: Store = liveStore): Promise<RentalAds> {
+/**
+ * Without `start` it only reads what is saved, which costs nothing. One lookup serves every report on the address.
+ * Off unless RENTAL_ADS=on: three live tests on December 29, 2026 missed ads that were online, so no report may say none was found.
+ */
+export async function rentalAdsFor(address: string, { start, retry = false }: { start: boolean; retry?: boolean }, store: Store = liveStore, on = process.env.RENTAL_ADS === "on"): Promise<RentalAds> {
   const key = keyOf(address), none = { ads: [], links: [], checkedAt: null };
+  if (!on) return { ...none, status: "off" };
   if (running.has(key)) return { ...none, status: "working" };
   const saved = await store.get(key);
   if (saved) return { ...saved, status: "ready" };

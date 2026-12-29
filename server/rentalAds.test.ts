@@ -81,13 +81,18 @@ test("a failed search, or pages never opened, is not 'no ad'", async () => {
   await assert.rejects(findRentalAds(at, reply([{ type: "web_search_tool_result", content: [{ url, title: "" }] }, { type: "text", text: '{"ads":[]}' }])), /no page was opened/);
 });
 
+test("nothing is searched until it is switched on", async () => {
+  const store: Store = { get: async () => assert.fail("read"), put: async () => {}, find: async () => assert.fail("searched") };
+  assert.equal((await rentalAdsFor(at, { start: true, retry: true }, store)).status, "off");
+});
+
 test("a link only reads what is saved, and one search serves everyone", async () => {
   let looked = 0, saved: any = null;
   const store: Store = { get: async () => saved, put: async (_k, s) => { saved = s; }, find: async () => { looked++; await new Promise((r) => setTimeout(r, 5)); return { ads: [], links: [], checkedAt: "2026-12-29" }; } };
-  assert.equal((await rentalAdsFor(at, { start: false }, store)).status, "off");
-  const both = await Promise.all([rentalAdsFor(at, { start: true }, store), rentalAdsFor(at, { start: true }, store)]);
+  assert.equal((await rentalAdsFor(at, { start: false }, store, true)).status, "off");
+  const both = await Promise.all([rentalAdsFor(at, { start: true }, store, true), rentalAdsFor(at, { start: true }, store, true)]);
   assert.deepEqual(both.map((b) => b.status), ["working", "working"]);
   await new Promise((r) => setTimeout(r, 30));
-  assert.equal((await rentalAdsFor(at, { start: true }, store)).status, "ready");
+  assert.equal((await rentalAdsFor(at, { start: true }, store, true)).status, "ready");
   assert.equal(looked, 1);
 });
