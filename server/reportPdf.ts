@@ -7,7 +7,10 @@
 // Design language matches the website: paper tones, navy/indigo accents,
 // Instrument Serif display + Inter body (same fonts as the insight report).
 
-import { SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
+import { SALE_TYPES, salePriceTable } from '../shared/salePrices';
+import { getTransactionTrends, type TransactionTrendsResult } from './transactionTrends';
+import { persistentTransactionTrendsCache } from './transactionTrendsCache';
+import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from '../shared/ruleBook';
 import { ratingNote, ratingText } from '../shared/schoolRating';
 import { mapsSearch } from '../shared/mapLink';
 import { pricesByGroup, notStarted, centerKey } from '../shared/daycarePosted';
@@ -107,6 +110,7 @@ interface GatheredData {
   requests: NearbyRequests | null;
   crimeRank: AreaCrime | null;
   hmda: any | null;
+  saleTrends?: TransactionTrendsResult | null;
   sba: any | null;
   comps: CompsResult | null;
   airbnb: AirbnbNeighborhoodStats | null;
@@ -279,7 +283,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   // --- Everything else (free/local/public sources only) ---
   const hasGeo = d.lat != null && d.lon != null;
   let permitsCombined: Promise<any> | null = null;
-  const [permits, violations, crime, crimeRank, requests, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic] = await Promise.all([
+  const [permits, violations, crime, crimeRank, requests, hmda, sba, comps, developments, licenses, landmark, nmtc, sbif, mmrp, lodes, elections, traffic, saleTrends] = await Promise.all([
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'permits')).then((r: any) => r?.permitsData ?? r?.permits ?? null),
     (permitsCombined ??= soft(api('/api/permits-violations-combined', { primaryAddress: run.address }), 'violations')).then((r: any) => r?.violationsData ?? r?.violations ?? null),
     hasGeo ? soft((async () => record.find<NearbyCrime>('/api/crime-stats', atLng) ?? fetchNearbyCrime(d.lat!, d.lon!, run.address))(), 'crime') : null,
@@ -304,6 +308,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
     d.tractGeoid ? soft(api(`/api/lodes?tractGeoid=${encodeURIComponent(d.tractGeoid)}`, undefined, { tractGeoid: d.tractGeoid }), 'lodes') : null,
     d.communityArea ? soft(api(`/api/elections/${encodeURIComponent(d.communityArea)}`, undefined), 'elections') : null,
     hasGeo ? soft(api(`/api/traffic-count?lat=${d.lat}&lon=${d.lon}`, undefined, at), 'traffic') : null,
+    d.zipCode ? soft(record.use('/api/transaction-trends', { zip: d.zipCode, rules: 2 }, () => getTransactionTrends(d.zipCode!, persistentTransactionTrendsCache)), 'area sale prices') : null,
   ]);
   await parcelReady;
   const [transit, schools, childcare, demographics, airbnb] = await firstWave;
@@ -314,7 +319,7 @@ async function gatherData(run: Run, ward?: WardInfo): Promise<GatheredData> {
   d.demographics = demographics;
   d.airbnb = airbnb;
   d.permits = permits; d.violations = violations; d.crime = crime; d.crimeRank = crimeRank; d.requests = requests;
-  d.hmda = hmda; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
+  d.hmda = hmda; d.saleTrends = saleTrends; d.sba = sba; d.comps = comps; d.licenses = licenses; d.landmark = landmark;
   // Same request the web report makes, with the same project details, so both always agree.
   if (hasGeo) {
     const purpose = incentiveContext(run, d);
@@ -647,7 +652,8 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </div>
     <p class="fn">Airbnb data as of ${esc(A.dataDate ?? '—')} (Inside Airbnb).</p>` : '<p class="unavail">Short-term rental data unavailable for this community area.</p>'}
     <table class="dt"><thead><tr><th>Building</th><th>Who can list it for stays under 30 nights</th></tr></thead><tbody>${SHORT_STAY_LIMITS.map((row) => `<tr><td>${esc(row.building)}</td><td class="wrap">${esc(row.limit)}</td></tr>`).join('')}</tbody></table>
-    <p class="fn">Source: <a href="${SHORT_STAY_RULES_URL}">City of Chicago</a>, Municipal Code 4-14-060. The City can grant exceptions.</p>
+    <table class="dt"><thead><tr><th>Exception, up to 4 homes</th><th>When it applies</th></tr></thead><tbody>${SHORT_STAY_EXCEPTIONS.map((row) => `<tr><td>${esc(row.name)}</td><td class="wrap">${esc(row.when)}</td></tr>`).join('')}</tbody></table>
+    <p class="fn">Source: City of Chicago <a href="${SHORT_STAY_RULES_URL}">rules</a> and <a href="${SHORT_STAY_ADJUSTMENT_URL}">application</a>, Municipal Code 4-14-060 and 4-14-100.</p>
   </section>` });
 
   // --- Financing & lending ---
@@ -655,6 +661,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   const H = d.hmda?.[Hy]?.community ?? null;
   const Ht = d.hmda?.[Hy]?.tract ?? null;
   const S = d.sba;
+  const priceRows = salePriceTable(d.saleTrends?.years ?? []);
   sections.push({ title: 'Financing & Lending', html: (no) => `
   <section class="chap">
     <h2 class="sec-h"><span class="sec-no">${no}</span> Financing &amp; Lending</h2>
@@ -667,6 +674,11 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </div>
     ${H.byProductType?.length ? `<p class="body-p">Product mix: ${esc(H.byProductType.slice(0, 4).map((p: any) => `${p.label} ${p.pct}%`).join(' • '))}</p>` : ''}
     ${Ht ? `<p class="fn">Census tract level: ${fmtNum(Ht.total)} applications.</p>` : ''}` : '<p class="unavail">Mortgage lending data unavailable for this location.</p>'}
+    <h3 class="sub-h">Area Transaction Trends${d.zipCode ? ` — ZIP ${esc(d.zipCode)}` : ''}</h3>
+    ${priceRows.length ? `
+    <table class="dt"><thead><tr><th>Median sale price</th>${SALE_TYPES.map((t) => `<th>${esc(t.label)}</th>`).join('')}</tr></thead><tbody>${priceRows.map((r) => `<tr><td>${r.change ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td>${r.cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <table class="dt"><thead><tr><th>Sales</th>${SALE_TYPES.map((t) => `<th>${esc(t.label)}</th>`).join('')}</tr></thead><tbody>${[...d.saleTrends!.years].reverse().map((y) => `<tr><td>${y.year}</td>${SALE_TYPES.map((t) => `<td>${fmtNum(y[t.key])}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <p class="fn">Describes the ZIP, not this address. Different buildings sell each year, so a median can move without any one home changing in value. A median needs five sales, and a change needs 20 in both years. Source: Cook County Assessor parcel sales.</p>` : '<p class="unavail">Area sale prices could not be checked.</p>'}
     <h3 class="sub-h">SBA Commercial Lending${d.zipCode ? ` — ZIP ${esc(d.zipCode)}` : ''}</h3>
     ${S?.summary ? `
     <div class="grid3">

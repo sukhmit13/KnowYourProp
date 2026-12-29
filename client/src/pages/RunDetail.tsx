@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
+import { SalePricesByYear } from '@/components/report/SalePricesByYear';
 import { useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
@@ -9200,13 +9201,13 @@ export default function RunDetail() {
                                  {TT_TYPES.map(t => {
                                    const count = ttVal(latestYear, t.key);
                                    const median = latestYear.medianPrice?.[t.key];
-                                   const firstMedian = years[0].medianPrice?.[t.key];
+                                   const lastMedian = prevYear?.medianPrice?.[t.key];
                                    const money = (n: number) => n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}K`;
                                    const change = ttChange(t.key);
                                    return <div className="kyp-block ind" key={t.key}>
                                      <div className="bv">{count !== null ? count.toLocaleString() : '—'}</div>
                                      <div className="bl"><i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: t.color, marginRight: 6, verticalAlign: 1 }} />{t.label} · {latestYear.year} sales</div>
-                                     <div className="bd">{typeof median === 'number' ? <>Median {money(median)}{typeof firstMedian === 'number' && <><br />{money(firstMedian)} in {years[0].year}</>}</> : 'Too few sales for a median'}{change && <><br />{change.delta > 0 ? '▲' : change.delta < 0 ? '▼' : '—'} {change.text}{change.delta !== 0 ? ` than ${prevYear?.year}` : ''}</>}</div>
+                                     <div className="bd">{typeof median === 'number' ? <>Median {money(median)}{typeof lastMedian === 'number' && <><br />{money(lastMedian)} in {prevYear.year}</>}</> : 'Too few sales for a median'}{change && <><br />{change.delta > 0 ? '▲' : change.delta < 0 ? '▼' : '—'} {change.text}{change.delta !== 0 ? ` than ${prevYear?.year}` : ''}</>}</div>
                                    </div>;
                                  })}
                                </div>
@@ -9251,9 +9252,11 @@ export default function RunDetail() {
                                 </div>
                               </div>
 
+                              <SalePricesByYear years={years} />
+
                               {/* ZIP ranking intentionally removed: only render a rank when benchmarked against N>1 real ZIPs (backend currently compares the ZIP against itself). */}
 
-                              <div className="kyp-src ttfoot">Describes ZIP {facts?.zipCode}, not this address. Each recorded sale counts once, however many parcels it covered. Quit claim, executor and under-$10,000 transfers, garage spaces sold alone, and vacant land are left out. Medians use sales of a single property and need at least five. Commercial includes industrial and buildings with stores and apartments. Lots divided or combined since the sale may be missing. Source: Cook County Assessor parcel sales, latest complete year {latestYear.year}.</div>
+                              <div className="kyp-src ttfoot">Describes ZIP {facts?.zipCode}, not this address. Each recorded sale counts once, however many parcels it covered. Quit claim, executor and under-$10,000 transfers, garage spaces sold alone, and vacant land are left out. Medians use sales of a single property and need at least five. A change needs at least 20 sales in both years. Different buildings sell each year, so a median can move without any one home changing in value. Commercial includes industrial and buildings with stores and apartments. Lots divided or combined since the sale may be missing. Source: Cook County Assessor parcel sales, latest complete year {latestYear.year}.</div>
                             </div>
                           );
                         })() : (

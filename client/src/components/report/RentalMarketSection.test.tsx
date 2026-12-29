@@ -38,6 +38,10 @@ test("the short-term rules say who can list each kind of building, with the City
   assert.equal($("[data-testid=short-term-hosts] tbody tr").length, 3);
   assert.match($("[data-testid=short-term-hosts] tbody tr").first().text(), /Only by someone who lives there/);
   assert.equal($(".kyp-src a[href*='sharedhousingregistrationcommoneligibilitycriteria']").length, 1);
+  // The reader is told when the City makes an exception, not only that it can.
+  assert.equal($("[data-testid=short-term-exceptions] tbody tr").length, 3);
+  assert.match($("[data-testid=short-term-exceptions]").text(), /extraordinary burden/);
+  assert.doesNotMatch($.text(), /can grant exceptions/);
 });
 
 test("the rental section says when HUD's newer rents are missing and hides commercial leases for homes", () => {

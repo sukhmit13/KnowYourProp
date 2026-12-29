@@ -1,4 +1,4 @@
-import { SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
+import { SHORT_STAY_ADJUSTMENT_URL, SHORT_STAY_EXCEPTIONS, SHORT_STAY_LIMITS, SHORT_STAY_RULES_URL } from "@shared/ruleBook";
 import { listingSearch, mapsSearch } from "@shared/mapLink";
 import React from "react";
 import type { LocationFacts } from "@shared/schema";
@@ -259,6 +259,10 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
               <thead><tr><th>Building</th><th>Who can list it</th></tr></thead>
               <tbody>{SHORT_STAY_LIMITS.map((row) => <tr key={row.building}><td>{row.building}</td><td style={{ textAlign: "left" }}>{row.limit}</td></tr>)}</tbody>
             </table>
+            <table className="kyp-dtab" data-testid="short-term-exceptions" style={{ marginTop: 14 }}>
+              <thead><tr><th>Exception, up to 4 homes</th><th>When it applies</th></tr></thead>
+              <tbody>{SHORT_STAY_EXCEPTIONS.map((row) => <tr key={row.name}><td>{row.name}</td><td style={{ textAlign: "left" }}>{row.when}</td></tr>)}</tbody>
+            </table>
             {airbnbLoading ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are loading.</div>
               : !airbnb ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are not available for {facts.communityArea || "this area"}.</div>
               : <>
@@ -295,7 +299,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
         Rental listings: <Out href="https://www.rentcast.io">RentCast</Out>
         {nearby?.fetchedAt && <>, within 0.75 mi as of {date(nearby.fetchedAt)}</>}{zip?.fetchedAt && <>, ZIP {zipCode} as of {date(zip.fetchedAt)}</>}. Asking rents, not signed leases.{!mixed && " Ads first posted more than a year ago are left out."}{houses?.fetchedAt && <> House rents as of {date(houses.fetchedAt)}, counting only addresses the <Out href="https://datacatalog.cookcountyil.gov/d/pabr-t5kh">Cook County Assessor</Out> records as a detached house with one home. Townhouses are in neither table.</>}{stale && " The latest refresh failed, so these are the last figures retrieved."}{" "}
         {fmr && <>HUD rents: <Out href="https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html">Small Area Fair Market Rents, FY{fmr.fiscalYear}</Out>; they include utilities.{lateHud && ` HUD's FY${fmr.currentFiscalYear} rents took effect October 1, ${fmr.currentFiscalYear! - 1} and are not in its public data feed yet.`} </>}
-        {rules && <>City lists: <Out href={rules.building.sourceUrl}>prohibited buildings</Out> and <Out href={rules.precinct.sourceUrl}>restricted precincts</Out>. </>}Who can list a home: <Out href={SHORT_STAY_RULES_URL}>City of Chicago</Out>, Municipal Code 4-14-060. The City can grant exceptions. 
+        {rules && <>City lists: <Out href={rules.building.sourceUrl}>prohibited buildings</Out> and <Out href={rules.precinct.sourceUrl}>restricted precincts</Out>. </>}Who can list a home: <Out href={SHORT_STAY_RULES_URL}>City of Chicago</Out>, Municipal Code 4-14-060 and 4-14-100, and its <Out href={SHORT_STAY_ADJUSTMENT_URL}>adjustment application</Out>. 
         {airbnb && <>Airbnb: <Out href={airbnb.sourceUrl ?? "https://insideairbnb.com/chicago/"}>Inside Airbnb</Out>, collected {date(airbnb.dataDate)}{airbnb.checkedAt && `, the newest release as of ${date(airbnb.checkedAt)}`}. Rates are what hosts ask. {estimates && <>Nights and income are <Out href="https://insideairbnb.com/data-assumptions/">its estimates</Out> from guest reviews: half of guests leave one, a stay is 3 nights or the listing's minimum if longer, and occupancy tops out at 70%. </>}</>}
 {leases?.fetchedAt && <>Commercial: LoopNet, ZIP {leases.zips.join(", ")}, as of {date(leases.fetchedAt)}. Asking rents, not signed leases, and some may have leased since. Other spaces may be listed only elsewhere.</>}
       </p>
