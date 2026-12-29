@@ -6657,14 +6657,14 @@ export default function RunDetail() {
                       state={incMeta.state('cha-opportunity') === 0 ? "good" : incMeta.state('cha-opportunity') === 1 ? "caution" : "na"}
                       name="CHA Mobility Area" type="Rental Program" pill_label={incMeta.badge('cha-opportunity')}
                       verdict={<span data-testid="text-cha-opportunity-status">{isLoadingChaOpportunity ? 'Checking the CHA Mobility Area map…' : chaOpportunityData?.status === 'yes' ? 'This property is in a CHA Mobility Area' : chaOpportunityData?.status === 'no' ? 'This property is not in a CHA Mobility Area' : "The housing authority's map did not respond, so this could not be checked."}</span>}
-                      verdict_sub={<>Mobility Areas are neighborhoods the Chicago Housing Authority (CHA) lists as having low poverty and low crime. They matter if you rent to a household with a Housing Choice Voucher.{isCondoUnit && ' That includes renting out a condo you once lived in. It is not help with buying the condo.'}</>}
+                      verdict_sub={<>Mobility Areas are neighborhoods the Chicago Housing Authority (CHA) lists as having low poverty and low crime. They matter if you rent to a household with a Housing Choice Voucher (Section 8).{isCondoUnit && ' That includes renting out a condo you once lived in. It is not help with buying the condo.'}</>}
                       keyfacts={chaOpportunityData?.status === 'yes' ? [
                         { label: 'Rent limit', value: 'Up to 150%', detail: 'of HUD Fair Market Rent, when CHA approves the exception' },
                         { label: 'First-time owners', value: '1 month', detail: 'of contract rent, paid once on a new voucher move-in' },
                       ] : undefined}
                       columns={[
                         { head: 'What it takes', items: [
-                          'Renting the unit through the Housing Choice Voucher program',
+                          'Renting the unit through the Housing Choice Voucher (Section 8) program',
                           'Passing the CHA inspection',
                           'CHA approval of the rent',
                         ] },

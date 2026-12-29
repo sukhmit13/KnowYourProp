@@ -231,9 +231,9 @@ export const INCENTIVE_RULES: Record<string, IncentiveRule> = {
     source: { label: "City of Chicago", url: "https://www.chicago.gov/city/en/sites/property-tax-debt-relief-program/home.html" },
   },
   voucher_tax_savings: {
-    ownerApplies: true, fits: HOUSING, why: "These tax savings are for owners who rent homes to Housing Choice Voucher holders.",
+    ownerApplies: true, fits: HOUSING, why: "These tax savings are for owners who rent homes to Housing Choice Voucher (Section 8) holders.",
     bar: (ctx) => ctx.role === "owner_primary" && (ctx.isCondo || ctx.unitCount === 1 || ["Detached House", "Townhouse"].includes(ctx.projectType ?? ""))
-      ? { badge: "Rentals Only", why: "These tax savings are for owners who rent to Housing Choice Voucher holders. You told us you will live here, and it is a single home." } : undefined,
+      ? { badge: "Rentals Only", why: "These tax savings are for owners who rent to Housing Choice Voucher (Section 8) holders. You told us you will live here, and it is a single home." } : undefined,
     source: { label: "Chicago Housing Authority", url: "https://www.thecha.org/become-cha-property-owner/benefits-renting-hcv-participants/hcv-tax-savings-program" },
   },
   cic_north_lawndale: { ownerApplies: true, fits: RENTAL, minUnits: 5, why: "This loan is for buying and fixing apartment buildings.", source: { label: "Community Investment Corporation", url: "https://www.cicchicago.com/4351-2/" } },
