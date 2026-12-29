@@ -17,7 +17,7 @@ const SITES = [
 ];
 const WANTED = /status|price|rent|bed|bath|park|garage|laundry|washer|pet|lease|avail|furnish|utilit|heat|fee|deposit|expense|posted|updated|listed|dayson|mlsid|date|event/i;
 /** People, photos, other homes and the site's own guesses are never printed. */
-const LEFT_OUT = /agent|broker|phone|email|contact|office|owner|manager|company|attribution|photo|image|video|nearby|comps|similar|school|transit|review|zestimate|tax|mortgage|logo|user|climate|provider|by$|^lat|^lon|^lng/i;
+const LEFT_OUT = /agent|broker|phone|email|contact|office|owner|manager|company|attribution|photo|image|video|nearby|comps|similar|school|transit|review|estimate|insurance|tax|advertis|seller|buyer|^source$|^raw$|persquare|per_square|changerate|ad_?targets|input|query|mortgage|logo|user|climate|provider|by$|^lat|^lon|^lng/i;
 const CONTACT = /@|\d{3}[-. )]+\d{3}[-. ]\d{4}/;
 const SAYS = /garage|parking|laundry|washer|\bpets?\b|\bdogs?\b|\bcats?\b|furnished|utilit|water|heat|deposit|lease|month/i;
 
@@ -28,19 +28,24 @@ function facts(value: any, at = "", out: string[] = []): string[] {
   if (typeof value === "string" && /^\s*[[{]/.test(value)) { try { value = JSON.parse(value); } catch { /* plain text */ } }
   if (Array.isArray(value) && value.every((v) => typeof v !== "object")) value = value.join(", ");
   if (typeof value === "object") {
-    for (const [key, inner] of Object.entries(value)) if (!LEFT_OUT.test(key)) facts(inner, at ? `${at}.${key}` : key, out);
+    // A history runs newest first, so its first few lines are the ones that matter.
+    for (const [key, inner] of Object.entries(value)) if (!LEFT_OUT.test(key) && !(Array.isArray(value) && Number(key) >= 6)) facts(inner, at ? `${at}.${key}` : key, out);
   } else if (WANTED.test(at) && !/description/i.test(at) && !CONTACT.test(String(value)) && String(value).length) out.push(`    ${at}: ${String(value).slice(0, 160)}`);
   return out;
 }
-const said = (row: any) => String(row.description ?? row.Description ?? row["Community Description"] ?? "").split(/(?<=[.!?])\s+|\n+/).filter((s) => SAYS.test(s) && !CONTACT.test(s)).slice(0, 8);
+function words(row: any): string {
+  const at = row?.description ?? row?.Description ?? row?.propertyData?.description ?? row?.property?.description;
+  return typeof at === "string" ? at : String(at?.text ?? "");
+}
+const said = (row: any) => words(row).split(/(?<=[.!?])\s+|\n+/).filter((s) => SAYS.test(s) && !CONTACT.test(s)).slice(0, 8);
 /** Each scraper names its address fields its own way. */
 function where(row: any, depth = 0): string {
   if (!row || typeof row !== "object" || Array.isArray(row)) return "";
   const pick = (...names: string[]) => { for (const [k, v] of Object.entries(row)) if (names.includes(k.toLowerCase().replace(/[^a-z]/g, "")) && typeof v === "string" && v) return v; return null; };
-  const street = pick("streetaddress", "addressline", "line", "fulladdress", "formattedaddress") ?? pick("address", "street");
+  const street = pick("full", "fulladdress", "formattedaddress") ?? pick("streetaddress", "addressline", "line") ?? pick("address", "street");
   if (street) return [street, pick("city"), pick("state", "statecode"), pick("zipcode", "zip", "postalcode")].filter(Boolean).join(", ");
   if (depth > 2) return "";
-  for (const k of ["address", "location", "property", "data", "details", "home"]) { const inner = where(row[k], depth + 1); if (inner) return inner; }
+  for (const k of ["listingAddress", "address", "location", "property", "data", "details", "home"]) { const inner = where(row[k], depth + 1); if (inner) return inner; }
   return "";
 }
 
@@ -59,7 +64,7 @@ const reports = await Promise.all(SITES.map(async (site) => {
       const own = rows.filter((row) => pageAddress(where(row), address) === "same");
       lines.push(`\n  ${address}: ${own.length ? "FOUND" : "not found"}`);
       for (const row of own) {
-        const url = row.url ?? row.hdpUrl ?? row.URL ?? row.Url;
+        const url = row.propertyUrl ?? row.original_url ?? row.href ?? row["Listing URL"] ?? row.hdpUrl ?? row.url ?? row.URL;
         if (typeof url === "string") lines.push(`    ${url}`);
         const all = facts(row), first = all.filter((f) => /status|price|rent|park|garage|laundry|pet|furnish|date|event/i.test(f.split(":")[0]));
         const kinds = Object.entries(USEFUL).filter(([, like]) => all.some((f) => like.test(f.split(":")[0])) || said(row).some((t) => like.test(t))).map(([kind]) => kind);
@@ -68,7 +73,8 @@ const reports = await Promise.all(SITES.map(async (site) => {
       }
     }
     const strays = rows.filter((row) => !addresses.some((address) => pageAddress(where(row), address) === "same"));
-    if (strays.length) lines.push(`\n  Rows for some other address, or with none: ${strays.map((row) => where(row) || `no address (${Object.keys(row).slice(0, 8).join(", ")})`).join(" | ").slice(0, 900)}`);
+    const trouble = (row: any) => [row.Name, row.error, row.errorMessage, row.message].find((t) => typeof t === "string" && /error|fail|not found|block|no result/i.test(t));
+    if (strays.length) lines.push("\n  Rows that could not be matched to an address asked for:", ...strays.map((row) => `    ${where(row) || (trouble(row) ? `the scraper says: ${String(trouble(row)).slice(0, 200)}` : `no address read. Fields: ${Object.keys(row).join(", ").slice(0, 700)}`)}`));
     board.push(`  ${site.name}: found ${addresses.filter((a) => rows.some((row) => pageAddress(where(row), a) === "same")).length} of ${addresses.length}. ${notes.join("; ")}`);
   } catch (err: any) { board.push(`  ${site.name}: failed`); lines.push(`  Failed: ${err?.message}`); }
   return lines.join("\n");
