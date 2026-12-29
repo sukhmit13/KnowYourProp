@@ -14,6 +14,7 @@ test("filing dates come from the live calendars, for a condo too, and never as a
   assert.match(html, /Jefferson Township/);
   assert.match(html, /assessment-calendar-and-deadlines/);
   assert.match(html, /dates-and-deadlines/);
+  assert.match(html, /certificates-error-valuations/);
   assert.doesNotMatch(text(<AppealCompsPanel found={{ ...found, township: undefined }} loading={false} />), /This property is in|20\d\d/);
 });
 

@@ -33,6 +33,8 @@ const WhenToFile = ({ township }: { township?: string | null }) => (
     {township ? ` This property is in ${township} Township.` : ""} Dates change every year. See the{" "}
     <a href={APPEAL_CALENDARS.assessor} target="_blank" rel="noopener noreferrer">Assessor's dates</a> and the{" "}
     <a href={APPEAL_CALENDARS.board} target="_blank" rel="noopener noreferrer">Board's dates</a>.
+    {" "}For recent past years, an owner can ask the Assessor for a{" "}
+    <a href={APPEAL_CALENDARS.pastYears} target="_blank" rel="noopener noreferrer">Certificate of Error</a>, with proof of what was wrong.
   </p>
 );
 

@@ -46,6 +46,7 @@ export interface AppealComps {
 export const APPEAL_CALENDARS = {
   assessor: "https://www.cookcountyassessoril.gov/assessment-calendar-and-deadlines",
   board: "https://www.cookcountyboardofreview.com/dates/dates-and-deadlines",
+  pastYears: "https://www.cookcountyassessoril.gov/valuation/certificates-error-valuations",
 };
 
 /** Class 2 homes the rule was tested on: houses and buildings of two to six units. */
