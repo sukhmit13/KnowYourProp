@@ -69,6 +69,7 @@ import { buildListingChecks } from '@shared/listingChecks';
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
 import { incentiveContext, localApi } from './reportInputs';
+import { listingParking, listingParkingSource, listingParkingText } from '../shared/listingParking';
 import { listingAsShown, headerListing, marketStatus, isOnMarket } from '../shared/marketStatus';
 import type { Run, PropertyTaxResult } from '@shared/schema';
 
@@ -765,10 +766,11 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
       <thead><tr><th>Stop / Station</th><th>Lines / Routes</th><th>Distance</th></tr></thead>
       <tbody>${rows.slice(0, 5).map((s: any) => `<tr><td>${esc(s.stopName)}</td><td>${esc((s.routes ?? []).join(', ') || '—')}</td><td>${s.distance != null ? s.distance.toFixed(2) + ' mi' : '—'}</td></tr>`).join('')}</tbody>
     </table>` : '';
-  const ga = d.around, garage = garageOnRecord(d.pinDetail?.characteristicsData);
+  const ga = d.around, garage = garageOnRecord(d.pinDetail?.characteristicsData), said = listingParking(L, marketStatus(L, d.pinDetail?.saleHistory));
   const aroundHtml = ga ? `
     <h3 class="sub-h">Street &amp; Parking</h3>
     <table class="dt"><tbody>
+      ${said ? `<tr><td>Parking in the listing</td><td>${esc(listingParkingText(said))}<br><small>${esc(listingParkingSource(said))}</small></td></tr>` : ''}
       ${garage ? `<tr><td>Garage, County record</td><td>${esc(garage)}</td></tr>` : ''}
       <tr><td>Street parking</td><td>${ga.parking ? esc(`${parkingText(ga.parking)} ${PARKING_GAP}`) : 'Could not be checked'}</td></tr>
       ${ga.street ? `<tr><td>Street</td><td>${esc([blockText(ga.street), `The block is ${lengthText(ga.street.blockFt)} long.`, runText(ga.street)].filter(Boolean).join(' '))}</td></tr>` : ''}

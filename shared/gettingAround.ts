@@ -1,3 +1,4 @@
+import { listingParkingText, type ListingParking } from "./listingParking";
 /** Getting around from an address: rides without a transfer, Divvy, the street itself and permit parking. server/gettingAround.ts reads the sources. */
 export interface RideTo { place: string; at: string; midday: number; rush: number | null }
 export interface RouteRides {
@@ -65,9 +66,10 @@ export function garageOnRecord(card: { garageSize?: string | null; garageAttache
 }
 
 /** Plain lines for the Insight Report and the chat. */
-export function gettingAroundLines(g: GettingAround, garage?: string | null): string[] {
+export function gettingAroundLines(g: GettingAround, garage?: string | null, listing?: ListingParking | null): string[] {
   const lines = ["\nGETTING AROUND (City and CTA records):"];
   if (g.street) lines.push(`  Street: ${blockText(g.street)} ${runText(g.street) ?? ""} Do not call the street quiet or low-traffic on this alone.`);
+  if (listing) lines.push(`  Parking in the ${listing.onMarket ? "current" : "last"} listing (the seller's or landlord's claim, not checked): ${listingParkingText(listing)}.${listing.facts.length ? "" : " Do not say there is no parking."}`);
   if (garage) lines.push(`  Garage on the County record: ${garage}. This does not say whether a tenant may use it.`);
   if (g.parking) lines.push(`  Street parking: ${parkingText(g.parking)} ${PARKING_GAP}`);
   if (g.divvy) lines.push(g.divvy.nearest.length ? `  Divvy stations: ${g.divvy.quarter} within 1/4 mile (${g.divvy.quarterDocks} docks), ${g.divvy.half} within 1/2 mile. Closest: ${g.divvy.nearest[0].name}, ${g.divvy.nearest[0].miles.toFixed(2)} mi` : "  Divvy: no station within 1/2 mile");

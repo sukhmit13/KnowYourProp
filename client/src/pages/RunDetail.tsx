@@ -127,6 +127,7 @@ import { MapLink } from "@/components/report/MapLink";
 import { StationRiders } from "@/components/report/StationRiders";
 import { DivvyStations, GettingAroundSources, RideTimes, StreetParking } from "@/components/report/GettingAround";
 import { garageOnRecord } from "@shared/gettingAround";
+import { listingParking } from "@shared/listingParking";
 import { mapsSearch } from "@shared/mapLink";
 import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
 import { licenseHistoryLine } from "@shared/licenseHistory";
@@ -2927,7 +2928,7 @@ export default function RunDetail() {
     "Professional Record": { professionalRecord, dobEnrichment },
     "Zoning and land-use history": { zoningHistoryData, zbaApprovalsData, wardFilings, similarCases, nearbyCommercial },
     "Historic status and landmarks": { landmarkData, designatedLandmarksData },
-    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
+    "Transit access and ridership": { gettingAround: around.data, garageOnCountyRecord: garageOnRecord(pinLookupData?.characteristicsData), parkingInListing: listingParking(listingSnapshot), transitData, ctaRidershipData, ctaBusRidershipData, metraRidershipData, metraLineData, transitTakeaway },
     "Traffic, commuting, workforce and vehicle ownership": { trafficData, lodesData, vehicleData },
     "Demographics, languages, seniors and elections": { censusACSData, languageData, languageZipData, seniorsData, seniorsZipData, electionData },
     "Safety and crime comparisons": { crimeData, crimeTractData, crimeTakeaway },
@@ -8477,7 +8478,7 @@ export default function RunDetail() {
                     {inCity && <>
                       <div data-testid="transit-street">
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.street}><span className="lbl">Street & Parking</span><span className="rule"/></KypSubhead>
-                        <StreetParking asked={around} garage={garageOnRecord(pinLookupData?.characteristicsData)} />
+                        <StreetParking asked={around} garage={garageOnRecord(pinLookupData?.characteristicsData)} listing={listingParking(listingSnapshot, market)} />
                       </div>
                       <div data-testid="transit-rides">
                         <KypSubhead className="fam-indigo" subsection={transitSubsections.rides}><span className="lbl">Rides Without a Transfer</span><span className="rule"/></KypSubhead>

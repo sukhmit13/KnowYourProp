@@ -15,7 +15,8 @@ const data: GettingAround = {
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 test("garage, permit parking and direction are stated with what they leave out", () => {
-  const out = html(<StreetParking asked={{ data, isLoading: false }} garage="2-car" />);
+  const out = html(<StreetParking asked={{ data, isLoading: false }} garage="2-car" listing={{ facts: ["Side drive"], onMarket: false, listed: "Aug 21, 2026" }} />);
+  assert.match(out, /Parking in the listing.*Side drive.*From the last listing, listed Aug 21, 2026/);
   assert.match(out, /2-car/);
   assert.match(out, /No permit zone is listed on this block, so guests shouldn&#x27;t need a permit/);
   assert.match(out, /no list of meters/);

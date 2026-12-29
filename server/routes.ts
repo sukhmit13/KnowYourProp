@@ -69,6 +69,7 @@ import { fetchPermitHistory } from "./permits";
 import { fetchAreaCrime, fetchNearbyCrime } from "./crime";
 import { getNearbyRequests } from "./serviceRequests";
 import { getGettingAround } from "./gettingAround";
+import { listingParking } from "../shared/listingParking";
 import { garageOnRecord, gettingAroundLines, type GettingAround } from "../shared/gettingAround";
 import { basementWaterFinding, requestLines, type NearbyRequests } from "../shared/serviceRequests";
 import { getContractorSearchMatch } from "./utils/contractorSearch";
@@ -767,7 +768,7 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   if (requests) extraLines.push(...requestLines(requests));
   else if (inChicago) extraLines.push('\nCITY 311 REPORTS: could not be checked. Do not state or imply anything about flooding, rats or dumping nearby.');
   const around = await aroundRequest;
-  if (around) extraLines.push(...gettingAroundLines(around, garageOnRecord(countyFacts)));
+  if (around) extraLines.push(...gettingAroundLines(around, garageOnRecord(countyFacts), listingParking(run.listingSnapshot, marketStatus(run.listingSnapshot, parcel?.saleHistory))));
   const basementWater = requests && basementWaterFinding(requests, { basement: structure.basement, source: "Places, Culture & Surroundings" });
   const hereNow = scope.condoUnitPurchase ? null : licenses?.currentUse;
   const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))

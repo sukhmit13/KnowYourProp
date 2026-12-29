@@ -1,5 +1,6 @@
 import React from "react";
 import { lengthText, often, parkingText, PARKING_GAP, runText, travelText, walkMinutes, type Divvy, type GettingAround, type RouteRides } from "@shared/gettingAround";
+import { listingParkingSource, listingParkingText, type ListingParking } from "@shared/listingParking";
 import { mapsSearch } from "@shared/mapLink";
 import { Long } from "./Long";
 import { MapLink } from "./MapLink";
@@ -11,12 +12,13 @@ const Fact = ({ label, value, note, wide }: { label: string; value: React.ReactN
   <div className={`kyp-fact${wide ? " wide" : ""}`}><div className="kyp-fl">{label}</div><div className="kyp-fv">{value}</div>{note && <div className="kyp-fs">{note}</div>}</div>
 );
 
-/** The garage on the County record, permit parking on the block, and which way the street runs. */
-export function StreetParking({ asked: { data, isLoading }, garage }: { asked: Asked; garage: string | null }) {
+/** What the listing says about parking, the garage on the County record, permit parking on the block, and which way the street runs. */
+export function StreetParking({ asked: { data, isLoading }, garage, listing }: { asked: Asked; garage: string | null; listing?: ListingParking | null }) {
   const street = data?.street, parking = data?.parking, missed = data?.missed ?? [];
   const run = street && runText(street);
   return <>
     <div className="kyp-facts bold" data-testid="street-parking">
+      {listing && <Fact label="Parking in the listing" wide value={listingParkingText(listing)} note={listingParkingSource(listing)} />}
       <Fact label="Street parking" wide value={parking ? parkingText(parking) : isLoading ? wait : failed("Permit parking")} note={parking && PARKING_GAP} />
       {garage && <Fact label="Garage" value={garage} note="County record. It doesn't say who may use it." />}
       {street && <Fact label="Direction" wide={!garage} value={travelText(street)} note={<>{street.between.every(Boolean) ? `Between ${street.between.join(" and ")}` : "On this block"}, {lengthText(street.blockFt)}</>} />}

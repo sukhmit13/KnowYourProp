@@ -11,4 +11,5 @@ description: Where the Transit section's street, parking, ride time and Divvy fa
 - **Never call a street quiet or low-traffic** because it is one-way or short.
 - **Permit parking**: buffer "Y" means no signs on that street; people there may buy permits for the zone nearby. The list has no hours, and the City has no list of meters, so never say "free parking".
 - **Garage** comes from the County card (1 to 6 unit homes). "None listed" shows only when the card says "0 cars". RentCast's rental listings have no garage or parking field.
+- **Parking in the listing** (`shared/listingParking.ts`, December 29, 2026): quoted word for word from the saved listing, never sorted into types, and labeled as the seller's or landlord's claim. "Not mentioned" shows only when a listing page was read. No new lookup.
 - **Split-face block**: the County card says only "Masonry", and only 13 City permits name it (December 29, 2026). Say it only where a permit does.
