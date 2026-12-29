@@ -260,7 +260,7 @@ export function RentalMarketSection({ facts, history, historyLoading, zip, nearb
               <tbody>{SHORT_STAY_LIMITS.map((row) => <tr key={row.building}><td>{row.building}</td><td style={{ textAlign: "left" }}>{row.limit}</td></tr>)}</tbody>
             </table>
             <table className="kyp-dtab" data-testid="short-term-exceptions" style={{ marginTop: 14 }}>
-              <thead><tr><th>Exception, up to 4 homes</th><th>When it applies</th></tr></thead>
+              <thead><tr><th>Exception</th><th>When it applies, 1 to 4 homes</th></tr></thead>
               <tbody>{SHORT_STAY_EXCEPTIONS.map((row) => <tr key={row.name}><td>{row.name}</td><td style={{ textAlign: "left" }}>{row.when}</td></tr>)}</tbody>
             </table>
             {airbnbLoading ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are loading.</div>

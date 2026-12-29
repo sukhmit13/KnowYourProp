@@ -652,7 +652,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     </div>
     <p class="fn">Airbnb data as of ${esc(A.dataDate ?? '—')} (Inside Airbnb).</p>` : '<p class="unavail">Short-term rental data unavailable for this community area.</p>'}
     <table class="dt"><thead><tr><th>Building</th><th>Who can list it for stays under 30 nights</th></tr></thead><tbody>${SHORT_STAY_LIMITS.map((row) => `<tr><td>${esc(row.building)}</td><td class="wrap">${esc(row.limit)}</td></tr>`).join('')}</tbody></table>
-    <table class="dt"><thead><tr><th>Exception, up to 4 homes</th><th>When it applies</th></tr></thead><tbody>${SHORT_STAY_EXCEPTIONS.map((row) => `<tr><td>${esc(row.name)}</td><td class="wrap">${esc(row.when)}</td></tr>`).join('')}</tbody></table>
+    <table class="dt"><thead><tr><th>Exception</th><th>When it applies, 1 to 4 homes</th></tr></thead><tbody>${SHORT_STAY_EXCEPTIONS.map((row) => `<tr><td>${esc(row.name)}</td><td class="wrap">${esc(row.when)}</td></tr>`).join('')}</tbody></table>
     <p class="fn">Source: City of Chicago <a href="${SHORT_STAY_RULES_URL}">rules</a> and <a href="${SHORT_STAY_ADJUSTMENT_URL}">application</a>, Municipal Code 4-14-060 and 4-14-100.</p>
   </section>` });
 
