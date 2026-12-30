@@ -13,7 +13,7 @@ export function registerProfessionalRecordRoutes(app: Express, authorize: (req: 
       const run = await authorize(req, res, publicView);
       if (!run) return;
       const input: RollUpInput = req.body ?? {};
-      const arrays = [input.permitData?.permits, input.permitData?.olderPermits, input.zoningHistoryData?.items, input.taxAppealData, input.assessorAppeals, input.sales, input.lienData?.documents];
+      const arrays = [input.permitData?.permits, input.permitData?.olderPermits, input.zoningHistoryData?.items, input.taxAppealData, input.assessorAppeals, input.sales, input.lienData?.documents, input.surveys?.drawings];
       if (arrays.some(a => a != null && (!Array.isArray(a) || a.length > 5000 || a.some((r: unknown) => !r || typeof r !== "object" || Array.isArray(r))))) {
         return res.status(400).json({ message: "Invalid professional record sources." });
       }
@@ -37,7 +37,7 @@ export function registerProfessionalRecordRoutes(app: Express, authorize: (req: 
       }
       return res.json(rollUp({
         permitData: input.permitData, zoningHistoryData: input.zoningHistoryData,
-        taxAppealData: input.taxAppealData, assessorAppeals: input.assessorAppeals, sales: input.sales, lienData: input.lienData,
+        taxAppealData: input.taxAppealData, assessorAppeals: input.assessorAppeals, sales: input.sales, surveys: input.surveys, lienData: input.lienData,
         verifiedAttorneys, debtSnapshot, directory: cachedProfessionalDirectory(),
       }));
     } catch (error) {

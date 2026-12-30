@@ -2,6 +2,7 @@ import type { ProfessionalEntry, ProfessionalJob, ProfessionalRecord, Profession
 import { normalizeProName } from "./normalizeProName";
 import { assessorOutcome, type AssessorAppeal } from "./assessorAppeals";
 import { permitStatus } from "./buildingRecords";
+import type { FiledDrawing } from "./filedPlan";
 import type { Closing } from "./titleCompany";
 import { permitRole, sentenceCase, type ContactKind } from "./permitContacts";
 
@@ -16,6 +17,8 @@ export interface RollUpInput {
   taxAppealData?: Row[] | null;
   /** Cook County Assessor, the stage before it. */
   assessorAppeals?: AssessorAppeal[] | null;
+  /** Surveys inside zoning filings at this address. Left out where the site does not look for them. */
+  surveys?: { status: "available" | "unavailable" | "pending"; drawings: FiledDrawing[] } | null;
   lienData?: Row | null;
   debtSnapshot?: Row | null;
   /** The parcel's recorded sales, which say who held the deed when a permit was issued. */
@@ -30,6 +33,7 @@ export interface RollUpInput {
 const GROUPS: Array<{ key: ProfessionKey; label: string; note?: string }> = [
   { key: "contractors", label: "Contractors" },
   { key: "design", label: "Architects & Engineers" },
+  { key: "surveyors", label: "Land Surveyors", note: "from surveys filed with the City" },
   { key: "expediters", label: "Permit Expediters" },
   { key: "zoningAttorneys", label: "Zoning Attorneys", note: "result of each case" },
   { key: "taxAttorneys", label: "Tax Appeal Attorneys", note: "results on this property only" },
@@ -126,6 +130,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     taxAppeals: status("taxAppeals", Array.isArray(input.taxAppealData) ? "available" : "unavailable"),
     assessorAppeals: status("taxAppeals", Array.isArray(input.assessorAppeals) ? "available" : "unavailable"),
     recorder: status("recorder", input.lienData && !input.lienData.searchFailed ? "available" : "unavailable"),
+    ...(input.surveys ? { surveys: { status: input.surveys.status } } : {}),
   };
   const add = (group: ProfessionKey, name: unknown, role: string, date: unknown, id: string, job: Omit<ProfessionalJob, "date" | "datePrecision"> | null, extra: Partial<ProfessionalEntry> = {}) => {
     if (typeof name !== "string" || !normalizeProName(name)) return;
@@ -214,6 +219,11 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
     const { company, byNumber, escrow } = sale.closing ?? {};
     if (company) add("titleCompanies", company, "Title company", sale.saleDate, `sale:${sale.saleDate}`, { kind: "Sale closing", what: "Handled a sale of this property",
       ref: escrow && `Escrow number ${escrow}`, url: sale.recordUrl, note: byNumber ? "Recognized by the format of its escrow number. The filing itself does not name the company" : undefined });
+  }
+  for (const d of input.surveys?.drawings ?? []) {
+    const { person, company, license } = d.surveyor ?? {};
+    if (d.kind === "survey") add("surveyors", person ?? company, "Land Surveyor", d.dated ?? d.filed, `survey:${d.record}:${d.page}`, { kind: "Survey", what: "Survey in a zoning filing that shows this property",
+      ref: `Page ${d.page} of record ${d.record}`, url: `${d.file}#page=${d.page}`, note: license ? `Illinois land surveyor license ${license}, as printed on the survey` : undefined }, { firm: person ? company ?? undefined : undefined });
   }
   const snap = input.debtSnapshot?.schema_version === 4 ? input.debtSnapshot : null;
   // A contractor's lien is a recorded claim of unpaid work here. The claimant is read from the document itself.

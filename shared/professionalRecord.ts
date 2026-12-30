@@ -1,6 +1,7 @@
 export type ProfessionKey =
   | "contractors"
   | "design"
+  | "surveyors"
   | "expediters"
   | "zoningAttorneys"
   | "taxAttorneys"
@@ -75,7 +76,7 @@ export interface ProfessionalPreview {
   /** Sources that did not fully answer. With nothing found, these mean "not checked", never "none". */
   unchecked: string[];
 }
-const SOURCES: Record<string, string> = { permits: "building permits", zoning: "City Council zoning records", zba: "Zoning Board decisions", taxAppeals: "Board of Review appeals", assessorAppeals: "Assessor appeals" };
+const SOURCES: Record<string, string> = { permits: "building permits", zoning: "City Council zoning records", zba: "Zoning Board decisions", taxAppeals: "Board of Review appeals", assessorAppeals: "Assessor appeals", surveys: "filed surveys" };
 
 /** Built field by field, so a name, firm, city, permit number or work description can never slip through. */
 export function previewOf(record: ProfessionalRecord): ProfessionalPreview {

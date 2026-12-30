@@ -2714,7 +2714,7 @@ export default function RunDetail() {
   const { data: lotLayoutData, isLoading: isMeasuringLot, isError: lotLayoutFailed } = useLotLayout(run?.address, pinLookupData?.pin, !isCondoUnit);
   // undefined while it is being measured, null when it could not be.
   const mappedLayout = isMeasuringLot ? undefined : lotLayoutFailed ? null : lotLayoutData ?? null;
-  const { data: filedPlans, isLoading: isReadingFilings } = useFiledPlans(run?.address, !isCondoUnit && /^chicago$/i.test(facts?.city ?? ''));
+  const { data: filedPlans, isLoading: isReadingFilings, isError: filingsFailed } = useFiledPlans(run?.address, !isCondoUnit && /^chicago$/i.test(facts?.city ?? ''));
   // A filed survey's own numbers come first. The maps are what is left when nothing was filed.
   const lotLayout = useMemo(() => isMeasured(mappedLayout) && filedPlans?.plans.length
     ? withFiled(mappedLayout, filedPlans, permitsData && !(permitsData as any).apiError ? [...(permitsData.permits ?? []), ...((permitsData as any).olderPermits ?? [])] : null, violationRows)
@@ -3617,6 +3617,9 @@ export default function RunDetail() {
     taxAppealData: pinLookupData?.appealHistory ?? null,
     assessorAppeals: pinLookupData?.assessorAppeals ?? null,
     sales: pinLookupData?.saleHistory?.map((s) => ({ saleDate: s.saleDate, buyerName: s.buyerName, closing: s.closing, recordUrl: s.recordUrl })) ?? null,
+    // The first reading of a filing takes about a minute, so the rest of the list doesn't wait for it.
+    surveys: isReadingFilings ? { status: "pending" as const, drawings: [] } : filedPlans ? { status: filedPlans.checked ? "available" as const : "unavailable" as const, drawings: filedPlans.drawings }
+      : filingsFailed ? { status: "unavailable" as const, drawings: [] } : null,
     lienData: lienData ? {
       pin: lienData.pin, searchFailed: lienData.searchFailed, scrapedAt: lienData.scrapedAt,
       documents: (lienData.documents ?? lienData.mortgages ?? []).filter((d: any) => /^(mortgage|mechanic|lien|other_lien)$/.test(d.category)).map((d: any) => ({
@@ -3629,7 +3632,7 @@ export default function RunDetail() {
       ...(isLoadingFacts || isLoadingPermitsViolations ? ["permits"] : []), ...(isLoadingFacts || isLoadingZoningHistory ? ["zoning"] : []),
       ...(isLoadingPinLookup ? ["taxAppeals"] : []), ...(isLoadingPinLookup || isLoadingLiens ? ["recorder"] : []),
     ],
-  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, pinLookupData?.assessorAppeals, pinLookupData?.saleHistory, lienData,
+  }), [facts?.city, permitsData, zoningHistoryData, pinLookupData?.appealHistory, pinLookupData?.assessorAppeals, pinLookupData?.saleHistory, lienData, filedPlans, isReadingFilings, filingsFailed,
     isLoadingFacts, isLoadingPermitsViolations, isLoadingZoningHistory, isLoadingPinLookup, isLoadingLiens]);
   const professionalSourcesLoading = professionalSources.pending.length > 0;
   const { data: finishedProfessionals, isLoading: isProfessionalRecordLoading, isError: professionalsError } = useQuery<ProfessionalRecord>({

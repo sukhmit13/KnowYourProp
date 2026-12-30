@@ -748,10 +748,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const mapped = pin && !scope.excludeDevelopmentAnalysis ? await record.use<LotLayout>('/api/lot-layout', { pin, address: run.address }, async () =>
     (await import('./lotLayout')).getLotLayout(run.address, pin)).catch(() => null) : null;
   // The numbers on a filed survey come before the map's. The page has usually read them already, so this waits only a short time.
-  const filedPlans = !isMeasured(mapped) || !inChicago ? null : await Promise.race([
-    record.use<FiledPlans>('/api/filed-plans', { address: run.address }, async () => (await import('./filedPlans')).getFiledPlans(run.address)),
-    new Promise<null>((done) => setTimeout(done, 45_000, null).unref()),
-  ]).catch(() => null);
+  const filedPlans = !isMeasured(mapped) || !inChicago ? null
+    : record.find<FiledPlans>('/api/filed-plans', { address: run.address }) ?? await (await import('./filedPlans')).filedPlansSoon(run.address);
   const layoutPermits = filedPlans?.plans.length ? savedPermits?.permits ?? await permitRequest : null;
   const layout = isMeasured(mapped) && filedPlans?.plans.length
     ? withFiled(mapped, filedPlans, layoutPermits && !layoutPermits.apiError ? [...(layoutPermits.permits ?? []), ...(layoutPermits.olderPermits ?? [])] : null, savedPermits?.violations?.violations) : mapped;

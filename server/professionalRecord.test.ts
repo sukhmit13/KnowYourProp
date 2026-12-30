@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { permitPeople, rollUp } from "../shared/professionalRollUp";
+import { previewOf } from "../shared/professionalRecord";
 import { normalizeProName } from "../shared/normalizeProName";
 import { fetchPermitHistory } from "./permits";
 test("successful empty histories are available, not partial", () => {
@@ -197,4 +198,16 @@ test("the permit list and the record name the same people, including on older sa
   assert.deepEqual(listed, ["A CO", "B CO", "FIRST ARCH", "OLD ARCH", "OLD EXP", "OLD MASON INC", "SECOND ENG"]);
   const record = rollUp({ permitData: { permits, olderPermits: [] } } as any);
   assert.deepEqual(record.groups.flatMap(g => g.entries.map(e => e.name.toUpperCase())).sort(), listed);
+});
+
+test("a surveyor on a filed survey is listed once, and a site plan adds nobody", () => {
+  const surveyor = { person: "Sam Sample", company: "Sample Surveying, Inc.", license: "035-003758" }, drawing = { record: "O2015-1", file: "https://example.com/f.pdf", page: 23, filed: "2015-05-01", dated: "2015-03-24" };
+  const rec = rollUp({ surveys: { status: "available", drawings: [{ ...drawing, kind: "survey", surveyor }, { ...drawing, kind: "site plan", page: 31, surveyor }, { ...drawing, kind: "survey", page: 40 }] } });
+  const [group] = rec.groups, [entry] = group.entries;
+  assert.deepEqual([rec.groups.length, group.label, group.entries.length], [1, "Land Surveyors", 1]);
+  assert.deepEqual([entry.name, entry.firm, entry.role, entry.lastSeen, entry.recordCount], ["Sam Sample", "Sample Surveying, Inc.", "Land Surveyor", "2015-03-24", 1]);
+  assert.equal(entry.jobs[0].url, "https://example.com/f.pdf#page=23"); assert.match(entry.jobs[0].note!, /035-003758/);
+  assert.ok(!JSON.stringify(previewOf(rec)).includes("Sample"), "no name before the names are shown");
+  const waiting = rollUp({ surveys: { status: "pending", drawings: [] } });
+  assert.equal(waiting.sourceCoverage.surveys.status, "pending"); assert.equal(rollUp({}).sourceCoverage.surveys, undefined);
 });

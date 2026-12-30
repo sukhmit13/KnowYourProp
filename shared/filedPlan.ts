@@ -19,7 +19,9 @@ export interface FiledPlan {
   buildings: FiledBuilding[];
 }
 /** A drawing of this lot in the City's own file, for the reader to open, whether or not its numbers could be read. */
-export type FiledDrawing = Pick<FiledPlan, "kind" | "record" | "file" | "page" | "filed">;
+export type FiledDrawing = Pick<FiledPlan, "kind" | "record" | "file" | "page" | "filed" | "dated"> & { surveyor?: Surveyor };
+/** Who made a survey, as it is printed on the drawing. Never the owner or whoever ordered it. */
+export interface Surveyor { person: string | null; company: string | null; license: string | null }
 /** plans is empty when nothing was filed, or nothing in the filing could be read the same way twice. */
 export interface FiledPlans {
   /** False when the filings or the reader did not answer, so nothing can be said about them. */

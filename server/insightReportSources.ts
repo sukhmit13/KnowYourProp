@@ -5,6 +5,8 @@ import { localApi } from "./reportInputs";
 import { getZoningHistory } from "./zoningHistory";
 import { getRentcastMarket, getRentcastRadius } from "./rentcast";
 import { rollUp } from "../shared/professionalRollUp";
+import type { FiledPlans } from "../shared/filedPlan";
+import { filedPlansSoon } from "./filedPlans";
 import { getCachedDebtSnapshot } from "./debtSnapshot";
 import { addressUnit, withoutAddressUnit } from "../shared/addressUnit";
 import { askingPriceComparison, condoPurchasePolicy, questionnaireEvidence, taxExemptionEvidence } from "./insightReportPolicy";
@@ -78,6 +80,7 @@ export function startInsightSources({ run, geo, record }: { run: any; geo: any; 
     record.use<any>("/api/zoning-history", { address: run.address }, () => getZoningHistory({ address: building, lat: locationKnown ? latitude : null, lon: locationKnown ? longitude : null })),
     locationKnown ? record.use("/api/rentcast/radius", { lat: latitude, lng: longitude }, () => getRentcastRadius(latitude, longitude, geo?.zipCode, 0.75)) : Promise.resolve(null),
     geo?.zipCode ? record.use("/api/rentcast", { zipCode: geo.zipCode }, () => getRentcastMarket(geo.zipCode)) : Promise.resolve(null),
+    record.find<FiledPlans>("/api/filed-plans", { address: run.address }) ?? filedPlansSoon(run.address),
   ] as const);
 }
 
@@ -113,14 +116,15 @@ export async function insightReportSources(input: {
     parcel?.pin ? getCachedDebtSnapshot(parcel.pin) : Promise.resolve(null),
     mortgagePurchaseBenchmarks(priorSale?.saleDate),
   ]);
-  const [permitsResult, zoningResult, rentalsResult, marketResult] = input.started;
+  const [permitsResult, zoningResult, rentalsResult, marketResult, filedResult] = input.started;
   const permits = permitsResult.status === "fulfilled" ? permitsResult.value : null;
   const zoning = zoningResult.status === "fulfilled" ? zoningResult.value : null;
   const rentals = rentalsResult.status === "fulfilled" ? rentalsResult.value : null;
+  const filed = filedResult.status === "fulfilled" ? filedResult.value : null;
   const debt = debtResult.status === "fulfilled" ? debtResult.value : null;
   // Building permit/entitlement professionals may have worked elsewhere in the
   // building. Tax-appeal and mortgage records below are scoped to the subject PIN.
-  const buildingPros = rollUp({ permitData: permits, zoningHistoryData: zoning });
+  const buildingPros = rollUp({ permitData: permits, zoningHistoryData: zoning, surveys: filed && { status: filed.checked ? "available" : "unavailable", drawings: filed.drawings } });
   const unitPros = rollUp({
     taxAppealData: parcel?.appealHistory ?? null, assessorAppeals: parcel?.assessorAppeals ?? null, lienData: lien,
     debtSnapshot: debt?.snap ?? null,

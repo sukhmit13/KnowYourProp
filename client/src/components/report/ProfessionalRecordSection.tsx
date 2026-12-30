@@ -14,6 +14,7 @@ interface ProfessionalRecordSectionProps {
 const GROUPS: Array<{ key: ProfessionKey; label: string; note?: string }> = [
   { key: "contractors", label: "Contractors", note: "latest in each trade first" },
   { key: "design", label: "Architects & Engineers" },
+  { key: "surveyors", label: "Land Surveyors", note: "from surveys filed with the City" },
   { key: "expediters", label: "Permit Expediters" },
   { key: "zoningAttorneys", label: "Zoning Attorneys", note: "with the result of each case" },
   { key: "taxAttorneys", label: "Tax Appeal Attorneys", note: "results are for this property only" },
@@ -49,6 +50,9 @@ function yearSpan(data: ProfessionalRecord): string {
     : `${data.firstYear}–${data.lastYear}`;
 }
 
+/** The title industry's own answer: an update is a new survey, and the client may see a reduced fee or time. */
+const SURVEY_UPDATES = "https://alta.org/news-and-publications/news/20160216-FAQs-for-the-New-2016-ALTANSPS-Land-Title-Survey-Standards";
+
 const SOURCE_QUALIFICATIONS: Record<string, { partial: string; unavailable: string }> = {
   permits: {
     partial: "Chicago building-permit contact records were only partly retrieved.",
@@ -70,6 +74,10 @@ const SOURCE_QUALIFICATIONS: Record<string, { partial: string; unavailable: stri
     partial: "Cook County Assessor appeal records were only partly retrieved.",
     unavailable: "Cook County Assessor appeal records were unavailable; a no-record result is not confirmed.",
   },
+  surveys: {
+    partial: "Zoning filings were only partly checked for a survey.",
+    unavailable: "Zoning filings could not be checked for a survey.",
+  },
   recorder: {
     partial: "Cook County Recorder records were only partly retrieved.",
     unavailable: "Cook County Recorder records were unavailable; a no-record result is not confirmed.",
@@ -77,7 +85,7 @@ const SOURCE_QUALIFICATIONS: Record<string, { partial: string; unavailable: stri
 };
 
 const CHECKING: Record<string, string> = {
-  permits: "building permits", zoning: "zoning history", taxAppeals: "tax appeals", recorder: "recorded loans and liens",
+  permits: "building permits", zoning: "zoning history", taxAppeals: "tax appeals", surveys: "filed surveys", recorder: "recorded loans and liens",
 };
 
 /** The records carry no phone number, so the name is looked up. Lenders and owners are not somebody to hire. */
@@ -223,6 +231,7 @@ export function ProfessionalRecordSection({
                 {(entry) => <Person entry={entry} lender={group.key === "lenders"} key={entry.key} />}
               </Long>
             </div>
+            {group.key === "surveyors" && <p className="kyp-src flow" data-testid="survey-update-note">Need a current survey? Ask this surveyor about updating theirs. An update <a href={SURVEY_UPDATES} target="_blank" rel="noopener noreferrer">may cost less or take less time</a>, depending on how old the survey is and what has changed since. AI copied the names from the survey twice, and only matching ones are shown.</p>}
           </div>
         </section>
       ))}

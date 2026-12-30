@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { printedFeet, settlePlan, withFiled, type FiledPlan } from "../shared/filedPlan";
 import { behindFeet, frontFeet, layoutLines, lotSize, mainSize, rearSize, sideFeet, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
-import { agreed, closeUp, pageSheets, readFiling, readingOf } from "./filedPlans";
+import { agreed, agreedSurveyor, closeUp, pageSheets, readFiling, readingOf, surveyorOf } from "./filedPlans";
 
 // Made-up lot on a made-up street.
 const map: MeasuredLot = { status: "measured", lotWidth: 25, lotDepth: 125, mapSqft: 3125, countySqft: 3125, building: { width: 22, depth: 50, footprint: 1000, height: 28 }, front: 14, behind: 61,
@@ -57,10 +57,19 @@ test("pages are laid nine to a sheet, and the reader is asked once to find and t
   assert.deepEqual([laid.sheets.length, laid.pages.length, laid.pages[11]], [3, 22, { file: 1, page: 0 }]);
   const near = await PDFDocument.load(await closeUp(bytes, 0, 90));
   assert.equal(near.getPageCount(), 5); assert.ok(near.getPage(0).getWidth() > near.getPage(0).getHeight(), "a sideways page is turned");
-  const asked: number[] = [], replies = [{ pages: [{ number: 13, kind: "survey", tops: "right" }, { number: 99, kind: "survey", tops: "up" }] }, raw(), raw({ front: "9.99" })];
+  const asked: number[] = [], replies: any[] = [{ pages: [{ number: 13, kind: "survey", tops: "right" }, { number: 99, kind: "survey", tops: "up" }] }, raw(), raw({ front: "9.99" })];
   const client: any = { messages: { create: async (q: any) => { asked.push(q.messages[0].content.length); return { stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify(replies[asked.length - 1]) }] }; } } };
   const { plans, drawings } = await readFiling(client, { record: "O2015-1", url: "u", filed: "2015-05-01", files: [{ url: "one", bytes }, { url: "two", bytes }] }, "100 N Sample St");
   assert.deepEqual(asked, [4, 2, 2]);
-  assert.deepEqual(drawings, [{ kind: "survey", record: "O2015-1", file: "two", page: 2, filed: "2015-05-01" }]);
+  assert.deepEqual(drawings, [{ kind: "survey", record: "O2015-1", file: "two", page: 2, filed: "2015-05-01", dated: "2015-03-24" }]);
   assert.deepEqual([plans.length, plans[0].file, plans[0].page, plans[0].lotDepth, plans[0].front], [1, "two", 2, 125.1, null]);
+});
+
+test("the surveyor is kept only as both readings spelled it", () => {
+  const made = (person: string | null, company: string | null, license: string | null) => surveyorOf({ surveyor: { person, company, license } });
+  const both = agreedSurveyor(made("Sam Sample", "Sample Surveying Co., Inc.", "35-3758"), made("SAM SAMPLE", "Sample Surveying Co Inc", "035-003758"));
+  assert.deepEqual(both, { person: "Sam Sample", company: "Sample Surveying Co., Inc.", license: "035-003758" });
+  assert.deepEqual(agreedSurveyor(made("Sam Sample", "Sample Surveying", null), made("Sam Semple", "Sample Surveying", null)), { person: null, company: "Sample Surveying", license: null });
+  assert.equal(agreedSurveyor(made("Sam Sample", null, null), made("Sam Sample", null, null)), undefined, "a lone name could be the client's");
+  assert.equal(made("Sam Sample", null, "184-006518").license, null, "a company's number is not the surveyor's");
 });

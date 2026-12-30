@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { printedFeet, type FiledBuilding, type FiledDrawing, type FiledPlan, type FiledPlans } from "../shared/filedPlan";
+import { printedFeet, type FiledBuilding, type FiledDrawing, type FiledPlan, type FiledPlans, type Surveyor } from "../shared/filedPlan";
+import { normalizeProName } from "../shared/normalizeProName";
 import type { Side } from "../shared/lotLayout";
 import { addCost, noCost, readJson, usageCost, words, type Cost } from "./newsSearch";
 import { remember } from "./sharedCache";
@@ -11,7 +12,7 @@ import { casesAt } from "./zoningCases/store";
  * pictures of the pages to find the drawing, then two separate readings copy the printed sizes off that one page.
  * This code, not the AI, turns the printed text into feet and keeps only what both readings copied the same.
  * shared/filedPlan.ts then checks the lot and the buildings against the City's and the County's maps before anything is shown.
- * Survey pages carry owners' names. Only sizes, dates and the page number are kept.
+ * Survey pages carry owners' names. Only sizes, dates, the page number and the surveyor are kept.
  */
 const READER = () => process.env.PLAN_MODEL || process.env.REPORT_MODEL || "claude-sonnet-5";
 type Client = Pick<Anthropic, "messages">;
@@ -76,9 +77,10 @@ Rules:
 - "main" is the building nearest the front street. "rear" is a separate house, coach house or garage behind it.
 - "existing" is what stood when the drawing was made. "proposed" is anything labeled new or proposed.
 - front: from the front lot line to the main building's wall, the smallest printed. behind: from the main building to the rear lot line. sides: from each side lot line to the main building, the smallest printed for each side.
-- dated: the date of the field work or of the drawing, as YYYY-MM-DD, or YYYY when that is all it shows.
+- dated: the date of the field work or of the drawing, as YYYY-MM-DD, or YYYY when that is all it shows.${kind === "survey" ? `
+- surveyor: who made the survey, from the surveyor's certificate, seal or signature block. person is the licensed land surveyor's printed name, company is the surveying company that certifies it, and license is the land surveyor's own number, which starts with 035 or 35. Never the owner, the client or whoever ordered the survey.` : ""}
 Reply with JSON only:
-{"covers":true,"dated":null,"lotWidth":null,"lotDepth":null,"lotArea":null,"front":null,"behind":null,"sides":[{"side":"North","feet":"1.39'"}],"buildings":[{"place":"main","status":"existing","stories":"2","width":null,"depth":null}]}
+{"covers":true,"dated":null,"lotWidth":null,"lotDepth":null,"lotArea":null,"front":null,"behind":null,"sides":[{"side":"North","feet":"1.39'"}],"buildings":[{"place":"main","status":"existing","stories":"2","width":null,"depth":null}]${kind === "survey" ? `,"surveyor":{"person":null,"company":null,"license":null}` : ""}}
 "covers" is false when the page does not show the lot at ${address}, or is not a ${kind}.`;
 
 /** How far to turn a page clockwise so its letters stand up. */
@@ -104,6 +106,19 @@ export function readingOf(raw: any): Reading | null {
   };
 }
 const same = (a: number | null, b: number | null) => (a != null && b != null && Math.abs(a - b) < 0.015 ? a : null);
+/** Illinois numbers its land surveyors 035-000000. A company's number starts with 184 and is not the same thing. */
+export function surveyorOf(raw: any): Surveyor {
+  const name = (x: unknown) => { const t = typeof x === "string" ? x.replace(/\s+/g, " ").trim() : ""; return t.length >= 4 && t.length <= 90 && /[a-z]{2}/i.test(t) ? t : null; };
+  // Some print it as 35-3758, without the zeros.
+  const digits = /^\s*(?:no\.?\s*)?0?35\D*(\d{4,6})\s*$/i.exec(String(raw?.surveyor?.license ?? ""))?.[1];
+  return { person: name(raw?.surveyor?.person), company: name(raw?.surveyor?.company), license: digits ? `035-${digits.padStart(6, "0")}` : null };
+}
+/** A name both readings spelled the same. A person on their own needs the license number too, so a client's name can't slip in. */
+export function agreedSurveyor(a: Surveyor, b: Surveyor): Surveyor | undefined {
+  const alike = (x: string | null, y: string | null) => (x && y && normalizeProName(x) === normalizeProName(y) ? x : null);
+  const license = a.license && a.license === b.license ? a.license : null, company = alike(a.company, b.company), person = company || license ? alike(a.person, b.person) : null;
+  return person || company ? { person, company, license } : undefined;
+}
 /** What two separate readings copied alike. */
 export function agreed(a: Reading, b: Reading): Reading {
   return {
@@ -140,11 +155,11 @@ export async function readFiling(client: Client, filing: Filing, address: string
   const plans: FiledPlan[] = [], drawings: FiledDrawing[] = [];
   for (const kind of ["survey", "site plan"] as const) for (const { number, tops } of found.filter((p: any) => p.kind === kind).slice(0, 2)) {
     const at = pages[number - 1], picture = await closeUp(filing.files[at.file].bytes, at.page, TURN[tops]);
-    const [a, b] = (await Promise.all([1, 2].map(() => ask([picture], read(address, kind))))).map(readingOf);
+    const raw = await Promise.all([1, 2].map(() => ask([picture], read(address, kind)))), [a, b] = raw.map(readingOf);
     if (!a || !b) continue;
-    const drawing = { kind, record: filing.record, file: filing.files[at.file].url, page: at.page + 1, filed: filing.filed };
-    drawings.push(drawing);
-    const sizes = agreed(a, b);
+    const sizes = agreed(a, b), surveyor = kind === "survey" ? agreedSurveyor(surveyorOf(raw[0]), surveyorOf(raw[1])) : undefined;
+    const drawing = { kind, record: filing.record, file: filing.files[at.file].url, page: at.page + 1, filed: filing.filed, dated: sizes.dated };
+    drawings.push(surveyor ? { ...drawing, surveyor } : drawing);
     if (sizes.lotWidth == null || sizes.lotDepth == null) continue;
     plans.push({ ...drawing, url: filing.url, ...sizes });
     break;
@@ -173,7 +188,7 @@ export async function getFiledPlans(address: string): Promise<FiledPlans> {
   if (!cases.length) return { checked: true, filings: [], plans: [], drawings: [] };
   if (!process.env.ANTHROPIC_API_KEY) return { checked: false, filings: cases, plans: [], drawings: [] };
   client ??= new (await import("@anthropic-ai/sdk")).default({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
-  const all = await Promise.all(cases.map(c => remember("filed-plan-2", [c.record, address.toUpperCase().replace(/,.*/, "").trim()], KEEP_DAYS, async () => {
+  const all = await Promise.all(cases.map(c => remember("filed-plan-3", [c.record, address.toUpperCase().replace(/,.*/, "").trim()], KEEP_DAYS, async () => {
     const started = Date.now(), { plans, drawings, cost } = await readFiling(client!, await openFiling(c.record, c.url, c.filed), address.replace(/,.*/, "").trim());
     const { dollarsFor } = await import("./newsReport");
     console.log(`[filed plans] ${c.record}: ${plans.length ? plans.map(p => `${p.kind} on page ${p.page}`).join(", ") : "none read"}, ${Math.round((Date.now() - started) / 1000)}s, about $${dollarsFor(READER(), cost).toFixed(3)}`);
@@ -182,3 +197,7 @@ export async function getFiledPlans(address: string): Promise<FiledPlans> {
   const order = (a: FiledDrawing, b: FiledDrawing) => Number(b.kind === "survey") - Number(a.kind === "survey") || (b.filed ?? "").localeCompare(a.filed ?? "");
   return { checked: all.every(Boolean), filings: cases, plans: all.flatMap(p => p?.plans ?? []).sort(order), drawings: all.flatMap(p => p?.drawings ?? []).sort(order) };
 }
+
+/** For a page that can't wait a minute for a first reading. The reading carries on and is kept for the next time. */
+export const filedPlansSoon = (address: string, ms = 45_000): Promise<FiledPlans | null> =>
+  Promise.race([getFiledPlans(address), new Promise<null>((done) => setTimeout(done, ms, null).unref())]).catch(() => null);
