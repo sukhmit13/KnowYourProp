@@ -55,3 +55,6 @@ Built December 25, 2026 in `server/permits.ts`, `shared/buildingRecords.ts` and
   Never save the owner's or client's name, stamps or the drawing itself. The report's View Survey and View Site Plan buttons open the City's own file at
   the page, also when the numbers could not be read or the lot could not be measured. Older files open in the browser;
   the newest ones download.
+- Measured December 30, 2026: 28 of 30 random rezoning applications held a survey and 19 a site plan. An application sits at the
+  exact address of about 10% of apartment, 8% of commercial, 5% of industrial and 2% of vacant parcels (about 800 sampled of each).
+- Zoning Board variation applications need a survey too, but they are filed on paper and no posted copies were found.

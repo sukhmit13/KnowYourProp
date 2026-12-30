@@ -1,5 +1,5 @@
 import { inWords, workDone } from "./buildingRecords";
-import type { MeasuredLot, Side } from "./lotLayout";
+import { MAPPED_YEAR, type MeasuredLot, type Side } from "./lotLayout";
 
 /**
  * A survey or site plan filed with the City for a rezoning. Its printed numbers are the default for this lot, because they
@@ -88,20 +88,22 @@ export function settlePlan(plan: FiledPlan, layout: MeasuredLot, permits: any[] 
   };
   if (!planned.length) {
     if (take(standing) || !on(standing, "main")) return { use, note: null };
+    if (!layout.building) return { use, note: `The ${name} shows a building that is not on the County's ${MAPPED_YEAR} map, so it has likely been torn down.` };
     return { use, note: `The building on the ${name} doesn't match the County's newer outline, so the building is measured from the maps.` };
   }
   // A plan is not a building. Only the City's record of the finished work makes it one.
   const since = (permits ?? []).filter(p => /NEW CONSTRUCTION|RENOVATION/i.test(p.permitType ?? "") && String(p.issueDate ?? "") >= (plan.filed ?? plan.dated ?? "9"))
     .sort((a, b) => String(b.issueDate).localeCompare(String(a.issueDate)));
   const built = since.find(p => workDone(p, permits, violations).stage === "finished");
-  if (built && take(planned, String(built.issueDate) >= "2020")) return { use: { ...use, built: true }, note: null };
-  const what = on(planned, "main") ?? planned[0], size = what.width != null && what.depth != null ? ` ${what.width} × ${what.depth} ft` : "";
+  if (built && layout.building && take(planned, String(built.issueDate) >= "2020")) return { use: { ...use, built: true }, note: null };
+  const what = on(planned, "main") ?? planned[0], size = [what.width != null && what.depth != null && `${what.width} × ${what.depth} ft`, what.stories && `${what.stories}-story`].filter(Boolean).join(", ");
   if (!built) take(standing);
   const state = permits == null ? "City permits could not be checked, so it isn't known whether it was built."
+    : built && !layout.building ? `The City marks later permitted work complete, but the County's ${MAPPED_YEAR} map shows no building yet.`
     : built ? "The City marks later permitted work complete, but the building on the map is a different size."
     : since[0] ? `${inWords(String(since[0].issueDate).slice(0, 10))}: ${workDone(since[0], permits, violations).note ?? "a permit was issued, and construction is not confirmed."}`
     : "No permit to build it has been found since, so this is a plan, not a building.";
-  return { use, note: `The ${name} shows a planned${size}${what.stories ? `, ${what.stories}-story` : ""} ${what.place === "rear" ? "rear building" : "building"}. ${state}` };
+  return { use, note: `The ${name} shows a planned ${size ? `${size} ` : ""}${what.place === "rear" ? "rear building" : "building"}. ${state}` };
 }
 
 /** The layout with the filed numbers in front. The map's own numbers stay underneath, for the photo and for everything the plan leaves out. */

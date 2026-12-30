@@ -73,3 +73,15 @@ test("the surveyor is kept only as both readings spelled it", () => {
   assert.equal(agreedSurveyor(made("Sam Sample", null, null), made("Sam Sample", null, null)), undefined, "a lone name could be the client's");
   assert.equal(made("Sam Sample", null, "184-006518").license, null, "a company's number is not the surveyor's");
 });
+
+test("a vacant lot takes the filed lot size, and what was planned for it stays a plan", () => {
+  const vacant: MeasuredLot = { ...map, building: null, front: null, behind: null, sides: [], rear: [] } as any;
+  const plan: FiledPlan = { ...survey, kind: "site plan", filed: "2023-02-01", dated: "2023", buildings: [{ place: "main", status: "proposed", stories: "4", width: 21, depth: 80 }] };
+  const got = withFiled(vacant, all([plan]), [], []);
+  assert.deepEqual([lotSize(got), mainSize(got)], [{ width: 25.04, depth: 125.1 }, null]);
+  assert.match(got.filedNotes![0], /planned 21 × 80 ft, 4-story building\. No permit to build it has been found since/);
+  assert.match(withFiled(vacant, all([{ ...plan, buildings: [{ ...plan.buildings[0], width: null }] }]), [], []).filedNotes![0], /shows a planned 4-story building\./);
+  assert.match(withFiled(vacant, all([survey]), [], []).filedNotes![0], /not on the County's 2022 map, so it has likely been torn down/);
+  const built = withFiled(vacant, all([plan]), [{ permitType: "PERMIT - NEW CONSTRUCTION", issueDate: "2023-09-01", status: "COMPLETE", milestone: "COMPLETE" }], []);
+  assert.equal(mainSize(built), null); assert.match(built.filedNotes![0], /complete, but the County's 2022 map shows no building yet/);
+});
