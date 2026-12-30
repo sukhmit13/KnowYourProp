@@ -2,6 +2,7 @@ import type { AppealComps } from "@shared/appealComps";
 import { needsSideCount, type BlockFacts } from "@shared/lotRules";
 import type { LotRules } from "@shared/officialAreas";
 import type { LotLayout } from "@shared/lotLayout";
+import type { FiledPlans } from "@shared/filedPlan";
 import type { FoundationCosts } from "@shared/additionCheck";
 import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
@@ -3306,6 +3307,21 @@ export function useLotLayout(address: string | undefined, pin: string | null | u
     queryFn: async () => {
       const res = await fetch(`/api/lot-layout?${new URLSearchParams({ pin: pin!, address: address! })}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to measure the lot');
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Sizes on a survey or site plan filed with the City. The first reading of a filing takes about a minute; most addresses have none. */
+export function useFiledPlans(address: string | undefined, needed: boolean) {
+  return useQuery<FiledPlans>({
+    queryKey: ['/api/filed-plans', address],
+    enabled: needed && !!address,
+    queryFn: async () => {
+      const res = await fetch(`/api/filed-plans?${new URLSearchParams({ address: address! })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to check City filings');
       return res.json();
     },
     staleTime: 1000 * 60 * 60 * 24,

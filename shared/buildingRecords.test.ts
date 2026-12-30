@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { permitStatus, readViolations } from "./buildingRecords";
+import { permitStatus, readViolations, stopOrders, stopOrderWords, workDone, workLines } from "./buildingRecords";
 
 const sale = (saleDate: string, extra = {}) => ({ saleDate, salePrice: 400_000, deedType: "WARRANTY", ...extra }) as any;
 const loan = (recordedDate: string) => ({ documents: [{ category: "mortgage", documentType: "MORTGAGE", recordedDate, documentNumber: "1901" }] });
@@ -28,4 +28,42 @@ test("a permit status is the City's or says none is published", () => {
   assert.equal(permitStatus({ status: "" }).label, "Status not published");
   assert.deepEqual(permitStatus({ status: "SUSPENDED", milestone: "SUSPENDED" }), { label: "Suspended", tone: "stopped", step: null });
   assert.equal(permitStatus({ status: "COMPLETE", milestone: "CERTIFICATE OF OCCUPANCY ISSUED" }).step, "Certificate of occupancy issued");
+});
+
+const job = (issueDate: string, status: string, milestone = status, extra = {}) => ({ permitNumber: "1", permitType: "PERMIT - RENOVATION/ALTERATION", issueDate, status, milestone, ...extra });
+const visit = (violationDate: string, extra = {}) => ({ violationDate, violationStatus: "OPEN", violationCode: "PL1", inspectionCategory: "PERMIT", bureau: "PLUMBING", ...extra });
+test("an issued permit is never read as work done", () => {
+  const p = job("2025-03-01", "ACTIVE", "INSPECTIONS");
+  assert.deepEqual(workDone(p, [p], []), { stage: "unconfirmed", note: "Permit issued, construction not confirmed." });
+  assert.match(workDone(job("2025-03-01", "ACTIVE", "PERMIT ISSUED (FEE DUE)"), [], []).note!, /fee still due/);
+  assert.equal(workDone(job("2025-03-01", ""), [], [visit("2025-06-01")]).stage, "unpublished");
+});
+test("a visit for a permit means work began, and goes with the newest permit before it", () => {
+  const old = job("2022-01-05", "ACTIVE", "INSPECTIONS"), newer = job("2024-02-01", "ACTIVE", "INSPECTIONS"), both = [newer, old], seen = [visit("2024-05-06")];
+  assert.equal(workDone(newer, both, seen).stage, "began"); assert.match(workDone(newer, both, seen).note!, /May 6, 2024/);
+  assert.equal(workDone(old, both, seen).stage, "unconfirmed");
+  for (const other of [{ inspectionCategory: "COMPLAINT" }, { inspectionCategory: "PERIODIC" }, { bureau: "ELEVATOR" }, { violationCode: "CN190020" }, { violationStatus: "NO ENTRY" }])
+    assert.equal(workDone(newer, both, [visit("2024-05-06", other)]).stage, "unconfirmed", JSON.stringify(other));
+  assert.equal(workDone(newer, both, [visit("2023-12-01")]).stage, "unconfirmed", "a visit before the permit is not about it");
+  assert.equal(workDone(old, [old], [visit("2026-06-01")]).stage, "unconfirmed", "too long after");
+});
+test("finished, stopped and lapsed permits say what the City says and no more", () => {
+  const done = job("2021-01-01", "COMPLETE");
+  assert.equal(workDone(done, [done], [visit("2021-06-01", { violationStatus: "COMPLIED" })]).note, "The City marks this work complete.");
+  assert.match(workDone(done, [done], [visit("2021-06-01")]).note!, /still lists an item from its plumbing inspection as open/);
+  assert.match(workDone(job("2024-01-01", "SUSPENDED"), [], []).note!, /180 days.*doesn't show how much was built/);
+  const lapsed = job("2022-01-01", "EXPIRED", "INSPECTIONS");
+  assert.match(workDone(lapsed, [lapsed], [visit("2022-09-01")]).note!, /inspector visited.*work stops for two years/);
+  assert.deepEqual([permitStatus(job("2022-01-01", "COMPLETE", "CANCELLED")).tone, workDone(job("2022-01-01", "COMPLETE", "CANCELLED"), [], []).note], ["stopped", "This permit was cancelled."]);
+  assert.equal(workDone(job("2025-01-01", "SUSPENDED", "SUSPENDED", { workDescription: "TENTS. ERECTION STARTS: 1/2/2025" }), [], []).note, null);
+});
+test("stop work orders are found by code or by the inspector's words, and a later finished permit is named", () => {
+  const rows = [visit("2016-08-17", { inspectionCategory: "COMPLAINT", comments: "STOP ALL WORK ON PREMISES UNTIL PLANS ARE APPROVED" }), visit("2020-02-02", { violationCode: "NC2051", violationStatus: "COMPLIED", statusDate: "2020-03-01T00:00:00" }), visit("2021-01-01", { comments: "WORK HAS STOPPED LEAKING" })];
+  const orders = stopOrders(rows);
+  assert.deepEqual(orders.map(o => [o.date, o.closed]), [["2020-02-02", true], ["2016-08-17", false]]);
+  assert.match(stopOrderWords(orders[0]), /marked it complied Mar 1, 2020/);
+  assert.match(stopOrderWords(orders[1], [job("2017-05-03", "COMPLETE")]), /still lists it as open, but it marks work under a later permit from May 3, 2017 complete/);
+  assert.match(stopOrderWords(orders[1], [job("2015-05-03", "COMPLETE")]), /as open\.$/);
+  assert.match(workLines({ permits: [job("2017-05-03", "COMPLETE")] }, { violations: rows }).join("\n"), /not proof of work[\s\S]*Stop work order/);
+  assert.deepEqual(workLines({ permits: [] }, { violations: [] }), []);
 });

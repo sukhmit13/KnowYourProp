@@ -1,3 +1,5 @@
+import type { FiledMeasures } from "./filedPlan";
+
 /** One building outline on the lot, in feet. Height is the highest point above the ground, chimneys included. */
 export interface MappedBuilding { width: number; depth: number; footprint: number; height: number | null }
 
@@ -62,6 +64,10 @@ export type LotLayout =
       since: { date: string; what: string }[] | null;
       /** False when the County's map of the lots around this one did not answer, so what is behind is not known. */
       aroundRead?: boolean;
+      /** Sizes printed on a survey or site plan filed with the City. They come before the map's own wherever they are given. */
+      filed?: FiledMeasures | null;
+      /** What a filed plan shows that is not standing, or why its sizes are not used. */
+      filedNotes?: string[];
       /** Left out when the County lists no photo, and in reports saved before photos were added. */
       picture?: LotPicture;
     };
@@ -112,17 +118,24 @@ export function countySizeNote(layout: MeasuredLot): string | null {
   return `The County records ${feet(county)}, but the City's lot lines enclose about ${feet(map)}, so a lot line may be off here`;
 }
 /** The side setbacks in words, or that the maps cannot settle them. */
-export const sideFeet = (layout: MeasuredLot) => (layout.over ?? 0) >= NOTICEABLE
+export const sideFeet = (layout: MeasuredLot) => layout.filed?.sides ? layout.filed.sides.map((x) => `${x.side}\u00a0${x.feet}\u00a0ft`).join(" · ") : (layout.over ?? 0) >= NOTICEABLE
   ? "Not clear" : layout.sides.map((x) => `${x.side}\u00a0${x.feet}\u00a0ft`).join(" · ");
-export const sideNote = (layout: MeasuredLot) => (layout.over ?? 0) >= NOTICEABLE
+export const sideNote = (layout: MeasuredLot) => layout.filed?.sides ? "At the narrowest point" : (layout.over ?? 0) >= NOTICEABLE
   ? `The building's outline runs about ${layout.over} feet past a side lot line, so the maps cannot settle these` : "At the narrowest point";
 
-const range = (low: number, high: number) => (low === high ? `${low}` : `${Math.max(0, low)} to ${high}`);
+const tidy = (n: number) => Math.round(n * 100) / 100;
+const range = (low: number, high: number) => (low === high ? `${tidy(low)}` : `${tidy(Math.max(0, low))} to ${tidy(high)}`);
+/** The sizes to show: the filed plan's where it prints them, the maps' everywhere else. */
+export const lotSize = (l: MeasuredLot) => ({ width: l.filed?.lotWidth ?? l.lotWidth, depth: l.filed?.lotDepth ?? l.lotDepth });
+export const mainSize = (l: MeasuredLot) => l.filed?.building ?? (l.building && { width: l.building.width, depth: l.building.depth });
+export const rearSize = (l: MeasuredLot, i: number) => (i === 0 && l.filed?.rear) || { width: l.rear[i].width, depth: l.rear[i].depth };
+/** Where a filed number came from, in a few words. */
+export const filedSource = (f: FiledMeasures) => `${f.year ? `${f.year} ` : ""}${f.kind}, page ${f.page} of the City filing`;
 /** The space behind runs to the mapped rear line, or to where the buildings show the lot may really end. */
 function ends(layout: MeasuredLot): { front: [number, number]; behind: [number, number] } | null {
   if (layout.front == null || layout.behind == null) return null;
-  const { front: f, behind: b } = layout;
-  return { front: [f, f], behind: [b, b + rearDoubt(layout)] };
+  const { front: f, behind: b, filed } = layout;
+  return { front: filed?.front != null ? [filed.front, filed.front] : [f, f], behind: filed?.behind != null ? [filed.behind, filed.behind] : [b, b + rearDoubt(layout)] };
 }
 export const frontFeet = (layout: MeasuredLot) => { const e = ends(layout); return e && range(...e.front); };
 export const behindFeet = (layout: MeasuredLot) => { const e = ends(layout); return e && range(...e.behind); };
@@ -136,21 +149,24 @@ export function spaceBehind(layout: LotLayout | null | undefined): string {
   const [low, high] = at.behind;
   const left = high <= COACH_GAP ? `, no more than the ${COACH_GAP}-foot gap` : `, so about ${range(Math.max(0, low - COACH_GAP), high - COACH_GAP)} feet after a ${COACH_GAP}-foot gap`;
   const rear = !layout.rear.length ? "" : layout.rear.length === 1 ? " Another building already stands there." : ` ${layout.rear.length} other buildings already stand there.`;
-  return `About ${range(low, high)} feet from the back of the building to the rear lot line in ${MAPPED_YEAR}${left}.${rear}${changed}`;
+  const from = layout.filed?.behind != null ? ` on the ${filedSource(layout.filed)}` : ` in ${MAPPED_YEAR}`;
+  return `About ${range(low, high)} feet from the back of the building to the rear lot line${from}${left}.${rear}${changed}`;
 }
 
 /** The same facts for the Insight Report. */
 export function layoutLines(layout: LotLayout | null | undefined): string[] {
   if (!isMeasured(layout)) return [];
-  const b = layout.building;
+  const b = layout.building, { filed } = layout, lot = lotSize(layout), main = mainSize(layout), mark = (x: unknown) => (x != null ? " (filed)" : "");
   return [
-    `\nLOT AND BUILDING MEASURED FROM MAPS (City lot lines; ${BUILDING_MAP.label}; about, not a survey):`,
-    `  Lot: ${layout.lotWidth} ft wide, ${layout.lotDepth} ft deep${countySizeNote(layout) ? `. ${countySizeNote(layout)}` : ""}`,
-    ...(b ? [
-      `  Main building outline: ${b.width} ft wide, ${b.depth} ft deep, ${b.footprint.toLocaleString("en-US")} sq ft of ground covered. This is the outside outline, not floor area.`,
+    filed ? `\nLOT AND BUILDING SIZES (from the ${filedSource(filed)} where marked "filed"; the rest measured from City lot lines and ${BUILDING_MAP.label}, about):`
+      : `\nLOT AND BUILDING MEASURED FROM MAPS (City lot lines; ${BUILDING_MAP.label}; about, not a survey):`,
+    `  Lot${mark(filed?.lotWidth)}: ${lot.width} ft wide, ${lot.depth} ft deep${countySizeNote(layout) ? `. ${countySizeNote(layout)}` : ""}`,
+    ...(layout.filedNotes ?? []).map((note) => `  ${note}`),
+    ...(b && main ? [
+      `  Main building outline${mark(filed?.building)}: ${main.width} ft wide, ${main.depth} ft deep${filed?.building ? ". On the map it covers" : ", covering"} ${b.footprint.toLocaleString("en-US")} sq ft of ground. This is the outside outline, not floor area.`,
       `  Front setback: ${frontFeet(layout)} ft. Side setbacks: ${sideFeet(layout).replace(/\u00a0/g, " ")} (${sideNote(layout)}).`,
       `  ${spaceBehind(layout)}`,
-      ...layout.rear.map((r) => `  Separate rear building: ${r.width} by ${r.depth} ft${r.height ? `, highest point ${r.height} ft` : ""}. The map does not say what it is.`),
+      ...layout.rear.map((r, i) => `  Separate rear building${mark(i === 0 ? filed?.rear : null)}: ${rearSize(layout, i).width} by ${rearSize(layout, i).depth} ft${r.height ? `, highest point ${r.height} ft` : ""}. The map does not say what it is.`),
     ] : [`  No building on the ${MAPPED_YEAR} map.`]),
     ...(layout.picture?.rear ? [`  Behind the rear lot line: ${behindWords(layout.picture.rear)}`] : []),
     ...(mapsDisagree(layout) ? [`  ${mapsDisagree(layout)}`] : []),

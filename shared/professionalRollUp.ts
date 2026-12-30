@@ -1,7 +1,7 @@
 import type { ProfessionalEntry, ProfessionalJob, ProfessionalRecord, ProfessionKey } from "./professionalRecord";
 import { normalizeProName } from "./normalizeProName";
 import { assessorOutcome, type AssessorAppeal } from "./assessorAppeals";
-import { permitStatus, STOPPED_PERMIT } from "./buildingRecords";
+import { permitStatus } from "./buildingRecords";
 import type { Closing } from "./titleCompany";
 import { permitRole, sentenceCase, type ContactKind } from "./permitContacts";
 
@@ -163,7 +163,7 @@ export function rollUp(input: RollUpInput): ProfessionalRecord {
       ref: [p.permitNumber && `Permit ${p.permitNumber}`, p.filedAt && `filed at ${titleCase(p.filedAt)}`,
         p.otherParcel && `lists parcel ${p.otherParcel.pin}, ${titleCase(p.otherParcel.address)}`].filter(Boolean).join(" · ") || undefined,
       // Only a permit that stopped needs a word here: the name on it may not have done the work.
-      result: STOPPED_PERMIT.test(String(p.status ?? "")) ? `Permit ${result.label.toLowerCase()}` : undefined,
+      result: result.tone === "stopped" ? `Permit ${result.label.toLowerCase()}` : undefined,
     };
     for (const person of people[index]) {
       // An owner who ran the job is the one to ask about it, and about the trades they hired.

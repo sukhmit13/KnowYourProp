@@ -50,7 +50,7 @@ import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { RENT_LIMIT, apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { HousePricesBySize, SalePricesByYear } from '@/components/report/SalePricesByYear';
-import { useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useFiledPlans, useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -60,7 +60,9 @@ import { currentNote, NOF_DATES, CDG_DATES, NMTC_DATES } from "@shared/incentive
 import { detectAssemblage, buildAssemblageTakeaway } from "@shared/assemblage";
 import { mergePropertyClaims, summarizeClaims } from "@shared/recorderFilingDetails";
 import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
-import { countReadings, permitStatus, readViolations } from "@shared/buildingRecords";
+import { withFiled } from "@shared/filedPlan";
+import { isMeasured } from "@shared/lotLayout";
+import { countReadings, permitStatus, readViolations, stopOrders, stopOrderWords, workDone, workLines } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
@@ -2711,7 +2713,12 @@ export default function RunDetail() {
   const blockFacts = blockFailed ? null : blockData;
   const { data: lotLayoutData, isLoading: isMeasuringLot, isError: lotLayoutFailed } = useLotLayout(run?.address, pinLookupData?.pin, !isCondoUnit);
   // undefined while it is being measured, null when it could not be.
-  const lotLayout = isMeasuringLot ? undefined : lotLayoutFailed ? null : lotLayoutData ?? null;
+  const mappedLayout = isMeasuringLot ? undefined : lotLayoutFailed ? null : lotLayoutData ?? null;
+  const { data: filedPlans, isLoading: isReadingFilings } = useFiledPlans(run?.address, !isCondoUnit && /^chicago$/i.test(facts?.city ?? ''));
+  // A filed survey's own numbers come first. The maps are what is left when nothing was filed.
+  const lotLayout = useMemo(() => isMeasured(mappedLayout) && filedPlans?.plans.length
+    ? withFiled(mappedLayout, filedPlans, permitsData && !(permitsData as any).apiError ? [...(permitsData.permits ?? []), ...((permitsData as any).olderPermits ?? [])] : null, violationRows)
+    : mappedLayout, [mappedLayout, filedPlans, permitsData, violationRows]);
   const twoFlat = twoFlatRule(facts?.zoning, lotOfficial, blockFacts);
   const potential = developmentPotential({
     twoFlat: twoFlat?.applies === "yes",
@@ -2931,7 +2938,7 @@ export default function RunDetail() {
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
     "County record and physical characteristics": { pinLookupData, propertyTaxData, appealComps, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
-    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, lotLayout: lotLayoutData, addition, foundationCosts },
+    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, filedPlans, lotLayout: lotLayoutData, addition, foundationCosts },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, environmentalHistory: environment.data, vacantBuildingsNearby: vacantBuildings.data, serviceRequestsNearby: serviceRequests.data },
@@ -3143,6 +3150,7 @@ export default function RunDetail() {
         lines.push(`  - ${dt}${dt ? ': ' : ''}${desc}`);
       }
     }
+    if (permitSummary && /^chicago$/i.test(facts?.city ?? '')) lines.push(...workLines(permitSummary, violationsKnown ? violationsData : null));
     if (nearbyProjects && nearbyProjects.sources.permits === "ok") {
       const near = projectCounts(nearbyProjects.projects);
       lines.push(`\nNEARBY CONSTRUCTION (within 1 mile, each project counted once):`);
@@ -3482,11 +3490,13 @@ export default function RunDetail() {
     const saleTime = saleDateRaw ? new Date(saleDateRaw).getTime() : null;
     const hasSaleDate = saleTime !== null && !isNaN(saleTime);
 
+    // The inspection rules and codes read here are Chicago's.
+    const inChicago = !facts?.city || /^chicago$/i.test(facts.city);
     const decorated = allPermits.map((p: any) => {
       const era: 'current' | 'prior' | null = hasSaleDate
         ? (new Date(p.issueDate).getTime() >= (saleTime as number) ? 'current' : 'prior')
         : null;
-      return { ...p, era, city: permitStatus(p) };
+      return { ...p, era, city: permitStatus(p), work: inChicago ? workDone(p, allPermits, violationRows) : null };
     });
     const currentPermits = decorated.filter(p => p.era === 'current');
     const priorPermits = decorated.filter(p => p.era === 'prior');
@@ -3527,7 +3537,7 @@ export default function RunDetail() {
         latest: new Date(decorated[0].issueDate).getFullYear(),
       } : null,
     };
-  }, [permitsData, pinLookupData]);
+  }, [permitsData, pinLookupData, violationRows, facts?.city]);
 
   const permitProfessionalsVisible = dobDerived?.professionals.length > 0;
   const isLoadingPermits = isLoadingPermitsViolations;
@@ -7958,7 +7968,7 @@ export default function RunDetail() {
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
               <RuleNotice rules={/^(limits|two-flat|transit-units|aro|adu)/} />
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} approval={approval} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout }}
+                facts={facts} potential={potential} approval={approval} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}
@@ -8159,6 +8169,7 @@ export default function RunDetail() {
                           {permit.fromCounty ? <span className="ptag">County record only</span> : <span className="ptag">{cleanType(permit.permitType)}</span>}
                           {permit.architectType === 'Self-Certified' && <span className="ptag">Self-certified</span>}
                         </div>
+                        {permit.work?.note && <p className="pnote" data-testid={`permit-work-${permit.work.stage}`}>{permit.work.note}</p>}
                         <div className="pmeta">
                           <div><div className="pml">Permit no.</div><div className="pmv">{permit.permitNumber || '—'}{permit.issueDate ? ` · ${fmtDate(permit.issueDate)}` : ''}</div></div>
                           {permit.filedAt && <div><div className="pml">Filed at</div><div className="pmv">{permit.filedAt}</div></div>}
@@ -8207,6 +8218,9 @@ export default function RunDetail() {
                         )}
                       </div>
                       <MissedAddresses data={permitsData} what="Permits" />
+                      {stopOrders(violationRows).slice(0, 3).map((order) => (
+                        <p className="kyp-caveat" key={order.date} data-testid="stop-work-order"><b>{stopOrderWords(order, d.allPermits)}</b></p>
+                      ))}
                       {!d.hasSaleDate && (
                         <p className="dob-basis">
                           No recorded sale date was found, so permits are not split by owner.
@@ -8351,7 +8365,7 @@ export default function RunDetail() {
               ) : null}
 
               <div className="kyp-src">
-                Source: Chicago Data Portal, <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">Building Permits</a>, <a href="https://data.cityofchicago.org/d/22u3-xenr" target="_blank" rel="noopener noreferrer">Building Violations</a>, <a href="https://data.cityofchicago.org/d/awqx-tuwv" target="_blank" rel="noopener noreferrer">Ordinance Violations (Buildings)</a> and the <a href="https://data.cityofchicago.org/d/crg5-4zyp" target="_blank" rel="noopener noreferrer">Building Code Scofflaw List</a>; Cook County Assessor, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Permits</a>. City records start in 2006. The City publishes no status for some permit types. "Likely resolved" means the property sold with a recorded mortgage after the violation. The City says its violation records are historical and may not show the building's current condition. Cases in Circuit Court are not in the hearings file.
+                Source: Chicago Data Portal, <a href="https://data.cityofchicago.org/d/ydr8-5enu" target="_blank" rel="noopener noreferrer">Building Permits</a>, <a href="https://data.cityofchicago.org/d/22u3-xenr" target="_blank" rel="noopener noreferrer">Building Violations</a>, <a href="https://data.cityofchicago.org/d/awqx-tuwv" target="_blank" rel="noopener noreferrer">Ordinance Violations (Buildings)</a> and the <a href="https://data.cityofchicago.org/d/crg5-4zyp" target="_blank" rel="noopener noreferrer">Building Code Scofflaw List</a>; Cook County Assessor, <a href="https://datacatalog.cookcountyil.gov/d/6yjf-dfxs" target="_blank" rel="noopener noreferrer">Permits</a>. City records start in 2006. The City publishes no status for some permit types, and it doesn't publish inspections that passed. What suspends or expires a permit is in Municipal Code 14A-4-413.9 and 14A-4-413.10. "Likely resolved" means the property sold with a recorded mortgage after the violation. The City says its violation records are historical and may not show the building's current condition. Cases in Circuit Court are not in the hearings file.
               </div>
             </div>
           </AccordionSection>

@@ -29,9 +29,9 @@ export function statedChange(description: unknown): { from: number | null; count
 export function permitUnits(permits: any[] | null | undefined): PermitUnits | null {
   return (permits ?? []).flatMap(row => {
     const text = row.work_description ?? row.workDescription ?? row.description ?? '';
-    const status = String(row.permit_status ?? row.permitStatus ?? row.status ?? '').toUpperCase();
+    const status = `${row.permit_status ?? row.permitStatus ?? row.status ?? ''} ${row.permit_milestone ?? row.milestone ?? ''}`.trim().toUpperCase();
     const change = /REVOKED|EXPIRED|SUSPENDED|CANCEL|VOID/.test(status) ? null : statedChange(text);
-    return change ? [{ ...change, issued: String(row.issue_date ?? row.issueDate ?? row.issuedDate ?? '').slice(0, 10) || null, complete: status === 'COMPLETE', permit: row.permit_ ?? row.permitNumber ?? row.permit ?? null, text }] : [];
+    return change ? [{ ...change, issued: String(row.issue_date ?? row.issueDate ?? row.issuedDate ?? '').slice(0, 10) || null, complete: status.startsWith('COMPLETE'), permit: row.permit_ ?? row.permitNumber ?? row.permit ?? null, text }] : [];
   }).sort((a, b) => (b.issued ?? '').localeCompare(a.issued ?? ''))[0] ?? null;
 }
 

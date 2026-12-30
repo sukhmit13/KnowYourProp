@@ -4,6 +4,7 @@ import { getLicenseHistory } from "./licenseHistory";
 import { findPin, getAssociatedAddresses } from "./pinResolver";
 import { getAhead, recent } from "./sharedCache";
 import { getLotArea } from "./lotArea";
+import { getFiledPlans } from "./filedPlans";
 import { getLotLayout } from "./lotLayout";
 import { getShortTermRulesAhead } from "./shortTermRentalRules";
 import { getAirbnbAhead } from "./airbnbStats";
@@ -36,7 +37,7 @@ export function startAhead(address: string, lat: unknown, lon: unknown, confirme
   getAhead(async () => {
     const confirmed = /^\d{14}$/.test(String(confirmedPin ?? "")) ? String(confirmedPin) : null;
     const pin = confirmed ?? (await findPin(address, at?.lat, at?.lon)).pin;
-    if (pin) await Promise.all([getBuildingRecords(address, [pin]), getLotArea(pin), getLotLayout(address, pin)]);
+    if (pin) await Promise.all([getBuildingRecords(address, [pin]), getLotArea(pin), getLotLayout(address, pin), getFiledPlans(address)]);
   });
 }
 

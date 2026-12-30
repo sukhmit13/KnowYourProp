@@ -82,6 +82,7 @@ test("an empty lot has no distances", () => {
 
 test("only permits that could move an outline count", () => {
   assert.equal(outlineWork({ permit_type: "PERMIT - WRECKING/DEMOLITION" }), "Demolition");
+  assert.equal(outlineWork({ permit_type: "PERMIT - EXPRESS PERMIT PROGRAM", work_type: "Electrical Work", work_description: "NEW METER TO COACH HOUSE" }), null, "wiring a coach house doesn't change its outline");
   assert.equal(outlineWork({ permit_type: "PERMIT - NEW CONSTRUCTION" }), "New construction");
   assert.equal(outlineWork({ permit_type: "PERMIT - RENOVATION/ALTERATION", work_description: "REAR ADDITION TO EXISTING HOME" }), "Building addition");
   assert.equal(outlineWork({ permit_type: "PERMIT - RENOVATION/ALTERATION", work_description: "INTERIOR KITCHEN. NO ADDITION" }), null);

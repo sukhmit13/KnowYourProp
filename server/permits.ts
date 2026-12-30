@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { stripCensusUnitArtifact } from './utils/addressNormalize';
 import { normalizeProName } from '../shared/normalizeProName';
-import { STOPPED_PERMIT } from '../shared/buildingRecords';
+import { permitStatus } from '../shared/buildingRecords';
 import { ONLY_APPLICANT, PERMIT_CONTACTS, permitRole } from '../shared/permitContacts';
 
 interface ContractorInfo {
@@ -52,6 +52,9 @@ interface BuildingViolation {
   /** What the inspector wrote down. */
   comments?: string;
   inspectionStatus?: string;
+  /** PERMIT for a visit about permitted work, COMPLAINT or PERIODIC otherwise. */
+  inspectionCategory?: string;
+  bureau?: string;
   inspectionNumber?: string;
   sourceAddress?: string;
   filedAt?: string;
@@ -326,6 +329,8 @@ const readViolation = (v: any): BuildingViolation => ({
   statusDate: v.violation_status_date || '',
   comments: v.violation_inspector_comments || '',
   inspectionStatus: v.inspection_status || '',
+  inspectionCategory: v.inspection_category || '',
+  bureau: v.department_bureau || '',
   inspectionNumber: v.inspection_number || '',
   streetNumber: v.street_number || '',
   streetDirection: v.street_direction || '',
@@ -350,7 +355,7 @@ function summarizePermits(all: BuildingPermit[]): PermitSummary {
     mostRecent: latest ? { date: latest.issueDate, type: latest.permitType || latest.workDescription.substring(0, 50), status: latest.status, cost: latest.estimatedCost } : null,
     byType,
     totalEstimatedCost: cost(permits),
-    expiredOrIncomplete: all.filter(p => STOPPED_PERMIT.test(p.status)).length,
+    expiredOrIncomplete: all.filter(p => permitStatus(p).tone === 'stopped').length,
     permits,
     olderPermitsSummary: olderPermits.length ? { count: olderPermits.length, earliestYear: Math.min(...years), latestYear: Math.max(...years), totalEstimatedCost: cost(olderPermits) } : null,
     olderPermits,
@@ -391,7 +396,7 @@ const loadPermits = (at: CityAddress) =>
   recentCityRows('ydr8-5enu', { $select: PERMIT_COLUMNS, $where: permitStreet(at) }).then(rows => rows.map(readPermit));
 const loadViolations = (at: CityAddress) =>
   recentCityRows('22u3-xenr', {
-    $select: 'id,violation_date,violation_code,violation_description,violation_status,violation_status_date,violation_inspector_comments,inspection_status,inspection_number,street_number,street_direction,street_name',
+    $select: 'id,violation_date,violation_code,violation_description,violation_status,violation_status_date,violation_inspector_comments,inspection_status,inspection_number,inspection_category,department_bureau,street_number,street_direction,street_name',
     $where: typedStreet(at),
   }).then(rows => rows.map(readViolation));
 

@@ -682,6 +682,7 @@ button.kyp-reclink:hover{text-decoration:underline}
 .kyp-permit .ptag.good{background:var(--kyp-green);color:#fff;border-color:var(--kyp-green)}
 .kyp-permit .ptag.att{background:var(--kyp-orange);color:#fff;border-color:var(--kyp-orange)}
 .kyp-permit .ptag.era{background:var(--kyp-slate);color:#fff;border-color:var(--kyp-slate)}
+.kyp-permit .pnote{margin:0 0 11px;font-size:14px;line-height:1.45;color:var(--kyp-ink2)}
 .kyp-permit .pmeta{display:grid;grid-template-columns:1fr 1fr;gap:9px 20px;padding-top:11px;border-top:1px solid var(--kyp-line)}
 .kyp-permit .pml{font-family:var(--kyp-mono);font-size:8.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--kyp-muted);margin-bottom:3px}
 .kyp-permit .pmv{font-size:13.5px;font-weight:600;color:var(--kyp-ink)}

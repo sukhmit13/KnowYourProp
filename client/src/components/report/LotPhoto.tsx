@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { MAPPED_YEAR, behindFeet, behindWords, frontFeet, rearDoubt, type LotPicture, type MeasuredLot, type Point, type Side } from "@shared/lotLayout";
+import { MAPPED_YEAR, behindFeet, behindWords, frontFeet, lotSize, mainSize, rearDoubt, rearSize, type LotPicture, type MeasuredLot, type Point, type Side } from "@shared/lotLayout";
 
 const LOT = "#ff2438", BUILDING = "#00e0ff", INK = "#10151a";
 const points = (p: Point[]) => p.map((xy) => xy.join(",")).join(" ");
@@ -35,6 +35,8 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
   const doubt = rearDoubt(layout), bottom = layout.lotDepth + doubt;
   const xs = picture.lot.map((p) => p[0]);
   const left = Math.min(...xs), right = Math.max(...xs), middle = (left + right) / 2;
+  // The lines are drawn where the maps put them. The numbers are the ones in the table, from a filed survey when there is one.
+  const lot = lotSize(layout), main = mainSize(layout), sides = layout.filed?.sides ?? layout.sides;
   const b = layout.building, curb = picture.curb, under = Math.max(5, 20 * px);
 
   const size = (words: string, note?: string) => [Math.max(words.length * 10.4, (note?.length ?? 0) * 7.2) + 16, note ? 44 : 27];
@@ -72,22 +74,22 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
   if (b && layout.front != null && layout.behind != null) {
     const start = layout.front, end = layout.lotDepth - layout.behind;
     down("front", 0, start, frontFeet(layout)!, sideways ? "Setback" : "Front setback");
-    tags.push(tag("main", middle, start + (end - start) * (sideways ? 0.4 : 0.5), `${b.width} × ${b.depth} ft`, "Main building"));
-    said.push(`main building ${b.width} by ${b.depth} feet`);
+    tags.push(tag("main", middle, start + (end - start) * (sideways ? 0.4 : 0.5), `${main!.width} × ${main!.depth} ft`, "Main building"));
+    said.push(`main building ${main!.width} by ${main!.depth} feet`);
     let at = end;
     layout.rear.forEach((r, i) => {
       const from = end + r.gap;
       if (from < at) return; // Beside the building before it.
       down(`gap${i}`, at, from, `${from - at}`, "Between");
-      tags.push(tag(`rear${i}`, middle, from + r.depth / 2, `${r.width} × ${r.depth} ft`, "Rear building"));
-      said.push(`rear building ${r.width} by ${r.depth} feet`);
+      tags.push(tag(`rear${i}`, middle, from + r.depth / 2, `${rearSize(layout, i).width} × ${rearSize(layout, i).depth} ft`, "Rear building"));
+      said.push(`rear building ${rearSize(layout, i).width} by ${rearSize(layout, i).depth} feet`);
       at = from + r.depth;
     });
     if (!layout.rear.length) down("behind", at, bottom, behindFeet(layout)!, "Behind building");
     // Side setbacks, unless the outline crosses a side line and the maps cannot settle them.
-    if ((layout.over ?? 0) < 3) {
+    if (layout.filed?.sides || (layout.over ?? 0) < 3) {
       const [nx, ny] = picture.north, onRight = compass(-ny, nx), beside = sideways ? 5.5 : 7.5, y = start + (end - start) * 0.22;
-      for (const side of layout.sides) {
+      for (const side of sides) {
         const isRight = side.side === onRight;
         said.push(`${side.feet} feet ${side.side} side setback`);
         tags.push(tag(side.side, isRight ? right + beside : left - beside, y, `${side.feet} ft`, side.side));
@@ -98,7 +100,7 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
   const [nx, ny] = picture.north, cx = x1 - 24 * px, cy = sideways ? y1 - 26 * px : y0 + 26 * px;
 
   return (
-      <svg className={sideways ? "sideways" : "upright"} viewBox={sideways ? `${y0} ${-x1} ${tall} ${wide}` : `${x0} ${y0} ${wide} ${tall}`} role="img" aria-label={`Aerial photo from ${year} with the lot marked, about ${layout.lotWidth} by ${layout.lotDepth} feet. ${said.join(", ")}.`}>
+      <svg className={sideways ? "sideways" : "upright"} viewBox={sideways ? `${y0} ${-x1} ${tall} ${wide}` : `${x0} ${y0} ${wide} ${tall}`} role="img" aria-label={`Aerial photo from ${year} with the lot marked, about ${lot.width} by ${lot.depth} feet. ${said.join(", ")}.`}>
         <defs><clipPath id={edge}><rect x={x0} y={y0} width={wide} height={tall} /></clipPath></defs>
         <g clipPath={`url(#${edge})`} transform={sideways ? "matrix(0 -1 1 0 0 0)" : undefined}>
           <image href={`/api/lot-photo?year=${year}&box=${picture.box.join(",")}`} width={1000} height={1000} preserveAspectRatio="none"
@@ -118,9 +120,9 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
           </> : <polygon points={points(picture.lot)} fill="none" stroke={LOT} strokeWidth={5.5 * px} strokeLinejoin="miter" />}
           {lines}
           {measure("depth", x0 + 13 * px, 0, x0 + 13 * px, layout.lotDepth)}
-          {tag("lot", x0 + 16 * px, layout.lotDepth * (sideways ? 0.5 : 0.62), `Lot ${layout.lotDepth} ft deep`, undefined, sideways ? 0 : -90)}
+          {tag("lot", x0 + 16 * px, layout.lotDepth * (sideways ? 0.5 : 0.62), `Lot ${lot.depth} ft deep`, undefined, sideways ? 0 : -90)}
           {tags}
-          {tag("wide", middle, bottom + under, `Lot ${layout.lotWidth} ft wide`, undefined, sideways ? -90 : 0)}
+          {tag("wide", middle, bottom + under, `Lot ${lot.width} ft wide`, undefined, sideways ? -90 : 0)}
           {picture.rear && tag("rear", middle, bottom + under + Math.max(8, 34 * px), behindWords(picture.rear), undefined, sideways ? -90 : 0)}
           {curb != null && <>
             {tag("street", middle, -curb - 6, "Street", undefined, sideways ? -90 : 0)}

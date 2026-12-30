@@ -29,7 +29,9 @@ import { settleByBlock, zoningAnswer, type ZoningAnswer } from "@shared/specialD
 import { propertyName } from "@shared/propertyName";
 import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { aduFor, approvalRules, needsSideCount, newHomeRule, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
-import { layoutLines, type LotLayout } from "@shared/lotLayout";
+import { isMeasured, layoutLines, type LotLayout } from "@shared/lotLayout";
+import { withFiled, type FiledPlans } from "@shared/filedPlan";
+import { workLines } from "@shared/buildingRecords";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages, getZipChildcareShortages } from "./childcare";
@@ -743,8 +745,16 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const scope = condoPurchasePolicy(run, parcel);
   const { block } = geo?.zoning && !scope.excludeDevelopmentAnalysis ? await record.use<{ block: BlockFacts | null }>('/api/block-facts', { address: run.address }, async () =>
     ({ block: await (await import('./blockFacts')).getBlockFacts(run.address, needsSideCount(geo.zoning, geo.officialAreas?.lot)) })).catch(() => ({ block: null })) : { block: null };
-  const layout = pin && !scope.excludeDevelopmentAnalysis ? await record.use<LotLayout>('/api/lot-layout', { pin, address: run.address }, async () =>
+  const mapped = pin && !scope.excludeDevelopmentAnalysis ? await record.use<LotLayout>('/api/lot-layout', { pin, address: run.address }, async () =>
     (await import('./lotLayout')).getLotLayout(run.address, pin)).catch(() => null) : null;
+  // The numbers on a filed survey come before the map's. The page has usually read them already, so this waits only a short time.
+  const filedPlans = !isMeasured(mapped) || !inChicago ? null : await Promise.race([
+    record.use<FiledPlans>('/api/filed-plans', { address: run.address }, async () => (await import('./filedPlans')).getFiledPlans(run.address)),
+    new Promise<null>((done) => setTimeout(done, 45_000, null).unref()),
+  ]).catch(() => null);
+  const layoutPermits = filedPlans?.plans.length ? savedPermits?.permits ?? await permitRequest : null;
+  const layout = isMeasured(mapped) && filedPlans?.plans.length
+    ? withFiled(mapped, filedPlans, layoutPermits && !layoutPermits.apiError ? [...(layoutPermits.permits ?? []), ...(layoutPermits.olderPermits ?? [])] : null, savedPermits?.violations?.violations) : mapped;
   const shownTax: any = await taxRequest?.catch(() => null), countyFacts = parcel?.characteristicsData;
   const structure: Structure = {
     propertyClass: shownTax?.propertyClass ?? countyFacts?.propertyClass, basement: shownTax?.basement ?? countyFacts?.basement,
@@ -763,6 +773,9 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   let matchedHomegrownZone: "A" | "B" | null = null;
   const environment = await environmentRequest;
   extraLines.push(...(environment ? environmentLines(environment) : ['\nENVIRONMENTAL HISTORY: could not be checked. Do not state or imply anything about tanks or contamination.']));
+  // A saved answer carries the violations too. Without them only the City's permit status is read.
+  const permitAnswer = savedPermits?.permits ?? await permitRequest;
+  if (inChicago && permitAnswer && !permitAnswer.apiError && !permitAnswer.parseError) extraLines.push(...workLines(permitAnswer, savedPermits?.violations));
   const environmental = environment && environmentFinding(environment, { home: /^2/.test(String(structure.propertyClass ?? '')) });
   const requests = await cityRequests;
   if (requests) extraLines.push(...requestLines(requests));
@@ -7646,6 +7659,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err: any) {
       console.warn('[lot-layout]', err.message);
       res.status(503).json({ message: 'The lot could not be measured' });
+    }
+  });
+
+  /** Sizes printed on a survey or site plan filed with the City. Asked apart from the map's measurements, which are quicker. */
+  app.get('/api/filed-plans', async (req, res) => {
+    const address = String(req.query.address ?? '').trim();
+    if (!address) return res.status(400).json({ message: 'address required' });
+    try {
+      const { getFiledPlans } = await import('./filedPlans');
+      res.json(await getFiledPlans(address));
+    } catch (err: any) {
+      console.warn('[filed-plans]', err.message);
+      res.status(503).json({ message: 'City filings could not be checked' });
     }
   });
 

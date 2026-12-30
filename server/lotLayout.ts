@@ -285,14 +285,15 @@ export function outlineWork(row: any): string | null {
   const type = String(row.permit_type ?? ""), work = String(row.work_description ?? "");
   if (/WRECKING|DEMOLITION/i.test(type)) return "Demolition";
   if (/NEW CONSTRUCTION/i.test(type)) return "New construction";
-  if (/\b(coach house|garage)\b/i.test(work)) return "Garage or coach house work";
+  // A car charger or an opener in the garage moves no walls.
+  if (/\b(coach house|garage)\b/i.test(work) && !/electric|alarm|plumbing|hvac/i.test(String(row.work_type ?? ""))) return "Garage or coach house work";
   return /\baddition\b(?! to (the )?(above|previous|permit))/i.test(work) && !/\b(no|without) addition/i.test(work) ? "Building addition" : null;
 }
 
 async function laterPermits(street: CountyStreet): Promise<{ date: string; what: string }[] | null> {
   try {
     const rows = await read("City permits", `${CITY_PERMITS}?${new URLSearchParams({
-      $select: "issue_date,permit_type,work_description", $order: "issue_date DESC", $limit: "200",
+      $select: "issue_date,permit_type,work_type,work_description", $order: "issue_date DESC", $limit: "200",
       $where: `issue_date>='${SCANNED}' AND street_number='${street.houseNumber}' AND street_direction='${street.direction}' AND (${countyStreetNames(street.name).map((n) => `street_name like '${n.replace(/'/g, "''")}%'`).join(" OR ")})`,
     })}`);
     return rows.flatMap((row: any) => { const what = outlineWork(row); return what ? [{ date: String(row.issue_date).slice(0, 10), what }] : []; });
@@ -402,5 +403,5 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
 export function getLotLayout(address: string, pin: string): Promise<LotLayout> {
   const street = countyStreet(address), lot = pin.replace(/\D/g, "").slice(0, 10);
   if (!street?.direction || lot.length !== 10) return Promise.resolve({ status: "no-lot" });
-  return remember("lot-layout-rear6", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined && found.aroundRead !== false));
+  return remember("lot-layout-rear7", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined && found.aroundRead !== false));
 }

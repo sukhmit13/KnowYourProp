@@ -76,6 +76,7 @@ const SECTIONS: Record<string, string> = {
   "/api/environment-history": "Environmental history: tanks, cleanup letters, past uses and tickets",
   "/api/block-facts": "The block: homes on each lot and extra homes the City approved this year",
   "/api/lot-layout": "Lot, building outline and setbacks measured from City and County maps",
+  "/api/filed-plans": "Survey or site plan filed with the City for a rezoning",
   "/api/foundation-costs": "What underpinning alone has cost on recent City permits",
   "/api/lot-area": "Lot size measured from the City parcel map",
   "/api/loopnet": "Commercial space for lease",

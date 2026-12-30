@@ -35,3 +35,20 @@ Built December 25, 2026 in `server/permits.ts`, `shared/buildingRecords.ts` and
   parcel was known). Both now read one paid answer.
 - Development Potential takes the lot size from the parcel lookup, not the tax result,
   which waits for the bill.
+
+## Was the permitted work done?
+- `workDone()` and `stopOrders()` in `shared/buildingRecords.ts` decide it for the page, the chat and the Insight Report.
+- The City's violation file only holds inspections where something was written up. Clean passes are not published, so
+  "no inspection on record" never means "not done".
+- ACTIVE / INSPECTIONS is what a brand-new permit already says, so it does not show work began. An inspection in the
+  PERMIT category does. A complaint visit does not.
+- COMPLETE with a CANCELLED or EXPIRED milestone is not complete. Easy permits, signs and elevators carry no status.
+- Stop work orders come from violations: four codes, or the inspector's words ("STOP ALL WORK" as well as "STOP WORK").
+  The City never records one being lifted, and some are never written up as violations.
+
+## Filed surveys and site plans
+- `server/filedPlans.ts` finds the drawing inside rezoning filings and reads it twice; `shared/filedPlan.ts` checks it.
+- A filed size beats the map's only when the lot matches the City map or County size, and a building only when it matches
+  the County's 2022 outline. A proposed building counts only once the City marks later permitted work complete.
+- Surveys sent in with building permits are not online. Only zoning filings are, from about 2010.
+- Never save names, stamps or the drawing itself. Link to the City's file.
