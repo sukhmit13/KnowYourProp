@@ -18,12 +18,15 @@ export interface FiledPlan {
   front: number | null; behind: number | null; sides: { side: Side; feet: number }[];
   buildings: FiledBuilding[];
 }
+/** A drawing of this lot in the City's own file, for the reader to open, whether or not its numbers could be read. */
+export type FiledDrawing = Pick<FiledPlan, "kind" | "record" | "file" | "page" | "filed">;
 /** plans is empty when nothing was filed, or nothing in the filing could be read the same way twice. */
 export interface FiledPlans {
   /** False when the filings or the reader did not answer, so nothing can be said about them. */
   checked: boolean;
   filings: { record: string; url: string; filed: string | null }[];
   plans: FiledPlan[];
+  drawings: FiledDrawing[];
 }
 
 /** 20.86', 20'-10 1/2", 128.75 FT, 2,966 SQ. FT. Anything else is not a length. */

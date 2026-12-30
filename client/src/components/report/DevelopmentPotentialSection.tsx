@@ -33,11 +33,28 @@ export function lotConditions(p: DevelopmentPotential, homesOnRecord: number | n
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
+/** Opens the City's own copy at the drawing. A phone may open it at the first page, so the page number is in the button. */
+export function FiledDrawings({ filings }: { filings?: FiledPlans | null }) {
+  if (!filings) return null;
+  const { drawings } = filings, unread = !filings.checked ? filings.filings.filter((x) => !drawings.some((d) => d.record === x.record)) : [];
+  if (!drawings.length && !unread.length) return null;
+  const button = (href: string, words: string) => <a key={href + words} className="kyp-btn ghost" href={href} target="_blank" rel="noopener noreferrer">{words}</a>;
+  return (
+    <div data-testid="filed-drawings">
+      <div className="kyp-btnrow">
+        {drawings.map((d) => button(`${d.file}#page=${d.page}`, `View ${d.filed ? `${d.filed.slice(0, 4)} ` : ""}${d.kind === "survey" ? "Survey" : "Site Plan"} (Page ${d.page})`))}
+        {unread.map((x) => button(x.url, `View ${x.filed ? `${x.filed.slice(0, 4)} ` : ""}Zoning Filing`))}
+      </div>
+      <p className="kyp-src flow">{drawings.length ? "Opens the City's copy of the zoning filing, which you can save or print. " : "This filing has not been read, so it may or may not hold a survey. "}Older drawings may not show later work.</p>
+    </div>
+  );
+}
+
 /** Distances between the building and the lot lines, or why there are none. */
 export function LotLayoutTable({ checking, found, filings, readingFilings }: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean }) {
   if (checking) return <div className="kyp-status-empty unknown">Measuring the lot and building.</div>;
-  if (!found) return <div className="kyp-status-empty unknown">The lot could not be measured right now.</div>;
-  if (!isMeasured(found)) return <div className="kyp-status-empty unknown">{found.status === "irregular" ? "This lot's shape or corner position does not allow a reliable automatic measurement." : "The City parcel map does not show this lot."}{!!filings?.plans.length && <> A {filings.plans[0].kind} for this address is on <Out href={`${filings.plans[0].file}#page=${filings.plans[0].page}`}>page {filings.plans[0].page} of a filing with the City</Out>.</>}</div>;
+  if (!found) return <><div className="kyp-status-empty unknown">The lot could not be measured right now.</div><FiledDrawings filings={filings} /></>;
+  if (!isMeasured(found)) return <><div className="kyp-status-empty unknown">{found.status === "irregular" ? "This lot's shape or corner position does not allow a reliable automatic measurement." : "The City parcel map does not show this lot."}</div><FiledDrawings filings={filings} /></>;
   const b = found.building, disagree = found.filed?.behind != null ? null : mapsDisagree(found), { filed } = found;
   const lot = lotSize(found), main = mainSize(found), from = filed && `From the ${filed.year ? `${filed.year} ` : ""}${filed.kind}${filed.built ? ", since built" : ""}`;
   const lotNote = filed?.lotWidth != null ? from : countySizeNote(found);
@@ -48,23 +65,23 @@ export function LotLayoutTable({ checking, found, filings, readingFilings }: { c
       <table className="kyp-dtab" data-testid="development-layout-table">
         <thead><tr><th>Measure</th><th>About</th></tr></thead>
         <tbody>
-          <tr><td>Lot, width by depth{lotNote && <span className="why">{lotNote}</span>}</td><td>{lot.width} × {lot.depth} ft</td></tr>
+          <tr><td>Lot, width by depth{lotNote && <span className="why">{lotNote}</span>}</td><td>{lot.width}{"\u00a0×\u00a0"}{lot.depth}{"\u00a0ft"}</td></tr>
           {b && main ? <>
-            <tr><td>Main building, width by depth<span className="why">{filed?.building ? `${from}, wall to wall. The County's outline, with roof edges and porches, covers ${n(b.footprint)} sq ft of ground, which is not floor area.` : `Outside outline at its widest, including attached porches. It covers ${n(b.footprint)} sq ft of ground, which is not floor area.`}</span></td><td>{main.width} × {main.depth} ft</td></tr>
+            <tr><td>Main building, width by depth<span className="why">{filed?.building ? `${from}, wall to wall. The County's outline, with roof edges and porches, covers ${n(b.footprint)} sq ft of ground, which is not floor area.` : `Outside outline at its widest, including attached porches. It covers ${n(b.footprint)} sq ft of ground, which is not floor area.`}</span></td><td>{main.width}{"\u00a0×\u00a0"}{main.depth}{"\u00a0ft"}</td></tr>
             <tr><td>Front setback<span className="why">Front lot line to the building{filed?.front != null && `. ${from}`}</span></td><td>{frontFeet(found)} ft</td></tr>
             <tr><td>Side setbacks<span className="why">{sideNote(found)}{filed?.sides && `. ${from}`}</span></td><td>{sideFeet(found)}</td></tr>
             <tr><td>Behind the building<span className="why">Back of the building to the rear lot line{filed?.behind != null && `. ${from}`}{disagree && `. ${disagree}`}</span></td><td data-testid="development-behind">{behindFeet(found)} ft</td></tr>
-            {found.rear.map((r, i) => <tr key={i}><td>Separate rear building<span className="why">{r.gap} ft from the main building on the map{r.height ? `; highest point ${r.height} ft` : ""}. {i === 0 && filed?.rear ? `Size from the ${filed.kind}` : "The map does not say what it is"}.</span></td><td>{rearSize(found, i).width} × {rearSize(found, i).depth} ft</td></tr>)}
+            {found.rear.map((r, i) => <tr key={i}><td>Separate rear building<span className="why">{r.gap} ft from the main building on the map{r.height ? `; highest point ${r.height} ft` : ""}. {i === 0 && filed?.rear ? `Size from the ${filed.kind}` : "The map does not say what it is"}.</span></td><td>{rearSize(found, i).width}{"\u00a0×\u00a0"}{rearSize(found, i).depth}{"\u00a0ft"}</td></tr>)}
             {!found.rear.length && <tr><td>Separate rear building</td><td>None on the map</td></tr>}
           </> : <tr><td>Building</td><td>None on the map</td></tr>}
         </tbody>
       </table>
       </div>
+      <FiledDrawings filings={filings} />
       {found.filedNotes?.map((note) => <p className="kyp-caveat" key={note} data-testid="filed-plan-note">{note}</p>)}
       <p className="kyp-src flow">
         {readingFilings && "Checking the City's zoning filings for a survey or site plan. "}
         {filed && <><Out href={`${filed.file}#page=${filed.page}`}>{filedSource(filed).replace(/^./, (c) => c.toUpperCase())}</Out>, record {filed.record}, for the sizes marked with it. AI copied them from the drawing twice and only matching numbers are shown. This isn't a new survey. Everything else: </>}
-        {filings && !filings.checked && !filed && !!filings.filings.length && "A zoning filing at this address could hold a survey, but it could not be read. "}
         {filed ? "measured" : "Measured"} from the <Out href={PARCEL_MAP}>City parcel map</Out>{found.countySqft && <>, <Out href="https://datacatalog.cookcountyil.gov/d/x54s-btds">County lot size</Out></>} and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. Not a survey; small distances can be off by a few feet.{" "}
         {found.since == null ? `Permits since ${MAPPED_YEAR} could not be checked.` : found.since.length ? `Permits since then may have changed this: ${found.since.map((x) => `${x.what.toLowerCase()}, ${day(x.date)}`).join("; ")}.` : `No permit since then for new construction, demolition, an addition, a garage or a coach house at this address.`}
       </p>

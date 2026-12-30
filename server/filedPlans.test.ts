@@ -10,7 +10,7 @@ const map: MeasuredLot = { status: "measured", lotWidth: 25, lotDepth: 125, mapS
   sides: [{ side: "North", feet: 0 }, { side: "South", feet: 3 }], rear: [{ width: 21, depth: 23, footprint: 480, height: 14, gap: 36 }], past: 0, pastEnd: null, since: [] };
 const survey: FiledPlan = { kind: "survey", record: "O2015-1", url: "u", file: "f", page: 23, filed: "2015-05-01", dated: "2015-03-24", lotWidth: 25.04, lotDepth: 125.1, lotArea: null, front: 15.18, behind: null, sides: [{ side: "South", feet: 2.6 }],
   buildings: [{ place: "main", status: "existing", stories: "2", width: 20.86, depth: 46.95 }, { place: "rear", status: "existing", stories: "1", width: 20, depth: 20.5 }] };
-const all = (plans: FiledPlan[]) => ({ checked: true, filings: [], plans });
+const all = (plans: FiledPlan[]) => ({ checked: true, filings: [], plans, drawings: [] });
 
 test("printed lengths become feet, and anything else does not", () => {
   for (const [text, feet] of [["20.86'", 20.86], ["20'-10 1/2\"", 20.88], ["3' 0\"", 3], ["0\"", 0], ["128.75 FT.", 128.75], ["2,723 Sq. Ft.", 2723], ["36’-0”", 36], ["0.10 AC.", null], ["3'-?", null], ["20'-14\"", null], ["", null]] as const) assert.equal(printedFeet(text), feet, text);
@@ -59,7 +59,8 @@ test("pages are laid nine to a sheet, and the reader is asked once to find and t
   assert.equal(near.getPageCount(), 5); assert.ok(near.getPage(0).getWidth() > near.getPage(0).getHeight(), "a sideways page is turned");
   const asked: number[] = [], replies = [{ pages: [{ number: 13, kind: "survey", tops: "right" }, { number: 99, kind: "survey", tops: "up" }] }, raw(), raw({ front: "9.99" })];
   const client: any = { messages: { create: async (q: any) => { asked.push(q.messages[0].content.length); return { stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify(replies[asked.length - 1]) }] }; } } };
-  const { plans } = await readFiling(client, { record: "O2015-1", url: "u", filed: "2015-05-01", files: [{ url: "one", bytes }, { url: "two", bytes }] }, "100 N Sample St");
+  const { plans, drawings } = await readFiling(client, { record: "O2015-1", url: "u", filed: "2015-05-01", files: [{ url: "one", bytes }, { url: "two", bytes }] }, "100 N Sample St");
   assert.deepEqual(asked, [4, 2, 2]);
+  assert.deepEqual(drawings, [{ kind: "survey", record: "O2015-1", file: "two", page: 2, filed: "2015-05-01" }]);
   assert.deepEqual([plans.length, plans[0].file, plans[0].page, plans[0].lotDepth, plans[0].front], [1, "two", 2, 125.1, null]);
 });

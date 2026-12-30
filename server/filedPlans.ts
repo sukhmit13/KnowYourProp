@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { printedFeet, type FiledBuilding, type FiledPlan, type FiledPlans } from "../shared/filedPlan";
+import { printedFeet, type FiledBuilding, type FiledDrawing, type FiledPlan, type FiledPlans } from "../shared/filedPlan";
 import type { Side } from "../shared/lotLayout";
 import { addCost, noCost, readJson, usageCost, words, type Cost } from "./newsSearch";
 import { remember } from "./sharedCache";
@@ -119,7 +119,7 @@ export function agreed(a: Reading, b: Reading): Reading {
 }
 
 export interface Filing { record: string; url: string; filed: string | null; files: { url: string; bytes: Uint8Array }[] }
-export async function readFiling(client: Client, filing: Filing, address: string): Promise<{ plans: FiledPlan[]; cost: Cost }> {
+export async function readFiling(client: Client, filing: Filing, address: string): Promise<{ plans: FiledPlan[]; drawings: FiledDrawing[]; cost: Cost }> {
   let cost = noCost();
   const ask = async (pdfs: Uint8Array[], text: string) => {
     const answer = await client.messages.create({
@@ -137,17 +137,19 @@ export async function readFiling(client: Client, filing: Filing, address: string
   const { sheets, pages } = await pageSheets(filing.files.map(f => f.bytes));
   const listed = await ask(sheets, FIND);
   const found = (Array.isArray(listed?.pages) ? listed.pages : []).filter((p: any) => pages[p?.number - 1] && ["survey", "site plan"].includes(p.kind) && p.tops in TURN);
-  const plans: FiledPlan[] = [];
+  const plans: FiledPlan[] = [], drawings: FiledDrawing[] = [];
   for (const kind of ["survey", "site plan"] as const) for (const { number, tops } of found.filter((p: any) => p.kind === kind).slice(0, 2)) {
     const at = pages[number - 1], picture = await closeUp(filing.files[at.file].bytes, at.page, TURN[tops]);
     const [a, b] = (await Promise.all([1, 2].map(() => ask([picture], read(address, kind))))).map(readingOf);
     if (!a || !b) continue;
+    const drawing = { kind, record: filing.record, file: filing.files[at.file].url, page: at.page + 1, filed: filing.filed };
+    drawings.push(drawing);
     const sizes = agreed(a, b);
     if (sizes.lotWidth == null || sizes.lotDepth == null) continue;
-    plans.push({ kind, record: filing.record, url: filing.url, file: filing.files[at.file].url, page: at.page + 1, filed: filing.filed, ...sizes });
+    plans.push({ ...drawing, url: filing.url, ...sizes });
     break;
   }
-  return { plans, cost };
+  return { plans, drawings, cost };
 }
 
 async function openFiling(record: string, url: string, filed: string | null): Promise<Filing> {
@@ -165,18 +167,18 @@ let client: Anthropic | null = null;
 /** The newest filings at this address. A filing found only because its area covers the lot is about a larger site, so it is left out. */
 export async function getFiledPlans(address: string): Promise<FiledPlans> {
   // The same street and number can exist in a suburb, and these are Chicago's filings.
-  if (/,/.test(address) && !/,\s*chicago\b/i.test(address)) return { checked: true, filings: [], plans: [] };
+  if (/,/.test(address) && !/,\s*chicago\b/i.test(address)) return { checked: true, filings: [], plans: [], drawings: [] };
   const cases = (await casesAt([{ address }])).filter(({ found, by }) => by === "address" && found.kind === "rezoning" && /matterId=[\w-]+/.test(found.url ?? "") && found.nameStatus !== "alderman")
     .map(({ found }) => ({ record: found.record, url: found.url!, filed: found.filed ?? String(found.year) })).sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, FILINGS);
-  if (!cases.length) return { checked: true, filings: [], plans: [] };
-  if (!process.env.ANTHROPIC_API_KEY) return { checked: false, filings: cases, plans: [] };
+  if (!cases.length) return { checked: true, filings: [], plans: [], drawings: [] };
+  if (!process.env.ANTHROPIC_API_KEY) return { checked: false, filings: cases, plans: [], drawings: [] };
   client ??= new (await import("@anthropic-ai/sdk")).default({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
-  const all = await Promise.all(cases.map(c => remember("filed-plan-1", [c.record, address.toUpperCase().replace(/,.*/, "").trim()], KEEP_DAYS, async () => {
-    const started = Date.now(), { plans, cost } = await readFiling(client!, await openFiling(c.record, c.url, c.filed), address.replace(/,.*/, "").trim());
+  const all = await Promise.all(cases.map(c => remember("filed-plan-2", [c.record, address.toUpperCase().replace(/,.*/, "").trim()], KEEP_DAYS, async () => {
+    const started = Date.now(), { plans, drawings, cost } = await readFiling(client!, await openFiling(c.record, c.url, c.filed), address.replace(/,.*/, "").trim());
     const { dollarsFor } = await import("./newsReport");
     console.log(`[filed plans] ${c.record}: ${plans.length ? plans.map(p => `${p.kind} on page ${p.page}`).join(", ") : "none read"}, ${Math.round((Date.now() - started) / 1000)}s, about $${dollarsFor(READER(), cost).toFixed(3)}`);
-    return plans;
+    return { plans, drawings };
   }).catch((e) => { console.warn(`[filed plans] ${c.record}:`, (e as Error).message); return null; })));
-  const plans = all.flatMap(p => p ?? []).sort((a, b) => Number(b.kind === "survey") - Number(a.kind === "survey") || (b.filed ?? "").localeCompare(a.filed ?? ""));
-  return { checked: all.every(Boolean), filings: cases, plans };
+  const order = (a: FiledDrawing, b: FiledDrawing) => Number(b.kind === "survey") - Number(a.kind === "survey") || (b.filed ?? "").localeCompare(a.filed ?? "");
+  return { checked: all.every(Boolean), filings: cases, plans: all.flatMap(p => p?.plans ?? []).sort(order), drawings: all.flatMap(p => p?.drawings ?? []).sort(order) };
 }

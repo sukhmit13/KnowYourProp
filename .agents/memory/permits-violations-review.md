@@ -51,4 +51,6 @@ Built December 25, 2026 in `server/permits.ts`, `shared/buildingRecords.ts` and
 - A filed size beats the map's only when the lot matches the City map or County size, and a building only when it matches
   the County's 2022 outline. A proposed building counts only once the City marks later permitted work complete.
 - Surveys sent in with building permits are not online. Only zoning filings are, from about 2010.
-- Never save names, stamps or the drawing itself. Link to the City's file.
+- Never save names, stamps or the drawing itself. The report's View Survey and View Site Plan buttons open the City's own file at
+  the page, also when the numbers could not be read or the lot could not be measured. Older files open in the browser;
+  the newest ones download.
