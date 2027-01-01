@@ -6,7 +6,7 @@ import React from "react";
 import { buildingComps, hudRent, lastByUnit, RentalAdBlock, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
 import { daysListed, middleOf } from "@shared/leaseMarket";
 import { aduFor } from "@shared/lotRules";
-import { DevelopmentPotentialSection, lotConditions } from "./DevelopmentPotentialSection";
+import { DevelopmentPotentialSection, lotConditions, RecordedLimits } from "./DevelopmentPotentialSection";
 import { developmentPotential } from "@/lib/developmentPotential";
 
 (globalThis as any).React = React;
@@ -214,4 +214,15 @@ test("other units in the building lead the comps, the same size first, and old r
   const $ = page({ history: { fetchedAt: Date.parse("2026-12-29"), unitRequested: "2", items } });
   assert.equal($("[data-testid=building-rent-comps] tbody tr").length, 2);
   assert.equal(page({ history: { fetchedAt: Date.now(), items: [] } })("[data-testid=building-rent-comps]").length, 0);
+});
+
+test("recorded easements are listed, and an empty or failed list never says there is none", () => {
+  const url = "https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=00000000000000";
+  const show = (props: any) => load(renderToStaticMarkup(<RecordedLimits url={url} found={[]} {...props} />));
+  const listed = show({ status: "done", found: [{ documentNumber: "111", type: "Grant of Easement", recordedDate: "01/02/2015", ended: false }] });
+  assert.match(listed("[data-testid=recorded-table]").text(), /Grant of Easement.*01\/02\/2015.*111/);
+  assert.equal(listed("td a").attr("href"), url);
+  assert.match(show({ status: "done" }).text(), /None listed by name under this PIN.*neighbor's PIN/);
+  assert.match(show({ status: "unknown" }).text(), /does not mean there is no easement/);
+  assert.match(show({ status: "checking" }).text(), /are loading/);
 });

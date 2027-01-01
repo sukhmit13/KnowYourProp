@@ -9,6 +9,7 @@ import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
 import { CODE, Out, RuleTable } from "./ZoningBlocks";
+import type { RecordedLimit } from "@shared/recordedEasements";
 
 const ADU_PAGE = "https://www.chicago.gov/city/en/sites/additional-dwelling-units-ordinance/home/requirements.html";
 const PARCEL_MAP = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1";
@@ -109,7 +110,27 @@ export function AdditionTable({ structure: s, costs, checking, listing }: { stru
   );
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [] }: {
+export interface RecordedCheck { status: "checking" | "unknown" | "done"; found: RecordedLimit[]; url: string | null }
+
+/** What is recorded against the land. Never says "no easement": the list can't prove that. */
+export function RecordedLimits({ status, found, url }: RecordedCheck) {
+  const clerk = url ? <Out href={url}>Cook County Clerk</Out> : <>Cook County Clerk</>;
+  if (status === "checking") return <div className="kyp-status-empty unknown">The County Clerk's recordings are loading.</div>;
+  if (status === "unknown") return <div className="kyp-empty" data-testid="recorded-unknown">The County Clerk's recordings could not be checked. This does not mean there is no easement.</div>;
+  if (!found.length) return <div className="kyp-empty" data-testid="recorded-none">None listed by name under this PIN at the {clerk}. An easement can also be written inside a deed, drawn on a plat, or recorded only under the neighbor's PIN. A title search covers those.</div>;
+  return <>
+    <table className="kyp-dtab" data-testid="recorded-table">
+      <thead><tr><th>Document</th><th>Recorded</th><th>Number</th></tr></thead>
+      <tbody>{found.map((doc) => <tr key={doc.documentNumber || doc.type + doc.recordedDate}>
+        <td>{doc.type}{doc.ended && <span className="why">This may end an earlier one.</span>}</td><td>{doc.recordedDate || "Not listed"}</td>
+        <td>{url ? <Out href={url}>{doc.documentNumber || "Open list"}</Out> : doc.documentNumber}</td>
+      </tr>)}</tbody>
+    </table>
+    <p className="kyp-src flow">These can limit where you build or give a neighbor the right to use part of the lot. The document says which part. Source: {clerk}. Find the number in the list to open it.</p>
+  </>;
+}
+
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [], recorded }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
@@ -118,6 +139,8 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   layout?: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean };
   /** What City Council could approve beyond as-of-right. */
   approval?: RuleRow[];
+  /** Easements and restrictions in the County Clerk's list for this parcel. */
+  recorded?: RecordedCheck;
   /** Only for a reader who may add a floor or a roof deck. */
   addition?: Parameters<typeof AdditionTable>[0] | null;
 }) {
@@ -132,7 +155,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["approval", approval.length > 0], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
+  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["approval", approval.length > 0], ["recorded", !!recorded], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -207,6 +230,11 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
       {approval.length > 0 && <section data-testid="development-approval">
         <KypSubhead subsection={sub.approval}><span className="lbl">With City Approval</span><span className="ct">not as-of-right · needs a City Council vote</span><span className="rule" /></KypSubhead>
         <div><RuleTable rows={approval} testId="development-approval-table" /></div>
+      </section>}
+
+      {recorded && <section data-testid="development-recorded">
+        <KypSubhead subsection={sub.recorded}><span className="lbl">Easements & Recorded Restrictions</span><span className="ct">from the County Clerk's recordings</span><span className="rule" /></KypSubhead>
+        <div><RecordedLimits {...recorded} /></div>
       </section>}
 
       {addition && <section data-testid="development-addition">

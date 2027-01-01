@@ -11,6 +11,7 @@ import { createRecorderJobBudget } from './recorderJobBudget';
 import { observeRetrievalEvents } from './retrievalHealth';
 import { resetFailedRecorderCaches, RECORDER_ACCESS_REPAIR_BEFORE } from './recorderCacheRepair';
 import { lienPastTimeLimit } from '@shared/lienAge';
+import { withLandRecordsSorted } from '@shared/recordedEasements';
 import { createRecorderProgressReader, settleRecorderCheckpoint, settleRecorderDocuments } from './recorderProgress';
 import { LookupBusy, lookupState, startLookup } from './countyLookups';
 
@@ -63,7 +64,7 @@ function parseRecordedDate(dateStr: string): Date | null {
 // Extract current owner name from recorder docs (grantee of most recent deed).
 // Returns uppercased name string or null.
 function extractOwnerFromDocs(documents: LienDocument[]): string | null {
-  const deeds = documents
+  const deeds = withLandRecordsSorted(documents)
     .filter(d => d.category === 'deed' && d.grantee && d.grantee.trim().length > 1)
     .sort((a, b) => {
       const da = parseRecordedDate(a.recordedDate);
@@ -86,7 +87,8 @@ export function deriveResult(pin: string, documents: LienDocument[], scrapedAt: 
   // Belt-and-suspenders dedup: catches any duplicates already stored in the cache
   // so existing cached data is cleaned up on the next read without a forced re-scrape.
   const seenNums = new Set<string>();
-  documents = documents.filter(d => {
+  // Also corrects lists saved before easements were told apart from deeds.
+  documents = withLandRecordsSorted(documents).filter(d => {
     if (!d.documentNumber) return true;
     if (seenNums.has(d.documentNumber)) return false;
     seenNums.add(d.documentNumber);

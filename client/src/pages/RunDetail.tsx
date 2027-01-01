@@ -65,6 +65,7 @@ import { isMeasured } from "@shared/lotLayout";
 import { countReadings, permitStatus, readViolations, stopOrders, stopOrderWords, workDone, workLines } from "@shared/buildingRecords";
 import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@/components/report/BuildingViolations";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
+import { recordedLimits } from "@shared/recordedEasements";
 import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
 import { buildListingChecks, listingClaimLabel, livingAreaClaim } from "@shared/listingChecks";
 import { Leaf, Search, ClipboardList } from "lucide-react";
@@ -2133,6 +2134,12 @@ export default function RunDetail() {
   const isCheckingTitle = ((isLoadingFacts || isLoadingPinLookup || isLoadingLiens || isFetchingLiens
     || (!submittedPin && !!pinLookupData?.pin))
     && (!lienData || !!lienData.searchFailed)) || !!lienData?.detailsPending;
+  // Easements and restrictions come from the same Clerk list as the deeds, so this needs no second lookup.
+  const parcelPin = (submittedPin || pinLookupData?.pin || "").replace(/\D/g, "");
+  const recordedCheck = parcelPin.length !== 14 ? undefined : {
+    status: hasVerifiedRecorderSearch(lienData) ? "done" as const : isCheckingTitle ? "checking" as const : "unknown" as const,
+    found: recordedLimits(lienData?.documents), url: `https://crs.cookcountyclerkil.gov/Search/ResultByPin?id1=${parcelPin}`,
+  };
   // Prefer the recorder-determined owner name (deed grantee); fall back to sale history
   const derivedOwnerName = lienData?.ownerName || saleHistoryBuyerName;
   // Debt Snapshot (Stage 3): resolved lien stack + AI takeaway generated from the SAME snap.
@@ -5180,6 +5187,7 @@ export default function RunDetail() {
                     </div>
                   )}
 
+                  {!!recordedCheck?.found.length && <div className="kyp-caveat" data-testid="zoning-recorded"><b>{recordedCheck.found.length === 1 ? "An easement or restriction is" : `${recordedCheck.found.length} easements or restrictions are`} recorded here.</b> It can limit building even where zoning allows it. See Development Potential.</div>}
                   <ZoningSection
                     zoning={facts.zoning}
                     info={zoningInfo}
@@ -7971,7 +7979,7 @@ export default function RunDetail() {
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
               <RuleNotice rules={/^(limits|two-flat|transit-units|aro|adu)/} />
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} approval={approval} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
+                facts={facts} potential={potential} approval={approval} recorded={recordedCheck} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}

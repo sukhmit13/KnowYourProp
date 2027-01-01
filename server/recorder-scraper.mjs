@@ -21,6 +21,8 @@ function normalizePin(rawPin) {
 
 function categorizeDocType(docType) {
   const t = (docType || '').toLowerCase().trim();
+  // Same rule as shared/recordedEasements.ts: "Grant of Easement" is not a deed.
+  if (/\beas(e)?ments?\b|\besmts?\b|\bcovenants?\b|\brestrictions?\b|\brestrictive\b|\bparty\s*wall\b|\bencroach/.test(t) && !/\bdeeds?\b|\bmortgage|\bmtg\b|\blien\b/.test(t)) return 'other';
   if (t.includes('mortgage') || t.includes('mtg') || t.includes('deed of trust') || t === 'trust deed') return 'mortgage';
   if (t.includes('release') || t.includes('satisfaction') || t.includes('discharge') || t.includes('reconveyance') || t.includes('rls') || t.includes('rel ')) return 'release';
   if (t.includes('foreclos') || t.includes('notice of default') || t.includes('notice of sale')) return 'foreclosure';
