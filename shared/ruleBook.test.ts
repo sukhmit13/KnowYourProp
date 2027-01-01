@@ -95,3 +95,10 @@ test("a TOD street is found by street number, in business and commercial zoning 
   assert.equal(answer("4000 N Western Ave", "Gas Station"), "not_allowed");
   assert.notEqual(answer("1600 W Lawrence Ave", "Restaurant"), "not_allowed");
 });
+
+test("a change to the whole rental chapter reaches readers, but a title-wide budget ordinance does not", () => {
+  const rent = (title: string) => readerFlags(flagRules([{ ...change(title), passed: "2027-01-20" }], "2027-01-21")).filter((f) => f.rule === "rent-city").length;
+  assert.equal(rent("Amendment of Municipal Code Chapter 5-12 regarding Residential Landlord and Tenant Ordinance"), 1);
+  assert.equal(rent("Amendment of Municipal Code Section 5-12-130"), 1);
+  assert.equal(rent("Amendment of Municipal Code Titles 1, 2, 3, 4, 5, 9 and 10 (Revenue Ordinance)"), 0);
+});

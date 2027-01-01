@@ -7,6 +7,8 @@ import type { AreaCheck } from "@shared/officialAreas";
 import type { ShortTermRentalRules } from "@shared/shortTermRental";
 import type { FairMarketRentData } from "@/hooks/use-runs";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
+import { RuleNotice, useRuleFlags } from "./RuleNotice";
+import { ownerException, PROPOSALS_CHECKED, RENTAL_PROPOSALS, RENTAL_RULES, SHORT_STAY_TAX_URL, STATE_FEE_LAW_URL } from "@shared/rentalRules";
 import { Out } from "./ZoningBlocks";
 import { RENT_LIMIT, apartmentRents, bathLabel, byBath, bathGap, rentWhere, sameBaths, usualBaths, type RentGroup, type RentRow, type TooFew } from "@shared/rentByType";
 import { CommercialLeases, readableLeases } from "./CommercialLeases";
@@ -94,8 +96,32 @@ export function RentalAdBlock({ ads, failed, onRetry }: { ads?: RentalAds | null
     {ads.ads.some((ad) => ad.facts.some((f) => f.topic === "deposit" || f.topic === "fees" || f.topic === "prepaid")) && <p className="kyp-hsum" data-testid="deposit-note">
       A security deposit gets returned, less unpaid rent and damage. A move-in fee usually doesn't. The City gives most landlords 45 days after move-out to return a deposit, but not in owner-occupied buildings with six or fewer homes. <Out href={DEPOSIT_RULE_URL}>City summary ↗</Out>
     </p>}
+    {ads.ads.some((ad) => ad.facts.some((f) => f.topic === "fees" && /\bapplication fees?\b/i.test(f.quote))) && <p className="kyp-hsum" data-testid="application-fee-note">
+      State law caps most application fees at $50 for leases signed from January 1, 2027. <Out href={STATE_FEE_LAW_URL}>765 ILCS 705/35 ↗</Out>
+    </p>}
     <p className="kyp-hsum">Read from Zillow and Realtor.com{ads.checkedAt && ` on ${date(ads.checkedAt)}`}. They're the landlord's claims, so get what matters in the lease.</p>
   </div>;
+}
+
+/** What a tenant can expect and what a landlord has to do, rule by rule, then what City Council has not voted on yet. */
+export function LeaseRules({ homes }: { homes?: number | null }) {
+  const passed = new Set(useRuleFlags().map((flag) => flag.record)), waiting = RENTAL_PROPOSALS.filter((p) => !passed.has(p.record)), exception = ownerException(homes);
+  return <>
+    <RuleNotice rules={/^rent-/} />
+    <table className="kyp-dtab" data-testid="lease-rules">
+      <thead><tr><th style={{ width: "30%" }}>Rule</th><th style={{ textAlign: "left" }}>What It Means</th></tr></thead>
+      <tbody>{RENTAL_RULES.map((r) => <tr key={r.key}>
+        <td>{r.rule}<span className="why">{r.since && <>{r.since}. </>}<Out href={r.source.url}>{r.source.label} ↗</Out></span></td>
+        <td style={{ textAlign: "left" }}><b>Tenant:</b> {r.tenant}<br /><b>Landlord:</b> {r.landlord}</td>
+      </tr>)}</tbody>
+    </table>
+    {exception && <p className="kyp-hsum" data-testid="lease-rules-exception">{exception}</p>}
+    {waiting.length > 0 && <table className="kyp-dtab" data-testid="lease-proposals" style={{ marginTop: 14 }}>
+      <thead><tr><th style={{ width: "30%" }}>Not Law Yet</th><th style={{ textAlign: "left" }}>What It Would Do</th></tr></thead>
+      <tbody>{waiting.map((p) => <tr key={p.record}><td>{p.name}<span className="why"><Out href={p.url}>{p.record} ↗</Out></span></td><td style={{ textAlign: "left" }}>{p.would}</td></tr>)}</tbody>
+    </table>}
+    <p className="kyp-hsum">{waiting.length > 0 && <>City Council had not voted on {waiting.length === 1 ? "this" : "these"} as of {date(PROPOSALS_CHECKED)}. </>}This is a summary of public rules, not legal advice.</p>
+  </>;
 }
 
 /** The usual bath count under the usual size, so a one-bath home is not read against two-bath rents. */
@@ -166,7 +192,7 @@ function RuleRow({ label, applies, check, no }: { label: string; applies: string
   return <tr><td>{label}{why && <span className="why">{why}</span>}</td><td style={{ textAlign: "left" }}>{applies}</td><td>{check ? <Out href={check.sourceUrl}>{answer} ↗</Out> : answer}</td></tr>;
 }
 
-export function RentalMarketSection({ facts, history, historyLoading, sales, ads, adsFailed, onRetryAds, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
+export function RentalMarketSection({ facts, history, historyLoading, sales, ads, adsFailed, onRetryAds, zip, nearby, rentsLoading, house, showHouses = false, houses, housesLoading, fmr, fmrLoading, buildingHomes, hostLivesIn, airbnb, airbnbLoading, rules, rulesLoading, showCommercial, commercial, commercialLoading }: {
   facts: LocationFacts;
   history: any; historyLoading?: boolean;
   /** Sale dates from the County: a sale can explain why a rental ad came down. */
@@ -177,6 +203,8 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
   house?: { beds: number | null; baths?: number | null } | null;
   showHouses?: boolean; houses?: RentGroup | null; housesLoading?: boolean;
   fmr?: FairMarketRentData | null; fmrLoading?: boolean;
+  /** Homes in the building. Null for a condo unit or when the count is not settled. */
+  buildingHomes?: number | null;
   /** True with one to four homes, where only the home the host lives in can be listed; false with five or more; null when the count is not settled. */
   hostLivesIn?: boolean | null;
   airbnb: any; airbnbLoading?: boolean;
@@ -184,7 +212,8 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
   showCommercial: boolean; commercial: any; commercialLoading?: boolean;
 }) {
   const zipCode = facts.zipCode ?? "this ZIP";
-  const sub = buildSubsectionNumbers([["history", true], ["rents", true], ["houses", showHouses], ["short", true], ["commercial", showCommercial]]);
+  const inChicago = facts.city !== "philadelphia";
+  const sub = buildSubsectionNumbers([["history", true], ["rents", true], ["houses", showHouses], ["rules", inChicago], ["short", true], ["commercial", showCommercial]]);
   // Without single listings to sort, the only medians mix every kind of home, and the table says so.
   const units = apartmentRents(nearby), mixed = !units?.byBedroom.length;
   const rows = mixed ? rentRows(zip, nearby, fmr) : rentRows(null, units, fmr);
@@ -314,6 +343,11 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
         </section>}
       </div>
 
+      {inChicago && <section data-testid="rental-rules">
+        <KypSubhead subsection={sub.rules}><span className="lbl">Lease Rules & Fees</span><span className="ct">for tenants & landlords</span><span className="rule" /></KypSubhead>
+        <div><LeaseRules homes={buildingHomes} /></div>
+      </section>}
+
       <section id="section-airbnb" data-testid="rental-short-term">
         <div id="print-section-airbnb-market">
           <KypSubhead subsection={sub.short}><span className="lbl">Short-term rental</span><span className="ct">stays under 30 nights</span><span className="rule" /></KypSubhead>
@@ -338,6 +372,7 @@ export function RentalMarketSection({ facts, history, historyLoading, sales, ads
               <thead><tr><th>Exception</th><th>When it applies, 1 to 4 homes</th></tr></thead>
               <tbody>{SHORT_STAY_EXCEPTIONS.map((row) => <tr key={row.name}><td>{row.name}</td><td style={{ textAlign: "left" }}>{row.when}</td></tr>)}</tbody>
             </table>
+            {inChicago && <p className="kyp-hsum" data-testid="short-term-tax">From January 1, 2027, the City adds another 2% tax to every short-term stay, on top of its 4% and 2% surcharges and its hotel tax. <Out href={SHORT_STAY_TAX_URL}>2027 budget ordinance ↗</Out></p>}
             {airbnbLoading ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are loading.</div>
               : !airbnb ? <div className="kyp-status-empty unknown" style={{ marginTop: 14 }}>Airbnb figures are not available for {facts.communityArea || "this area"}.</div>
               : <>

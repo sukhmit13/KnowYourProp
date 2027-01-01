@@ -7993,7 +7993,7 @@ export default function RunDetail() {
                 facts={facts} history={rentcastHistoryData} historyLoading={isLoadingRentcastHistory} sales={pinLookupData?.saleHistory?.map((sale) => sale.saleDate)} ads={rentalAds.data} adsFailed={rentalAds.isError} onRetryAds={retryAds}
                 zip={rentcastData} nearby={rentcastRadiusData} rentsLoading={isLoadingRentcast || isLoadingRentcastRadius}
                 house={detachedHouse ? { beds: pinLookupData?.characteristicsData?.bedrooms ?? null, baths: pinLookupData?.characteristicsData?.fullBaths ?? null } : null} showHouses={wantsHouseRents} houses={houseRentsData} housesLoading={isLoadingHouseRents}
-                fmr={fmrData} fmrLoading={isLoadingFmr} hostLivesIn={isCondoUnit || !homes.count ? null : homes.count <= 4} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
+                fmr={fmrData} fmrLoading={isLoadingFmr} buildingHomes={isCondoUnit ? null : homes.count} hostLivesIn={isCondoUnit || !homes.count ? null : homes.count <= 4} airbnb={airbnbData} airbnbLoading={isLoadingAirbnb} rules={rentalRules} rulesLoading={isLoadingRentalRules || isLoadingPinLookup}
                 showCommercial={showCommercialSpace} commercial={loopnetData} commercialLoading={isLoadingLoopnet}
               />}
             </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "cheerio";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { buildingComps, hudRent, lastByUnit, RentalAdBlock, RentalMarketSection, rentGap, rentRows, shortTermAnswer } from "./RentalMarketSection";
@@ -14,7 +15,11 @@ const facts = { zoning: "RT-4", zipCode: "60618", communityArea: "North Center",
 const fmr = { zipCode: "60618", fiscalYear: 2026, currentFiscalYear: 2027, rents: { efficiency: 1, oneBed: 2, twoBed: 2000, threeBed: 4, fourBed: 5 } };
 const check = (status: string, extra = {}) => ({ status, source: "City", sourceUrl: "https://data.cityofchicago.org/d/x", ...extra }) as any;
 const base = { facts, history: { items: [] }, zip: null, nearby: null, fmr, airbnb: null, showCommercial: false, commercial: null } as any;
-const page = (props: any) => load(renderToStaticMarkup(<RentalMarketSection {...base} {...props} />));
+const page = (props: any, flags: any[] = []) => {
+  const client = new QueryClient();
+  client.setQueryData(["/api/rule-flags"], flags);
+  return load(renderToStaticMarkup(<QueryClientProvider client={client}><RentalMarketSection {...base} {...props} /></QueryClientProvider>));
+};
 
 test("rent rows keep sizes found in either area and give five bedrooms no HUD figure", () => {
   const rows = rentRows({ byBedroom: [{ bedrooms: 5, medianRent: 5000 }] }, { byBedroom: [{ bedrooms: 2, medianRent: 2200 }] }, fmr);
@@ -225,4 +230,23 @@ test("recorded easements are listed, and an empty or failed list never says ther
   assert.match(show({ status: "done" }).text(), /None listed by name under this PIN.*neighbor's PIN/);
   assert.match(show({ status: "unknown" }).text(), /does not mean there is no easement/);
   assert.match(show({ status: "checking" }).text(), /are loading/);
+});
+
+test("every lease rule speaks to tenant and landlord, links its source, and the owner exception fits the building", () => {
+  const $ = page({ buildingHomes: 3 });
+  const rows = $("[data-testid=lease-rules] tbody tr");
+  assert.equal(rows.length, 8);
+  rows.each((_: number, row: any) => { assert.match($(row).text(), /Tenant:.*Landlord:/); assert.match($(row).find("a").attr("href")!, /^https:/); });
+  assert.match($("[data-testid=lease-rules-exception]").text(), /six or fewer homes/);
+  assert.equal(page({ buildingHomes: 12 })("[data-testid=lease-rules-exception]").length, 0);
+  assert.equal(page({ buildingHomes: null })("[data-testid=lease-rules-exception]").length, 1);
+  assert.match($("[data-testid=short-term-tax]").text(), /another 2%/);
+  assert.equal(page({ facts: { ...facts, city: "philadelphia" } })("[data-testid=rental-rules]").length, 0);
+});
+
+test("a proposal that passes leaves the not-yet-law list and shows as a changed rule", () => {
+  assert.equal(page({})("[data-testid=lease-proposals] tbody tr").length, 2);
+  const $ = page({}, [{ rule: "rent-city", name: "City rules", record: "SO2026-0026554", passed: "2027-01-20", url: "https://chicityclerkelms.chicago.gov/" }]);
+  assert.equal($("[data-testid=lease-proposals] tbody tr").length, 1);
+  assert.match($("[data-testid=rental-rules] [data-testid=rule-notice]").text(), /may have changed.*SO2026-0026554/);
 });

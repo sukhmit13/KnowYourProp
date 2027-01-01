@@ -1,3 +1,5 @@
+import { STATE_FEE_LAW_URL } from "./rentalRules";
+
 /**
  * Every rule the site states that was typed in by hand, where it came from, and when it was last checked.
  * server/ruleWatch.ts reads the City Clerk's records every day and flags anything newer than these dates.
@@ -11,6 +13,8 @@ export interface SiteRule {
   sections: string[];
   source: string;
   checked: string;
+  /** The rule covers most of its chapter, so a change to the chapter as a whole is worth telling readers about. */
+  wholeChapter?: boolean;
   /** For rules outside the Municipal Code, which the Clerk's records cannot flag. */
   recheckBy?: string;
 }
@@ -62,8 +66,11 @@ export const SITE_RULES: SiteRule[] = [
   { id: "aro", name: "Affordable Requirements Ordinance", sections: ["2-44-080", "2-44-085"], source: matter("DC9684FE-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "adu", name: "Coach houses and garden units", sections: ["17-7-0570", "17-7-0574", "17-9-0201-F"], source: matter("DC280955-64F2-F011-8406-001DD8080B41"), checked: FULL_CHECK },
   // The City's code as published through September 29, 2026 was read for this one.
-  { id: "security-deposit", name: "When a security deposit is returned", sections: ["5-12-020", "5-12-080"], source: DEPOSIT_RULE_URL, checked: "2026-09-29" },
-  { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-010", "4-14-050", "4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: FULL_CHECK },
+  { id: "rent-city", name: "City rules for landlords and tenants", sections: ["5-12-020", "5-12-080", "5-12-095", "5-12-100", "5-12-130"], source: DEPOSIT_RULE_URL, checked: "2027-01-01", wholeChapter: true },
+  // State laws usually start on January 1 or July 1, so these are read again just before each.
+  { id: "rent-state", name: "State limits on rental fees and the Safer Homes summary", sections: [], source: STATE_FEE_LAW_URL, checked: "2027-01-01", recheckBy: "2027-06-15" },
+  { id: "short-stay-tax", name: "City tax on short-term stays", sections: ["3-24-030"], source: matter("058C99B4-9803-F211-B017-001DD803894A"), checked: "2027-01-01" },
+  { id: "short-stay-host", name: "Who can list a home for stays under 30 nights", sections: ["4-14-010", "4-14-050", "4-14-060", "4-14-100", "4-6-300"], source: SHORT_STAY_RULES_URL, checked: "2026-12-29" },
   { id: "block-606", name: "Predominance of the Block (606) District", sections: ["17-7-0590", "17-7-0591", "17-7-0593"], source: matter("63478CF8-E10D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "pilsen", name: "Pilsen Multi-Unit Preservation District", sections: ["17-7-0580"], source: matter("FADA7C04-E20D-ED11-82E3-001DD80693B4"), checked: FULL_CHECK },
   { id: "hearing-default", name: "Reopening a building case decided without the owner", sections: ["2-14-078", "2-14-108"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/overview", checked: "2026-09-29" },
@@ -74,7 +81,7 @@ export const SITE_RULES: SiteRule[] = [
   { id: "rezoning-time", name: "How long a Type 1 rezoning or a variance lasts", sections: ["17-13-0311", "17-13-1106"], source: CODE, checked: FULL_CHECK },
   { id: "demolition-delay", name: "90-day hold on demolishing surveyed buildings", sections: ["14A-4-407"], source: "https://www.chicago.gov/city/en/depts/dcd/supp_info/demolition_delay.html", checked: FULL_CHECK },
   { id: "unit-certificate", name: "Zoning certificate stating the legal number of units", sections: ["3-33-045", "17-13-1003"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-2620984", checked: FULL_CHECK },
-  { id: "transfer-tax", name: "City transfer tax", sections: ["3-33"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-2620984", checked: FULL_CHECK },
+  { id: "transfer-tax", name: "City transfer tax", sections: ["3-33"], source: "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il/0-0-0-2620984", checked: "2026-12-29" },
   { id: "unit-mismatch", name: "How often a sale's unit count differs from the County's", sections: [], source: "https://data.illinois.gov/d/it54-y4c6", checked: "2026-12-28", recheckBy: "2028-01-15" },
   { id: "flood-disclosure", name: "Flooding questions sellers and landlords must answer", sections: [], source: "https://www.ilga.gov/legislation/ilcs/documents/076507050K25.htm", checked: "2026-12-28", recheckBy: "2027-09-01" },
   { id: "lien-age", name: "How long judgments and federal tax liens last", sections: [], source: "https://www.irs.gov/pub/irs-pdf/p1468.pdf", checked: "2026-12-25", recheckBy: "2027-07-01" },
@@ -126,7 +133,7 @@ export function flagRules(changes: CodeChange[], today: string, rules = SITE_RUL
     const hits = changes.map((change) => ({ change, named: sectionsNamed(change.title).filter((ref) => rule.sections.some((s) => touches(ref, s))) })).filter((h) => h.named.length);
     return {
       rule, overdue: !!rule.recheckBy && today >= rule.recheckBy,
-      newer: hits.filter((h) => h.change.passed && h.change.passed > rule.checked).map((h) => ({ ...h.change, broad: h.named.every((ref) => parts(ref).length < 3) })),
+      newer: hits.filter((h) => h.change.passed && h.change.passed > rule.checked).map((h) => ({ ...h.change, broad: h.named.every((ref) => parts(ref).length < (rule.wholeChapter ? 2 : 3)) })),
       // Proposals sit in committee for years, so only the past year's are worth a look.
       pending: hits.filter((h) => !h.change.passed && h.change.introduced > yearAgo && h.named.some((ref) => ref.includes("-"))).map((h) => h.change),
     };
@@ -136,7 +143,7 @@ export function flagRules(changes: CodeChange[], today: string, rules = SITE_RUL
 /** Passed zoning and building changes whose titles name no section above. A title can leave out what the text changes, so these still need a look. */
 export const alsoPassed = (changes: CodeChange[], since = FULL_CHECK, rules = SITE_RULES) => changes.filter((change) => {
   const named = sectionsNamed(change.title);
-  return !!change.passed && change.passed > since && named.some((ref) => /^(17|14A|14R|2-44|3-33|5-11)(-|$)/.test(ref))
+  return !!change.passed && change.passed > since && named.some((ref) => /^(17|14A|14R|2-44|3-33|3-24|5-11|5-12|5-14)(-|$)/.test(ref))
     && !named.some((ref) => rules.some((rule) => rule.sections.some((s) => touches(ref, s))));
 });
 
