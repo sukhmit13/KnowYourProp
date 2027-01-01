@@ -116,3 +116,16 @@ assert.match(unread, /1 recorded document page could not be opened. A release ma
 console.log("Ownership layout, owner liens, and per-loan PIN evidence checks passed");
 const olderFilings = [{ documentType: "LIS PENDENS" }, { documentType: "LIS PENDENS" }, { documentType: "FEDERAL TAX LIEN" }, { documentType: "MECHANICS LIEN" }, { documentType: "MECHANICS LIEN" }];
 assert.equal(filingKinds(olderFilings), "2 lis pendens, 1 federal tax lien, 2 mechanic’s liens", "a closed list says what it holds");
+
+// The deed copy shows only beside a sale whose deed is on the property's own recorded list, and only when the report is open to the reader.
+const withDeed = (runId: number | null, documentType: string) => renderToStaticMarkup(
+  <QueryClientProvider client={new QueryClient()}>
+    <OwnershipTitleSection deedCopyRunId={runId}
+      pinLookupData={{ pin: subject, saleHistory: [{ docNo: "009900000001", saleDate: "2026-01-20", salePrice: 580000, sellerName: "Prior Owner", buyerName: "New Owner", deedType: "Warranty deed", notAdvertised: true }] }}
+      lienData={{ pin: subject, ownerName: "Example Owner", searchVerified: true, liens: [], ownerLiens: [], documents: [{ documentNumber: "9900000001", documentType, category: "deed", recordingDate: "2026-01-28" }] }}
+      debtSnapRec={{ snap: snap(4) }} isDebtSnapshotFetched />
+  </QueryClientProvider>);
+assert.match(withDeed(7, "WARRANTY DEED"), /Download the deed \(PDF\)/);
+assert.match(withDeed(7, "WARRANTY DEED"), /does not mark this sale as advertised/);
+assert.doesNotMatch(withDeed(null, "WARRANTY DEED"), /Download the deed/);
+assert.doesNotMatch(withDeed(7, "MORTGAGE"), /Download the deed/);

@@ -3766,6 +3766,8 @@ export interface ListingSnapshotData {
   checkedAt: string;
   detailsCheckedAt?: string;
   secondSource?: import("@shared/marketStatus").SecondSource;
+  /** Sold homes: days from the listing date RentCast has to the sale. */
+  daysToSale?: number | null;
   unverifiedUrl?: string;
 }
 

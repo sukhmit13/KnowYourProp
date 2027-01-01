@@ -1,7 +1,7 @@
 import { currentListingHint } from "./listingSnapshot";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listingNeedsRecheck, headerListing, needsSecondSource } from "../shared/marketStatus";
+import { daysToSale, listingNeedsRecheck, headerListing, needsSecondSource } from "../shared/marketStatus";
 import { askSecondSource, readSecondSource, stillForSale, isOtherListing, withMissingFacts, withPage, withSecondSource } from "./listingSecondSource";
 import { applyStatusCheck } from "./listingStatus";
 import { listingNumbers } from "./listingAddress";
@@ -79,7 +79,7 @@ test("it is not asked about contracts, unconfirmed leases or settled sales, and 
   const answer = (status: number, body: any = []) => async (url: string) => { urls.push(url); return { ok: status === 200, status, json: async () => body }; };
   const soldLately = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
   for (const quiet of [listing({ status: "pending" }), listing({ status: "pending", unconfirmedAt: checkedAt }), listing({ statusLabel: "For Lease", unconfirmedAt: checkedAt }),
-    listing({ status: "off_market", statusLabel: "Sold", soldDate: soldLately, wasOnMarket: true, checkedAt: new Date().toISOString() })])
+    listing({ status: "off_market", statusLabel: "Sold", soldDate: soldLately, daysOnMarket: 12, wasOnMarket: true, checkedAt: new Date().toISOString() })])
     assert.equal((await withSecondSource("1 N State St", quiet, answer(200))).secondSource, undefined);
   assert.equal(urls.length, 0);
   assert.equal((await askSecondSource("1 N State St", "sale", answer(404))).state, "none");
@@ -159,4 +159,18 @@ test("the page found with the second source's facts must be that listing, not an
   const hint = currentListingHint("10 N Sample St, Chicago, IL", listing);
   assert.match(hint, /new construction 5 bedroom Single Family \$900,000/);
   assert.equal(currentListingHint("10 N Sample St, Chicago, IL", { ...listing, onlySecondSource: undefined }), "");
+});
+
+test("a sold home is asked once for its listing date, and the days are only counted when the dates fit", async () => {
+  const old = listing({ status: "off_market", statusLabel: "Sold", soldDate: "2025-11-17", listedDate: null, daysOnMarket: null, secondSource: undefined });
+  let asked = 0;
+  const answer = (over: object) => async () => { asked++; return { ok: true, status: 200, json: async () => [{ formattedAddress: "10 N Sample St, Chicago, IL 60601", status: "Inactive", price: 200000, listedDate: "2025-09-18T00:00:00.000Z", lastSeenDate: "2025-11-10T00:00:00.000Z", ...over }] }; };
+  const read: any = await withSecondSource("10 N Sample St, Chicago, IL 60601", old, answer({}));
+  assert.deepEqual([read.status, read.daysToSale, read.secondSource.state, asked], ["off_market", 60, "inactive", 1]);
+  assert.equal(needsSecondSource(read), false, "asked once, not on every visit");
+  const later: any = await withSecondSource("10 N Sample St, Chicago, IL 60601", old, answer({ status: "Active", listedDate: "2026-03-01T00:00:00.000Z" }));
+  assert.equal(later.daysToSale, undefined, "listed again after the sale");
+  assert.equal(daysToSale("2025-11", read.secondSource), null, "a month is not a day");
+  assert.equal(daysToSale("2025-11-17", { ...read.secondSource, listedDate: "2021-01-01" }), null, "an older listing");
+  assert.equal(daysToSale("2025-11-17", { ...read.secondSource, kind: "lease" }), null);
 });

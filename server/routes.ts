@@ -1875,6 +1875,27 @@ export async function registerRoutes(
     }
   });
 
+  // GET /api/runs/:id/deeds/:doc: a copy of a recorded deed on this report's own PIN. Same access rule as the PDF report.
+  app.get('/api/runs/:id/deeds/:doc', async (req, res) => {
+    const run = await loadOwnedRun(req, res);
+    if (!run) return;
+    if ((req.user as any)?.plan !== 'subscriber' && !run.purchasedAt) return res.status(403).json({ message: 'Access requires a purchase or subscription' });
+    const pin = (run.confirmedPin ?? await storage.getPinForAddress(run.address).catch(() => null))?.replace(/\D/g, '');
+    if (pin?.length !== 14) return res.status(404).json({ message: 'No deed copy is available for this report.' });
+    try {
+      const { deedCopy } = await import('./deedCopies');
+      const pdf = await deedCopy(pin, (await getLienData(pin, { cacheOnly: true })).documents, req.params.doc);
+      if (!pdf) return res.status(404).json({ message: 'A copy of this deed could not be found. The link to the Recorder still works.' });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Content-Disposition', `inline; filename="deed-${req.params.doc.replace(/\D/g, '')}.pdf"`);
+      return res.end(pdf);
+    } catch (err: any) {
+      console.error('[DEED COPY] failed:', err?.message);
+      return res.status(503).json({ message: 'The Recorder did not answer. Please try again in a few minutes.' });
+    }
+  });
+
   app.post('/api/runs/:id/listing-snapshot', async (req, res) => {
     const run = await loadOwnedRun(req, res);
     if (!run) return;

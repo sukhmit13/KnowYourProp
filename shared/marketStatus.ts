@@ -235,9 +235,21 @@ export const saleInListing = (soldDate: unknown, second: SecondSource) => {
   return !!sold && (!second.listedDate || sold.to >= Date.parse(second.listedDate));
 };
 
+/** A sold home whose page did not say how long it was listed: the second source is asked once, since it keeps past listings. */
+export const wantsTimeListed = (snapshot: any) => snapshot?.status === "off_market" && !!snapshot.soldDate && snapshot.daysOnMarket == null && !isLease(snapshot.statusLabel);
+
+/** Days from the listing date to the sale, only when that date comes before the sale and within two years of it. */
+export function daysToSale(soldDate: unknown, second: SecondSource | null | undefined): number | null {
+  const sold = dateRange(soldDate as string), listed = Date.parse(second?.listedDate ?? "");
+  // A sale known only by its month has no day to count to.
+  if (!sold || sold.from !== sold.to || !(listed <= sold.to) || second?.kind !== "sale") return null;
+  const days = Math.round((sold.to - listed) / DAY);
+  return days <= 730 ? days : null;
+}
+
 /** A listing saved before second sources were asked, or whose second source did not answer, asks only that again. */
 export function needsSecondSource(snapshot: any, now = Date.now()): boolean {
-  if (!secondSourceDoubts(snapshot, now) && (snapshot?.status !== "active" || snapshot.unconfirmedAt)) return false;
+  if (!secondSourceDoubts(snapshot, now) && !wantsTimeListed(snapshot) && (snapshot?.status !== "active" || snapshot.unconfirmedAt)) return false;
   const second = snapshot.secondSource;
   // Saved before the second source's facts about the home were kept.
   if (snapshot.onlySecondSource && second?.state === "active" && !second.home) return true;

@@ -1,10 +1,12 @@
 import { TitleCompanies } from "./TitleCompanies";
+import { DeedCopyButton } from "./DeedCopyButton";
 import React, { useMemo } from "react";
 import { isCurrentDebtSnapshot } from "@shared/debtSnapshotVersion";
 import { buildSubsectionNumbers, KypSubhead } from "@/components/report/AccordionSection";
 import { OwnerLiensSection } from "./OwnerLiensSection";
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { likelyCashSale, filingPresentation, isOpenClaim, mergePropertyClaims } from "@shared/recorderFilingDetails";
+import { bareDoc, isOwnershipDeed } from "@shared/deedDocument";
 import { courtCaseSearch } from "@shared/courtCase";
 import { cityRecordFor, type CityRecords } from "@shared/cityRecordMatch";
 import { claimTarget, hearingTarget, revealRecord, targetToken, violationTarget } from "@/lib/revealRecord";
@@ -111,7 +113,7 @@ export type SaleHistoryDerivationInputs = {
       multiParcelSale?: boolean;
       nonMarketDeed?: boolean;
       repeatOfSale?: boolean;
-      saleKind?: string; relatedParties?: boolean; otherAmount?: number; otherItems?: string | null; recordUrl?: string; fromState?: boolean;
+      saleKind?: string; relatedParties?: boolean; notAdvertised?: boolean; otherAmount?: number; otherItems?: string | null; recordUrl?: string; fromState?: boolean;
     }> | null;
   } | null;
   lienData?: {
@@ -155,6 +157,7 @@ export type DerivedSale = {
   repeatOfSale?: boolean;
   saleKind?: string | null;
   relatedParties?: boolean;
+  notAdvertised?: boolean;
   /** The state's own row for the sale, and whether only the state has it so far. */
   recordUrl?: string | null;
   fromState?: boolean;
@@ -264,7 +267,7 @@ export function deriveSaleHistory({ pinLookupData, lienData, relatedParcels = []
         parcels: s.parcelsInSale ?? null,
         nonMarketDeed: !!s.nonMarketDeed,
         repeatOfSale: !!s.repeatOfSale,
-        saleKind: s.saleKind ?? null, relatedParties: !!s.relatedParties, recordUrl: s.recordUrl ?? null, fromState: !!s.fromState,
+        saleKind: s.saleKind ?? null, relatedParties: !!s.relatedParties, notAdvertised: !!s.notAdvertised, recordUrl: s.recordUrl ?? null, fromState: !!s.fromState,
         priceNote: s.otherAmount ? `Price includes ${fmtFull$(s.otherAmount)} for ${s.otherItems || "equipment or other items"}` : null as string | null,
         trust: false,
         naflag: null as string | null,
@@ -525,7 +528,9 @@ const maturityRunway = (mortgage: any, isCleared: boolean): { progress: number; 
   };
 };
 
-export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, isTitleStatusPending = false, relatedParcels = [], address, saleDerivation, pin, city, cityRecords }: {
+export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, isDebtSnapshotFetched, isBuildingDebtSnapshot, debtSnapshotError, onRetryDebtSnapshot, lienDistress, isLoadingLiens, isTitleStatusPending = false, relatedParcels = [], address, saleDerivation, pin, city, cityRecords, deedCopyRunId }: {
+  /** Set when the reader may open copies of recorded deeds. */
+  deedCopyRunId?: number | null;
   pinLookupData?: any;
   lienData?: any;
   debtSnapRec?: any;
@@ -553,6 +558,7 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
     [saleDerivation, pinLookupData, lienData, relatedParcels],
   );
   const sales = derived.decoratedVM;
+  const deedNumbers = new Set<string>((lienData?.documents ?? []).filter((doc: any) => isOwnershipDeed(doc.documentType)).map((doc: any) => bareDoc(doc.documentNumber)));
   // The headline price skips deeds the county itself says are not sales.
   const latest = sales.find(sale => !sale.nonMarketDeed && sale.price >= 10_000) || undefined;
   const snap = isCurrentDebtSnapshot(debtSnapRec?.snap) ? debtSnapRec.snap : null;
@@ -766,9 +772,11 @@ export function OwnershipTitleSection({ pinLookupData, lienData, debtSnapRec, is
                 <span className="kyp-fht__description">From {sale.grantor || "a seller not recorded"} · {sale.deedType || "Deed"} · {sale.isRecorder ? "Recorder" : sale.fromState ? "Illinois transfer filing, not in the county's list yet" : "Assessor"}</span>
                 {sale.sharedDeed && <span className="kyp-fht__flag">* One price for {sale.parcels && sale.parcels > 1 ? `${sale.parcels} parcels` : "several parcels"} — this address’s share is not stated</span>}
                 {sale.naflag && <span className="kyp-fht__flag">{sale.naflag}</span>}
+                {sale.notAdvertised && <span className="kyp-fht__flag" data-testid="not-advertised">The State filing does not mark this sale as advertised</span>}
                 {sale.priceNote && <span className="kyp-fht__flag">{sale.priceNote}</span>}
                 {cashSale && sale === latest && <span className="kyp-fht__flag" data-testid="likely-cash">Likely cash: no mortgage was found recorded around this sale</span>}
                 {sale.recordUrl && <a className="kyp-fht__flag underline" href={sale.recordUrl} target="_blank" rel="noopener noreferrer">State filing</a>}
+                {deedCopyRunId != null && deedNumbers.has(bareDoc(sale.docNo)) && <DeedCopyButton runId={deedCopyRunId} docNumber={bareDoc(sale.docNo)} />}
                 <DocRef documentNumber={sale.docNo} viewLink={sale.docUrl} recorderUrl={recorderSearchUrl} dateIsApprox={sale.approx} />
               </div>
             );

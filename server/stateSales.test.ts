@@ -83,6 +83,8 @@ test("sale history gains what the state says, and only sales newer than the coun
   assert.equal(withStateFilings(county, [state("2412345", "2024-05-01", { line_8_current_use: "D", line_8_current_number_of: "3" })])[0].filedUnits, 3);
   const merged = withStateFilings(county, [state("2412345", "2024-05-01", { line_10h_bank_reo: true }), state("2699", "2026-12-01"), state("1999", "2019-01-01")]);
   assert.deepEqual(merged.map((s) => [s.saleDate.slice(0, 10), !!s.fromState, s.saleKind]), [["2026-12-01", true, undefined], ["2024-05-01", false, "Bank-Owned Sale"]]);
+  const told = (over: object) => withStateFilings(county, [{ ...state("2412345", "2024-05-01"), ...over }])[0].notAdvertised;
+  assert.deepEqual([told({ advertised: false }), told({ advertised: true }), told({ advertised: false, price: 10 })], [true, undefined, undefined], "said only when the filing leaves the box empty on a priced sale");
 });
 
 const loan = (over: object = {}) => ({ borrowerName: "Example Bakery, LLC", address: "10 North Sample Avenue", amount: 570000, approvalDate: "2024-03-01", months: 300, ...over });

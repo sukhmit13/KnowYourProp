@@ -1,7 +1,7 @@
 // A second source for a listing that a web search says is on the market. RentCast collects listings on its own and
 // reads each one again every day. It covers homes, apartment buildings and land; not stores, offices or industrial.
 import { addressUnit } from "../shared/addressUnit";
-import { isLease, saleInListing, secondSourceDoubts, seenLately, type SecondSource } from "../shared/marketStatus";
+import { daysToSale, isLease, saleInListing, secondSourceDoubts, seenLately, wantsTimeListed, type SecondSource } from "../shared/marketStatus";
 import { pageAddress } from "./listingAddress";
 import type { ListingSnapshot } from "./listingSnapshot";
 
@@ -118,9 +118,12 @@ export async function askSecondSource(address: string, kind: SecondSource["kind"
 export async function withSecondSource<T extends ListingSnapshot>(address: string, snapshot: T, ask?: Ask): Promise<T> {
   const { secondSource: _before, ...rest } = snapshot;
   const doubted = secondSourceDoubts(snapshot);
-  if (!doubted && (snapshot.status !== "active" || (snapshot as any).unconfirmedAt)) return rest as T;
+  const wantsDays = wantsTimeListed(snapshot);
+  if (!doubted && !wantsDays && (snapshot.status !== "active" || (snapshot as any).unconfirmedAt)) return rest as T;
   const secondSource = await askSecondSource(address, !doubted && isLease(snapshot.statusLabel) ? "lease" : "sale", ask);
-  return (doubted ? stillForSale(rest as T, secondSource) : { ...rest, secondSource }) as T;
+  const read: any = doubted ? stillForSale(rest as T, secondSource) : { ...rest, secondSource };
+  const days = wantsDays && read.status === "off_market" ? daysToSale(snapshot.soldDate, secondSource) : null;
+  return (days != null ? { ...read, daysToSale: days } : read) as T;
 }
 
 /** The second source sees it for sale now, so "not listed" is not repeated. Anything less changes nothing. */

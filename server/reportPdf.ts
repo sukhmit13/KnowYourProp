@@ -615,7 +615,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     <h2 class="sec-h"><span class="sec-no">${no}</span> Listing Status</h2>
     <div class="grid3">
       ${fact('Status', market?.label ?? '—', [market?.detail, headerListing(L, d.pinDetail?.saleHistory).why, L.checkedAt ? `Checked ${new Date(L.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ') || undefined)}
-      ${fact(onMarket ? 'List price' : 'Last asking price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', onMarket && L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : undefined)}
+      ${fact(onMarket ? 'List price' : 'Last asking price', L.listPrice != null ? fmtMoney(L.listPrice) : '—', onMarket && L.daysOnMarket != null ? `${L.daysOnMarket} days on market` : !onMarket && L.daysToSale != null ? `${L.daysToSale} days from listing to sale (RentCast)` : undefined)}
       ${fact('Source', L.sourceName ?? '—', L.listedDate ? `Listed ${L.listedDate}` : undefined)}
       ${L.soldPrice != null && (L.status === 'off_market' || L.status === 'pending') ? fact('Sold price', fmtMoney(L.soldPrice), L.soldDate ?? undefined) : ''}
       ${L.unitCount != null ? fact('Units', String(L.unitCount)) : ''}

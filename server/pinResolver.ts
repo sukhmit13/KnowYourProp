@@ -161,6 +161,8 @@ export interface SaleRecord {
   /** From the sale's Illinois transfer filing: a bank or court selling, a sale between relatives, and any part of the price not for the building. */
   saleKind?: string;
   relatedParties?: boolean;
+  /** The filing's "was the property advertised for sale?" box was left unchecked on a priced sale. */
+  notAdvertised?: true;
   otherAmount?: number;
   otherItems?: string | null;
   /** Homes the buyer and seller reported on the state's form. */
@@ -179,7 +181,7 @@ export function withStateFilings(county: SaleRecord[], filings: Awaited<ReturnTy
   const number = (doc: string) => digits(doc).replace(/^0+/, '');
   const adds = (f: (typeof filings)[number]) => ({
     recordUrl: stateRecordUrl(f.id), ...(f.closing ? { closing: f.closing } : {}), ...(f.kind ? { saleKind: f.kind } : {}),
-    ...(f.units ? { filedUnits: f.units } : f.residence ? { filedResidence: true as const } : {}), ...(f.related ? { relatedParties: true } : {}),
+    ...(f.units ? { filedUnits: f.units } : f.residence ? { filedResidence: true as const } : {}), ...(f.related ? { relatedParties: true } : {}), ...(!f.advertised && !f.notMarket && f.price >= 10_000 ? { notAdvertised: true as const } : {}),
     ...(worthNoting(f) ? { otherAmount: f.other, otherItems: f.items } : {}),
   });
   const byDoc = new Map(filings.map((f) => [number(f.doc), f]));

@@ -11,6 +11,8 @@
 import { docketNumbers } from "@shared/cityRecordMatch";
 import { db } from "./db";
 import { recorderDocCache, type LienDocument } from "@shared/schema";
+import { isOwnershipDeed } from "@shared/deedDocument";
+import { saveDeedCopy } from "./deedCopies";
 import { eq } from "drizzle-orm";
 import { getLienData } from "./lienSearch";
 import { openRecorderBrowser, loadRecorderResults, fetchRecorderPdf } from "./recorderBrowser.mjs";
@@ -479,6 +481,8 @@ export async function ingestParcel(pin: string, opts?: IngestParcelOpts): Promis
     const read = createLimiter(CONCURRENCY);
     const reading: Promise<void>[] = [];
     const readDocument = (docNumber: string, bytes: Buffer) => {
+      // The deed's own pages are kept, so a reader can open a copy without another visit to the Recorder.
+      if (isOwnershipDeed(rowByNumber.get(docNumber)?.documentType)) void saveDeedCopy(docNumber, bytes).catch((e) => console.warn(`[deed copy] not saved: ${(e as Error).message}`));
       reading.push(read(async () => {
         try {
           results.push(await ingestDoc(rowByNumber.get(docNumber)!, async () => bytes));
