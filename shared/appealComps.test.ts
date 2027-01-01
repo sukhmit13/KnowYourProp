@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pastAppeals, pastCuts, wonShare } from "./appealOutcomes";
+import { cappedCuts, pastAppeals, pastCuts, wonShare } from "./appealOutcomes";
 import { appealAdvice, appealAnswer, appealLines, COMPARED_CLASS, groupsAround, middle, nearestFacts, nearestHomes, type Neighbor } from "./appealComps";
 
 const home = (building: number, sqft = 1000, yearBuilt = 1920): Neighbor => ({ pin: String(building), miles: 0.1, sqft, yearBuilt, building, total: building + 5000 });
@@ -91,4 +91,13 @@ test("the savings range follows the gap and needs ten homes", () => {
     ranges.forEach((r, i) => assert.ok(r.low > 0 && r.low < r.high && (!i || r.high > ranges[i - 1].high)));
     assert.equal(pastCuts(9, 10, buildings), ranges[0]);
   }
+});
+
+test("the savings range never passes the cut that matches the median", () => {
+  const cuts = pastCuts(15, 10)!;
+  assert.deepEqual(cappedCuts(cuts, 100), { low: cuts.low, high: cuts.high });
+  assert.deepEqual(cappedCuts(cuts, 9), { low: cuts.low, high: 9 });
+  assert.deepEqual(cappedCuts(cuts, 2), { low: 2, high: 2 });
+  assert.equal(cappedCuts(cuts, 0), null);
+  assert.equal(cappedCuts(null, 10), null);
 });

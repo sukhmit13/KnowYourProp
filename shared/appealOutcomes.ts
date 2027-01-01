@@ -63,6 +63,10 @@ const CUTS: Record<"one" | "two", CutRange[]> = {
     { gap: 100, wins: 96, low: 11, high: 42 },
   ],
 };
+/** The range for one property, never above the cut that would bring it to the median. Null when it isn't above the median. */
+export function cappedCuts(cuts: CutRange | null | undefined, most: number): { low: number; high: number } | null {
+  return cuts && most > 0 ? { low: Math.min(cuts.low, most), high: Math.min(cuts.high, most) } : null;
+}
 export function pastCuts(gap: number, of: number, buildings = 1): CutRange | null {
   return of !== 10 ? null : [...CUTS[buildings === 2 ? "two" : "one"]].reverse().find((r) => gap >= r.gap) ?? null;
 }
