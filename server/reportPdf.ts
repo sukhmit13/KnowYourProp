@@ -31,7 +31,7 @@ import { getPropertyTax } from './propertyTax';
 import { latestFullBillYear } from '@shared/taxSaleStatus';
 import { lastFullBill, nextChicagoReassessment, taxBillRows } from '@shared/taxBillTable';
 import { resolvePinFromAddress } from './pinResolver';
-import { EXEMPTION_TYPES, exemptionReceived, exemptionRules, formatExemptionValue, ownerExemptionsApply, EXEMPTIONS_URL, SENIOR_FREEZE_URL } from '../shared/exemptions';
+import { EXEMPTION_TYPES, exemptionReceived, exemptionRules, formatExemptionValue, ownerExemptionsApply, EXEMPTIONS_URL, EXEMPTION_FILING_URL, SENIOR_FREEZE_URL } from '../shared/exemptions';
 import { getZoningInfo } from '@shared/zoningData';
 import { directionName } from '../shared/transit';
 import { findNearestTransit, initTransit, isTransitInitialized } from './transit';
@@ -513,7 +513,7 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
     ${ownerExemptionsApply(t?.propertyClass) ? `
     <h3 class="sub-h">Who Can Get an Exemption</h3>
     <table class="dt"><tbody>${exemptionRules(new Date().getFullYear()).map(({ name, rule }) => `<tr><td>${esc(name)}</td><td>${esc(rule)}</td></tr>`).join('')}</tbody></table>
-    <p class="body-p">Rules: Cook County Assessor, <a href="${EXEMPTIONS_URL}">all exemptions</a> and <a href="${SENIOR_FREEZE_URL}">the senior freeze</a>.</p>` : ''}
+    <p class="body-p">Rules: Cook County Assessor, <a href="${EXEMPTIONS_URL}">all exemptions</a> and <a href="${SENIOR_FREEZE_URL}">the senior freeze</a>. Apply for one, or for one missing from a past year: <a href="${EXEMPTION_FILING_URL}">the County's online forms</a>, free.</p>` : ''}
   </section>` });
 
   // --- Nearby construction: the same count as the section on the site, each project once ---

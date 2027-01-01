@@ -72,6 +72,8 @@ export function exemptionAmountSummary(record: ExemptionRecord | null) {
 }
 
 export const EXEMPTIONS_URL = "https://www.cookcountyassessoril.gov/exemptions";
+/** The County's list of online filings. Each tax year has its own form, and they come and go, so no form is named here. */
+export const EXEMPTION_FILING_URL = "https://propertytaxfilings.cookcountyil.gov/Pub/AvailableFilings";
 export const SENIOR_FREEZE_URL = "https://www.cookcountyassessoril.gov/senior-freeze-exemption";
 /** Most a household can earn and still get the senior freeze, by tax year (35 ILCS 200/15-172, as amended by Public Act 104-0452). */
 const SENIOR_FREEZE_INCOME: Record<number, number> = { 2025: 65_000, 2026: 75_000, 2027: 77_000, 2028: 79_000 };

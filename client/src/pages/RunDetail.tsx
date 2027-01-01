@@ -9,7 +9,7 @@ import { ASSESSOR_APPEALS_SINCE, ASSESSOR_APPEALS_URL, assessorOutcome, assessor
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, memo, useMemo, useContext, Fragment } from "react";
 import ReactDOM from "react-dom";
 import TaxMailingDetails from "@/components/TaxMailingDetails";
-import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, exemptionAmountSummary, exemptionRules, ownerExemptionsApply, EXEMPTIONS_URL, SENIOR_FREEZE_URL } from "@shared/exemptions";
+import { EXEMPTION_TYPES, exemptionReceived, noneOnBill, formatExemptionValue, exemptionAmountSummary, exemptionRules, ownerExemptionsApply, EXEMPTIONS_URL, EXEMPTION_FILING_URL, SENIOR_FREEZE_URL } from "@shared/exemptions";
 import { useRoute, useLocation } from "wouter";
 import { buildScanSections } from "@/components/report/scanBuilder";
 import { REPORT_SECTION_TITLES } from "@/components/report/sectionRegistry";
@@ -7787,7 +7787,7 @@ export default function RunDetail() {
                           <div key={name}><span className="k">{name}</span><span className="v">{rule}</span></div>
                         ))}
                       </div>
-                      <p className="kyp-tax-muted">Rules: Cook County Assessor, <a href={EXEMPTIONS_URL} target="_blank" rel="noopener noreferrer">all exemptions</a> and <a href={SENIOR_FREEZE_URL} target="_blank" rel="noopener noreferrer">the senior freeze</a>.</p>
+                      <p className="kyp-tax-muted">Rules: Cook County Assessor, <a href={EXEMPTIONS_URL} target="_blank" rel="noopener noreferrer">all exemptions</a> and <a href={SENIOR_FREEZE_URL} target="_blank" rel="noopener noreferrer">the senior freeze</a>. Apply for one, or for one missing from a past year: <a href={EXEMPTION_FILING_URL} target="_blank" rel="noopener noreferrer">the County's online forms</a>, free.</p>
                     </div>
                   )}
                   </div>
