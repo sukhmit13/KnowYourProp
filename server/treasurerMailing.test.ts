@@ -4,7 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { parseTreasurerMailing } from "./treasurerMailing";
-import { mergeTaxMailing } from "../shared/taxMailing";
+import { compareMailing, mergeTaxMailing } from "../shared/taxMailing";
 import TaxMailingDetails from "../client/src/components/TaxMailingDetails";
 
 // Live-response-shaped fixture with synthetic recipient/address details.
@@ -84,4 +84,14 @@ test("website and PDF include mailing evidence separately from the legacy owner 
   assert.ok(pdf.includes("t?.taxMailing?.recipientName"));
   assert.ok(pdf.includes("t?.taxMailing?.addressLines"));
   assert.ok(!pdf.includes("Per Cook County Treasurer mailing record"));
+});
+
+test("the bill's mailing address is compared with the County's, however each one writes it", () => {
+  const bill = parseTreasurerMailing(page("EXAMPLE OWNER\n1200 N SAMPLE AVE\nCHICAGO, IL 60607-1234"));
+  const county = (mailAddress: string | null) => ({ mailTo: "OWNER EXAMPLE", mailAddress });
+  assert.equal(compareMailing(bill, county("1200 NORTH SAMPLE AVENUE #2, CHICAGO, IL, 60607")).same, true);
+  assert.equal(compareMailing(bill, county("1210 N SAMPLE AVE, CHICAGO, IL, 60607")).same, false);
+  assert.equal(compareMailing(bill, county("PO BOX 12, CHICAGO, IL, 60607")).same, false);
+  assert.equal(compareMailing(bill, county(null)).same, null);
+  assert.equal(compareMailing(null, county("1200 N SAMPLE AVE, CHICAGO, IL, 60607")).same, null);
 });

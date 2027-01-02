@@ -1,4 +1,5 @@
 import * as turf from "@turf/turf";
+import { compareMailing } from "../shared/taxMailing";
 import { boardStatus, type BoardStatus, type OpenFilings } from "../shared/appealFiling";
 import { classCode } from "../shared/assessorClasses";
 import { boardDates, openFilings } from "./appealFiling";
@@ -263,6 +264,8 @@ export interface AppealRecords {
   place: Place;
   subject: Part<Lot>; nearbyHomes: Part<Lot[]>; nearbyVacantLots: Part<Lot[]>;
   soldThenLowered: Part<SoldThenLowered[]>; photos: Part<Awaited<ReturnType<typeof pastPhotos>>>; demolitions: Part<Awaited<ReturnType<typeof demolitions>>>; ownerOnFile: Part<Awaited<ReturnType<typeof ownerOnFile>>>;
+  /** The tax bill's mailing name and address beside the County's. For the owner's private copy only. */
+  mailing: ReturnType<typeof compareMailing>;
   /** Parts of the property's own history whose source didn't answer. */
   missingHistory: string[];
   boardOfReview: BoardStatus; assessorOnline: OpenFilings | null;
@@ -290,8 +293,8 @@ export async function section(name: keyof Sections, path: string, wanted: Record
 
 /** Recorded documents are read in full before an appeal relies on them: a list still waiting for its details can be missing the sale itself. */
 export const titleRead = (body: any) => isFinished(body) && !!body.scrapedAt && !body.detailsPending && !body.searchFailed;
-/** The web address for recorded documents only reads saved ones for a visitor. Someone who has paid gets a real search. */
-const askTitle: Ask = async (_path, body: any) => (await import("./lienSearch")).getLienData(body.pin) as any;
+/** The web address for recorded documents only reads saved ones for a visitor. Someone who has paid gets a real search, of the property only: liens under the owner's own name have no part in an appeal. */
+const askTitle: Ask = async (_path, body: any) => (await import("./lienSearch")).getLienData(body.pin, { ownerSearch: false }) as any;
 
 /** The report's parcel answer leaves a history empty when its source was down. Each is asked for once more, and named if it still isn't there. */
 export async function fillHistories(parcel: any, pin: string, ask?: Record<string, (pin: string) => Promise<unknown>>): Promise<{ data: any; missing: string[] }> {
@@ -350,6 +353,7 @@ export async function getAppealRecords(address: string, options: AppealOptions, 
   ]);
   return {
     address, pin, started, place, missingHistory: filled.missing, subject, nearbyHomes, nearbyVacantLots, soldThenLowered: sold, photos, demolitions: torn, ownerOnFile: owner,
+    mailing: compareMailing((taxes as any).data?.taxMailing, "data" in owner ? owner.data[0] : null),
     sections: { location, parcel: { ...parcel, data: filled.data } as Part<any>, taxes, title, firstLookComps, layout, lotArea, permits, listing, zoningHistory, survey },
     boardOfReview: boardStatus(place.township, boardDates()), assessorOnline: openFilings(),
   };

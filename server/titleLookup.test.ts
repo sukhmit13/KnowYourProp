@@ -105,3 +105,15 @@ test("a record with unread documents is looked up again the next day, a complete
     assert.equal((await getLienData(pin, { cacheOnly: true })).isStale, isStale);
   }
 });
+
+test("an owner search that just ended is not started again, and an appeal never starts one", { skip }, async () => {
+  await clean();
+  await save("complete");
+  const owner = `owner:${pin}:${OWNER}`, started = async () => ((await db.execute(sql`SELECT 1 FROM county_lookups WHERE pin = ${owner}`)) as any).rows.length;
+  await getLienData(pin);
+  assert.equal(await started(), 0, "saved a moment ago");
+  await db.update(lienCache).set({ ownerLienScrapedAt: null }).where(eq(lienCache.pin, pin));
+  const result = await getLienData(pin, { ownerSearch: false });
+  assert.equal(result.ownerLiensPending, false);
+  assert.equal(await started(), 0, "overdue, but an appeal reads the property only");
+});

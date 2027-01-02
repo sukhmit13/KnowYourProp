@@ -648,7 +648,7 @@ async function recorderScrape(pin: string): Promise<RecorderScrape> {
  * Looks up the parcel's recorded documents, then its owner's liens. The two are separate
  * lookups so the debt timeline can start as soon as the parcel's own records are in.
  */
-async function startTitleSearch(pin: string, cachedData: any, saleHistoryName: string | null, forceRefresh: boolean): Promise<void> {
+async function startTitleSearch(pin: string, cachedData: any, saleHistoryName: string | null, forceRefresh: boolean, ownerSearch: boolean): Promise<void> {
   const { started } = await startLookup(titleLookup(pin), async () => {
     const scraped = await recorderScrape(pin);
     // A usable earlier record keeps its owner's name; a new one falls back to the sale history.
@@ -659,14 +659,15 @@ async function startTitleSearch(pin: string, cachedData: any, saleHistoryName: s
       owner ? ownerSearchCacheUpdate(owner, cachedData, null) : undefined,
       scraped.legalDescriptionPins, { deedGrantor: scraped.deedGrantor, deedGrantee: scraped.deedGrantee });
     console.log(`[lienSearch] Recorder lookup complete for ${pin}: ${scraped.documents.length} docs`);
-    if (owner) await maybeRunOwnerLienSearch(pin, owner, cachedData, forceRefresh);
+    if (owner && ownerSearch) await maybeRunOwnerLienSearch(pin, owner, forceRefresh);
   });
   if (started) console.log(`[lienSearch] Recorder lookup started for ${pin}`);
 }
 
-export async function getLienData(pin: string, options: { forceRefresh?: boolean; ownerName?: string | null; cacheOnly?: boolean } = {}): Promise<LienResult> {
+/** `ownerSearch: false` reads the property's own documents only, without searching for liens under its owner's name. */
+export async function getLienData(pin: string, options: { forceRefresh?: boolean; ownerName?: string | null; cacheOnly?: boolean; ownerSearch?: boolean } = {}): Promise<LienResult> {
   const normalizedPin = normalizePin(pin);
-  const { forceRefresh = false, ownerName } = options;
+  const { forceRefresh = false, ownerName, ownerSearch = true } = options;
   if (!options.cacheOnly) await resetFailedRecorderCaches();
 
   // Read the lookup's state before its saved result: one that ends in between is still
@@ -680,7 +681,7 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
 
   // Public shared reports may read saved evidence, but must never start paid work.
   if (!options.cacheOnly && !running && (forceRefresh || (state !== 'failed' && (isStaleCache || needsBackfill(cachedData, docs))))) {
-    await startTitleSearch(normalizedPin, cachedData, ownerName || null, forceRefresh);
+    await startTitleSearch(normalizedPin, cachedData, ownerName || null, forceRefresh, ownerSearch);
     running = true; // Started here, or by another server a moment earlier.
   }
 
@@ -690,8 +691,8 @@ export async function getLienData(pin: string, options: { forceRefresh?: boolean
   if (options.cacheOnly) return attachOwnerLiens(baseResult, cachedData, running);
 
   const effectiveOwnerName = cachedData?.ownerName || (hasCache ? null : extractOwnerFromDocs(docs)) || ownerName || null;
-  const ownerRunning = !running && !!effectiveOwnerName
-    && await maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerName, cachedData, false);
+  const ownerRunning = ownerSearch && !running && !!effectiveOwnerName
+    && await maybeRunOwnerLienSearch(normalizedPin, effectiveOwnerName, false);
   return attachOwnerLiens(baseResult, { ...cachedData, ownerName: effectiveOwnerName }, running, ownerRunning);
 }
 
@@ -706,10 +707,12 @@ function needsBackfill(cachedData: any, docs: LienDocument[]): boolean {
 }
 
 /** Starts the owner-name lien search when it is due. Says whether one is running. */
-async function maybeRunOwnerLienSearch(pin: string, ownerName: string, cachedData: any, forceRefresh: boolean): Promise<boolean> {
+async function maybeRunOwnerLienSearch(pin: string, ownerName: string, forceRefresh: boolean): Promise<boolean> {
   const id = ownerLookup(pin, ownerName);
   const state = await lookupState(id, RECORDER_RETRIES);
   if (state === 'running') return true;
+  // Read after the state: a search that ended a moment ago has saved its result, and must not be started again.
+  const [cachedData] = await db.select().from(lienCache).where(eq(lienCache.pin, pin)).limit(1) as any[];
   const ownerLiens = (cachedData?.ownerLiensJson as LienDocument[]) || [];
   // Liens saved before direct links were collected are looked up once more.
   const due = isOwnerLienCacheStale(cachedData) || cachedData?.ownerName !== ownerName

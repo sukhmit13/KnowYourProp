@@ -15,7 +15,8 @@ direction (`pr57-gg9e`), building outlines and heights, newest aerial photo, the
 reaches it, and nothing calls it but `scripts/appeal_records.ts`. When the appeal becomes a product, call `getAppealRecords` only after payment.
 - With a report it reuses the saved sections. Without one it looks up only the sections an appeal uses. Appeal-only records never go into the
   report's record, because the Insight Report and the chat read everything in there.
-- This property: every building card, each office's value, reductions and sales by year, and the name and mailing address the County has (never cached).
+- This property: every building card, each office's value, reductions and sales by year, and the name and mailing address the County has (never cached),
+  compared with the mailing address on the tax bill. Title is read for the property only, with no search under the owner's name.
 - Every home within half a mile in the township: the same facts, with condition, garage, basement and air, which office lowered it, how the County marked each sale, zoning and kind of street.
 - Township homes that sold for a similar price and were then lowered, with what the State filing says. Only with a purchase price.
 - Vacant lots within half a mile with City map size, zoning, kind of street and land value. Only for a vacant or garage-only lot.

@@ -34,6 +34,7 @@ async function main() {
   for (const v of own?.values.slice(0, 4) ?? []) console.log(`    ${v.year}: mailed ${v.mailed?.total ?? "none"}, after the Assessor ${v.certified?.total ?? "none"}, after the Board ${v.board?.total ?? "none"}`);
   console.log(`  Homes within half a mile: ${lots(r.nearbyHomes)}\n  Vacant lots within half a mile: ${lots(r.nearbyVacantLots)}\n  Sold, then lowered, in the township: ${count(r.soldThenLowered)}`);
   console.log(`  Past aerial photos: ${count(r.photos)}\n  Wrecking permits nearby: ${count(r.demolitions)}\n  Owner and mailing address on file: ${count(r.ownerOnFile)}`);
+  console.log(`  Mailing address on the tax bill: ${!r.mailing.bill ? "not read" : r.mailing.same == null ? "read, nothing to compare it with" : r.mailing.same ? "read, same as the County's" : "read, DIFFERENT from the County's"}`);
   const b = r.boardOfReview;
   console.log(`\nFILING\n  Board of Review, tax year ${b.taxYear}: ${b.status}${b.opens ? `, ${b.opens} to ${b.closes}, evidence by ${b.evidence}` : ""} (read ${b.checked || "never"})`);
   console.log(`  Assessor's online filings open now: ${r.assessorOnline?.filings.length ?? "not read yet"}`);
