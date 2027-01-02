@@ -2,6 +2,7 @@ import type { AppealComps } from "@shared/appealComps";
 import { needsSideCount, type BlockFacts } from "@shared/lotRules";
 import type { LotRules } from "@shared/officialAreas";
 import type { LotLayout } from "@shared/lotLayout";
+import type { DrivewayPhoto } from "@shared/driveway";
 import type { FiledPlans } from "@shared/filedPlan";
 import type { FoundationCosts } from "@shared/additionCheck";
 import type { HomeInsurance } from "@shared/homeInsurance";
@@ -3307,6 +3308,21 @@ export function useLotLayout(address: string | undefined, pin: string | null | u
     queryFn: async () => {
       const res = await fetch(`/api/lot-layout?${new URLSearchParams({ pin: pin!, address: address! })}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to measure the lot');
+      return res.json();
+    },
+    staleTime: 1000 * 60 * 60 * 24,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Whether the County's aerial photo shows a driveway in from the street. Read once for each photo, then kept. */
+export function useDriveway(address: string | undefined, pin: string | null | undefined, needed: boolean, claimed: boolean) {
+  return useQuery<DrivewayPhoto>({
+    queryKey: ['/api/driveway', address, pin, claimed],
+    enabled: needed && !!address && !!pin,
+    queryFn: async () => {
+      const res = await fetch(`/api/driveway?${new URLSearchParams({ pin: pin!, address: address!, claimed: claimed ? '1' : '0' })}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to read the aerial photo');
       return res.json();
     },
     staleTime: 1000 * 60 * 60 * 24,

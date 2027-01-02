@@ -1,3 +1,4 @@
+import { STATE_FACTOR_PAGE } from "./buyerTax";
 import { STATE_FEE_LAW_URL } from "./rentalRules";
 
 /**
@@ -58,6 +59,8 @@ export const SITE_RULES: SiteRule[] = [
   { id: "limits-d", name: "Floor area and lot area per home, downtown", sections: ["17-4-0404", "17-4-0405"], source: CODE, checked: FULL_CHECK },
   { id: "limits-m", name: "Floor area, M and T districts", sections: ["17-5-0404", "17-6-0304"], source: CODE, checked: FULL_CHECK },
   { id: "heights", name: "Building heights", sections: ["17-2-0311", "17-3-0408"], source: CODE, checked: FULL_CHECK },
+  { id: "setbacks", name: "Side, rear and height limits for additions", sections: ["17-2-0306", "17-2-0309", "17-2-0311", "17-13-1003", "17-15-0403"], source: CODE, checked: FULL_CHECK },
+  { id: "buyer-tax", name: "State tax factor and homeowner exemption amount", sections: [], source: STATE_FACTOR_PAGE, checked: "2027-01-02", recheckBy: "2027-08-01" },
   { id: "two-flat", name: "Two-flat on a smaller RS-3 lot", sections: ["17-2-0303"], source: matter("0DD5E942-F3B0-EF11-B8E9-001DD809D24B"), checked: FULL_CHECK },
   { id: "new-house-transit", name: "New houses near transit in Community Preservation Areas", sections: ["17-2-0303", "17-3-0307"], source: matter("A1F5315A-23F4-ED11-A7C6-001DD806ACE0"), checked: FULL_CHECK },
   { id: "parking", name: "Less parking near transit", sections: ["17-10-0102", "17-3-0308", "17-4-0301"], source: matter("06383958-E5EE-EF11-BE20-001DD83045C9"), checked: FULL_CHECK },

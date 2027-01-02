@@ -8,6 +8,7 @@ import {
 import type { HomeInsurance } from "@shared/homeInsurance";
 import type { LocalLoanRates, OtherLoanRates } from "@shared/loanRates";
 import type { ExemptionRecord } from "@shared/exemptions";
+import { buyerTaxAtPrice, STATE_FACTOR, type BuyerTaxInput } from "@shared/buyerTax";
 import type { UnitClaim } from "@shared/propertyUnits";
 import { assertCalculatorProposalCurrent, type CalculatorChatController, type CalculatorChatField, type CalculatorChatState } from "@shared/calculatorChat";
 import { SectionNumberContext } from "./AccordionSection";
@@ -33,6 +34,8 @@ export interface ResidentialCalculatorProps {
   onHomesForReport?: (count: number) => void;
   savedPrice?: number | null; listingPrice?: number | null; lastSale?: { price: number; date: string } | null;
   taxBill?: { amount: number; year: string | number | null } | null; exemptions?: ExemptionRecord | null;
+  /** The County's values by year, and the year Chicago is next reassessed, for the tax at the buyer's price. */
+  assessedValues?: BuyerTaxInput["values"]; reassessed?: number;
   /** A rough figure from the building's size. Left out for a condo, where the association insures the building. */
   /** What insurance typically costs in the ZIP, by kind of home. */
   typicalInsurance?: HomeInsurance | null; listingMonthlyHoa?: number | null;
@@ -122,8 +125,13 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
   const least = minimumDown(loan, use, count, !!arm);
   const downPct = edits.down?.[loan] ?? Math.max(DEFAULT_DOWN[loan], least);
   const tax = taxesForNewOwner(props.taxBill?.amount || null, props.exemptions, use);
-  const taxes = edits.taxes !== undefined ? edits.taxes : tax.amount;
+  const taxAt = (as: HomeUse) => buyerTaxAtPrice({ price, use: as, bill: props.taxBill ? { year: Number(props.taxBill.year) || null, amount: props.taxBill.amount || null } : null, exemptions: props.exemptions, values: props.assessedValues });
+  const taxLater = taxAt(use);
+  // The higher of the two, so the payment does not rest on a bill that leaves with the seller or on an appeal nobody has won yet.
+  const planFor = (first: number | null, at: typeof taxLater) => at && first != null ? Math.max(first, at.amount) : first;
+  const taxes = edits.taxes !== undefined ? edits.taxes : planFor(tax.amount, taxLater);
   const typical = (isCondo ? props.typicalInsurance?.condo : props.typicalInsurance?.building) ?? null;
+  const atPrice = edits.taxes === undefined && taxLater != null && taxes === taxLater.amount;
   const insurance = edits.insurance !== undefined ? edits.insurance : typical?.now ?? null;
   const hoa = edits.hoa !== undefined ? edits.hoa : props.listingMonthlyHoa ?? (isCondo ? null : 0);
   const rows = useMemo(() => rentSuggestions({
@@ -144,7 +152,7 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
   /** The same numbers for the other way of using the building, so both can stand side by side. */
   const dealFor = (as: HomeUse) => {
     const need = minimumDown(loan, as, count, !!arm), down = edits.down?.[loan] ?? Math.max(DEFAULT_DOWN[loan], need);
-    const result = homeDeal({ ...inputs, use: as, downPct: down, annualTaxes: edits.taxes !== undefined ? edits.taxes : taxesForNewOwner(props.taxBill?.amount || null, props.exemptions, as).amount,
+    const result = homeDeal({ ...inputs, use: as, downPct: down, annualTaxes: edits.taxes !== undefined ? edits.taxes : planFor(taxesForNewOwner(props.taxBill?.amount || null, props.exemptions, as).amount, taxAt(as)),
       rents: rows.map((_, index) => index).filter((index) => as === "rent" || index !== ownHome).map(rentOf) });
     return { ...result, down, note: loan === "cash" ? "all cash" : loan === "fha" && as === "rent" ? "FHA does not allow this" : down < need ? `${down}% down, needs ${need}%` : `${down}% down` };
   };
@@ -157,7 +165,7 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
   // ── Loan rules ──
   const limits = loan === "cash" ? null : loans?.limits?.[loan === "fha" ? "fha" : "conventional"] ?? null;
   const limit = limits?.[count - 1] ?? null;
-  const later = arm && price && rate != null ? armAfter(deal.loanAmount, rate, arm) : null;
+  const armLater = arm && price && rate != null ? armAfter(deal.loanAmount, rate, arm) : null;
   const paid = loans?.local;
   const paidHere = !paid || loan !== "conventional" || !paid.fixed30 || years === 15 ? null
     : arm ? paid[`arm${arm}`] && `Cook County buyers moving in with one typically paid ${paid[`arm${arm}`]!.rate.toFixed(2)}% in ${paid.year}, against ${paid.fixed30.rate.toFixed(2)}% for a 30-year fixed.`
@@ -338,7 +346,7 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
               const { [loan]: _quote, ...rates } = edits.rate ?? {};
               edit({ years: key === "15" ? 15 : 30, arm: ARM_YEARS.find((n) => String(n) === key), rate: rates });
             }}><b>{TERM_NAMES[key]}</b><span>{known != null ? `${known.toFixed(2)}%` : "Your quote"}</span><s>{known == null ? "no average" : price ? `${usd(calculatePMT(deal.loanAmount, known, key === "15" ? 15 : 30))}/mo` : "average"}</s></button>; })}</div>
-          {later && <div className="kyp-calc-after" data-testid="arm-after"><b>After year {arm}, the rate can change.</b> The loan payment is {usd(deal.principalInterest)} until then. The first change could take it as high as {usd(later.first)}{later.most > later.first ? `, and later ones to about ${usd(later.most)}` : ""} a month. It could also go down. These are Fannie Mae's standard limits; check your lender's.</div>}
+          {armLater && <div className="kyp-calc-after" data-testid="arm-after"><b>After year {arm}, the rate can change.</b> The loan payment is {usd(deal.principalInterest)} until then. The first change could take it as high as {usd(armLater.first)}{armLater.most > armLater.first ? `, and later ones to about ${usd(armLater.most)}` : ""} a month. It could also go down. These are Fannie Mae's standard limits; check your lender's.</div>}
         </div>
             <Control label="Interest rate" suffix="%" value={rate} onChange={(value) => edit({ rate: { ...edits.rate, [loan]: value ?? undefined } })} slider={{ min: 2, max: 12, step: 0.01 }}
               tag={tag(edits.rate?.[loan] != null, average ? "U.S. average" : stand ? "Enter your quote" : null)}
@@ -392,11 +400,17 @@ export function ResidentialCalculator(props: ResidentialCalculatorProps) {
         {deal.mortgageInsurance > 0 && <div className="kyp-calc-line"><div className="kyp-calc-row"><span className="l">Mortgage insurance<s>{loan === "fha" ? "FHA's set rate" : "about $50 for each $100,000, under 20% down"}</s></span><span className="v">{usd(-deal.mortgageInsurance)}</span><span className="ed" /></div></div>}
         {line("taxes", "Property taxes", taxes == null ? "Unknown" : usd(-deal.taxes), <>
           <Control label="Property taxes, per year" prefix="$" value={taxes} placeholder="Unknown" onChange={(value) => edit({ taxes: value })}
-            tag={tag(edits.taxes !== undefined, tax.amount ? "County bill" : null)}
+            tag={tag(edits.taxes !== undefined, atPrice ? "At your price" : tax.amount ? "County bill" : null, atPrice ? "est" : undefined)}
             note={!props.taxBill?.amount ? "No full tax bill was found." : <>{props.taxBill.year ? `${props.taxBill.year} bill` : "Last full bill"}: {usd(props.taxBill.amount)}.
               {tax.removed.length > 0 && <> We added back {usd(tax.addedBack)}: the {tax.removed.join(" and ").toLowerCase()} exemption{tax.removed.length > 1 ? "s belong" : " belongs"} to the current owner.</>}
-              {tax.unknown.length > 0 && <> The current owner also has: {tax.unknown.join(", ").toLowerCase()} (amount not published), so your bill may be higher.</>}</>} />
-          </>, edits.taxes !== undefined ? "your number" : taxes == null ? "no full bill found" : `${props.taxBill?.year ?? "last"} county bill${tax.removed.length ? ", without the owner's exemptions" : ""}`)}
+              {tax.unknown.length > 0 && <> The current owner also has: {tax.unknown.join(", ").toLowerCase()} (amount not published), so your bill may be higher.</>}
+              {taxLater && tax.amount != null && <span data-testid="tax-at-price"> <Picks picks={[
+                { label: `${usd(tax.amount)} at first`, on: taxes === tax.amount, pick: () => edit({ taxes: tax.amount }) },
+                { label: `${usd(taxLater.amount)} at your price`, on: taxes === taxLater.amount, pick: () => edit({ taxes: taxLater.amount }) },
+              ]} />{" "}If the County values the home at {usd(taxLater.price)}, a year's tax would be about {usd(taxLater.amount)}{taxLater.homeowner > 0 && <>, with your own homeowner exemption of about {usd(taxLater.homeowner)}</>}.
+                {props.reassessed && <> A sale alone doesn't change the County's value. Chicago is next reassessed in {props.reassessed}, and that value first reaches the bill finished in {props.reassessed + 1}.</>}
+                {" "}Estimate: ((price × 10% × the State's {taxLater.year} factor of {STATE_FACTOR[taxLater.year]}){taxLater.homeowner > 0 && " − $10,000 exemption"}) × this property's {taxLater.year} tax rate of {(taxLater.rate * 100).toFixed(2)}%.</span>}</>} />
+          </>, edits.taxes !== undefined ? "your number" : taxes == null ? "no full bill found" : atPrice ? `estimate, if the County values it at ${usd(taxLater!.price)}` : `${props.taxBill?.year ?? "last"} county bill${tax.removed.length ? ", without the owner's exemptions" : ""}`)}
         {line("insurance", "Home insurance", insurance == null ? "Unknown" : usd(-deal.insurance), <>
           <Control label="Home insurance, per year" prefix="$" value={insurance} placeholder="Unknown" onChange={(value) => edit({ insurance: value })} tag={tag(edits.insurance !== undefined, typical ? isCondo ? "Census" : "ZIP average" : null, "est")}
             note={<>{typical && <><Picks picks={[{ label: `${usd(typical.now)}${isCondo ? "" : " average"}`, on: insurance === typical.now, pick: () => edit({ insurance: undefined }) }]} />{" "}

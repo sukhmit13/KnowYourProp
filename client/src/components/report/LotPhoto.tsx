@@ -20,7 +20,7 @@ export function LotPhoto(props: Props) {
       <Drawing {...props} sideways onError={fail} />
       <Drawing {...props} onError={fail} />
       <figcaption>
-        The arrow points north. <b style={{ color: "#c4162a" }}>Red</b>: lot lines{doubt ? `; dashed where the maps differ by about ${doubt} ft` : ""}. <b style={{ color: "#007a94" }}>Blue</b>: buildings on the {MAPPED_YEAR} map.{props.picture.curb != null && <> <b style={{ color: "#7a6000" }}>Yellow</b>: the curb on the City's map.</>} Tall roofs can lean a little in the photo.
+        All distances are approximate. The arrow points north. <b style={{ color: "#c4162a" }}>Red</b>: lot lines{doubt ? `; dashed where the maps differ by about ${doubt} ft` : ""}. <b style={{ color: "#007a94" }}>Blue</b>: buildings on the {MAPPED_YEAR} map.{props.picture.curb != null && <> <b style={{ color: "#7a6000" }}>Yellow</b>: the curb on the City's map.</>} Tall roofs can lean a little in the photo.{(props.layout.moved ?? 0) !== 0 && " The building outline crosses a side lot line here because the maps are about a foot or two apart, so the side distances are the lot's width minus the building's."}
       </figcaption>
     </figure>
   );
@@ -64,24 +64,32 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
     return <g key={key} fill="none"><path d={d} stroke={INK} strokeWidth={6 * px} /><path d={d} stroke="#fff" strokeWidth={3 * px} /></g>;
   };
 
+  /** Where the building's side walls are, that far down the lot. */
+  const spread = (y: number): [number | null, number | null] => {
+    const cross = picture.buildings.flatMap((ring) => ring.slice(1).flatMap(([bx, by], i) => {
+      const [ax, ay] = ring[i];
+      return (ay <= y) !== (by <= y) ? [ax + ((y - ay) / (by - ay)) * (bx - ax)] : [];
+    }));
+    return cross.length ? [Math.min(...cross), Math.max(...cross)] : [null, null];
+  };
   const lines: ReactNode[] = [], tags: ReactNode[] = [], said: string[] = [];
   const down = (key: string, from: number, to: number, feet: string, what: string) => {
     said.push(`${feet} feet ${what.toLowerCase()}`);
     if (to - from < 1) return;
     lines.push(measure(key, middle, from, middle, to));
-    tags.push(stretch(key, from, to, `${feet} ft`, what));
+    tags.push(stretch(key, from, to, `~${feet} ft`, what));
   };
   if (b && layout.front != null && layout.behind != null) {
     const start = layout.front, end = layout.lotDepth - layout.behind;
     down("front", 0, start, frontFeet(layout)!, sideways ? "Setback" : "Front setback");
-    tags.push(tag("main", middle, start + (end - start) * (sideways ? 0.4 : 0.5), `${main!.width} × ${main!.depth} ft`, "Main building"));
+    tags.push(tag("main", middle, start + (end - start) * (sideways ? 0.4 : 0.5), `~${main!.width} × ${main!.depth} ft`, "Main building"));
     said.push(`main building ${main!.width} by ${main!.depth} feet`);
     let at = end;
     layout.rear.forEach((r, i) => {
       const from = end + r.gap;
       if (from < at) return; // Beside the building before it.
       down(`gap${i}`, at, from, `${from - at}`, "Between");
-      tags.push(tag(`rear${i}`, middle, from + r.depth / 2, `${rearSize(layout, i).width} × ${rearSize(layout, i).depth} ft`, "Rear building"));
+      tags.push(tag(`rear${i}`, middle, from + r.depth / 2, `~${rearSize(layout, i).width} × ${rearSize(layout, i).depth} ft`, "Rear building"));
       said.push(`rear building ${rearSize(layout, i).width} by ${rearSize(layout, i).depth} feet`);
       at = from + r.depth;
     });
@@ -92,7 +100,9 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
       for (const side of sides) {
         const isRight = side.side === onRight;
         said.push(`${side.feet} feet ${side.side} side setback`);
-        tags.push(tag(side.side, isRight ? right + beside : left - beside, y, `${side.feet} ft`, side.side));
+        const wall = spread(y)[isRight ? 1 : 0];
+        if (side.feet >= 1 && wall != null) lines.push(measure(`side${side.side}`, isRight ? wall : left, y, isRight ? right : wall, y));
+        tags.push(tag(side.side, isRight ? right + beside : left - beside, y, `~${side.feet} ft`, side.side));
       }
     }
   }
@@ -120,13 +130,13 @@ function Drawing({ layout, picture, year, sideways, onError }: Props & { sideway
           </> : <polygon points={points(picture.lot)} fill="none" stroke={LOT} strokeWidth={5.5 * px} strokeLinejoin="miter" />}
           {lines}
           {measure("depth", x0 + 13 * px, 0, x0 + 13 * px, layout.lotDepth)}
-          {tag("lot", x0 + 16 * px, layout.lotDepth * (sideways ? 0.5 : 0.62), `Lot ${lot.depth} ft deep`, undefined, sideways ? 0 : -90)}
+          {tag("lot", x0 + 16 * px, layout.lotDepth * (sideways ? 0.5 : 0.62), `Lot ~${lot.depth} ft deep`, undefined, sideways ? 0 : -90)}
           {tags}
-          {tag("wide", middle, bottom + under, `Lot ${lot.width} ft wide`, undefined, sideways ? -90 : 0)}
+          {tag("wide", middle, bottom + under, `Lot ~${lot.width} ft wide`, undefined, sideways ? -90 : 0)}
           {picture.rear && tag("rear", middle, bottom + under + Math.max(8, 34 * px), behindWords(picture.rear), undefined, sideways ? -90 : 0)}
           {curb != null && <>
             {tag("street", middle, -curb - 6, "Street", undefined, sideways ? -90 : 0)}
-            {stretch("walk", -curb, 0, `${curb} ft`, sideways ? "Sidewalk" : "Sidewalk area")}
+            {stretch("walk", -curb, 0, `~${curb} ft`, sideways ? "Sidewalk" : "Sidewalk area")}
           </>}
           <circle cx={cx} cy={cy} r={17 * px} fill="#fff" />
           <path d={`M${cx - nx * 11 * px} ${cy - ny * 11 * px}L${cx + nx * 11 * px} ${cy + ny * 11 * px}M${cx + (nx * 4 - ny * 5) * px} ${cy + (ny * 4 + nx * 5) * px}L${cx + nx * 11 * px} ${cy + ny * 11 * px}L${cx + (nx * 4 + ny * 5) * px} ${cy + (ny * 4 - nx * 5) * px}`} stroke={INK} strokeWidth={2.4 * px} fill="none" />

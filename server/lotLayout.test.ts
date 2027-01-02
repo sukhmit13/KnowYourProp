@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { behindFeet, countySizeNote, frontFeet, isMeasured, layoutLines, mapsDisagree, rearDoubt, sideFeet, withCountySize, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
+import { lotPlanSvg } from "../shared/lotPlan";
+import { behindFeet, countySizeNote, frontFeet, isMeasured, isWideLot, widthNote, layoutLines, mapsDisagree, rearDoubt, sideFeet, withCountySize, spaceBehind, type MeasuredLot } from "../shared/lotLayout";
 import { aduFor } from "../shared/lotRules";
-import { getLotPhoto, measureLayout, outlineWork, servesHouse, squareCorners } from "./lotLayout";
+import { compareWidths, getLotPhoto, measureLayout, outlineWork, servesHouse, squareCorners } from "./lotLayout";
 
 // A made-up block in feet: the street runs east-west along y = -30, and lots run north from y = 0.
 const LAT = 41.9, LON = -87.7, FEET = 364567;
@@ -207,4 +208,29 @@ test("the street in front is the stretch numbered for the house", () => {
   assert.ok(servesHouse(stretch, 1503) && servesHouse(stretch, 1536));
   assert.ok(!servesHouse(stretch, 1481) && !servesHouse(stretch, 1539));
   assert.ok(!servesHouse({ l_f_add: "0", l_t_add: "0", r_f_add: "1444", r_t_add: "1480" }, 1453));
+});
+
+test("an outline drawn over one side line is moved back onto its lot", () => {
+  // 35 feet of lot and a 25-foot building leave 10 feet, whatever the two maps' offset makes of it.
+  const m = measure([building(11, 15, 36, 65)], box(0, 0, 35, 125));
+  assert.deepEqual(m.sides.map((s) => `${s.side} ${s.feet}`).sort(), ["East 0", "West 10"]);
+  assert.equal(Math.abs(m.moved!), 1);
+  assert.equal(measure([building(3, 15, 23, 65)]).moved, 0);
+});
+
+test("lot widths are compared with regular lots only", () => {
+  const rings = [...Array.from({ length: 22 }, (_, i) => box(i * 25, 0, i * 25 + 25, 125)), box(0, 0, 300, 125), box(0, 0, 50, 60)] as any;
+  assert.deepEqual(compareWidths(35, rings), { feet: 660, lots: 22, middle: 25, narrower: 22 });
+  assert.equal(compareWidths(35, rings.slice(0, 5)), null);
+  const own = { ...measure([building(0, 15, 25, 65)], box(0, 0, 35, 125)), widths: compareWidths(35, rings) };
+  assert.equal(widthNote(own), "Wider than 100% of the 22 regular lots within 660 feet, where the middle width is 25 ft");
+  assert.equal(isWideLot(own), true);
+});
+
+test("the site plan labels every distance as approximate", () => {
+  const m = measure([building(11, 15, 36, 65)], box(0, 0, 35, 125));
+  const svg = lotPlanSvg(m, { street: "Sample Ave", coachHouse: true, sideAddition: { side: "West", feet: 3 }, driveway: "West" })!;
+  for (const words of ["~15 ft", "front setback", "West side: ~10 ft", "~60 ft behind the building", "Space for a", "Driveway", "Sample Ave", "Lot ~125 ft deep"]) assert.ok(svg.includes(words), words);
+  assert.ok(!lotPlanSvg(m)!.includes("Driveway"));
+  assert.match(lotPlanSvg(measure([building(3, 15, 23, 65), building(1, 100, 23, 122, 14)]), { upright: true })!, /Rear building.*~22 × 22 ft/);
 });

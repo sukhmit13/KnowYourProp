@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { livingAreaClaim, buildListingChecks } from "./listingChecks";
+import { livingAreaClaim, buildListingChecks, houseClaims, listingCheckLines } from "./listingChecks";
 import { isOnMarket, listingNeedsRecheck, marketStatus } from "./marketStatus";
 
 const claim = (field: any, value: number) => [{ field, value, raw: "x" }];
@@ -39,4 +39,21 @@ test("a house's square footage is checked, a condo's or a second source's is not
   assert.equal(buildListingChecks(livingAreaClaim(house), { livingArea: 1_800 })[0].result, "match");
   assert.deepEqual(livingAreaClaim({ ...house, propertyType: "Condo" }), []);
   assert.deepEqual(livingAreaClaim({ ...house, sourceUrl: null }), []);
+});
+
+test("bedrooms, baths and a garage are checked for a house, and neither side is called wrong", () => {
+  const house = { sourceUrl: "https://example.com/1", propertyType: "Single Family", squareFeet: 1_800, bedrooms: 4, bathrooms: 2.5, status: "active", remarksSummary: "Nice.", keyFacts: ["2 car garage"] };
+  const card = { bedrooms: 3, fullBaths: 2, halfBaths: 1, noGarage: true };
+  const rows = buildListingChecks(houseClaims(house), { livingArea: 1_800, card });
+  assert.deepEqual(rows.map((r) => [r.field, r.result]), [["livingArea", "match"], ["bedrooms", "differs"], ["bathrooms", "match"], ["garage", "differs"]]);
+  assert.deepEqual([rows[1].claimLabel, rows[1].recordLabel, rows[3].recordLabel], ["4 bedrooms", "3 bedrooms", "No garage listed"]);
+  const garage = (fact: string, on: object) => buildListingChecks(houseClaims({ ...house, keyFacts: [fact] } as any), { card: on }).find((r) => r.field === "garage");
+  assert.equal(garage("Two-car detached garage", { garageSize: "2 cars" })!.result, "match");
+  assert.equal(garage("Detached garage", { garageSize: "1.5 cars" })!.result, "match");
+  assert.equal(garage("3 car garage", { garageSize: "1 cars" })!.result, "differs");
+  assert.equal(garage("2 car garage", {})!.result, "unavailable");
+  assert.equal(garage("No garage", { noGarage: true }), undefined);
+  assert.deepEqual(houseClaims({ ...house, propertyType: "Condo" }), []);
+  assert.match(listingCheckLines(rows).join("\n"), /Bedrooms: listing says 4 bedrooms; Cook County Assessor says 3 bedrooms\. DIFFERS/);
+  assert.deepEqual(listingCheckLines([]), []);
 });

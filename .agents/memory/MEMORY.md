@@ -92,3 +92,5 @@
 - [Environmental history](environmental-history.md) — tanks, cleanup letters, past uses; how each becomes an insight
 - [New houses near transit](new-house-near-transit.md) — when a new house is prohibited, and how the site works it out
 - [Code book findings](code-book-findings.md) — the full Municipal Code: what it confirmed, and a ranked list of rules worth adding
+- [Tax appeal data map](tax-appeal-data-map.md) — what an appeal reuses from the report, and what is pulled only after someone pays for one
+- [Lot drawing and driveway check](lot-drawing-and-driveway.md) — side distances that add up, the site plan, and how a street driveway is confirmed

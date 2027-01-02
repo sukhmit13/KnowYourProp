@@ -3,7 +3,11 @@ import type { AduAnswer, RuleRow, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
 import type { FiledPlans } from "@shared/filedPlan";
 import { LotPhoto } from "./LotPhoto";
-import { BUILDING_MAP, HEIGHT_NOTE, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, filedSource, lotSize, mainSize, rearSize, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
+import { lotPlanSvg, type PlanOptions } from "@shared/lotPlan";
+import { additionRoom, roomRows, ROOM_NOTE } from "@shared/additionRoom";
+import { drivewayAnswer, type DrivewayPhoto } from "@shared/driveway";
+import type { ListingParking } from "@shared/listingParking";
+import { BUILDING_MAP, HEIGHT_NOTE, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, filedSource, lotSize, mainSize, rearSize, sideFeet, sideNote, widthNote, type LotLayout, type MeasuredLot } from "@shared/lotLayout";
 import { basementDisagrees, basementWords, costBasis, costRange, PERMITS_PAGE, wallWords, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { heightText } from "@shared/zoningData";
 import { groupUses } from "@shared/specialDistricts";
@@ -53,8 +57,22 @@ export function FiledDrawings({ filings }: { filings?: FiledPlans | null }) {
   );
 }
 
+/** The simple site plan, drawn from the same numbers as the table. The style sheet shows the one that fits the screen. */
+export function LotPlan({ layout, plan }: { layout: MeasuredLot; plan?: PlanOptions }) {
+  const wide = lotPlanSvg(layout, plan), tall = lotPlanSvg(layout, { ...plan, upright: true });
+  if (!wide || !tall) return null;
+  return (
+    <figure className="lot-photo" data-testid="development-site-plan">
+      <div dangerouslySetInnerHTML={{ __html: wide + tall }} />
+      <figcaption>All distances are approximate. Drawn to scale from the maps{layout.filed && " and the filed drawing"}, not a survey.{(plan?.coachHouse || plan?.sideAddition) && " Dashed boxes are open space a project could use, not a design."}</figcaption>
+    </figure>
+  );
+}
+
+export interface DrivewayCheck { checking: boolean; photo: DrivewayPhoto | null | undefined; said: ListingParking | null }
+
 /** Distances between the building and the lot lines, or why there are none. */
-export function LotLayoutTable({ checking, found, filings, readingFilings }: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean }) {
+export function LotLayoutTable({ checking, found, filings, readingFilings, driveway, plan }: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean; driveway?: DrivewayCheck; plan?: PlanOptions }) {
   if (checking) return <div className="kyp-status-empty unknown">Measuring the lot and building.</div>;
   if (!found) return <><div className="kyp-status-empty unknown">The lot could not be measured right now.</div><FiledDrawings filings={filings} /></>;
   if (!isMeasured(found)) return <><div className="kyp-status-empty unknown">{found.status === "irregular" ? "This lot's shape or corner position does not allow a reliable automatic measurement." : "The City parcel map does not show this lot."}</div><FiledDrawings filings={filings} /></>;
@@ -65,10 +83,11 @@ export function LotLayoutTable({ checking, found, filings, readingFilings }: { c
     <>
       <div className="lot-layout">
       {found.picture?.year && <LotPhoto layout={found} picture={found.picture} year={found.picture.year} />}
+      <LotPlan layout={found} plan={plan} />
       <table className="kyp-dtab" data-testid="development-layout-table">
         <thead><tr><th>Measure</th><th>About</th></tr></thead>
         <tbody>
-          <tr><td>Lot, width by depth{lotNote && <span className="why">{lotNote}</span>}</td><td>{lot.width}{"\u00a0×\u00a0"}{lot.depth}{"\u00a0ft"}</td></tr>
+          <tr><td>Lot, width by depth{(lotNote || widthNote(found)) && <span className="why">{[lotNote, widthNote(found)].filter(Boolean).join(". ")}</span>}</td><td>{lot.width}{"\u00a0×\u00a0"}{lot.depth}{"\u00a0ft"}</td></tr>
           {b && main ? <>
             <tr><td>Main building, width by depth<span className="why">{filed?.building ? `${from}, wall to wall. The County's outline, with roof edges and porches, covers ${n(b.footprint)} sq ft of ground, which is not floor area.` : `Outside outline at its widest, including attached porches. It covers ${n(b.footprint)} sq ft of ground, which is not floor area.`}</span></td><td>{main.width}{"\u00a0×\u00a0"}{main.depth}{"\u00a0ft"}</td></tr>
             <tr><td>Front setback<span className="why">Front lot line to the building{filed?.front != null && `. ${from}`}</span></td><td>{frontFeet(found)} ft</td></tr>
@@ -77,6 +96,7 @@ export function LotLayoutTable({ checking, found, filings, readingFilings }: { c
             {found.rear.map((r, i) => <tr key={i}><td>Separate rear building<span className="why">{r.gap} ft from the main building on the map{r.height ? `; highest point ${r.height} ft` : ""}. {i === 0 && filed?.rear ? `Size from the ${filed.kind}` : "The map does not say what it is"}.</span></td><td>{rearSize(found, i).width}{"\u00a0×\u00a0"}{rearSize(found, i).depth}{"\u00a0ft"}</td></tr>)}
             {!found.rear.length && <tr><td>Separate rear building</td><td>None on the map</td></tr>}
           </> : <tr><td>Building</td><td>None on the map</td></tr>}
+          {driveway && b && <tr data-testid="development-driveway"><td>Driveway from the street{!driveway.checking && <span className="why">{drivewayAnswer(driveway.photo, driveway.said).note} No City or County record lists driveways.</span>}</td><td>{driveway.checking ? "Checking…" : drivewayAnswer(driveway.photo, driveway.said).answer}</td></tr>}
         </tbody>
       </table>
       </div>
@@ -85,7 +105,7 @@ export function LotLayoutTable({ checking, found, filings, readingFilings }: { c
       <p className="kyp-src flow">
         {readingFilings && "Checking the City's zoning filings for a survey or site plan. "}
         {filed && <><Out href={`${filed.file}#page=${filed.page}`}>{filedSource(filed).replace(/^./, (c) => c.toUpperCase())}</Out>, record {filed.record}, for the sizes marked with it. AI copied them from the drawing twice and only matching numbers are shown. This isn't a new survey. Everything else: </>}
-        {filed ? "measured" : "Measured"} from the <Out href={PARCEL_MAP}>City parcel map</Out>{found.countySqft && <>, <Out href="https://datacatalog.cookcountyil.gov/d/x54s-btds">County lot size</Out></>} and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. Not a survey; small distances can be off by a few feet.{" "}
+        {filed ? "measured" : "Measured"} from the <Out href={PARCEL_MAP}>City parcel map</Out>{found.countySqft && <>, <Out href="https://datacatalog.cookcountyil.gov/d/x54s-btds">County lot size</Out></>} and <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>{found.picture?.year && <>, drawn over the <Out href={photoSource(found.picture.year).url}>{photoSource(found.picture.year).label}</Out></>}. {driveway?.photo?.status === "read" && "AI looked at the photo twice for a driveway, and only an answer both looks support is used. "}Not a survey; small distances can be off by a few feet.{" "}
         {found.since == null ? `Permits since ${MAPPED_YEAR} could not be checked.` : found.since.length ? `Permits since then may have changed this: ${found.since.map((x) => `${x.what.toLowerCase()}, ${day(x.date)}`).join("; ")}.` : `No permit since then for new construction, demolition, an addition, a garage or a coach house at this address.`}
       </p>
     </>
@@ -132,13 +152,15 @@ export function RecordedLimits({ status, found, url }: RecordedCheck) {
   </>;
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [], recorded, maxHeight, stories }: {
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [], recorded, maxHeight, stories, street }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
   /** Left out for a condo unit and when there is no parcel. */
-  layout?: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean };
+  layout?: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean; driveway?: DrivewayCheck };
+  /** The property's address, for the street's name on the site plan. */
+  street?: string | null;
   /** The district's height limit, and the stories on the County's record or the reader's own count. */
   maxHeight?: string | null; stories?: number | string | null;
   /** What City Council could approve beyond as-of-right. */
@@ -160,7 +182,15 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const lotNote = !p.lotSf ? "Not on record" : {
     entered: "the size you entered", county: "county record", map: "measured from the City parcel map; no county record", mixed: "county record and City parcel map",
   }[p.lotSource!];
-  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["homes", true], ["approval", approval.length > 0], ["recorded", !!recorded], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
+  const room = mapped && !isCondo && p.unusedSf != null && p.unusedSf > 0 ? additionRoom(mapped, zoning, maxHeight, homesOnRecord === 1) : null;
+  const onFile = layout?.driveway && !layout.driveway.checking ? drivewayAnswer(layout.driveway.photo, layout.driveway.said).found : "unknown";
+  const sides = mapped ? mapped.filed?.sides ?? mapped.sides : [], wider = [...sides].sort((x, y) => y.feet - x.feet)[0];
+  const plan: PlanOptions = {
+    street: street?.split(",")[0].replace(/^\d+(?:-\d+)?\s+(?:[NSEW]\s+)?/i, "") || null, coachHouse: adu?.allowed === "yes",
+    sideAddition: room?.side && room.side.byRight >= 3 ? { side: room.side.side, feet: room.side.byRight } : null,
+    driveway: (onFile === "confirmed" || onFile === "photo") && wider?.feet >= 7 ? wider.side : null,
+  };
+  const sub = buildSubsectionNumbers([["layout", !!layout], ["floor", true], ["room", !!room], ["homes", true], ["approval", approval.length > 0], ["recorded", !!recorded], ["addition", !!addition], ["adu", !!adu], ["lot", !planned]]);
   return (
     <div data-testid="development-potential">
       <div className="kyp-blocks four" data-testid="development-potential-blocks">
@@ -186,7 +216,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
 
       {layout && <section data-testid="development-layout">
         <KypSubhead subsection={sub.layout}><span className="lbl">Lot & Building Layout</span><span className="ct">in feet · from {MAPPED_YEAR} maps</span><span className="rule" /></KypSubhead>
-        <div><LotLayoutTable {...layout} /></div>
+        <div><LotLayoutTable {...layout} plan={plan} /></div>
       </section>}
 
       <section id="far-analysis" data-testid="development-envelope">
@@ -214,6 +244,17 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
           </table></div>
         </div>
       </section>
+
+      {room && <section data-testid="development-room">
+        <KypSubhead subsection={sub.room}><span className="lbl">Where an Addition Could Go</span><span className="ct">up, back or to the side · approximate</span><span className="rule" /></KypSubhead>
+        <div>
+          <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="development-room-table">
+            <thead><tr><th>Direction</th><th>By right</th><th>With City approval</th></tr></thead>
+            <tbody>{roomRows(room).map((row) => <tr key={row.way}><td><b>{row.way}</b><span className="why">{row.why}</span></td><td>{row.byRight}</td><td>{row.approval}</td></tr>)}</tbody>
+          </table></div>
+          <p className="kyp-src flow">{ROOM_NOTE} Rules: <Out href={CODE}>Chicago Zoning Ordinance</Out>, sections 17-2-0306, 17-2-0309, 17-2-0311 and 17-13-1003.</p>
+        </div>
+      </section>}
 
       <section data-testid="development-homes">
         <KypSubhead subsection={sub.homes}><span className="lbl">What Buildings Are Allowed?</span><span className="ct">as-of-right{zoning && ` in ${zoning}`}</span><span className="rule" /></KypSubhead>

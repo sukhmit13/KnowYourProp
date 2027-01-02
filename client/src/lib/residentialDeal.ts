@@ -1,5 +1,4 @@
 import { calculatePMT, computeNoiModel, type ValuationMetrics } from "./valuation";
-import { EXEMPTION_TYPES, exemptionAmount, exemptionReceived, type ExemptionRecord } from "@shared/exemptions";
 
 /** Buying a house, a condo or a building of up to four homes. One set of numbers, whether it is lived in or rented out. */
 export type HomeLoan = "conventional" | "fha" | "cash";
@@ -129,21 +128,4 @@ export function dealMetrics(i: HomeDealInputs, d: HomeDeal): ValuationMetrics {
   };
 }
 
-export interface TaxStart { amount: number | null; addedBack: number; removed: string[]; unknown: string[] }
-/**
- * The last full tax bill without the savings that belong to the person who owns it now. Someone moving in can
- * claim the homeowner exemption, so that one stays for them; a landlord cannot.
- */
-export function taxesForNewOwner(bill: number | null, record: ExemptionRecord | null | undefined, use: HomeUse): TaxStart {
-  const start: TaxStart = { amount: bill, addedBack: 0, removed: [], unknown: [] };
-  if (!bill || !record) return start;
-  for (const [key, name] of EXEMPTION_TYPES) {
-    // A home improvement exemption follows the work, not the person.
-    if (key === "homeImprovement" || (key === "homeowner" && use === "live") || !exemptionReceived(record, key)) continue;
-    const dollars = record.billed?.[key] ?? exemptionAmount(record, key);
-    if (dollars == null) start.unknown.push(name);
-    else if (dollars > 0) { start.addedBack += dollars; start.removed.push(name); }
-  }
-  start.amount = Math.round(bill + start.addedBack);
-  return start;
-}
+export { taxesForNewOwner } from "@shared/buyerTax";

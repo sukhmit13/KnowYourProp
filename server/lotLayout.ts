@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
-import { withCountySize, type Behind, type LotLayout, type LotPicture, type MappedBuilding, type Point, type Side } from "../shared/lotLayout";
+import { withCountySize, type Behind, type LotLayout, type LotWidths, type LotPicture, type MappedBuilding, type Point, type Side } from "../shared/lotLayout";
 import { askCounty } from "./askCounty";
 import { countyStreet, countyStreetNames, type CountyStreet } from "./countyStreet";
 import { MONTHLY_DAYS, remember } from "./sharedCache";
@@ -257,15 +257,28 @@ export function measureLayout(lot: Ring, buildings: Outline[], street: Ring[], c
       height: main.height == null ? joined.height : Math.max(main.height, joined.height ?? 0), past: main.past, over: Math.max(main.over, joined.over),
     };
   }
+  // The outline can sit a foot or two over one side line, because the two maps do not line up perfectly. The building is as wide as
+  // it is, so the other side is what the lot has left, not the longer distance to an outline drawn in the wrong place.
+  const gaps: [number, number] = [Math.max(0, main.s[0] - land.s[0]), Math.max(0, land.s[1] - main.s[1])];
+  const edge = box(main.outline).s, crosses = [land.s[0] - edge[0], edge[1] - land.s[1]].map((n) => n > 0.25);
+  let moved = 0;
+  if (main.full && main.over < 3 && crosses[0] !== crosses[1]) {
+    const open = crosses[0] ? 1 : 0, left = Math.max(0, land.area / depth - main.full.width);
+    if (left < gaps[open]) {
+      moved = tenth((gaps[open] - left) * (open === 1 ? 1 : -1) * (mirrored ? -1 : 1));
+      gaps[open] = left;
+      gaps[1 - open] = 0;
+    }
+  }
   const pastFront = Math.max(...pieces.map((p) => p.past.front)), pastRear = Math.max(...pieces.map((p) => p.past.rear));
   return {
     status: "measured", ...lotSize, picture, building: size(main),
     front: Math.max(0, round(main.t[0] - land.t[0])), behind: Math.max(0, round(land.t[1] - main.t[1])),
     sides: [
-      { side: compass([-s[0], -s[1]]), feet: Math.max(0, round(main.s[0] - land.s[0])) },
-      { side: compass(s), feet: Math.max(0, round(land.s[1] - main.s[1])) },
+      { side: compass([-s[0], -s[1]]), feet: round(gaps[0]), exact: tenth(gaps[0]) },
+      { side: compass(s), feet: round(gaps[1]), exact: tenth(gaps[1]) },
     ],
-    over: round(main.over),
+    over: round(main.over), moved,
     rear: rest.filter((p) => p.t[0] > main.t[1]).sort((a, b) => a.t[0] - b.t[0]).map((p) => ({ ...size(p), gap: round(p.t[0] - main.t[1]) })),
     past: round(Math.max(pastFront, pastRear)), pastEnd: pastFront || pastRear ? (pastFront > pastRear ? "front" : "rear") : null,
     since: [],
@@ -313,14 +326,16 @@ async function newestPhoto(): Promise<number | null> {
 }
 
 /** The County's photo of one lot, as a base64 JPEG. Refuses anything but a lot-sized piece of Chicago. */
-export function getLotPhoto(year: number, box: number[]): Promise<string> {
+/** `close` is for a reader that needs to see surfaces: the same dots, drawn larger. */
+export function getLotPhoto(year: number, box: number[], close = false): Promise<string> {
   const [w, s, e, n] = box;
   const ok = Number.isInteger(year) && year >= 2009 && year <= 2100 && box.length === 4 && box.every(Number.isFinite)
     && w > -88 && e < -87.4 && s > 41.6 && n < 42.1 && e > w && n > s && e - w < 0.004 && n - s < 0.003;
   if (!ok) throw new RangeError("Not a lot in Chicago");
-  return remember("lot-photo", [year, ...box], MONTHLY_DAYS, async () => {
+  return remember("lot-photo", [year, ...box, ...(close ? ["close"] : [])], MONTHLY_DAYS, async () => {
     // The photo has two dots a foot. Three keeps edges clean once it is turned.
-    const high = Math.min(1500, Math.round((n - s) * feetPerDegree * 3));
+    const tall = (n - s) * feetPerDegree, across = (e - w) * feetPerDegree * Math.cos((n * Math.PI) / 180);
+    const high = Math.min(1500, Math.round(tall * (close ? Math.min(9, 1500 / Math.max(tall, across)) : 3)));
     // Shaped like the box in degrees. For any other shape the County quietly shows a larger area.
     const wide = Math.round((high * (e - w)) / (n - s));
     const response = await fetch(`${COUNTY_PHOTOS}/CookOrtho${year}/ImageServer/exportImage?${new URLSearchParams({
@@ -328,7 +343,7 @@ export function getLotPhoto(year: number, box: number[]): Promise<string> {
     })}`, { signal: AbortSignal.timeout(15000) });
     const bytes = response.ok && /^image\//.test(response.headers.get("content-type") ?? "") ? Buffer.from(await response.arrayBuffer()) : null;
     // A blank square, where a flight has no coverage, is far smaller than a real photo.
-    if (!bytes || bytes.length < wide * high * 0.02) throw new Error("County photo did not answer");
+    if (!bytes || bytes.length < wide * high * (close ? 0.01 : 0.02)) throw new Error("County photo did not answer");
     return bytes.toString("base64");
   });
 }
@@ -340,6 +355,39 @@ async function countyLotSize(pin10: string): Promise<number | null> {
   })}`);
   const newest = rows.filter((r: any) => r.year === rows[0].year).map((r: any) => Number(r.char_land_sf));
   return newest.length && newest.every((n: number) => n > 0 && n === newest[0]) ? newest[0] : null;
+}
+
+/** How far around to compare lot widths, in feet, and the fewest lots that make a fair comparison. */
+const WIDTHS_WITHIN = 660, FEWEST_LOTS = 20;
+/** The short side, long side and squareness of the smallest rectangle around a lot, so tilted streets measure the same. */
+export function lotRectangle(ring: Ring): { width: number; depth: number; fill: number } {
+  const across = feetPerDegree * Math.cos((ring[0][1] * Math.PI) / 180), pts = ring.map(([x, y]): Xy => [(x - ring[0][0]) * across, (y - ring[0][1]) * feetPerDegree]);
+  let best = { width: 0, depth: 0, fill: 0 }, least = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1], l = Math.hypot(dx, dy);
+    if (l < 1) continue;
+    const a = pts.map(([x, y]) => (x * dx + y * dy) / l), b = pts.map(([x, y]) => (y * dx - x * dy) / l);
+    const w = Math.max(...a) - Math.min(...a), h = Math.max(...b) - Math.min(...b);
+    if (w * h < least) { least = w * h; best = { width: Math.min(w, h), depth: Math.max(w, h), fill: areaOf(pts) / (w * h) }; }
+  }
+  return best;
+}
+/** Only whole, regular lots are compared. Corners cut off, double blocks and railroad strips would bend the middle. */
+export function compareWidths(own: number, rings: Ring[]): LotWidths | null {
+  const widths = rings.map(lotRectangle).filter((r) => r.fill > 0.95 && r.depth >= 90 && r.depth <= 180 && r.width >= 15 && r.width <= 100).map((r) => r.width).sort((a, b) => a - b);
+  return widths.length < FEWEST_LOTS ? null : { feet: WIDTHS_WITHIN, lots: widths.length, middle: Math.round(widths[Math.floor(widths.length / 2)]), narrower: widths.filter((w) => w < own - 1).length };
+}
+async function parcelsAround([w, s, e, n]: number[]): Promise<Ring[]> {
+  const up = WIDTHS_WITHIN / feetPerDegree, over = up / Math.cos((s * Math.PI) / 180), found = new Map<string, Ring>();
+  for (let page = 0; page < 4; page++) {
+    const r = await read("County parcel map", `${COUNTY_PARCELS}?${new URLSearchParams({
+      geometry: [w - over, s - up, e + over, n + up].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "PIN10", resultOffset: String(page * 1000), resultRecordCount: "1000", f: "json",
+    })}`);
+    if (!Array.isArray(r.features)) throw new Error("County parcel map did not answer");
+    for (const f of r.features) if (f.geometry?.rings?.length && !found.has(f.attributes.PIN10)) found.set(f.attributes.PIN10, f.geometry.rings[0]);
+    if (!r.exceededTransferLimit) return Array.from(found.values());
+  }
+  throw new Error("County parcel map did not answer in full");
 }
 
 /** Whether a stretch of street carries this house number, on the odd or even side it belongs to. */
@@ -363,7 +411,7 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
   // Far enough, about 400 feet, to reach the street in front of a deep lot.
   const reach = 0.0012;
   const corners = [[w - reach, s - reach], [e + reach, s - reach], [e + reach, n + reach], [w - reach, n + reach], [w - reach, s - reach]].map((p) => p.join(" ")).join(",");
-  const [outlines, streets, since, year, curbs, countySqft, near] = await Promise.all([
+  const [outlines, streets, since, year, curbs, countySqft, near, lotsAround] = await Promise.all([
     read("County building map", `${COUNTY_BUILDINGS}?${new URLSearchParams({
       geometry: [w, s, e, n].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "Height", f: "json",
     })}`),
@@ -381,6 +429,8 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
     read("County parcel map", `${COUNTY_PARCELS}?${new URLSearchParams({
       geometry: [w - reach / 4, s - reach / 4, e + reach / 4, n + reach / 4].join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", outFields: "PIN10", f: "json",
     })}`).then((r) => r.exceededTransferLimit || !Array.isArray(r.features) ? null : r.features, (err) => { console.warn("[lot-layout]", err.message); return null; }),
+    // Only the width comparison needs this, so a failure leaves it off.
+    parcelsAround([w, s, e, n]).catch((err) => { console.warn("[lot-layout]", err.message); return null; }),
   ]);
   if (!Array.isArray(outlines.features) || outlines.exceededTransferLimit) throw new Error("County building map did not answer in full");
   const drawn = (r: any): Ring[] => r.the_geom?.type === "LineString" ? [r.the_geom.coordinates] : r.the_geom?.coordinates ?? [];
@@ -396,12 +446,12 @@ async function findLayout(pin10: string, street: CountyStreet): Promise<LotLayou
   const layout = measureLayout(ring[0], outlines.features.map((f: any) => ({ rings: f.geometry.rings, height: Number(f.attributes.Height) || null })), lines, curbs ?? [], around);
   if (layout.status !== "measured") return layout;
   const settled = countySqft === undefined ? layout : withCountySize(layout, countySqft);
-  return { ...settled, since, aroundRead: !!near, picture: year ? { ...settled.picture!, year } : undefined };
+  return { ...settled, since, widths: lotsAround && compareWidths(settled.lotWidth, lotsAround), widthsRead: !!lotsAround, aroundRead: !!near, picture: year ? { ...settled.picture!, year } : undefined };
 }
 
 /** Lot and building sizes for one address, shared by every report. Kept only when every source answered. */
 export function getLotLayout(address: string, pin: string): Promise<LotLayout> {
   const street = countyStreet(address), lot = pin.replace(/\D/g, "").slice(0, 10);
   if (!street?.direction || lot.length !== 10) return Promise.resolve({ status: "no-lot" });
-  return remember("lot-layout-rear7", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined && found.aroundRead !== false));
+  return remember("lot-layout-widths2", [lot, street], MONTHLY_DAYS, () => findLayout(lot, street), (found) => found.status !== "measured" || (found.since !== null && !!found.picture && found.countySqft !== undefined && found.aroundRead !== false && found.widthsRead !== false));
 }

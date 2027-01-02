@@ -66,7 +66,7 @@ import { findNearbyRestaurants, findNearbyCoffeeShops, findNearbyBars, findNearb
 import { getNewBusinesses } from './newBusinesses';
 import { openingCounts } from '../shared/newBusinesses';
 import { rentBasisLabel, rentShown } from '@shared/listedRents';
-import { buildListingChecks } from '@shared/listingChecks';
+import { buildListingChecks, houseClaims } from '@shared/listingChecks';
 
 /** GET/POST against our own free local-data routes (no auth, no paid calls). */
 import { loadReportRecord } from './reportRecord';
@@ -601,7 +601,9 @@ export function buildReportPdfHtml(run: Run, d: GatheredData, ward: WardInfo, op
   // --- Active listing (stored snapshot only — never a live paid fetch) ---
   const L = listingAsShown(d.listing, d.pinDetail?.saleHistory);
   if (L) {
-    const checkRows = L.status === 'not_found' ? [] : buildListingChecks(L.claims, {
+    const checkRows = L.status === 'not_found' ? [] : buildListingChecks([...(L.claims ?? []), ...houseClaims(L)], {
+      card: d.pinDetail?.characteristicsData,
+      livingArea: Number(d.tax?.buildingSquareFeet) || null,
       taxBills: taxBillRows(d.tax).filter((bill) => bill.complete),
       lotSizeSf: d.tax?.landSquareFeet ?? null,
       assessorApartments: countyUnits(d.tax, d.pinDetail)?.dwellings ?? null,

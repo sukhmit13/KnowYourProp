@@ -51,9 +51,13 @@ export type LotLayout =
       /** Front lot line to the building, and the back of the building to the rear lot line. */
       front: number | null; behind: number | null;
       /** The narrowest space between the building and each side lot line. */
-      sides: { side: Side; feet: number }[];
+      sides: { side: Side; feet: number; /** To a tenth of a foot, for adding up against the rules. */ exact?: number }[];
+      /** How this lot's width compares with the regular lots around it. null when the County's parcel map did not answer. */
+      widths?: LotWidths | null;
       /** How far the main building's outline runs past a side lot line. */
       over?: number;
+      /** Feet the outline was moved to the right in the drawing, so it sits on its own lot. The sides are measured after the move. */
+      moved?: number;
       /** Separate buildings behind the main one, nearest first. gap is the space between the two. */
       rear: (MappedBuilding & { gap: number })[];
       /** How far an outline runs past the front or rear lot line. The two maps can disagree by at least this much here. */
@@ -64,6 +68,8 @@ export type LotLayout =
       since: { date: string; what: string }[] | null;
       /** False when the County's map of the lots around this one did not answer, so what is behind is not known. */
       aroundRead?: boolean;
+      /** False when the lots within a few blocks could not be read, so the width comparison is asked for again. */
+      widthsRead?: boolean;
       /** Sizes printed on a survey or site plan filed with the City. They come before the map's own wherever they are given. */
       filed?: FiledMeasures | null;
       /** What a filed plan shows that is not standing, or why its sizes are not used. */
@@ -71,6 +77,18 @@ export type LotLayout =
       /** Left out when the County lists no photo, and in reports saved before photos were added. */
       picture?: LotPicture;
     };
+/** Regular lots within `feet` of this one: how many, the middle width, and how many are at least a foot narrower. */
+export interface LotWidths { feet: number; lots: number; middle: number; narrower: number }
+/** "Wider than 82% of 412 lots within 660 feet. The middle width is 25 ft." */
+export function widthNote(layout: MeasuredLot): string | null {
+  const w = layout.widths;
+  if (!w) return null;
+  const share = Math.round(100 * w.narrower / w.lots);
+  return share >= 50 ? `Wider than ${share}% of the ${w.lots.toLocaleString("en-US")} regular lots within ${w.feet} feet, where the middle width is ${w.middle} ft`
+    : `The middle width of the ${w.lots.toLocaleString("en-US")} regular lots within ${w.feet} feet is ${w.middle} ft`;
+}
+/** Wide enough against its neighbors to be worth a line of its own. */
+export const isWideLot = (layout: MeasuredLot) => !!layout.widths && lotSize(layout).width >= layout.widths.middle + 5 && layout.widths.narrower / layout.widths.lots >= 0.75;
 export type MeasuredLot = Extract<LotLayout, { status: "measured" }>;
 
 /** The County drew its outlines from laser scans and photos taken in spring 2022. */
@@ -163,7 +181,7 @@ export function layoutLines(layout: LotLayout | null | undefined): string[] {
   return [
     filed ? `\nLOT AND BUILDING SIZES (from the ${filedSource(filed)} where marked "filed"; the rest measured from City lot lines and ${BUILDING_MAP.label}, about):`
       : `\nLOT AND BUILDING MEASURED FROM MAPS (City lot lines; ${BUILDING_MAP.label}; about, not a survey):`,
-    `  Lot${mark(filed?.lotWidth)}: ${lot.width} ft wide, ${lot.depth} ft deep${countySizeNote(layout) ? `. ${countySizeNote(layout)}` : ""}`,
+    `  Lot${mark(filed?.lotWidth)}: ${lot.width} ft wide, ${lot.depth} ft deep${countySizeNote(layout) ? `. ${countySizeNote(layout)}` : ""}${widthNote(layout) ? `. ${widthNote(layout)}` : ""}${isWideLot(layout) ? ". A wide lot is worth saying: compare it with the neighbors first, then the room to build" : ""}`,
     ...(layout.filedNotes ?? []).map((note) => `  ${note}`),
     ...(b && main ? [
       `  Main building outline${mark(filed?.building)}: ${main.width} ft wide, ${main.depth} ft deep${filed?.building ? ". On the map it covers" : ", covering"} ${b.footprint.toLocaleString("en-US")} sq ft of ground. This is the outside outline, not floor area.`,

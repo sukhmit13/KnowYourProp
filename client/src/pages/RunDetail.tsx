@@ -50,7 +50,7 @@ import { ReportTimingLine } from "@/components/report/ReportTimingLine";
 import { timeForSaleLike } from "@shared/timeForSale";
 import { RENT_LIMIT, apartmentRents, bathLabel, byBath, isHouseClass, rentWhere, sameBaths, type RentRow } from "@shared/rentByType";
 import { HousePricesBySize, SalePricesByYear } from '@/components/report/SalePricesByYear';
-import { useFiledPlans, useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
+import { useDriveway, useFiledPlans, useRentalAds, useListingSnapshot, useRearBuilding, useGenerateListingSnapshot, listingSnapshotAuthHeaders, useUpdateRunLabel, useRun, usePublicRun, useGeocodeLookup, useZoningInfo, useBusinessUses, useZoningCompatibility, useChildcareAccess, useCommunityAreaChildcareAccess, useGroceryAccess, useCommunityAreaGroceryAccess, useSbifEligibility, useNmtcEligibility, useMmrpEligibility, useHubZoneEligibility, useQctEligibility, useChaMobilityArea, useTransitProximity, useTODStatus, useEvStations, useGasStations, useHotels, useRestaurants, useCoffeeShops, useBars, useNearbyDayCares, usePropertyTax, useRefreshPropertyTax, useLienSearch, usePinLookup, useSurroundings, usePlacesNearby, useMichelinNearby, useMuralsNearby, useDesignatedLandmarksNearby, useEVRegistrations, useCannabisDispensariesByZip, useUpdateProjectType, useUpdateFunnelAnswers, useUpdateManualProperty, useCensusACS, useCombinedPermitViolations, useCrimeStats, useCrimeTractRanking, useCrimeTakeaway, useGenerateCrimeTakeaway, useHmdaTakeaway, useGenerateHmdaTakeaway, useTransitTakeaway, useGenerateTransitTakeaway, useElectionData, useVehicleOwnership, useSeniorsData, useSeniorsZipData, useLanguageData, useLanguageZipData, useChildcareEnhancedData, useChildcareEnhancedZipData, useLandmarkStatus, useChildcareCapacity, useChildcareCapacityZip, useFairMarketRent, useCtaRidership, useCtaBusRidership, useMetraRidership, useMetraLineRidership, useNearbyProjects, useNewBusinesses, useNearbyArtGalleries, useNews, useProjectNews, usePostedDaycares, useVacantBuildings, useServiceRequests, useGettingAround, useEnvironmentHistory, useMortgageRate, useHomeInsurance, useToggleFavorite, useHmdaStats, useComparableSales, useSBALoans, useSchoolsNearby, useAirbnbStats, useShortTermRentalRules, useLotArea, useLotLayout, useFoundationCosts, useAppealComps, useBlockFacts, useRentcast, useRentcastRadius, useHouseRents, useRentcastHistory, useJBANearby, useLocationIncentives, useZbaApprovals, useRelatedParcels, useLoopNet, useOwnLoopNet, useZoningHistory, useTransactionTrends, useSidewalkCafe, useBusinessLicenseHistory, useGooglePlaces, useTrafficCount, useLodesData, useListingData, useIncentivesCheck, useSbaRates, useDebtSnapshot, useBuildDebtSnapshot } from "@/hooks/use-runs";
 import { buildDebtCardModel } from "@shared/debtCardModel";
 import { incentivePurposeAdjustment } from "@shared/incentivePurpose";
 import { visibleIncentives, MMRP_INTAKE_NOTICE } from "@shared/incentiveLifecycle";
@@ -67,7 +67,7 @@ import { BuildingViolations, CityHearings, MissedAddresses, NotChecked } from "@
 import { hasVerifiedRecorderSearch } from "@shared/recorderEvidence";
 import { recordedLimits } from "@shared/recordedEasements";
 import { rentBasisLabel, rentRollSummary, rentShown } from "@shared/listedRents";
-import { buildListingChecks, listingClaimLabel, livingAreaClaim } from "@shared/listingChecks";
+import { buildListingChecks, houseClaims, listingClaimLabel } from "@shared/listingChecks";
 import { Leaf, Search, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { zoningHistoryStatus } from "@/lib/zoningHistoryStatus";
@@ -132,6 +132,7 @@ import { StationRiders } from "@/components/report/StationRiders";
 import { DivvyStations, GettingAroundSources, RideTimes, StreetParking } from "@/components/report/GettingAround";
 import { garageOnRecord } from "@shared/gettingAround";
 import { listingParking } from "@shared/listingParking";
+import { listingDriveway } from "@shared/driveway";
 import { adParking } from "@shared/rentalAds";
 import { mapsSearch } from "@shared/mapLink";
 import { approvalFor, sameUse, settleExisting } from "@shared/currentUse";
@@ -2726,6 +2727,8 @@ export default function RunDetail() {
   const lotLayout = useMemo(() => isMeasured(mappedLayout) && filedPlans?.plans.length
     ? withFiled(mappedLayout, filedPlans, permitsData && !(permitsData as any).apiError ? [...(permitsData.permits ?? []), ...((permitsData as any).olderPermits ?? [])] : null, violationRows)
     : mappedLayout, [mappedLayout, filedPlans, permitsData, violationRows]);
+  const saidParking = listingParking(listingSnapshot);
+  const { data: driveway, isLoading: isReadingDriveway, isError: drivewayFailed } = useDriveway(run?.address, pinLookupData?.pin, !isCondoUnit && isMeasured(mappedLayout), listingDriveway(saidParking) === true);
   const twoFlat = twoFlatRule(facts?.zoning, lotOfficial, blockFacts);
   const potential = developmentPotential({
     twoFlat: twoFlat?.applies === "yes",
@@ -2945,7 +2948,7 @@ export default function RunDetail() {
     "Property identity and questionnaire": { address: run?.address, facts, questionnaire: questionnaireContext(run ?? {}), selectedProjectType, confirmedFreeform },
     "County record and physical characteristics": { pinLookupData, propertyTaxData, appealComps, rearBuildingData, coParcelLookupData, coParcelTaxData, manualBuildingSqFt, manualLandSqFt, manualStories },
     "Active listing — seller claims": { listingData, listingSnapshot },
-    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, filedPlans, lotLayout: lotLayoutData, addition, foundationCosts },
+    "Zoning, allowed uses, compatibility and development capacity": { zoningInfo, compatibility, businessUsesData, blockFacts: blockData, districtRules, zoningRuling, adu, filedPlans, lotLayout: lotLayoutData, driveway, addition, foundationCosts },
     "Location-based incentives — every program and qualification": { incentivesData, sbifData, nmtcData, mmrpData, hubzoneData, qctData, chaOpportunityData, locationIncentivesData, todData },
     "Ownership, title, recorded debt and companion parcels": { lienData, debtSnapRec, relatedParcelsData, coParcelLienData },
     "Permits, violations and building enforcement": { combinedPermitViolations, permitsData, violationsData, violationReadings: violationRows, dobDerived, environmentalHistory: environment.data, vacantBuildingsNearby: vacantBuildings.data, serviceRequestsNearby: serviceRequests.data },
@@ -3937,7 +3940,8 @@ export default function RunDetail() {
     .map((permit: any) => new Date(permit.issueDate).getFullYear())
     .filter((year: number) => Number.isFinite(year));
   const listingChecks = listingSnapshot && listingSnapshot.status !== "not_found"
-    ? buildListingChecks([...(listingSnapshot.claims ?? []), ...livingAreaClaim(listingSnapshot)], {
+    ? buildListingChecks([...(listingSnapshot.claims ?? []), ...houseClaims(listingSnapshot)], {
+        card: pinLookupData?.characteristicsData,
         livingArea: listingParseNumber(propertyTaxData?.buildingSquareFeet),
         taxBills: taxBillRows(propertyTaxData).filter((bill) => bill.complete),
         lotSizeSf: listingLotSize,
@@ -3962,7 +3966,7 @@ export default function RunDetail() {
     <>
       {market?.state === 'for_sale' && listingSnapshot.listPrice != null ? `Asking $${listingSnapshot.listPrice.toLocaleString()}` : [market?.label, market?.detail].filter(Boolean).join(' · ')}
       {listingOnMarket && listingSnapshot.daysOnMarket != null ? ` · ${listingSnapshot.daysOnMarket} days on market` : ""}
-      {listingOnMarket && listingDiffersChecks.length > 0 ? ` · ${listingDiffersChecks.map((check) => listingClaimLabel(check.field).toLowerCase()).join(", ")} ${listingDiffersChecks.length === 1 && listingDiffersChecks[0].field !== "annualTaxes" ? "differs" : "differ"} from public records` : ""}.
+      {listingOnMarket && listingDiffersChecks.length > 0 ? ` · ${listingDiffersChecks.map((check) => listingClaimLabel(check.field).toLowerCase()).join(", ")} ${listingDiffersChecks.length === 1 && !/^(annualTaxes|bedrooms|bathrooms)$/.test(listingDiffersChecks[0].field) ? "differs" : "differ"} from public records` : ""}.
     </>
   ) : (
     "Live listing status for this address — price, status and terms."
@@ -7977,9 +7981,10 @@ export default function RunDetail() {
             <div id="print-section-development-potential">
               {historicShown && landmarkData && (isDesignated(landmarkData) || historic?.delay) && <div className="kyp-caveat" data-testid="potential-historic">
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
-              <RuleNotice rules={/^(limits|two-flat|transit-units|aro|adu)/} />
+              <RuleNotice rules={/^(limits|setbacks|heights|two-flat|transit-units|aro|adu)/} />
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} maxHeight={zoningInfo?.maxHeight} stories={run?.manualStories ? Number(run.manualStories) : propertyTaxData?.stories} approval={approval} recorded={recordedCheck} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
+                facts={facts} potential={potential} maxHeight={zoningInfo?.maxHeight} stories={run?.manualStories ? Number(run.manualStories) : propertyTaxData?.stories} approval={approval} recorded={recordedCheck} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings, driveway: { checking: isReadingDriveway, photo: drivewayFailed ? null : driveway, said: saidParking } }}
+                street={run?.address}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}
@@ -9751,6 +9756,7 @@ export default function RunDetail() {
             lastSale={lastPricedSale}
             taxBill={{ amount: parseFormattedNumber(valuationAnnualTaxes), year: lastFullBill(propertyTaxData)?.year ?? null }}
             exemptions={pinLookupData?.exemptionHistory?.find((row: any) => String(row.year) === String(lastFullBill(propertyTaxData)?.year)) ?? null}
+            assessedValues={pinLookupData?.assessedValues} reassessed={nextChicagoReassessment(propertyTaxData)}
             typicalInsurance={homeInsuranceData}
             listingMonthlyHoa={activeListingMonthlyHoa(listingSnapshot)}
             loans={mortgageRateData}

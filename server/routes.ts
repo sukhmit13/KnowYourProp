@@ -30,6 +30,11 @@ import { propertyName } from "@shared/propertyName";
 import { additionFinding, basementDisagrees, describesBuilding, structureLines, mayAddFloor, type AdditionCheck, type FoundationCosts, type Structure } from "@shared/additionCheck";
 import { aduFor, approvalRules, needsSideCount, newHomeRule, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { isMeasured, layoutLines, type LotLayout } from "@shared/lotLayout";
+import { additionRoom, roomLines } from "@shared/additionRoom";
+import { drivewayLines, listingDriveway, type DrivewayPhoto } from "@shared/driveway";
+import { lastFullBill, nextChicagoReassessment, taxBillRows } from "@shared/taxBillTable";
+import { buyerTaxAtPrice, buyerTaxLines, taxesForNewOwner, type HomeUseForTax } from "@shared/buyerTax";
+import { buildListingChecks, houseClaims, listingCheckLines } from "@shared/listingChecks";
 import { withFiled, type FiledPlans } from "@shared/filedPlan";
 import { hearingLines, readViolations, violationLines, workLines } from "@shared/buildingRecords";
 import { parkingRelief } from "@shared/officialAreas";
@@ -380,6 +385,7 @@ async function buildPropertyChatContext(run: any, geo: any, reportOptions?: { ta
           const remainingSf = maxBuildableSf - buildingSf;
           lines.push(`  Current Building: ${buildingSf.toLocaleString()} sf`);
           lines.push(`  Current FAR: ${currentFAR}`);
+          if (remainingSf > 0) lines.push(...roomLines(additionRoom(reportOptions?.layout, geo.zoning, zoningInfo.maxHeight, homes === 1)));
           lines.push(`  Remaining FAR Capacity: ${remainingSf > 0 ? remainingSf.toLocaleString() + ' sf' : 'None — at or over FAR limit'}`);
         }
       } else {
@@ -753,6 +759,11 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   const layoutPermits = filedPlans?.plans.length ? savedPermits?.permits ?? await permitRequest : null;
   const layout = isMeasured(mapped) && filedPlans?.plans.length
     ? withFiled(mapped, filedPlans, layoutPermits && !layoutPermits.apiError ? [...(layoutPermits.permits ?? []), ...(layoutPermits.olderPermits ?? [])] : null, savedPermits?.violations?.violations) : mapped;
+  const saidParking = listingParking(run.listingSnapshot, marketStatus(run.listingSnapshot, parcel?.saleHistory)), claimed = listingDriveway(saidParking) === true;
+  const drivewayPhoto: DrivewayPhoto | null = !pin || !isMeasured(mapped) ? null : await Promise.race([
+    record.use<DrivewayPhoto>('/api/driveway', { address: run.address, pin, claimed: claimed ? '1' : '0' }, async () => (await import('./driveway')).getDriveway(run.address, pin, claimed)),
+    new Promise<null>((done) => setTimeout(done, 20_000, null).unref()),
+  ]).catch((e) => { console.error('[EVIDENCE] block failed: driveway', e); return null; });
   const shownTax: any = await taxRequest?.catch(() => null), countyFacts = parcel?.characteristicsData;
   const structure: Structure = {
     propertyClass: shownTax?.propertyClass ?? countyFacts?.propertyClass, basement: shownTax?.basement ?? countyFacts?.basement,
@@ -776,7 +787,8 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   if (requests) extraLines.push(...requestLines(requests));
   else if (inChicago) extraLines.push('\nCITY 311 REPORTS: could not be checked. Do not state or imply anything about flooding, rats or dumping nearby.');
   const around = await aroundRequest;
-  if (around) extraLines.push(...gettingAroundLines(around, garageOnRecord(countyFacts), listingParking(run.listingSnapshot, marketStatus(run.listingSnapshot, parcel?.saleHistory))));
+  if (around) extraLines.push(...gettingAroundLines(around, garageOnRecord(countyFacts), saidParking));
+  if (drivewayPhoto || claimed) extraLines.push(...drivewayLines(drivewayPhoto, saidParking));
   const basementWater = requests && basementWaterFinding(requests, { basement: structure.basement, source: "Places, Culture & Surroundings" });
   const hereNow = scope.condoUnitPurchase ? null : licenses?.currentUse;
   const existingUse = hereNow && geo?.zoning && (!run.lastProjectType || sameUse(run.lastProjectType, hereNow.use))
@@ -831,6 +843,23 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
           extraLines.push(`  Recent Years: ${recent.map((y: any) => `${y.year}: $${Number(y.billed || y.amountDue || 0).toLocaleString()}`).join(', ')}`);
         }
         if (taxData.treasurerBillUrl) extraLines.push(`  Treasurer URL: ${taxData.treasurerBillUrl}`);
+      }
+      const price = Number(run.askingPrice) || (run.listingSnapshot as any)?.listPrice || null, lastBill = lastFullBill(taxData);
+      if (price && lastBill && /^2/.test(String(taxData?.propertyClass ?? ''))) {
+        const use: HomeUseForTax = run.lastRole === 'investor' ? 'rent' : 'live';
+        const exemptions = parcel?.exemptionHistory?.find((row: any) => String(row.year) === String(lastBill.year)) ?? null;
+        const first = taxesForNewOwner(lastBill.billed, exemptions, use);
+        extraLines.push(...buyerTaxLines(buyerTaxAtPrice({ price, use, bill: { year: lastBill.year, amount: lastBill.billed }, exemptions, values: parcel?.assessedValues }),
+          exemptions && !first.unknown.length ? first.amount : null, lastBill.billed, use, nextChicagoReassessment(taxData), first.removed.map((name) => `${name} exemption`)));
+      }
+      const card = parcel?.characteristicsData, listing = run.listingSnapshot as any;
+      if (listing && listing.status !== 'not_found' && !scope.condoUnitPurchase) {
+        const permitYears = (await permitRequest)?.permits?.map((p: any) => new Date(p.issueDate).getFullYear()).filter(Number.isFinite);
+        extraLines.push(...listingCheckLines(buildListingChecks([...(listing.claims ?? []), ...houseClaims(listing)], {
+          card, livingArea: Number(taxData?.buildingSquareFeet) || null, taxBills: taxBillRows(taxData).filter((bill) => bill.complete),
+          lotSizeSf: Number(taxData?.landSquareFeet) || null, assessorApartments: countyUnits(taxData, parcel)?.dwellings ?? null,
+          yearBuilt: Number(taxData?.yearBuilt ?? card?.yearBuilt) || null, permitYears,
+        })));
       }
       const appeal = await appealRequest;
       if (appeal) extraLines.push('\nPROPERTY TAX APPEAL CHECK (Property Taxes section):', ...appealLines(appeal));
@@ -7686,6 +7715,19 @@ ${contextBlocks.map((b, i) => isCompare ? `--- Property ${i + 1} ---\n${b}` : b)
     } catch (err: any) {
       console.warn('[lot-layout]', err.message);
       res.status(503).json({ message: 'The lot could not be measured' });
+    }
+  });
+
+  /** Whether the County's newest aerial photo shows a driveway from the street. Two AI readings have to agree. */
+  app.get('/api/driveway', async (req, res) => {
+    const pin = String(req.query.pin ?? '').replace(/\D/g, ''), address = String(req.query.address ?? '').trim();
+    if (pin.length !== 14 || !address) return res.status(400).json({ message: 'pin and address required' });
+    try {
+      const { getDriveway } = await import('./driveway');
+      res.json(await getDriveway(address, pin, req.query.claimed === '1'));
+    } catch (err: any) {
+      console.warn('[driveway]', err.message);
+      res.status(503).json({ message: 'The aerial photo could not be read' });
     }
   });
 
