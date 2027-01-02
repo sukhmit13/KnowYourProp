@@ -61,6 +61,8 @@ export interface AppealComps {
   sold?: { homes: number; above: number } | null;
   /** The County township whose dates decide when an appeal can be filed. */
   township?: string | null;
+  /** The Board of Review's filing window for that township, from the Board's own sheet. Null when it could not be read. */
+  board?: import("./appealFiling").BoardWindowFor | null;
   comps: AppealComp[];
   /** Recent years a Certificate of Error may still cover, newest first. Null when they could not be checked. */
   past?: PastYear[] | null;
@@ -68,7 +70,7 @@ export interface AppealComps {
   ptab?: PtabCase[] | null;
 }
 
-/** Appeal dates change every year and are posted township by township, so readers are sent to the live calendars. */
+/** The Board's dates are read from its own sheet and stated outright (`boardLine`). The Assessor posts no list a program can read, so its calendar is linked. */
 export const APPEAL_CALENDARS = {
   assessor: "https://www.cookcountyassessoril.gov/assessment-calendar-and-deadlines",
   board: "https://www.cookcountyboardofreview.com/dates/dates-and-deadlines",

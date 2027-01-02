@@ -2,7 +2,7 @@ import { COACH_GAP, behindFeet, behindWords, frontFeet, lotSize, mainSize, rearD
 
 /**
  * The simple site plan: the lot from above, to scale, with a labeled measuring line for every distance. Drawn only from what
- * was measured, so the page, the PDF and the Insight Report all show the same one. Not a survey and never called one.
+ * was measured, so every place that draws it shows the same one. Today only the web page does: the downloaded PDF has no Development Potential section yet. Not a survey and never called one.
  */
 export interface PlanOptions {
   /** The street in front, by name. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APPEAL_FORMS, boardStatus, formDue, OFFICE_RULES, readBoardDates, rulesDue, type BoardDates } from "./appealFiling";
+import { APPEAL_FORMS, boardLine, boardStatus, boardWindowFor, formDue, OFFICE_RULES, readBoardDates, rulesDue, type BoardDates } from "./appealFiling";
 
 const SHEET = `GROUP 	TOWNSHIP
 OPEN FOR
@@ -63,4 +63,22 @@ test("a form is due for a check on its date", () => {
   assert.equal(formDue(board, board.checked, papers(["https://www.cookcountyboardofreview.com/2027.pdf"])), true);
   const rules = OFFICE_RULES.find((r) => r.updated)!;
   assert.deepEqual([rulesDue(rules, rules.checked, papers([])), rulesDue(rules, rules.checked, { ...papers([]), rulesUpdated: "July 26, 2027" })], [false, true]);
+});
+
+test("the first look states the Board's date and never sends the reader to look it up", () => {
+  const dates: BoardDates = { generatedAt: "2027-01-02T08:00:00.000Z", session: 2026, source: "https://www.cookcountyboardofreview.com/sheet.pdf",
+    windows: [{ townships: ["Jefferson"], opens: "2026-12-28", closes: "2027-01-26", evidence: "2027-02-05" }, { townships: ["Lakeview"], opens: "2026-08-31", closes: "2026-09-29", evidence: "2026-10-09" }] };
+  const jefferson = boardWindowFor("Jefferson", dates);
+  assert.equal(boardLine("Jefferson", jefferson, "2027-01-03"), "The Board of Review's 2026 window for Jefferson is open until January 26, 2027, with evidence due February 5, 2027.");
+  assert.equal(boardLine("Jefferson", jefferson, "2026-12-20"), "The Board of Review's 2026 window for Jefferson opens December 28, 2026 and closes January 26, 2027.");
+  // The County spells it "Lake View" and the Board "Lakeview". A day that has passed stays passed, however old the reading.
+  assert.equal(boardLine("Lake View", boardWindowFor("Lake View", dates), "2027-06-01"), "The Board of Review's 2026 window for Lake View closed September 29, 2026.");
+  // Not on the sheet yet: say so with the day we looked, never "closed".
+  const north = boardWindowFor("North Chicago", dates);
+  assert.equal(boardLine("North Chicago", north, "2027-01-03"), "The Board of Review had not posted North Chicago's 2026 dates when we last looked on January 2, 2027.");
+  // An old reading of an open or unposted window is not relied on, so the page links the Board's calendar instead.
+  assert.equal(boardLine("Jefferson", jefferson, "2027-01-25"), null);
+  assert.equal(boardLine("North Chicago", north, "2027-02-15"), null);
+  assert.equal(boardWindowFor(null, dates), null);
+  assert.equal(boardWindowFor("Jefferson", null), null);
 });

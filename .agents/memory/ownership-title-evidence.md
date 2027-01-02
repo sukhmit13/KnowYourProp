@@ -118,3 +118,6 @@ Ownership transfers and financing events belong in one newest-first history, wit
 **Why:** The user approved combining the overlapping histories so a sale appears once with its supporting deed details.
 
 **How to apply:** Preserve transfer parties, instrument links, qualifications, and expandable deed history when changing the combined presentation. Do not describe available transfers as a complete legal chain of title.
+
+**Recorded easements and deed copies (added January 2027).** Both come from the same County Clerk recordings lookup the title section already uses, by the property's own PIN. `shared/recordedEasements.ts` lists documents the Clerk names as an easement, covenant, restriction, party wall or encroachment; people's names on them are left out. It cannot see an easement that is only drawn on a survey, written inside a deed, or recorded under the neighbor's PIN, and the page says so. `server/deedCopies.ts` keeps the deed PDF when the report reads it anyway and serves only deeds indexed on that PIN, to someone who has the report. No new source, nothing uploaded.
+

@@ -11,3 +11,6 @@
 - Transit extra units (SO2022-2000) need a Type 1 map change or planned development. Never present them as as-of-right.
 - Affordable units (2-44-085): no fee amounts are shown because the City's current fee table could not be read.
 - Library of Congress and Chicago Public Library fire insurance maps have no link to a single address. There is no official City list of neighborhood groups.
+
+**Lease rules and fees (`shared/rentalRules.ts`).** Sources: the City's landlord and tenant ordinance (Municipal Code 5-12, with the City Clerk's ordinance record for each change), the State's rental fee law (765 ILCS 705/35) and the State's Safer Homes page. Each rule gives the tenant's side and the landlord's side. The City rules are watched daily (`rent-city`) and the State's by a recheck date (`rent-state`). A flag shows a rule changed; a person still reads the new text and updates the rule. The Insight Report skill takes lease rules only from this section, never from its own typed copy.
+

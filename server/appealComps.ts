@@ -1,3 +1,4 @@
+import { boardWindowFor } from "@shared/appealFiling";
 import {
   appealAnswer, COMPARED_CLASS, PAST_YEARS, groupsAround, LOWER, MARKET, middle, NEAREST, nearestHomes, perSqft, RADIUS, SEARCHES, SIZE, similarAge, similarSize,
   type AppealComp, type AppealComps, type CompKind, type Neighbor, type PastYear,
@@ -240,5 +241,7 @@ export async function getAppealComps(pin: string): Promise<AppealComps> {
     getPtabCases(pin),
   ]);
   // Which homes were counted stays on the server. The page and the report need only the figures.
-  return { ...found, nearest: found.nearest?.map(({ pin: _, ...home }) => home), ptab };
+  // Added on the way out, never cached with the comps: the Board's sheet is re-read every week.
+  const board = boardWindowFor(found.township, await import("./appealFiling").then((m) => m.boardDates()).catch(() => null));
+  return { ...found, nearest: found.nearest?.map(({ pin: _, ...home }) => home), ptab, board };
 }

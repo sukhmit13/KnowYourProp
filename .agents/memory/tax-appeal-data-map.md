@@ -45,3 +45,37 @@ Do not work around that. Blank forms are in `server/data/appeal_forms/`; `blankF
 **Logic, not data, still only in the appeal tool:** choosing years and comps, the target value, savings, forms, packet, its checks, and filing steps.
 
 **Running list:** when the appeal tool or the Insight Report starts using a new source, add it here or to the section's own note the same day, with whether the site reads it yet.
+
+**Every source, by name and code (checked against the code January 2, 2027).** All of these are read live by site code; none is an uploaded file unless it says so.
+
+| Source | Code or address | Used for | Refreshes |
+|---|---|---|---|
+| County parcels | `pabr-t5kh` | Location, class, township, County neighborhood | Live, each lookup |
+| County home cards | `x54s-btds` | Size, age, rooms, condition, garage, basement | Live |
+| County assessed values | `uzyt-m557` | Each office's land, building and total by year | Live |
+| Board of Review appeals | `7pny-nedm` | Past results, reasons, who filed (own property only) | Live |
+| Assessor appeals | `y282-6ig3` | Past results and status (no dates in it) | Live |
+| County sales | `wvhk-k5uv` | Sales, and how the County marked each | Live |
+| County addresses, owner and mail names | `3723-97qp` | Owner's own property only, never cached; comps get address only | Live |
+| State sale filings | `it54-y4c6` (data.illinois.gov) | Price, dates, kind of sale, deed number | Live, weekly at the State |
+| State appeal board cases | ptab.illinois.gov decisions | Open or closed cases by PIN | Live |
+| City permits | `ydr8-5enu` | Work that could explain a value; wrecking permits | Live |
+| City violations | `22u3-xenr` | Kept out of appeal packets; report only | Live |
+| City building outlines | `syp8-uezg` | Rear building, garage or house | Live |
+| City lot map | gisapps.cityofchicago.org, operational layer 1 | Lot size and shape | Live |
+| City zoning | `dj47-wfun` | Picks vacant lot comps | Live |
+| County past lot lines | gis.cookcountyil.gov `parcelHistorical` | The lot as drawn in each past year | Live |
+| County aerial photos | gis.cookcountyil.gov imagery, by year | Was a building there that year | Live |
+| Recorder documents | County Clerk recordings, by PIN | Deeds, mortgages, easements by name. The same lookup the report uses | Live; can be refused, then "not checked" |
+| Treasurer bill | The report's existing tax lookup, unchanged | Bill, paid or owed, mailing name and address | Live |
+| Board filing dates | The Board's own sheet (a PDF it posts), read by `server/appealFiling.ts` | Filing and evidence days by township, now stated in the first look | Weekly |
+| Board forms and rules page | cookcountyboardofreview.com forms and rules | Whether a form or the rules changed | Weekly |
+| Assessor open online filings | propertytaxfilings.cookcountyil.gov | Which exemption and appeal filings are open | Weekly |
+| Blank forms | `server/data/appeal_forms/` (six PDFs saved in the repo) | Filled in for the owner | By a person; `blankForm` says when to look |
+| Assessor forms, rules, township calendar | cookcountyassessoril.gov | Form year, rules, Assessor windows | By a person, on the rule watch date. Its site refuses automated reads |
+| Tax sale list | `server/data/tax_sales.txt.gz`, placed by hand, not in the repo | Past tax sales for one property | By hand. Dated May 1, 2025 |
+
+**Tried and ruled out, so nobody tries again:** the Assessor's Home Value Report site (forbids automated reads and has a captcha; the owner downloads it), the Department of Buildings' own counter system (not public; the open data file `22u3-xenr` is what exists, so old open violations are labeled old with the City's last-updated date), Chi311 Plus (an outside app, link at most).
+
+**First look now states the Board's date** (`boardLine` in `shared/appealFiling.ts`, shown by `AppealCompsPanel`). It never says open or closed from a reading older than three weeks; then it links the Board's calendar. The Assessor's dates are linked because no list can be read.
+

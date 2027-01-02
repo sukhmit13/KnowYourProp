@@ -56,6 +56,27 @@ export function boardStatus(township: string | null, dates: BoardDates | null, n
   return today < opens ? { ...shown, status: "not open yet" } : { ...shown, status: "open", daysLeft: daysApart(today, closes) };
 }
 
+/** One township's window, small enough to ride along with the first look. The page works out open or closed on the day it is read. */
+export interface BoardWindowFor { taxYear: number; checked: string; source: string; opens?: string; closes?: string; evidence?: string }
+export function boardWindowFor(township: string | null | undefined, dates: BoardDates | null): BoardWindowFor | null {
+  if (!township || !dates) return null;
+  const found = dates.windows.find((w) => w.townships.some((t) => town(t) === town(township)));
+  return { taxYear: dates.session, checked: dates.generatedAt.slice(0, 10), source: dates.source, ...(found ? { opens: found.opens, closes: found.closes, evidence: found.evidence } : {}) };
+}
+const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+/**
+ * The Board's window in one sentence, so a reader is told the day and not sent to look it up.
+ * Null when the dates were read too long ago to rely on: the page then links the Board's own calendar.
+ */
+export function boardLine(township: string, w: BoardWindowFor | null | undefined, today = chicagoDay()): string | null {
+  if (!w) return null;
+  if (w.closes && today > w.closes) return `The Board of Review's ${w.taxYear} window for ${township} closed ${longDay(w.closes)}.`;
+  if (daysApart(w.checked, today) > DATES_GOOD_FOR) return null;
+  if (!w.opens || !w.closes) return `The Board of Review had not posted ${township}'s ${w.taxYear} dates when we last looked on ${longDay(w.checked)}.`;
+  return today < w.opens ? `The Board of Review's ${w.taxYear} window for ${township} opens ${longDay(w.opens)} and closes ${longDay(w.closes)}.`
+    : `The Board of Review's ${w.taxYear} window for ${township} is open until ${longDay(w.closes)}${w.evidence ? `, with evidence due ${longDay(w.evidence)}` : ""}.`;
+}
+
 export const BOARD_DATES_PAGE = "https://www.cookcountyboardofreview.com/dates/dates-and-deadlines";
 export const ASSESSOR_CALENDAR = "https://www.cookcountyassessoril.gov/assessment-calendar-and-deadlines";
 

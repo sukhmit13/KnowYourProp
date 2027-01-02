@@ -1,4 +1,5 @@
 import { ADVICE, APPEAL_CALENDARS, appealAdvice, atPtab, BIG_WORK, COMPS_GUIDE, nearestFacts, paidMore, type AppealComps, type PastYear } from "@shared/appealComps";
+import { boardLine } from "@shared/appealFiling";
 import { lowerRange, PAST_APPEAL_YEARS, pastAppeals, wonShare } from "@shared/appealOutcomes";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -24,16 +25,23 @@ export interface AppealBill {
 }
 
 /** Every property has a filing window, whatever the comps say. */
-const WhenToFile = ({ township }: { township?: string | null }) => (
+const WhenToFile = ({ township, board }: { township?: string | null; board?: AppealComps["board"] }) => {
+  const line = township ? boardLine(township, board) : null;
+  return (
   <p className="kyp-tax-muted" data-testid="appeal-when">
     <b>When to file:</b> the County takes appeals one township at a time, first at the Assessor and then at the Board of Review.
-    {township ? ` This property is in ${township} Township.` : ""} Dates change every year. See the{" "}
+    {township ? ` This property is in ${township} Township.` : ""}{" "}
+    {line && board ? <><span data-testid="appeal-board-window">{line}</span> Source: the{" "}
+      <a href={board.source} target="_blank" rel="noopener noreferrer">Board's own dates</a>, read {board.checked}. The Assessor's window comes first each year, and its dates are on the{" "}
+      <a href={APPEAL_CALENDARS.assessor} target="_blank" rel="noopener noreferrer">Assessor's calendar</a>.</>
+    : <>Dates change every year. See the{" "}
     <a href={APPEAL_CALENDARS.assessor} target="_blank" rel="noopener noreferrer">Assessor's dates</a> and the{" "}
-    <a href={APPEAL_CALENDARS.board} target="_blank" rel="noopener noreferrer">Board's dates</a>.
+    <a href={APPEAL_CALENDARS.board} target="_blank" rel="noopener noreferrer">Board's dates</a>.</>}
     {" "}For recent past years, an owner can ask the Assessor for a{" "}
     <a href={APPEAL_CALENDARS.pastYears} target="_blank" rel="noopener noreferrer">Certificate of Error</a>, with proof of what was wrong.
   </p>
-);
+  );
+};
 
 const pastAnswer = (y: PastYear, ptab: AppealComps["ptab"]) =>
   y.answer === "case" ? (atPtab({ ptab }, y.year) ? `Yes, but the State ${atPtab({ ptab }, y.year)!.closed ? "already closed a case on" : "has an open case on"} it` : y.reviewed ? `Yes, but the ${y.reviewed} already ruled on it` : "Yes")
@@ -62,7 +70,7 @@ const PastYears = ({ past, ptab }: Pick<AppealComps, "past" | "ptab">) => past =
 export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps | undefined; loading: boolean; bill?: AppealBill | null }) {
   if (loading) return <div className="kyp-tax-state">Comparing with similar homes nearby…</div>;
   if (!found) return <div className="kyp-tax-state" data-testid="appeal-comps-unavailable">Nearby County values could not be checked. Reload to try again.</div>;
-  if (found.skipped || !found.subject || !found.similar || !found.answer) return <><div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div><WhenToFile township={found.township} /></>;
+  if (found.skipped || !found.subject || !found.similar || !found.answer) return <><div className="kyp-tax-state" data-testid="appeal-comps-skipped">{SKIPPED[found.skipped ?? "no-value"]}</div><WhenToFile township={found.township} board={found.board} /></>;
   const { subject } = found, facts = nearestFacts(found), advice = appealAdvice(found), work = (found.permitWork ?? 0) >= BIG_WORK;
   const here = found.buildings === 2 ? "This property is" : "This building is";
   const cutShare = facts?.lower && facts.gap > 0 ? ((subject.perSqft - facts.median) * subject.sqft) / subject.marketValue : 0;
@@ -121,7 +129,7 @@ export function AppealCompsPanel({ found, loading, bill }: { found: AppealComps 
         Nearby sales: {found.sold.homes} similar-size {found.sold.homes === 1 ? "home" : "homes"} sold in the past two years, {found.sold.above} for more than the County's {money(subject.marketValue)} here.
       </p>}
       <PastYears past={found.past} ptab={found.ptab} />
-      <WhenToFile township={found.township} />
+      <WhenToFile township={found.township} board={found.board} />
       <p className="kyp-tax-muted">
         {facts ? `The ${facts.of} nearest homes, all within ${facts.within}` : "Compared"}: same Assessor neighborhood and class{found.propertyClass ? ` (${found.propertyClass[0]}-${found.propertyClass.slice(1)})` : ""}, within 15% of the size and up to 40 years of the age. Homes assessed higher are counted too. The <a href={COMPS_GUIDE} target="_blank" rel="noopener noreferrer">Board of Review</a> prefers homes that are close by.
         {" "}Tax year {found.taxYear} values, {found.stage}. Sources: <Source id="uzyt-m557">values</Source>, <Source id="x54s-btds">size and age</Source>, <Source id="7pny-nedm">Board</Source> and <Source id="y282-6ig3">Assessor</Source> appeals, <Source id="wvhk-k5uv">sales</Source>.
