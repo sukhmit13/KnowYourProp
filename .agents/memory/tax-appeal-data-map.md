@@ -11,31 +11,36 @@ assessed values (`uzyt-m557`), Board and Assessor appeals (`7pny-nedm`, `y282-6i
 sale filings (`wvhk-k5uv`, `it54-y4c6`), exemptions by year, tax bills, City permits (`ydr8-5enu`), zoning (`dj47-wfun`), street
 direction (`pr57-gg9e`), building outlines and heights, newest aerial photo, the active or last listing, filed surveys.
 
-**Pull only after payment, hidden from the report. The source is known, but these lookups are not in the site yet:**
-- Each comp's condition and amenities from the home card (`char_repair_cnd`, `char_air`, garage, basement). The report's comps use size and class only.
-- The strongest reduced home near this one, across every open year, and which office lowered it.
-- Township homes lowered to what the owner paid (only when the request rests on a purchase price).
-- How the County treated each sale the appeal uses.
-- Vacant-lot comps by zoning, size and land value; lots charged for a building that is gone.
-- Aerial photos for past years with that year's parcel lines (`CookOrtho<year>`, `parcelHistorical`).
-- The value the County puts on a second building.
-- Our estimate from the County's 2024 method. Private to the owner, never in a packet.
-- The name and address the County mails the assessment to (`3723-97qp`), for the owner only. The report already shows the Treasurer's tax bill mailing.
-- The County's list of open exemption filings (the report links to it; it does not read it).
+**Built January 2, 2027, hidden (`server/appealRecords.ts`, `shared/appealFiling.ts`, `server/appealFiling.ts`).** No page or web address
+reaches it, and nothing calls it but `scripts/appeal_records.ts`. When the appeal becomes a product, call `getAppealRecords` only after payment.
+- With a report it reuses the saved sections. Without one it looks up only the sections an appeal uses. Appeal-only records never go into the
+  report's record, because the Insight Report and the chat read everything in there.
+- This property: every building card, each office's value, reductions and sales by year, and the name and mailing address the County has (never cached).
+- Every home within half a mile in the township: the same facts, with condition, garage, basement and air, which office lowered it, how the County marked each sale, zoning and kind of street.
+- Township homes that sold for a similar price and were then lowered, with what the State filing says. Only with a purchase price.
+- Vacant lots within half a mile with City map size, zoning, kind of street and land value. Only for a vacant or garage-only lot.
+- Past aerial photos with that year's lot lines; wrecking permits nearby; the filed survey only when sizes are in doubt, because reading one costs money.
+- A source that doesn't answer is "not checked", never "none".
+- Matched 126 of 126 figures in three packets and 30 of 30 vacant lots worked out by the appeal tool.
 
-**Sources an appeal needs that the site does not have at all (checked January 2, 2027 against every script and rule file in the appeal tool):**
-- The Assessor's own sales file, for how the County treated a sale. Public file, about one a year, found from the County's published model page. Never read seller, buyer or reviewer fields.
-- Our table of 2024 estimates for Chicago homes. A file we built; rebuild it when the County publishes a new model.
-- Filing dates by township, for the Assessor and the Board. No dataset; read each office's own posted dates and recheck them, because a wrong date costs an owner the year.
-- The blank County forms: Certificate of Error and General Attestation. They change by year, so check for a new one before filling.
-- The Assessor's and Board's rules, with a recheck date, in the rule watch.
-- State appeal board decisions used as examples. Checked once by hand, then stored as short facts with a link and no names.
+**Refreshed by the site every week:** Board of Review filing and evidence dates by township, the links on the Board's forms page, the date on the
+Board's rules, and the Assessor's list of open online filings. Dates older than three weeks say "check needed", never open or closed.
+
+**Checked by a person on the date in the rule watch:** the Assessor's two blank forms, its rules and its township calendar. Its site refuses automated reads.
+Do not work around that. Blank forms are in `server/data/appeal_forms/`; `blankForm` says when to look for a newer one.
+
+**Not in the site, on purpose or not yet:**
+- The Assessor's own sales file (how its model treated a sale). About 200 MB in a format the server can't read today. Useful, not required. Never read seller, buyer or reviewer fields.
+- Our 2024 estimates. Private, and this code is public. The same goes for how comps, years and the target value are chosen.
+- State appeal board decisions used as examples: short facts with a link, no names.
 - Online notary service. Optional, and only with the product owner's account key.
 
 **After filing (not built):** check the Assessor and Board results each month by PIN, in the datasets already connected, then the Treasurer's refund application. The public data has no decision dates.
 
-**Build order when the appeal moves to the site:** reuse the saved report first, pull only what is missing after payment, store it with the appeal and not in the report page, then run the packet checks.
+**Build order when the appeal moves to the site:** reuse the saved report first, pull only what is missing after payment (built), store it with the appeal and not in the report page, then run the packet checks.
 
 **From the owner, never from a dataset:** purchase papers, photos, inspection, survey, the Assessor's Home Value Report, signatures.
 
 **Logic, not data, still only in the appeal tool:** choosing years and comps, the target value, savings, forms, packet, its checks, and filing steps.
+
+**Running list:** when the appeal tool or the Insight Report starts using a new source, add it here or to the section's own note the same day, with whether the site reads it yet.

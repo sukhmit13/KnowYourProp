@@ -33,6 +33,7 @@ import { SCHOOL_RATINGS } from "./schoolRatings";
 import { SBA_LOANS } from "./sbaLoans";
 import { TAXSMART_AREAS } from "./taxSmartAreas";
 import { TAX_APPEAL_ATTORNEYS } from "./taxAppealAttorneys";
+import { APPEAL_DATES, BOARD_PAPERS, OPEN_FILINGS } from "./appealFiling";
 import { ZIP_LANGUAGES } from "./zipLanguages";
 
 const CITY = "https://data.cityofchicago.org/resource";
@@ -343,7 +344,7 @@ export const CITY_LISTS: KeptList[] = [
     })}`, 60_000), new Date().toISOString()),
   },
   SBA_LOANS,
-  TAX_APPEAL_ATTORNEYS,
+  TAX_APPEAL_ATTORNEYS, APPEAL_DATES, OPEN_FILINGS, BOARD_PAPERS,
   CONTRACTOR_INDEX,
   ALDER_RECORD,
   COMMUNITY_PROFILE,
