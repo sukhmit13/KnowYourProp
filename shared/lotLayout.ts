@@ -153,6 +153,9 @@ export function spaceBehind(layout: LotLayout | null | undefined): string {
   return `About ${range(low, high)} feet from the back of the building to the rear lot line${from}${left}.${rear}${changed}`;
 }
 
+/** Why the map's height is not the height the zoning limit uses. Municipal Code 17-17-0311-A. */
+export const HEIGHT_NOTE = `Highest point above the ground in the County's ${MAPPED_YEAR} scan, chimneys included. The City measures to the middle of a sloped roof, or to the top floor's ceiling under a flat one, so the height it counts is lower`;
+
 /** The same facts for the Insight Report. */
 export function layoutLines(layout: LotLayout | null | undefined): string[] {
   if (!isMeasured(layout)) return [];
@@ -164,6 +167,7 @@ export function layoutLines(layout: LotLayout | null | undefined): string[] {
     ...(layout.filedNotes ?? []).map((note) => `  ${note}`),
     ...(b && main ? [
       `  Main building outline${mark(filed?.building)}: ${main.width} ft wide, ${main.depth} ft deep${filed?.building ? ". On the map it covers" : ", covering"} ${b.footprint.toLocaleString("en-US")} sq ft of ground. This is the outside outline, not floor area.`,
+      ...(b.height ? [`  Main building height: about ${b.height} ft. ${HEIGHT_NOTE}. Compare it with the zoning height limit before saying a floor can be added on top.`] : []),
       `  Front setback: ${frontFeet(layout)} ft. Side setbacks: ${sideFeet(layout).replace(/\u00a0/g, " ")} (${sideNote(layout)}).`,
       `  ${spaceBehind(layout)}`,
       ...layout.rear.map((r, i) => `  Separate rear building${mark(i === 0 ? filed?.rear : null)}: ${rearSize(layout, i).width} by ${rearSize(layout, i).depth} ft${r.height ? `, highest point ${r.height} ft` : ""}. The map does not say what it is.`),

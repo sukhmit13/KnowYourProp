@@ -7979,7 +7979,7 @@ export default function RunDetail() {
                 <b>{historic!.takeaway}</b> {historic!.delay ? "A demolition permit can be held for up to 90 days." : "The City's Historic Preservation Division reviews permits here, including demolition."}</div>}
               <RuleNotice rules={/^(limits|two-flat|transit-units|aro|adu)/} />
               {facts && <DevelopmentPotentialSection
-                facts={facts} potential={potential} approval={approval} recorded={recordedCheck} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
+                facts={facts} potential={potential} maxHeight={zoningInfo?.maxHeight} stories={run?.manualStories ? Number(run.manualStories) : propertyTaxData?.stories} approval={approval} recorded={recordedCheck} isCondo={isCondoUnit} addition={addition} adu={adu} twoFlat={twoFlat} layout={isCondoUnit || (!pinLookupData?.pin && !isLoadingPinLookup) ? undefined : { checking: isLoadingPinLookup || isMeasuringLot, found: lotLayout, filings: filedPlans, readingFilings: isReadingFilings }}
                 loading={isLoadingZoning || (isLoadingPropertyTax && !propertyTaxData)}
                 homesOnRecord={homes.count} homesLabel={homes.source === "chosen" ? "The number you entered" : homes.label}
               />}

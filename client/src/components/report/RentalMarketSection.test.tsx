@@ -78,6 +78,23 @@ const lease = (id: number, over: any = {}) => ({ id: String(id), address: `${id}
 const market = (over: any = {}) => ({ version: 2, listings: [], radiusMiles: 0.75, unplaced: 0, zips: ["60622"], pendingZips: [], missingZips: [], notReturned: 0, fetchedAt: "2026-12-26T12:00:00Z", isStale: false, status: "complete", ...over });
 const leases = (commercial: any) => page({ showCommercial: true, commercial })("[data-testid=rental-commercial]");
 
+test("the existing building sits beside what zoning allows, with the height's limits said", () => {
+  const show = (over: object = {}) => load(renderToStaticMarkup(<DevelopmentPotentialSection facts={{ ...facts, zoning: "RS-3" } as any} homesOnRecord={1} maxHeight="30 feet" stories={2}
+    potential={developmentPotential({ subject: { landSf: 4000, buildingSf: 1400 }, maxFar: 0.9, lotAreaPerHome: 2500 })}
+    layout={{ checking: false, found: { status: "measured", lotWidth: 32, lotDepth: 125, mapSqft: 4000, building: { width: 25, depth: 45, footprint: 1000, height: 33 }, front: 20, behind: 60, sides: [], over: 0, rear: [], past: 0, pastEnd: null, since: [], countySqft: 4000 } as any }} {...over} />));
+  const row = ($: any, name: string) => $("[data-testid=development-floor-table] tr").toArray().map((r: any) => $(r).find("td").toArray().map((c: any) => $(c).clone().children(".why").remove().end().text())).find((r: string[]) => r[0] === name);
+  const $ = show();
+  assert.deepEqual(row($, "Floor area"), ["Floor area", "1,400 sf", "3,600 sf"]);
+  assert.deepEqual(row($, "FAR"), ["FAR", "0.35", "0.90"]);
+  assert.deepEqual(row($, "Height"), ["Height", "About 33 ft at the highest point", "30 feet"]);
+  assert.deepEqual(row($, "Stories"), ["Stories", "2", "Limited by height"]);
+  assert.deepEqual(row($, "Homes"), ["Homes", "1", "1"]);
+  assert.match($("[data-testid=development-height]").text(), /chimneys included.*middle of a sloped roof/);
+  const blank = show({ layout: undefined, stories: null, maxHeight: null });
+  assert.deepEqual(row(blank, "Height"), ["Height", "Not on record", "Not on record"]);
+  assert.equal(row(show({ isCondo: true }), "Height"), undefined);
+});
+
 test("commercial leases show five, print all, link to LoopNet and keep unpriced spaces", () => {
   const box = leases(market({ listings: [lease(1, { rent: null, rentText: "Price Upon Request" }), lease(2, { rent: { low: 20, high: 26 } }), lease(3, { rent: { low: 23.02, high: 23.02 } }), lease(4, { rent: { low: 40, high: 40 } }), lease(5), lease(6)] }));
   assert.match(box.find(".kyp-block").first().text(), /\$23\/sf\/yr.*From 5 of 6/);

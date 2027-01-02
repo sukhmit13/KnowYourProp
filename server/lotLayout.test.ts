@@ -52,6 +52,12 @@ test("an outline past the rear line leaves the front alone and gives the space b
   assert.match(layoutLines(m).join("\n"), /Front setback: 15 ft/);
 });
 
+test("the main building's height reaches the Insight Report with what it does not say", () => {
+  const m = measure([building(3, 15, 23, 65)]), with33 = { ...m, building: { ...m.building!, height: 33 } };
+  assert.match(layoutLines(with33).join("\n"), /Main building height: about 33 ft\. Highest point.*chimneys included.*Compare it with the zoning height limit/);
+  assert.doesNotMatch(layoutLines({ ...m, building: { ...m.building!, height: null } }).join("\n"), /Main building height/);
+});
+
 test("the County's lot size settles a rear line the City's map draws short, and only then", () => {
   const short = measure([building(3, 15, 23, 65), building(1, 100, 23, 132)]);
   const m = withCountySize(short, 3300);

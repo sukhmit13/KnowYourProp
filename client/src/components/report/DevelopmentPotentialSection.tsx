@@ -3,8 +3,9 @@ import type { AduAnswer, RuleRow, twoFlatRule } from "@shared/lotRules";
 import { ORDINANCES } from "@shared/lotRules";
 import type { FiledPlans } from "@shared/filedPlan";
 import { LotPhoto } from "./LotPhoto";
-import { BUILDING_MAP, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, filedSource, lotSize, mainSize, rearSize, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
+import { BUILDING_MAP, HEIGHT_NOTE, photoSource, MAPPED_YEAR, behindFeet, frontFeet, isMeasured, mapsDisagree, countySizeNote, filedSource, lotSize, mainSize, rearSize, sideFeet, sideNote, type LotLayout } from "@shared/lotLayout";
 import { basementDisagrees, basementWords, costBasis, costRange, PERMITS_PAGE, wallWords, type FoundationCosts, type Structure } from "@shared/additionCheck";
+import { heightText } from "@shared/zoningData";
 import { groupUses } from "@shared/specialDistricts";
 import type { DevelopmentPotential } from "@/lib/developmentPotential";
 import { buildSubsectionNumbers, KypSubhead } from "./AccordionSection";
@@ -15,6 +16,7 @@ const ADU_PAGE = "https://www.chicago.gov/city/en/sites/additional-dwelling-unit
 const PARCEL_MAP = "https://gisapps.cityofchicago.org/arcgis/rest/services/ExternalApps/operational/MapServer/1";
 const n = (value: number) => value.toLocaleString("en-US");
 const building = (use: string) => use === "Detached House" ? "Single-family house" : use;
+const PLANNED = "Set by the planned development";
 const DWELLINGS = ["Detached House", "Two-Flat", "Townhouse", "Multi-Unit Residential"];
 
 /** Facts about the property that differ from what today's zoning allows as-of-right. */
@@ -130,13 +132,15 @@ export function RecordedLimits({ status, found, url }: RecordedCheck) {
   </>;
 }
 
-export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [], recorded }: {
+export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord, homesLabel, isCondo, loading, adu, twoFlat, layout, addition, approval = [], recorded, maxHeight, stories }: {
   facts: LocationFacts; potential: DevelopmentPotential;
   homesOnRecord: number | null; homesLabel?: string | null; isCondo?: boolean; loading?: boolean;
   /** Left out for a condo unit, whose owner cannot add a home to the building. */
   adu?: AduAnswer | null; twoFlat?: ReturnType<typeof twoFlatRule>;
   /** Left out for a condo unit and when there is no parcel. */
   layout?: { checking: boolean; found: LotLayout | null | undefined; filings?: FiledPlans | null; readingFilings?: boolean };
+  /** The district's height limit, and the stories on the County's record or the reader's own count. */
+  maxHeight?: string | null; stories?: number | string | null;
   /** What City Council could approve beyond as-of-right. */
   approval?: RuleRow[];
   /** Easements and restrictions in the County Clerk's list for this parcel. */
@@ -150,6 +154,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
   const uses = planned ? null : groupUses(zoning, facts.officialAreas?.lot);
   const homesAllowedHere = planned || !uses ? null : [...uses.byRight, ...uses.specialUse, ...uses.conditional].some((use) => DWELLINGS.includes(use));
   const over = p.unusedSf != null && p.unusedSf < 0;
+  const mapped = isMeasured(layout?.found) ? layout!.found : null, tall = mapped?.building?.height ?? null;
   const compared = p.currentFar != null && p.maxFar != null && p.maxSf != null;
   const used = compared ? (p.currentFar! / p.maxFar!) * 100 : 0;
   const lotNote = !p.lotSf ? "Not on record" : {
@@ -185,7 +190,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
       </section>}
 
       <section id="far-analysis" data-testid="development-envelope">
-        <KypSubhead subsection={sub.floor}><span className="lbl">Floor area</span><span className="ct">as-of-right · FAR = floor area ÷ lot size</span><span className="rule" /></KypSubhead>
+        <KypSubhead subsection={sub.floor}><span className="lbl">Existing Building & What Zoning Allows</span><span className="ct">as-of-right · FAR = floor area ÷ lot size</span><span className="rule" /></KypSubhead>
         <div>
           {compared && <div className="kyp-far" style={{ marginBottom: 14 }}>
             <div className="kyp-farhd"><span className="l">Zoning maximum used</span><span className="p">{used.toFixed(used < 10 ? 1 : 0)}<u>%</u></span></div>
@@ -195,16 +200,18 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
             </div>
             <div className="kyp-farscale"><span>0</span><span>FAR {p.maxFar} zoning maximum</span></div>
           </div>}
-          <table className="kyp-dtab" data-testid="development-floor-table">
-            <thead><tr><th>Measure</th><th>This property</th></tr></thead>
+          <div className="kyp-tscroll"><table className="kyp-dtab" data-testid="development-floor-table">
+            <thead><tr><th>Measure</th><th>Now</th><th>Allowed</th></tr></thead>
             <tbody>
-              <tr><td>Lot size<span className="why">{lotNote[0].toUpperCase() + lotNote.slice(1)}{p.companionLotMissing && ". The second parcel's size is not on record and is not included"}</span></td><td>{p.lotSf ? `${n(p.lotSf)} sf` : "—"}</td></tr>
-              <tr><td>Existing building</td><td>{p.vacant ? "Vacant land" : p.buildingSf == null ? "Building size not on record" : `${n(p.buildingSf)} sf`}</td></tr>
-              <tr><td>Existing FAR</td><td>{p.currentFar == null ? "—" : p.currentFar.toFixed(2)}</td></tr>
-              <tr><td>Zoning maximum FAR</td><td>{p.maxFar ?? (planned ? "Set by the planned development" : "—")}</td></tr>
-              {!p.vacant && !isCondo && p.unusedSf != null && <tr data-testid="development-addition-room"><td><b>Room for an addition</b><span className="why">{over ? "The building is already over the zoning maximum, so an addition needs City approval." : "The unused floor area. Yard, height and parking rules can bring it down."}</span></td><td><b>{over || p.unusedSf === 0 ? "None as-of-right" : `Up to ${n(p.unusedSf)} sf`}</b></td></tr>}
+              <tr><td>Floor area<span className="why">{p.lotSf ? `On a ${n(p.lotSf)} sq ft lot, ` : "Lot size "}{lotNote[0].toLowerCase() + lotNote.slice(1)}{p.companionLotMissing && ". The second parcel's size is not on record and is not included"}</span></td><td>{p.vacant ? "No building" : p.buildingSf == null ? "Not on record" : `${n(p.buildingSf)} sf`}</td><td>{p.maxSf != null ? `${n(p.maxSf)} sf` : planned ? PLANNED : "Not on record"}</td></tr>
+              <tr><td>FAR</td><td>{p.currentFar == null ? "—" : p.currentFar.toFixed(2)}</td><td>{p.maxFar?.toFixed(2) ?? (planned ? PLANNED : "—")}</td></tr>
+              {!isCondo && <tr data-testid="development-height"><td>Height{tall != null && <span className="why">{HEIGHT_NOTE}.{mapped?.since?.length ? " A later permit may have changed this." : ""}</span>}</td>
+                <td>{p.vacant ? "No building" : tall != null ? `About ${tall} ft at the highest point` : layout?.checking ? "Measuring…" : "Not on record"}</td><td>{planned ? PLANNED : heightText(maxHeight) ?? "Not on record"}</td></tr>}
+              {!isCondo && !p.vacant && <tr><td>Stories</td><td>{stories || "Not on record"}</td><td>{planned ? PLANNED : "Limited by height"}</td></tr>}
+              <tr><td>Homes{homesOnRecord != null && homesLabel && <span className="why">Now: {homesLabel[0].toLowerCase() + homesLabel.slice(1)}</span>}{homesAllowedHere !== false && p.homesAllowed != null && <span className="why">{p.homesAllowed === 0 ? "The lot is smaller than the standard area for one home. Exceptions for existing lots are not counted." : p.byTwoFlatRule ? "Allowed: as one two-flat building" : "Allowed: standard homes for this lot size, before any bonus or exception"}</span>}</td><td>{homesOnRecord ?? (p.vacant ? "No building" : "Not on record")}</td><td>{homesAllowedHere === false ? "None" : p.homesAllowed == null ? planned ? PLANNED : "—" : p.homesAllowed || "Less than 1"}</td></tr>
+              {!p.vacant && !isCondo && p.unusedSf != null && <tr data-testid="development-addition-room"><td><b>Room for an addition</b><span className="why">{over ? "The building is already over the zoning maximum, so an addition needs City approval." : "The unused floor area. It can go up, back or to the side. Yard, height and parking rules can bring it down."}</span></td><td colSpan={2}><b>{over || p.unusedSf === 0 ? "None as-of-right" : `Up to ${n(p.unusedSf)} sf`}</b></td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </section>
 
@@ -216,11 +223,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
             <tbody>
               {uses && <tr data-testid="development-buildings"><td>Main building<span className="why">{uses.conditional.some((u) => DWELLINGS.includes(u)) ? `Depends on the special district: ${uses.conditional.filter((u) => DWELLINGS.includes(u)).map(building).join(", ")}. See Special District Rules.` : "Allowed by right in this zoning district"}</span></td><td>{uses.byRight.filter((u) => DWELLINGS.includes(u)).map(building).join(", ") || "No homes by right"}</td></tr>}
               {adu && <tr><td>Coach house or garden unit<span className="why">Details are in the part on coach houses below.</span></td><td>{adu.answer}</td></tr>}
-              <tr><td>Homes on record{homesOnRecord != null && homesLabel && <span className="why">{homesLabel[0].toUpperCase() + homesLabel.slice(1)}</span>}</td><td>{homesOnRecord ?? "Not on record"}</td></tr>
-              {homesAllowedHere !== false && <>
-                <tr><td>Lot area needed per home</td><td>{p.lotAreaPerHome ? `${n(p.lotAreaPerHome)} sf` : planned ? "Set by the planned development" : "—"}</td></tr>
-                <tr><td>Homes the lot size allows{p.homesAllowed != null && <span className="why">{p.homesAllowed === 0 ? "The lot is smaller than the standard area for one home. Exceptions for existing lots are not counted." : p.byTwoFlatRule ? "As one two-flat building" : "Standard homes, before any bonus or exception"}</span>}</td><td>{p.homesAllowed == null ? "—" : p.homesAllowed || "Less than 1"}</td></tr>
-              </>}
+              {homesAllowedHere !== false && <tr><td>Lot area needed per home</td><td>{p.lotAreaPerHome ? `${n(p.lotAreaPerHome)} sf` : planned ? PLANNED : "—"}</td></tr>}
               {twoFlat && <tr><td>Two-flat on a smaller lot<span className="why">1,500 sq ft of lot per home instead of 2,500. {twoFlat.why} <Out href={ORDINANCES.twoFlat.url}>{ORDINANCES.twoFlat.label} ↗</Out></span></td><td data-testid="development-two-flat">{{ yes: "Applies", no: "Does not apply", close: "Too close to call", unknown: /^Counting/.test(twoFlat.why) ? "Checking…" : "Could not be counted" }[twoFlat.applies]}</td></tr>}
             </tbody>
           </table>
@@ -268,6 +271,7 @@ export function DevelopmentPotentialSection({ facts, potential: p, homesOnRecord
 
       <p className="kyp-src flow">
         Building size and recorded lot size: <Out href="https://www.cookcountyassessoril.gov/address-search">Cook County Assessor</Out>, unless you entered your own. The county's building size is not a zoning measurement, so FAR here is an estimate.{" "}
+        {tall != null && <>Building height: <Out href={BUILDING_MAP.url}>{BUILDING_MAP.label}</Out>. </>}
         {(p.lotSource === "map" || p.lotSource === "mixed") && <>Measured lot size: <Out href={PARCEL_MAP}>City of Chicago parcel map</Out>. </>}
         Limits: <Out href={CODE}>Chicago Zoning Ordinance, Title 17</Out>. As-of-right means without a variance or zoning change. Height, parking and setbacks also apply; see Zoning & Allowed Uses.{" "}
         {adu && <>ADU: <Out href={ADU_PAGE}>City of Chicago</Out>. The City decides at pre-approval.</>}
