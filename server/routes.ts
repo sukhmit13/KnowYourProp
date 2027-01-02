@@ -31,7 +31,7 @@ import { additionFinding, basementDisagrees, describesBuilding, structureLines, 
 import { aduFor, approvalRules, needsSideCount, newHomeRule, ruleLines, specialDistrictRules, twoFlatRule, TWO_FLAT_LOT_AREA, type BlockFacts } from "@shared/lotRules";
 import { isMeasured, layoutLines, type LotLayout } from "@shared/lotLayout";
 import { withFiled, type FiledPlans } from "@shared/filedPlan";
-import { workLines } from "@shared/buildingRecords";
+import { hearingLines, readViolations, violationLines, workLines } from "@shared/buildingRecords";
 import { parkingRelief } from "@shared/officialAreas";
 import { BUSINESS_USES, checkZoningCompatibility, getBusinessUseCategories, getBusinessUsesByCategory } from "@shared/businessUses";
 import { getChildcareAccess, getCommunityAreaChildcareAccess, getCommunityChildcareShortages, getZipChildcareShortages } from "./childcare";
@@ -771,9 +771,6 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
   let matchedHomegrownZone: "A" | "B" | null = null;
   const environment = await environmentRequest;
   extraLines.push(...(environment ? environmentLines(environment) : ['\nENVIRONMENTAL HISTORY: could not be checked. Do not state or imply anything about tanks or contamination.']));
-  // A saved answer carries the violations too. Without them only the City's permit status is read.
-  const permitAnswer = savedPermits?.permits ?? await permitRequest;
-  if (inChicago && permitAnswer && !permitAnswer.apiError && !permitAnswer.parseError) extraLines.push(...workLines(permitAnswer, savedPermits?.violations));
   const environmental = environment && environmentFinding(environment, { home: /^2/.test(String(structure.propertyClass ?? '')) });
   const requests = await cityRequests;
   if (requests) extraLines.push(...requestLines(requests));
@@ -1231,6 +1228,17 @@ async function buildInsightReportEvidence(runId: number, opts?: { publicRecordOn
     homeGrownMatched: matchedHomegrownZone !== null,
   };
   extraLines.push(...supplement.blocks);
+  // The Permits & Violations section's own rules, read from the same saved answer. Each block is left out when there is nothing to say.
+  if (inChicago) {
+    const city = record.find('/api/permits-violations-combined', { primaryAddress: run.address }) ?? savedPermits;
+    const permitAnswer = city?.permits ?? await permitRequest;
+    if (permitAnswer && !permitAnswer.apiError && !permitAnswer.parseError) extraLines.push(...workLines(permitAnswer, city?.violations));
+    const read = readViolations(city?.violations, {
+      sales: parcel?.saleHistory, index: lienEvidence, isCondo: parcel?.characteristicsData?.isCondo === true,
+      loansChecked: !!lienEvidence && !lienEvidence.searchFailed && !lienEvidence.detailsPending,
+    });
+    extraLines.push(...violationLines(city?.violations, read), ...hearingLines(city?.hearings, city?.scofflaw, read));
+  }
   const assistanceListing = run.listingSnapshot as ListingSnapshot | null;
   if (matchedHomegrownZone && !listingLookup.error && assistanceListing?.sourceUrl
     && ["active", "pending"].includes(assistanceListing.status) && !opts?.publicRecordOnly) {

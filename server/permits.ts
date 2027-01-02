@@ -49,6 +49,8 @@ interface BuildingViolation {
   violationDescription: string;
   violationStatus: string;
   statusDate: string;
+  /** When the City last touched this row. */
+  lastUpdated?: string;
   /** What the inspector wrote down. */
   comments?: string;
   inspectionStatus?: string;
@@ -327,6 +329,7 @@ const readViolation = (v: any): BuildingViolation => ({
   violationDescription: v.violation_description || '',
   violationStatus: v.violation_status || '',
   statusDate: v.violation_status_date || '',
+  lastUpdated: v.violation_last_modified_date || '',
   comments: v.violation_inspector_comments || '',
   inspectionStatus: v.inspection_status || '',
   inspectionCategory: v.inspection_category || '',
@@ -396,7 +399,7 @@ const loadPermits = (at: CityAddress) =>
   recentCityRows('ydr8-5enu', { $select: PERMIT_COLUMNS, $where: permitStreet(at) }).then(rows => rows.map(readPermit));
 const loadViolations = (at: CityAddress) =>
   recentCityRows('22u3-xenr', {
-    $select: 'id,violation_date,violation_code,violation_description,violation_status,violation_status_date,violation_inspector_comments,inspection_status,inspection_number,inspection_category,department_bureau,street_number,street_direction,street_name',
+    $select: 'id,violation_date,violation_code,violation_description,violation_status,violation_status_date,violation_last_modified_date,violation_inspector_comments,inspection_status,inspection_number,inspection_category,department_bureau,street_number,street_direction,street_name',
     $where: typedStreet(at),
   }).then(rows => rows.map(readViolation));
 

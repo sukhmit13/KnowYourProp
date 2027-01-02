@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { permitStatus, readViolations, stopOrders, stopOrderWords, workDone, workLines } from "./buildingRecords";
+import { hearingLines, oldListing, violationLines, permitStatus, readViolations, stopOrders, stopOrderWords, workDone, workLines } from "./buildingRecords";
 
 const sale = (saleDate: string, extra = {}) => ({ saleDate, salePrice: 400_000, deedType: "WARRANTY", ...extra }) as any;
 const loan = (recordedDate: string) => ({ documents: [{ category: "mortgage", documentType: "MORTGAGE", recordedDate, documentNumber: "1901" }] });
@@ -66,4 +66,27 @@ test("stop work orders are found by code or by the inspector's words, and a late
   assert.match(stopOrderWords(orders[1], [job("2015-05-03", "COMPLETE")]), /as open\.$/);
   assert.match(workLines({ permits: [job("2017-05-03", "COMPLETE")] }, { violations: rows }).join("\n"), /not proof of work[\s\S]*Stop work order/);
   assert.deepEqual(workLines({ permits: [] }, { violations: [] }), []);
+});
+
+test("an old violation the City never closed out is called old, with the date it was last updated", () => {
+  const now = new Date("2027-01-02T12:00:00"), row = (lastUpdated: string, violationStatus = "OPEN") => ({ violationStatus, violationDate: lastUpdated, lastUpdated });
+  assert.match(oldListing(row("2013-07-17T15:57:33.000"), now)!, /last updated it in July 2013/);
+  for (const other of [row("2025-07-17"), row("2013-07-17", "COMPLIED"), { violationStatus: "OPEN" }]) assert.equal(oldListing(other, now), null);
+  const say = (data: any, over: any = {}) => violationLines(data, readViolations(data, { loansChecked: true, ...over }), now).join("\n");
+  const three = { violations: [row("2013-07-17"), row("2025-07-17"), row("2012-01-01", "COMPLIED")] };
+  assert.match(say(three), /Listed as open: 1, cited 2025-07-17/); assert.match(say(three), /Old, still listed as open: 1/); assert.match(say(three), /Marked complied.*: 1/);
+  const financed = say(three, { sales: [sale("2019-06-01")], index: loan("06/10/2019") });
+  assert.match(financed, /Likely resolved: 1, cited 2013-07-17\. Sold with a mortgage in 2019/); assert.doesNotMatch(financed, /Old, still/); assert.match(financed, /Listed as open: 1/);
+  assert.match(say(null), /could not be checked/); assert.match(say({ violations: [], apiError: "x" }), /could not be checked/);
+  assert.match(say({ violations: [], missedAddresses: ["1 Sample St"] }), /None found at the addresses checked/);
+});
+
+test("violations and hearings stay out of the Insight Report unless there are some, and say when they could not be checked", () => {
+  assert.deepEqual(violationLines({ violations: [] }, []), []);
+  assert.deepEqual(hearingLines([], { lists: [], latestList: "2026-09-01" }, []), []);
+  const c = { disposition: "Liable", hearingDate: "2018-09-01", violationDate: "2018-05-01", violations: ["A"], fine: { low: 500, high: 500 } };
+  assert.match(hearingLines([c], { lists: [], latestList: "2026-09-01" }, []).join(), /Outcome: Liable, meaning the hearing officer found.*\$500/);
+  const rows = readViolations(open2018, { loansChecked: true, sales: [sale("2019-06-01")], index: loan("06/10/2019") });
+  assert.match(hearingLines([c], { lists: ["2026-09-01"], latestList: "2026-09-01" }, rows).join(), /likely taken care of[\s\S]*on the latest list/);
+  assert.equal(hearingLines(null, null, []).filter(l => /could not be checked/.test(l)).length, 2);
 });

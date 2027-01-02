@@ -56,6 +56,63 @@ export const countReadings = (rows: ReadViolation[]) => {
   return count;
 };
 
+const monthYear = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+/**
+ * Words for a violation the City's list still calls open but has not touched in five years. The list is
+ * often not closed out: most of those open from before 2015 were last updated before 2015.
+ */
+export function oldListing(row: any, now = new Date()): string | null {
+  const updated = String(row?.lastUpdated ?? "").slice(0, 10);
+  if (!/^open$/i.test(row?.violationStatus ?? "") || !/^\d{4}-\d\d-\d\d$/.test(updated)) return null;
+  const cutoff = new Date(now); cutoff.setFullYear(cutoff.getFullYear() - 5);
+  return new Date(`${updated}T12:00:00`) < cutoff
+    ? `Old record. The City still lists it as open but last updated it in ${monthYear(updated)}, so it does not show a problem today` : null;
+}
+
+/** Violations for the Insight Report, as `readViolations` read them, with old open ones kept apart from recent ones. */
+export function violationLines(data: any, all: ReadViolation[], now = new Date()): string[] {
+  if (!data || data.apiError || data.parseError) return ["\nBUILDING VIOLATIONS: could not be checked. Do not state or imply anything about violations."];
+  const open = all.filter(row => row.reading === "open"), settled = all.filter(row => row.reading === "likely_resolved");
+  const old = open.filter(row => oldListing(row, now)), recent = open.filter(row => !oldListing(row, now));
+  const day = (row: any) => String(row.violationDate ?? "").slice(0, 10);
+  const dates = (rows: any[]) => [...rows].map(day).filter(Boolean).sort().filter((d, i, a) => d !== a[i - 1]).reverse().slice(0, 5).join(", ");
+  const lines = ["\nBUILDING VIOLATIONS (City list. Its statuses are often not closed out):"];
+  if (data.missedAddresses?.length) lines.push("  Some addresses of this property could not be checked. Do not say there are no others.");
+  if (!all.length) return data.missedAddresses?.length ? [...lines, "  None found at the addresses checked."] : [];
+  if (recent.length) lines.push(`  Listed as open: ${recent.length}, cited ${dates(recent)}.`);
+  if (old.length) lines.push(`  Old, still listed as open: ${old.length}, cited ${dates(old)}, last updated by the City in ${monthYear(old.map(row => String(row.lastUpdated).slice(0, 10)).sort().reverse()[0])}. Call these old and give that date. Never present them as a current problem, and never say they were cleared.`);
+  if (settled.length) lines.push(`  Likely resolved: ${settled.length}, cited ${dates(settled)}. ${Array.from(new Set(settled.map(row => row.note))).join("; ")}. A lender financed the sale afterward, so these likely weren't serious or were taken care of. The City may still list them as open. Do not present them as a problem.`);
+  const rest = all.length - open.length - settled.length;
+  if (rest) lines.push(`  Marked complied, or the inspector could not get in: ${rest}.`);
+  return lines;
+}
+
+/** What the City's words mean, for the outcomes on this list only. Municipal Code 2-14-078 and 2-14-108. */
+export const HEARING_OUTCOMES: [RegExp, string][] = [
+  [/^default$/i, "the owner didn't appear and the case was decided without them. They can ask to reopen it within 21 days for good cause, or at any time if they were never properly notified"],
+  [/^continuance$/i, "the hearing was moved to a later date"],
+  [/^liable$/i, "the hearing officer found the violation proven"],
+  [/^not liable$/i, "the hearing officer found it not proven"],
+  [/^non-suit$/i, "the case ended without a decision. The City can do this once repairs are shown, and it can file again"],
+];
+
+/** City hearing cases and the scofflaw list for the Insight Report. Nothing at all when there are none. */
+export function hearingLines(hearings: any[] | null | undefined, scofflaw: any, violations: ReadViolation[]): string[] {
+  const lines: string[] = [], settled = new Set(violations.filter(row => row.reading === "likely_resolved").map(row => String(row.violationDate ?? "").slice(0, 10)));
+  if (!hearings) lines.push("\nCITY BUILDING HEARINGS: could not be checked. Do not state or imply anything about City cases.");
+  else if (hearings.length) lines.push("\nCITY BUILDING HEARINGS (a case is about the building and whoever owned it then. Listed fines are not proof of an unpaid balance):",
+    ...hearings.slice(0, 6).map(c => {
+      const means = HEARING_OUTCOMES.find(([word]) => word.test(c.disposition ?? ""))?.[1];
+      const fine = c.fine ? ` Fine listed: $${c.fine.low.toLocaleString()}${c.fine.high !== c.fine.low ? ` to $${c.fine.high.toLocaleString()}` : ""}.` : "";
+      const later = settled.has(c.violationDate) ? " The home later sold with a mortgage, so this was likely taken care of. Do not present it as a problem." : "";
+      return `  Cited ${c.violationDate ?? "on an unstated date"}, last hearing ${c.hearingDate ?? "not given"}, kinds of violation: ${c.violations.length}. Outcome: ${c.disposition ?? "no decision recorded"}${means ? `, meaning ${means}` : ""}.${fine}${later}`;
+    }), ...(hearings.length > 6 ? [`  Plus ${hearings.length - 6} earlier cases.`] : []));
+  if (!scofflaw) lines.push("\nCITY BUILDING CODE SCOFFLAW LIST: could not be checked. Do not state or imply anything about it.");
+  else if (scofflaw.lists?.length) lines.push(`\nCITY BUILDING CODE SCOFFLAW LIST: ${scofflaw.lists.includes(scofflaw.latestList) ? `on the latest list, ${scofflaw.latestList}` : `not on the latest list, ${scofflaw.latestList}. Last listed ${scofflaw.lists[0]}`}.`);
+  return lines;
+}
+
 /* ── Whether permitted work began, stopped or finished ─────────────────────────────────────────── */
 
 /** Violations written on a visit for a permit. Elevator visits are yearly checks of standing equipment, so they say nothing about new work. */

@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { KypSubhead } from "@/components/report/AccordionSection";
 import { Long } from "@/components/report/Long";
 import { claimTarget, hearingTarget, revealRecord, violationTarget } from "@/lib/revealRecord";
-import { countReadings, type ReadViolation } from "@shared/buildingRecords";
+import { countReadings, HEARING_OUTCOMES, oldListing, type ReadViolation } from "@shared/buildingRecords";
 
 const day = (iso?: string | null) => {
   const d = new Date(`${(iso ?? "").slice(0, 10)}T12:00:00`);
@@ -42,6 +42,7 @@ function ViolationRow({ row }: { row: ReadViolation }) {
           {row.reading === "likely_resolved" ? ` · City still lists it as ${String(row.violationStatus).toLowerCase()}` : ""}
           {row.reading !== "complied" && /passed|closed/i.test(row.inspectionStatus ?? "") ? ` · inspection ${row.inspectionStatus.toLowerCase()}` : ""}
         </div>
+        {row.reading === "open" && oldListing(row) && <div className="vmeta">{oldListing(row)}</div>}
         {row.note && <div className="vmeta">{row.note}</div>}
       </div>
     </div>
@@ -96,15 +97,6 @@ export function BuildingViolations({ data, rows, isLoading, checkingMore, subsec
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-/** What the City's words mean, for the outcomes on this list only. Municipal Code 2-14-078 and 2-14-108. */
-const OUTCOMES: [RegExp, string][] = [
-  [/^default$/i, "the owner didn't appear and the case was decided without them. They can ask to reopen it within 21 days for good cause, or at any time if they were never properly notified"],
-  [/^continuance$/i, "the hearing was moved to a later date"],
-  [/^liable$/i, "the hearing officer found the violation proven"],
-  [/^not liable$/i, "the hearing officer found it not proven"],
-  [/^non-suit$/i, "the case ended without a decision. The City can do this once repairs are shown, and it can file again"],
-];
-
 export function CityHearings({ hearings, scofflaw, isLoading, subsection, recordedAs }: {
   hearings: any[] | null | undefined; scofflaw: any; isLoading: boolean; subsection?: number;
   /** County document numbers of the filings that carry each case's number. */
@@ -133,7 +125,7 @@ export function CityHearings({ hearings, scofflaw, isLoading, subsection, record
             </div>
           )}</Long>}
         {!!hearings?.length && <p className="kyp-caveat" data-testid="hearing-meanings">
-          {OUTCOMES.filter(([word]) => hearings.some((c: any) => String(c.disposition ?? "").split(" and ").some((d: string) => word.test(d.trim())))).map(([word, means]) => {
+          {HEARING_OUTCOMES.filter(([word]) => hearings.some((c: any) => String(c.disposition ?? "").split(" and ").some((d: string) => word.test(d.trim())))).map(([word, means]) => {
             const name = String(word.source).slice(1, -1);
             return <span key={name}><b>{name[0].toUpperCase() + name.slice(1)}:</b> {means}. </span>;
           })}
